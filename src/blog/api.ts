@@ -156,16 +156,21 @@ export async function fetchTags(env: Env): Promise<BlogCategory[] | null> {
   }
 }
 
-/** Fetch every public article slug/updatedAt across pages (for the sitemap). */
+/**
+ * Fetch every public article summary across pages (for the sitemap).
+ * Refuses to return a truncated sitemap: if there are more pages beyond the
+ * safety cap the caller gets null (503) instead of silently missing articles.
+ */
 export async function fetchAllPublicSummaries(env: Env): Promise<BlogArticleSummary[] | null> {
   const all: BlogArticleSummary[] = [];
-  for (let page = 1; page <= 50; page += 1) {
+  const MAX_PAGES = 200; // 4,800 articles at 24/page
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
     const data = await fetchBlogList(env, { page, limit: 24 });
     if (!data) return null;
     all.push(...data.articles);
-    if (!data.pagination.hasNext) break;
+    if (!data.pagination.hasNext) return all;
   }
-  return all;
+  return null;
 }
 
 /** Public media gateway (images only; backend checks the current public revision). */

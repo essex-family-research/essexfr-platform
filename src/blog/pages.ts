@@ -176,7 +176,7 @@ function renderCard(article: BlogArticleSummary, featured = false): string {
     ? `<a class="chip" href="/blog/category/${escapeAttr(primaryCategory.slug)}">${escapeHtml(primaryCategory.name)}</a>`
     : "";
   const excerpt = article.excerpt ? `<p class="blog-card-excerpt">${escapeHtml(article.excerpt)}</p>` : "";
-  const meta = `${article.authorDisplayName} · ${formatDate(article.publishedAt)} · ${readingTime(article.excerpt ?? "")} min read`;
+  const meta = `${article.authorDisplayName} · ${formatDate(article.publishedAt)}`;
   return `<article class="blog-card${featured ? " blog-card-featured" : ""}">
   ${chip}
   <h3 class="blog-card-title"><a href="/blog/${escapeAttr(article.slug)}">${escapeHtml(article.title)}</a></h3>
@@ -271,7 +271,14 @@ export function renderBlogListPage(props: BlogListPageProps): string {
   return renderBlogShell({
     title: activeTag ? `Tag: ${props.tagName ?? activeTag}` : activeCategory ? categories.find((c) => c.slug === activeCategory)?.name ?? "Category" : "Research blog",
     description,
-    path: activeCategory && !activeTag && !q && page === 1 ? `/blog/category/${activeCategory}` : "/blog",
+    path:
+      !q && page === 1
+        ? activeCategory
+          ? `/blog/category/${activeCategory}`
+          : activeTag
+            ? `/blog/tag/${activeTag}`
+            : "/blog"
+        : "/blog",
     main: `<section class="page-section section--bg blog-hero">
   <div class="wrap">
     <p class="kicker">Public research blog</p>
@@ -292,13 +299,29 @@ ${featuredSection}
   });
 }
 
+/** Defense-in-depth URL check for citation links (DB CHECK + write validation also apply). */
+function safeCitationUrl(raw: string | null): string | null {
+  if (!raw || raw.length > 2048 || /[\u0000-\u001F\u007F-\u009F\s]/.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 function renderCitations(citations: BlogCitation[]): string {
   if (citations.length === 0) return "";
   const items = citations
     .map((c) => {
-      const link = c.sourceUrl
-        ? ` <a href="${escapeAttr(c.sourceUrl)}" rel="noopener noreferrer">${escapeHtml(c.sourceUrl)}</a>`
-        : "";
+      const safeUrl = safeCitationUrl(c.sourceUrl);
+      const link = safeUrl
+        ? ` <a href="${escapeAttr(safeUrl)}" rel="noopener noreferrer">${escapeHtml(safeUrl)}</a>`
+        : c.sourceUrl
+          ? ` <span>${escapeHtml(c.sourceUrl)}</span>`
+          : "";
       const locator = c.locator ? `<span> — ${escapeHtml(c.locator)}</span>` : "";
       return `<li><span>${escapeHtml(c.sourceTitle)}</span>${locator}${link}</li>`;
     })

@@ -154,7 +154,9 @@ describe("public blog listing", () => {
     const tag = await worker.fetch(new Request(`${ORIGIN}/blog/tag/synthetic-tag`), env);
     expect(tag.status).toBe(200);
     expect(calls.find((u) => u.includes("/api/public/articles")) ?? "").toContain("tag=synthetic-tag");
-    expect((await tag.text())).toContain("Synthetic Tag");
+    const tagHtml = await tag.text();
+    expect(tagHtml).toContain("Synthetic Tag");
+    expect(tagHtml).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/blog/tag/synthetic-tag"');
     const bad = await worker.fetch(new Request(`${ORIGIN}/blog/category/NOT_A_SLUG`), env);
     expect(bad.status).toBe(404);
   });
