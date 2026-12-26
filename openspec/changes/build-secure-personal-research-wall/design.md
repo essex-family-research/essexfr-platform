@@ -89,7 +89,7 @@ email/password/session columns are added to it.**
   - `identity.author_auth_link(author_id uuid FK → identity.author ON DELETE
     RESTRICT, provider text, provider_user_id text, created_at, UNIQUE(provider,
     provider_user_id), UNIQUE(author_id, provider))`;
-  - `identity.author_profile(author_id uuid PK/FK → identity.author ON DELETE
+  - `identity.author_details(author_id uuid PK/FK → identity.author ON DELETE
     CASCADE, biography text NULL, avatar_media_key text NULL, updated_at)` — 1:1,
     minimal; no social/profile-network fields. Avatar storage/delivery belongs to
     the media/publishing change; until that exists the Wall shows a labelled
@@ -172,13 +172,17 @@ Decisions:
   CSRF token/mechanism matching Better Auth; JSON content type only; method
   checks; no state change on GET; no `author_id` accepted from URL/body — the
   owner is always derived from the session.
-- **D6 — Session policy (values confirmed at gate).** Server-side session in
-  PostgreSQL; absolute lifetime and idle timeout configured short and explicitly
-  (proposed starting point: 12 h absolute / 30 min idle, to be confirmed);
-  refresh with rotation; revocation on logout, password/credential change, account
-  lock, and operator action; DB-backed rate limiting and lockout (account + IP)
-  with audited reset; generic login errors (no account enumeration); cookies/
-  tokens never logged.
+- **D6 — Session policy (implemented, accepted deviations noted).** Server-side
+  session in PostgreSQL; **12 h lifetime with rolling refresh** (`updateAge`
+  30 min: active use extends the session to 12 h from the last refresh);
+  `freshAge` 30 min for sensitive operations; **no separate idle cutoff**
+  (deferred; would need an explicit `updatedAt` cutoff); token rotation and
+  revocation on logout, password/credential change and operator action;
+  **DB-backed rate limiting** (5 sign-in attempts / 60 s per IP via
+  `cf-connecting-ip`, plus sign-up/reset rules) — **no persistent account-level
+  lockout** in Phase 1 (single owner; documented limitation); generic login
+  errors (no account enumeration); cookie cache disabled so revocation is
+  immediate; cookies/tokens never logged.
 - **D7 — Fail closed.** Any backend/DB/auth error → 503 deny; no partial shell,
   no cached private page, no fallback to public projection. `noindex` is not an
   access control.

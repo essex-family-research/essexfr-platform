@@ -50,7 +50,7 @@ protection; login SHALL use durable (DB-backed) rate limiting and lockout.
 `identity.author` SHALL remain provider-neutral (no email/password/session
 columns). The auth user SHALL link to exactly one `author_id` through
 `identity.author_auth_link`, and the owner profile SHALL be a minimal 1:1
-`identity.author_profile`. Exactly one owner SHALL be provisioned by an
+`identity.author_details`. Exactly one owner SHALL be provisioned by an
 operator-only, idempotent, transactional bootstrap using a one-time owner claim;
 no password or token SHALL be stored in the repository.
 

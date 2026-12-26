@@ -50,8 +50,10 @@ const PRIVATE_HEADERS: Record<string, string> = {
   "Cache-Control": "private, no-store",
   Vary: "Cookie",
   Pragma: "no-cache",
+  // Only the static menu script is allowed by its SHA-256 hash (no
+  // 'unsafe-inline' for scripts); styles remain inline by design-system rule.
   "Content-Security-Policy":
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-LuVRGmJs5/sUJqUt/rgc0ypG8BOORAkgtJ1VCzMgi28='; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 
 function jsonResponse(
@@ -193,7 +195,8 @@ async function handleLogin(request: Request, env: Env, url: URL): Promise<Respon
   if (backend.status === 200) {
     const headers = new Headers(PRIVATE_HEADERS);
     relaySetCookies(backend, headers);
-    return new Response(null, { status: 303, headers: { ...Object.fromEntries(headers), Location: "/wall" } });
+    headers.set("Location", "/wall");
+    return new Response(null, { status: 303, headers });
   }
   return renderLoginFromBackendFailure(backend.status);
 }
@@ -215,7 +218,8 @@ async function handleLogout(request: Request, env: Env): Promise<Response> {
     }
     const headers = new Headers(PRIVATE_HEADERS);
     relaySetCookies(backend, headers);
-    return new Response(null, { status: 303, headers: { ...Object.fromEntries(headers), Location: "/wall/login" } });
+    headers.set("Location", "/wall/login");
+    return new Response(null, { status: 303, headers });
   } catch {
     return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
   }

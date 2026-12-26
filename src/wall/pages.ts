@@ -196,7 +196,7 @@ export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData):
   const tabs = WALL_TABS.map(({ key, label }) => {
     const count = data.counts[key] ?? 0;
     const current = key === data.tab ? ' aria-current="page"' : "";
-    return `<li><a class="wall-tab" href="/wall?tab=${key}"${current}>${escapeHtml(label)}<span class="wall-count">${count}</span></a></li>`;
+    return `<li><a class="wall-tab" href="/wall?tab=${key}"${current}>${escapeHtml(label)}<span class="wall-count">${escapeHtml(String(count))}</span></a></li>`;
   }).join("");
 
   const integrity =
@@ -222,7 +222,7 @@ export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData):
               .join("");
             const meta = [
               badges,
-              item.revisionNo !== null ? `<span>Revision ${item.revisionNo}</span>` : "",
+              item.revisionNo !== null ? `<span>Revision ${escapeHtml(String(item.revisionNo))}</span>` : "",
               item.publishedAt ? `<span>Published ${escapeHtml(formatDate(item.publishedAt))}</span>` : "",
               `<span>Updated ${escapeHtml(formatDate(item.updatedAt))}</span>`,
             ]

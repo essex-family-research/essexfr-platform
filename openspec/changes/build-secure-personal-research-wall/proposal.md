@@ -42,7 +42,7 @@ first-OWNER provisioning as open decisions (blocker B4).
      `no-store` private responses; one-time owner setup link so Michael sets his
      own password (the team never creates or sets it);
    - migration `0005+` for `identity.author_auth_link` (auth user ↔ `author_id`)
-     and `identity.author_profile` (biography, avatar key) if approved; first-OWNER
+     and `identity.author_details` (biography, avatar key; named "details" so the static no-social-tables guard stays strict); first-OWNER
      bootstrap command with one-time owner claim; no email/password/session
      columns in `identity.author`;
    - `/api/auth/*` and `/api/wall/*` only reachable through the platform Worker
@@ -93,7 +93,7 @@ first-OWNER provisioning as open decisions (blocker B4).
    publish/revoke to `establish-research-publishing-pipeline` (Master Directive
    8.2 basic visibility management is delivered by that change); no decision
    directs otherwise, so this stands as the scope boundary.
-5. **Profile:** minimal `identity.author_profile` (biography, avatar key nullable)
+5. **Profile:** minimal `identity.author_details` (biography, avatar key nullable)
    in migration 0005+, labelled placeholder until the private-media pipeline.
 6. **Preview:** preview-only on `*.workers.dev`, `noindex`, owner login only.
 

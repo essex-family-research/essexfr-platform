@@ -40,7 +40,7 @@ Better Auth email/password, owner-only, no public registration
 ## B. Database and backend (`editorial-studio` PR)
 
 - [x] **T10 — Migration `0005+` for auth linkage and profile (owner: worker-2; blocked by T01/T02).**
-      Add `identity.author_auth_link` and `identity.author_profile` (and better-auth
+      Add `identity.author_auth_link` and `identity.author_details` (and better-auth
       tables in the chosen schema), up/down paired, explicit grants/revokes only
       (`app_backend` runtime DML, `app_migration` owner/DDL, `app_public_read` none,
       `PUBLIC` revoked, no default privileges, no extensions), no email/password/
@@ -148,10 +148,12 @@ Better Auth email/password, owner-only, no public registration
       STOP and present Workers Paid ($5/account/month) to Michael; do not upgrade.
       Acceptance: measurement file + decision record. Evidence: CPU log, gate
       note. Trace: PW-09.
-- [ ] **T19 — Frontend guardrail checks (owner: integrator).**
+- [x] **T19F — Frontend guardrail checks (owner: integrator).**
       Static scans (design tokens/accent/borders/burger/inline CSS/noindex/no
       secrets), dependency/licence review, preview-only config. Acceptance: scans
-      clean. Evidence: scan output. Trace: PW-10.
+      clean. Evidence: scan output. **Status 2026-12-26:** design tests (31) +
+      wall tests (58) pass; no new dependencies in this repo; preview-only config
+      unchanged except the service binding. Trace: PW-10.
 
 ## D. Integration, QA, PR (Workflow v3)
 

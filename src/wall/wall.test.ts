@@ -154,6 +154,9 @@ describe("wall session gate and backend binding", () => {
     expect(res.headers.get("referrer-policy")).toBe("same-origin");
     expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/);
+    expect(csp).not.toContain("script-src 'unsafe-inline'");
     const html = await res.text();
     expect(html).toContain('name="robots" content="noindex, nofollow"');
     expect(html).toContain("Welcome back, Michael Sample");
@@ -299,6 +302,28 @@ describe("wall login, logout and setup forms", () => {
     expect(calls[0].headers.get("x-internal-secret")).toBe(SECRET);
     expect(calls[0].headers.get("origin")).toBe(ORIGIN);
     expect(calls[0].body).toContain("owner@example.invalid");
+  });
+
+  it("relays every Set-Cookie header without joining or dropping any", async () => {
+    const headers = new Headers({ "content-type": "application/json" });
+    headers.append("set-cookie", "essexfr.session_token=one; Path=/; HttpOnly; Secure; SameSite=Lax");
+    headers.append("set-cookie", "essexfr.session_data=two; Path=/; HttpOnly; Secure; SameSite=Lax; Domain=evil.example");
+    const { env } = makeEnv(() => new Response(JSON.stringify({ user: { id: "u" } }), { status: 200, headers }));
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/wall/login`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
+        body: "email=owner%40example.invalid&password=synthetic-password-123",
+      }),
+      env,
+    );
+    expect(res.status).toBe(303);
+    const anyHeaders = res.headers as Headers & { getSetCookie?: () => string[] };
+    const cookies = anyHeaders.getSetCookie ? anyHeaders.getSetCookie() : [res.headers.get("set-cookie") ?? ""];
+    expect(cookies).toHaveLength(2);
+    expect(cookies[0]).toContain("essexfr.session_token=one");
+    expect(cookies[1]).toContain("essexfr.session_data=two");
+    expect(cookies.join(" ")).not.toContain("Domain=");
   });
 
   it("re-renders generic errors on bad credentials and rate limits", async () => {
