@@ -31,9 +31,18 @@ archive actions with explicit confirmations, add-revision with optimistic
 concurrency), owner-only `/wall/media/:id` proxy, and the public
 service-to-service `POST /api/research/submissions` ingress (Bearer token
 forwarded to the backend; internal secret added server-side). The safe
-markdown renderer lives in `src/research/markdown.ts`. Public blog, Muse
-credential wiring, backups, monitoring/usage capture and benchmarks are still
-later Phase 1 changes; Neon `production` remains untouched.
+markdown renderer lives in `src/research/markdown.ts`. This branch also adds the **Public Research Blog** (OpenSpec
+`build-public-research-blog`): `/blog` (hero, featured research, category chips,
+latest cards, search, pagination), `/blog/category/:slug`, `/blog/tag/:slug`,
+`/blog/:slug` reader (safe markdown, citations, reading time, taxonomy),
+`/sitemap.xml` (canonical production URLs only), `/robots.txt` (preview
+disallow) and `/media/<uuid>` (public media gateway proxy). Preview pages stay
+`noindex`; canonical/Open Graph use `https://www.essexfamilyresearch.org`.
+Phase 1 serves SSR with `Cache-Control: no-store`; CDN/static caching is gated
+on a global revocation proof at production cutover. Cards are text-only
+(no cover projection yet). Muse credential wiring, backups, monitoring/usage
+capture and benchmarks are still later Phase 1 work; Neon `production` remains
+untouched.
 
 Guardrails: this change touches no Neon resource — no writes, schema
 changes, or experimental workloads. Agents must not touch the Neon project's

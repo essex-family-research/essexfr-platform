@@ -202,3 +202,32 @@ this repository; backend + migration `0006_research_publishing` in
   `Vary: Cookie`, `noindex`; CSP script hash unchanged (no new inline scripts).
 - Not in this change: public blog SSR/CDN cache + purge, public media gateway,
   Muse credential verification/wiring, R2 public-assets pages — change 3.
+
+
+## Public research blog — 2026-12-26 (preview only)
+
+OpenSpec change `build-public-research-blog`. Preview only (`noindex`), Neon
+dev branch only.
+
+- **Backend (`editorial-studio`)**: `/api/public/articles` (pagination,
+  category/tag filter, basic title/excerpt search), `/api/public/articles/:slug`
+  (reader payload + citations + taxonomy), `/api/public/categories|tags`, and
+  `/api/public/media/:id` (images only, READY media attached to the CURRENT
+  public revision, `Cache-Control: no-store`). Public JSON endpoints read only
+  `public_read` through `PUBLIC_DATABASE_URL` (login role member of
+  `app_public_read`, no fallback; 503 when unset). All `/api/public/*` remain
+  behind the platform Service Binding + `X-Internal-Secret`.
+- **Frontend (`essexfr-platform-preview`)**: SSR `/blog`, `/blog/category/:slug`,
+  `/blog/tag/:slug`, `/blog/:slug`, `/sitemap.xml` (canonical URLs to
+  `https://www.essexfamilyresearch.org`), `/robots.txt` (preview disallow) and
+  `/media/<uuid>`. Public headers are distinct from private headers
+  (`Cache-Control: no-store`, no `private`, no `Vary: Cookie`; CSP with the
+  shared menu-script hash and `img-src 'self'`). Public backend calls forward
+  no reader cookies. Cards are text-only (no cover projection yet); inline
+  article images use the public media gateway.
+- **Revocation/caching**: the blog reads the `public_read` projection only, so
+  publish/approve-update/revoke change visibility atomically in PostgreSQL.
+  Edge/CDN caching (`caches.default`) is **not enabled** in Phase 1 because
+  Cloudflare's Cache API purge is per-datacenter; production cutover must prove
+  a global purge or per-request revocation gate before static/CDN delivery is
+  enabled (see `openspec/changes/build-public-research-blog/design.md` D5).
