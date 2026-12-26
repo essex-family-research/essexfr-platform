@@ -133,7 +133,31 @@ const authDetail = envWith(
 const anon = envWith(() => Response.json({ error: "unauthorized" }, { status: 401 }));
 const forbidden = envWith(() => Response.json({ error: "forbidden" }, { status: 403 }));
 const unavailable = envWith(() => Response.json({ error: "boom" }, { status: 500 }));
+const BLOG_DETAIL = {
+  article: {
+    articleId: "a1",
+    slug: "synthetic-public-one",
+    title: "Synthetic public research <note>",
+    excerpt: "Synthetic summary with <b>tags</b> & chars.",
+    bodyMarkdown:
+      "# Heading\n\nSome **bold** text, a [link](https://example.org/ok), a [bad](javascript:alert(1)) and <script>alert(1)</script> raw html.\n\n![Internal](/media/" +
+      "66666666-6666-4666-8666-666666666666" +
+      ") ![External](https://evil.example/x.png)",
+    authorDisplayName: "Synthetic Owner",
+    revisionId: "r1",
+    publishedAt: "2026-12-20T10:00:00.000Z",
+    updatedAt: "2026-12-21T10:00:00.000Z",
+    version: 2,
+  },
+  citations: [
+    { citationId: "cit1", sourceTitle: "Synthetic Source <One>", sourceUrl: "https://example.org/source", locator: null, ordinal: 1 },
+    { citationId: "cit2", sourceTitle: "Synthetic Source Two", sourceUrl: null, locator: "Synthetic locator", ordinal: 2 },
+  ],
+  categories: [{ id: "c1", slug: "synthetic-cat", name: "Synthetic Cat" }],
+  tags: [{ id: "t1", slug: "synthetic-tag", name: "Synthetic Tag" }],
+};
 const blog = envWith((url) => {
+  if (url.includes("/api/public/articles/synthetic-public-one")) return Response.json({ data: BLOG_DETAIL }, { status: 200 });
   if (url.includes("/api/public/articles"))
     return Response.json(
       {
@@ -157,6 +181,7 @@ const CASES: Array<[key: string, path: string, env: Env]> = [
   ["health", "/health", noBackend],
   ["community-phase1", "/community", noBackend],
   ["blog-list", "/blog", blog],
+  ["blog-article", "/blog/synthetic-public-one", blog],
   ["wall-login", "/wall/login", anon],
   ["wall-login-notice", "/wall/login?setup=ok", anon],
   ["wall-setup", "/wall/setup?token=abcdefghijklmnopqrstuvwxyz0123456789", noBackend],

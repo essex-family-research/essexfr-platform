@@ -197,7 +197,12 @@ robots return an empty body for HEAD. A HEAD test per route locks this.
   and `backdrop-filter`; the toast uses `var(--colors-ink)` + `var(--colors-on-accent)`
   + `var(--colors-accent)`. Separation is background colour only — no border or
   divider line is introduced (the existing sidebar/header separation is
-  `background: var(--colors-tile)` vs `var(--colors-bg)`).
+  `background: var(--colors-tile)` vs `var(--colors-bg)`). The only border
+  declarations in `shell-css.ts` are `border: 0` resets that remove the
+  browser's default `<button>` frame (pill toggles, burger, toast dismiss,
+  menu toggle, sample buttons) and the existing design-system secondary-button
+  outline on sample `<button class="btn btn--secondary">` elements; the
+  hygiene test whitelists exactly those.
 - Burgundy `var(--colors-accent)` stays the sole accent: active pill fill,
   active sidebar item tint/text, focus outlines, primary CTA, toast icon.
 - `prefers-reduced-motion: reduce` disables the mega-panel/toast/menu
@@ -333,9 +338,10 @@ not ported; grep-tested. Hash routing (GLB-05) — replaced by server routes.
   Rollback = set the var to `off` and redeploy.
 - Golden proof: `tests/fixtures/phase1-golden.json` holds the exact UTF-8 body
   (SHA-256 + byte length) of 19 route variants captured from main `313f043`
-  before any edit (including the full HTML of the showcase, blog list and wall
-  login); the rollback test re-renders each with `V50_SHELL=off` and asserts
-  identical status, `Location` and body hash/bytes.
+  before any edit (18 captured originally, including the full HTML of the
+  showcase, blog list and wall login; `blog-article` added from real `313f043`
+  code after QA). The rollback test re-renders every variant with
+  `V50_SHELL=off` and asserts identical status, `Location` and body hash/bytes.
 
 ## 8. CSP
 
@@ -386,7 +392,8 @@ hash `sha256-LuVRGmJs5/sUJqUt/rgc0ypG8BOORAkgtJ1VCzMgi28=`.
   `aria-live="polite"`, `aria-atomic`, `role="menu"`/`menuitem`, `aria-expanded`,
   `aria-controls` targets exist, buttons have `type`); no-mock grep over all
   non-test `src/` files and rendered pages; CSS hygiene (no colour literals in
-  shell CSS, no border/divider declarations in shell CSS, reduced-motion rule);
+  shell CSS, no border/divider declarations beyond the whitelisted `border: 0`
+  resets and secondary-button outline, reduced-motion rule);
   no `setInterval`/`innerHTML`/`eval` in the shell script; flag semantics and
   Phase 1 golden byte-equality; route/status tests for `/community*`, `/`,
   `/design-system`, `/blog*`, `/wall*` in both flag modes.

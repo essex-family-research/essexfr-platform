@@ -4,6 +4,7 @@
 // sort, people or notifications: those ship in later changes, and hidden
 // destinations emit nothing (no dead links, no mock data).
 
+import { escapeAttr, escapeHtml } from "../design/components";
 import { renderShellPage, type ShellOwner } from "../shell/shell";
 
 /** Page styles for /community: token-only, no colour literals, no borders. */
@@ -69,7 +70,7 @@ const SIGN_IN_CARD: LiveCard = {
 };
 
 function liveCard(card: LiveCard): string {
-  return `<li class="community-live-card"><h2 class="community-live-title"><a href="${card.href}">${card.label}</a></h2><p>${card.copy}</p></li>`;
+  return `<li class="community-live-card"><h2 class="community-live-title"><a href="${escapeAttr(card.href)}">${escapeHtml(card.label)}</a></h2><p>${escapeHtml(card.copy)}</p></li>`;
 }
 
 /** Community main: hero + live-links section (Sign in card only when anonymous). */
@@ -111,13 +112,17 @@ export function renderCommunityPage(options: { owner?: ShellOwner | null } = {})
   });
 }
 
-/** Shared 404 for unknown or not-yet-available /community/* destinations. */
-export function renderCommunityNotFoundPage(): string {
+/**
+ * Shared 404 for unknown or not-yet-available /community/* destinations.
+ * `currentPath` is the requested (normalised) path so the active Community
+ * pill only gets aria-current="page" when the path really is /community.
+ */
+export function renderCommunityNotFoundPage(currentPath: string = "/community"): string {
   return renderShellPage({
     title: "Page not found",
     context: "public",
     active: "community",
-    currentPath: "/community",
+    currentPath,
     main: '<section class="page-section section--bg community-hero"><div class="wrap community-hero-inner"><p class="kicker">Community</p><h1>Page not found</h1><p class="section-intro" role="status">That community page is not available.</p><div class="hero-actions"><a class="btn btn--primary" href="/community">Back to Community</a><a class="btn btn--secondary" href="/blog">Read published research</a></div></div></section>',
     extraCss: COMMUNITY_CSS,
   });

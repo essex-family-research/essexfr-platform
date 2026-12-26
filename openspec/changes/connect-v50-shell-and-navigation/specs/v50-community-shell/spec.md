@@ -67,11 +67,11 @@ The sidebar SHALL show brand to `/community`, Discover to `/community`, My resea
 - **THEN** there is no `location.hash` routing and no `hashchange` listener
 
 ### Requirement: Toast and dropdown menu components are accessible and announce once [V501-R5]
-The shell SHALL add exactly one empty toast region with `role="status"` `aria-live="polite"` `aria-atomic="true"` and SHALL never nest a live role inside a toast; existing page-level notice/alert banners are preserved as separate content. The dropdown menu component SHALL be a `role="menu"` of `role="menuitem"` links behind an `aria-haspopup="menu"` toggle. Both SHALL pass axe-core with zero violations and respect `prefers-reduced-motion`.
+The shell SHALL add exactly one empty toast region (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`) and SHALL never nest a live role inside a toast; existing page-level notice and status banners are preserved as separate content. The dropdown menu component SHALL be a `role="menu"` of `role="menuitem"` links behind an `aria-haspopup="menu"` toggle. Both SHALL pass axe-core with zero violations and respect `prefers-reduced-motion`.
 
 #### Scenario: Single toast live region
 - **WHEN** any shell page is rendered
-- **THEN** the page contains exactly one toast region, empty on load, with `role="status"` `aria-live="polite"` and `aria-atomic="true"`; the toast element inserted into it carries no role or `aria-live` attribute and the script writes no other live region; pages without a page-level notice (`/`, `/design-system`, `/community`, `/blog` list) have no other live region, while existing wall notice/alert banners and the blog error page status line are preserved unchanged as the only other live regions
+- **THEN** the page contains exactly one toast region, empty on load, with `role="status"` `aria-live="polite"` and `aria-atomic="true"`; the toast element inserted into it carries no role or `aria-live` attribute and the script writes no other live region; pages without a page-level notice (`/`, `/design-system`, `/community`, `/blog` list) have no other live region, while existing wall notice/alert banners, the blog error page status line and the `/community/*` not-found status line are preserved unchanged as the only other live regions
 
 #### Scenario: Toast sample is shown without focus theft
 - **WHEN** a sample toast trigger on `/design-system` is activated
@@ -138,11 +138,11 @@ Unauthenticated `/wall*` SHALL still redirect to `/wall/login`; blog routes, sit
 - **THEN** the `Content-Security-Policy` header contains the SHA-256 hash of the exact inline script in the response body
 
 ### Requirement: Design-system conformance [V501-R10]
-The shell SHALL use burgundy `#8b071c` as sole accent, colours only from tokens in `src/design/tokens.ts`, inline CSS, WCAG 2.2 AA, Lucide-style inline SVG icons only (no glyph icons, no copied brand assets) and the existing `/logo-wood.svg` asset. The new shell stylesheet SHALL contain no border or divider line.
+The shell SHALL use burgundy `#8b071c` as sole accent, colours only from tokens in `src/design/tokens.ts`, inline CSS, WCAG 2.2 AA, Lucide-style inline SVG icons only (no glyph icons, no copied brand assets) and the existing `/logo-wood.svg` asset. The new shell stylesheet SHALL draw no border or divider line: border declarations are limited to `border: 0` resets on `<button>` elements and the existing secondary-button outline on sample `<button class="btn btn--secondary">` elements.
 
 #### Scenario: Token and border hygiene
 - **WHEN** `src/shell/shell-css.ts` is inspected
-- **THEN** it contains no hex or rgb colour literal and no `border` declaration (existing Phase 1 button outlines in the frozen design primitives are unchanged)
+- **THEN** it contains no hex or rgb colour literal, and its only border declarations are `border: 0` resets that remove the browser's default `<button>` frame plus the existing secondary-button outline on `button.btn--secondary` (no new line is drawn; existing Phase 1 button outlines in the frozen design primitives are unchanged)
 
 #### Scenario: Icons
 - **WHEN** the rendered shell is inspected

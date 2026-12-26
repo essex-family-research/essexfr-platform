@@ -120,8 +120,7 @@ describe("public page structure", () => {
   });
 
   it("renders no menubar, menubar-account or sidebar in public context", () => {
-    // Scope to body markup: the shared design CSS carries legacy .menubar*
-    // selectors that are inert without the legacy markup.
+    // Scope to body markup (the shared style block is not shell markup).
     const body = bodyOf(html);
     expect(body).not.toContain('class="menubar"');
     expect(body).not.toContain("menubar-account");

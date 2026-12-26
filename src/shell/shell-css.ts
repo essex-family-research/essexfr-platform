@@ -620,6 +620,7 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
   align-items: center;
   min-height: 44px;
   padding: 8px 14px;
+  white-space: nowrap;
   border-radius: var(--radius-control);
   color: var(--colors-ink);
   font-family: var(--fonts-sans);

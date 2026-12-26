@@ -837,7 +837,7 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   const route = resolveCommunityRoute(segments);
   if (!route || !route.available) {
     // Unknown or declared-but-unavailable destination: shared 404 shell page.
-    return htmlResponse(renderCommunityNotFoundPage(), 404, privateHeaders(mode));
+    return htmlResponse(renderCommunityNotFoundPage(wallPath), 404, privateHeaders(mode));
   }
   // Discover: resolve the owner ONLY when a cookie was sent (no cookie = zero
   // backend calls); any backend failure renders anonymously — never a fake

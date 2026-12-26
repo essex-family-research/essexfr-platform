@@ -182,6 +182,15 @@ describe("community not-found page", () => {
     expect(notFound).toContain('content="noindex, nofollow"');
   });
 
+  it("marks the Community pill aria-current=page only when the requested path really is /community", () => {
+    const onIndex = notFound.match(/<a class="pill-item is-active" href="\/community"[^>]*>/)?.[0] ?? "";
+    expect(onIndex).toContain('aria-current="page"');
+    const deeper = renderCommunityNotFoundPage("/community/not-a-real-page");
+    const deepPill = deeper.match(/<a class="pill-item is-active" href="\/community"[^>]*>/)?.[0] ?? "";
+    expect(deepPill).toContain('aria-current="true"');
+    expect(deepPill).not.toContain('aria-current="page"');
+  });
+
   it("keeps the toast region, one script and no hidden destination names", () => {
     expect(notFound).toContain('<div class="toast-region"');
     expect(notFound.match(/<script>/g) ?? []).toHaveLength(1);
