@@ -61,6 +61,24 @@ describe("script hash and CSP", () => {
     expect(v50Csp()).not.toContain(DISCOVER_SCRIPT_HASH);
   });
 
+  it("signup-three-steps: signup script hash lists beside the shell hash on /wall/signup only", async () => {
+    const { SIGNUP_SCRIPT, SIGNUP_SCRIPT_HASH } = await import("../wall/signup-script");
+    expect(sha256Base64(SIGNUP_SCRIPT)).toBe(SIGNUP_SCRIPT_HASH);
+    const signup = v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true });
+    expect(signup).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
+        SHELL_SCRIPT_HASH +
+        "' 'sha256-" +
+        SIGNUP_SCRIPT_HASH +
+        "'; img-src 'self' https://public-media.essexfr.org; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    );
+    expect(signup.match(/sha256-/g)).toHaveLength(2);
+    expect(signup.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
+    // defaults and the login/forgot auth CSP stay single-hash
+    expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
+    expect(v50Csp([], { imgPublicMedia: true }).match(/sha256-/g)).toHaveLength(1);
+  });
+
   it("add-auth-pages: imgPublicMedia widens img-src on auth pages only; defaults stay byte-identical", () => {
     const auth = v50Csp([], { imgPublicMedia: true });
     expect(auth).toBe(

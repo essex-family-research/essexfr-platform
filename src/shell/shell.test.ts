@@ -323,6 +323,60 @@ describe("link inventory", () => {
   it("footer list links equal FOOTER_EXPLORE_LINKS + FOOTER_ABOUT_LINKS", () => {
     expect(liLinkPairs(regions.footer)).toEqual(FOOTER_LINK_PAIRS);
   });
+
+  it("SHELL-R1: public footer shows 'Join with an invitation' -> /wall/signup and no account CTA", () => {
+    const html = page({ context: "public", active: "community", currentPath: "/community" });
+    const footer = region(html, "<footer", "</footer>");
+    expect(footer).toContain('<li><a href="/wall/signup">Join with an invitation</a></li>');
+    expect(footer).not.toContain("Create free account");
+    expect(footer).not.toContain("https://essexfr.org/account");
+    expect(liLinkPairs(footer)).toEqual(FOOTER_LINK_PAIRS);
+  });
+
+  it("SHELL-R1: signed-in app pages omit 'Join with an invitation' (signed-out app pages keep it)", () => {
+    const signedIn = page({
+      context: "app",
+      active: "home",
+      currentPath: "/wall",
+      owner: { displayName: "Michael Sample" },
+    });
+    const signedInFooter = region(signedIn, "<footer", "</footer>");
+    expect(signedInFooter).not.toContain("Join with an invitation");
+    expect(signedInFooter).not.toContain('href="/wall/signup"');
+    expect(liLinkPairs(signedInFooter)).toEqual(
+      FOOTER_LINK_PAIRS.filter((pair) => pair.href !== "/wall/signup"),
+    );
+
+    const signedOut = page({ context: "app", active: "home", currentPath: "/wall", owner: null });
+    expect(region(signedOut, "<footer", "</footer>")).toContain(
+      '<li><a href="/wall/signup">Join with an invitation</a></li>',
+    );
+  });
+});
+
+describe("shell bodyClass option", () => {
+  it("omitted -> body markup is byte-identical to the default", () => {
+    const plain = page({});
+    expect(plain).toContain('<body class="site site--public">');
+    expect(page({ bodyClass: "" })).toBe(plain);
+    expect(page({ bodyClass: undefined })).toBe(plain);
+  });
+
+  it("appends an escaped extra class when provided (auth-shell)", () => {
+    const html = page({ bodyClass: "auth-shell" });
+    expect(html).toContain('<body class="site site--public auth-shell">');
+    const app = page({ context: "app", bodyClass: "auth-shell" });
+    expect(app).toContain('<body class="site site--app auth-shell">');
+  });
+
+  it("headExtra is emitted verbatim in <head> only when non-empty", () => {
+    const plain = page({});
+    expect(page({ headExtra: "" })).toBe(plain);
+    expect(page({ headExtra: undefined })).toBe(plain);
+    const extra = page({ headExtra: "<noscript><style>.x { display: block; }</style></noscript>" });
+    expect(extra).toContain("</style>\n<noscript><style>.x { display: block; }</style></noscript>\n</head>");
+    expect(plain).not.toContain("<noscript>");
+  });
 });
 
 describe("markup hygiene", () => {

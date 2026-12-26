@@ -57,6 +57,7 @@ export const COMMUNITY_HREF = "/community";
 export const WALL_HREF = "/wall";
 export const EDITOR_HREF = "/wall/articles/new";
 export const LOGIN_HREF = "/wall/login";
+export const SIGNUP_HREF = "/wall/signup";
 export const IMPORT_HREF = "/wall/import";
 
 /* ---- Header pill ---- */
@@ -152,7 +153,7 @@ export const FOOTER_ABOUT_LINKS: readonly NavLink[] = [
   { label: "Our family story", href: ABOUT_HREF },
   { label: "Blog", href: BLOG_HREF },
   { label: "Contact us", href: CONTACT_HREF },
-  { label: "Create free account", href: ACCOUNT_HREF },
+  { label: "Join with an invitation", href: SIGNUP_HREF },
 ];
 export const FOOTER_SOURCES_TEXT =
   "Parish registers, wills and land records for Essex families before 1852, researched family to family.";
@@ -246,6 +247,7 @@ export const INTERNAL_ALLOWLIST: readonly string[] = [
   WALL_HREF,
   EDITOR_HREF,
   LOGIN_HREF,
+  SIGNUP_HREF,
   IMPORT_HREF,
   "/blog",
   "/",

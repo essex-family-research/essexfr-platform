@@ -25,6 +25,7 @@ import {
   FOOTER_SOURCES_TEXT,
   LOGIN_HREF,
   LOGO_SRC,
+  SIGNUP_HREF,
   MENUBAR_ITEMS,
   MEGA_PANELS,
   SITE_NAME,
@@ -70,6 +71,17 @@ export interface ShellPageOptions {
   owner?: ShellOwner | null;
   main: string;
   extraCss?: string;
+  /**
+   * Optional extra markup inserted in <head> after the inline style (e.g. the
+   * sign-up page's <noscript><style> fallback). Omitted or empty -> head is
+   * byte-identical to the existing output.
+   */
+  headExtra?: string;
+  /**
+   * Optional extra class on <body> (e.g. "auth-shell" for the viewport-fit
+   * auth pages). Omitted or empty -> body markup is byte-identical.
+   */
+  bodyClass?: string;
   /**
    * V50-02: a second inline <script> emitted AFTER the shell script, only
    * when it is a non-empty string (e.g. the /community Discover client).
@@ -300,7 +312,14 @@ function renderHeader(options: ShellPageOptions, path: string): string {
 
 /* ---- footer (Phase 1 content, v50 shell) ---- */
 
-function renderFooterElement(): string {
+function renderFooterElement(options: ShellPageOptions): string {
+  // The invite-only sign-up link is omitted for signed-in app pages: a member
+  // who is already signed in is not invited to join. Public/signed-out pages
+  // keep the full About column (SHELL-R1).
+  const signedIn = options.context === "app" && (options.owner ?? null) !== null;
+  const aboutLinks = signedIn
+    ? FOOTER_ABOUT_LINKS.filter((link) => link.href !== SIGNUP_HREF)
+    : FOOTER_ABOUT_LINKS;
   const column = (heading: string, items: readonly NavLink[]): string => {
     const list = items
       .map(
@@ -320,7 +339,7 @@ function renderFooterElement(): string {
       )}" width="34" height="34" alt=""><span>${escapeHtml(SITE_NAME)}</span></a>
     </div>
     ${column("Explore", FOOTER_EXPLORE_LINKS)}
-    ${column("About", FOOTER_ABOUT_LINKS)}
+    ${column("About", aboutLinks)}
     <div class="footer-col">
       <h2 class="footer-heading">Sources</h2>
       <p class="footer-sources">${escapeHtml(FOOTER_SOURCES_TEXT)}</p>
@@ -377,16 +396,22 @@ export function renderShellPage(options: ShellPageOptions): string {
 ${description}<title>${escapeHtml(options.title)} — Essex Family Research</title>`;
   }
   const extraCss = options.extraCss !== undefined && options.extraCss !== "" ? `\n\n${options.extraCss}` : "";
+  const headExtra =
+    options.headExtra !== undefined && options.headExtra !== "" ? `\n${options.headExtra}` : "";
   const extraScript =
     options.extraScript !== undefined && options.extraScript !== ""
       ? `\n<script>${options.extraScript}</script>`
+      : "";
+  const extraBodyClass =
+    options.bodyClass !== undefined && options.bodyClass !== ""
+      ? ` ${escapeAttr(options.bodyClass)}`
       : "";
 
   const sidebar = options.context === "app" ? renderSidebar(options, path) : "";
   const appMain = `<div class="app-main">${renderHeader(
     options,
     path,
-  )}<main id="main">${options.main}</main>${renderFooterElement()}</div>`;
+  )}<main id="main">${options.main}</main>${renderFooterElement(options)}</div>`;
 
   return `<!doctype html>
 <html lang="en">
@@ -398,9 +423,9 @@ ${headMeta}
 ${designCss()}
 
 ${SHELL_CSS}${extraCss}
-</style>
+</style>${headExtra}
 </head>
-<body class="site site--${escapeAttr(options.context)}">
+<body class="site site--${escapeAttr(options.context)}${extraBodyClass}">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
 ${sidebar}${appMain}
