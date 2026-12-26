@@ -167,3 +167,38 @@ one-time token). Owner bootstrap (`scripts/owner-bootstrap.mjs` in
 `editorial-studio`) creates the single OWNER author and prints a one-time
 setup link; the real owner account uses Michael's own email and his own
 password. Synthetic accounts only for tests/preview verification.
+
+
+## Research publishing pipeline — 2026-12-26 (preview only)
+
+OpenSpec change `establish-research-publishing-pipeline` (master OpenSpec in
+this repository; backend + migration `0006_research_publishing` in
+`editorial-studio`). Preview only; `noindex`; Neon dev branch only.
+
+- **Backend (`editorial-studio`)** exposes `/api/research/*` behind the same
+  `X-Internal-Secret` binding gate as `/api/wall/*`: owner drafts, append-only
+  revisions with optimistic concurrency, submit-review, approve (OWNER; DRAFT
+  approval refused), citation public-approval toggles (frozen after approval),
+  publish, revoke (publication + `public_read` removed in the same
+  transaction), archive, scoped service tokens (hash-only, shown once),
+  idempotent external submissions (`draft:create` / `review:submit`; always
+  PRIVATE DRAFT; never auto-publish), and an owner-only private R2 media
+  gateway (`MEDIA_PRIVATE` → `essexfr-research-private-media`, no public URL).
+  Multi-statement flows are single SECURITY DEFINER functions because the
+  Neon HTTP driver has no interactive transactions.
+- **Frontend (`essexfr-platform-preview`)**: `/wall/articles/new` (minimal
+  markdown draft form) and `/wall/articles/:id` owner review page rendered
+  server-side through the Service Binding (browser never calls the backend
+  directly): safe markdown preview via `src/research/markdown.ts` (escapes all
+  text, fixed tag allowlist; raw HTML never echoed), citations, revision
+  history, provenance/sources/AI attribution, review history, and
+  state-appropriate action forms with same-origin CSRF checks and explicit
+  `PUBLISH`/`REVOKE` confirmations. `/wall/media/:id` proxies private media
+  for the owning owner only. `POST /api/research/submissions` is the public
+  service-to-service ingress for scoped tokens (Muse wiring is change 3).
+- Validation is server-side: markdown only (raw HTML rejected), http/https
+  URLs only, size/control limits, canonical SHA-256 content hash, stable error
+  codes. Private responses remain `Cache-Control: private, no-store`,
+  `Vary: Cookie`, `noindex`; CSP script hash unchanged (no new inline scripts).
+- Not in this change: public blog SSR/CDN cache + purge, public media gateway,
+  Muse credential verification/wiring, R2 public-assets pages — change 3.

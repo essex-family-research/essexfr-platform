@@ -23,9 +23,17 @@ the `editorial-studio` preview Worker through an `EDITORIAL_STUDIO` Service
 Binding with an `INTERNAL_BINDING_SECRET` header the Worker sets itself. The
 browser never talks to the backend directly. Every `/wall*` response is
 server-side session-gated first, `Cache-Control: private, no-store`,
-`Vary: Cookie`, `noindex` (preview only). Public blog, publishing pipeline,
-Muse integration, R2 media, backups, monitoring/usage capture and benchmarks
-are still later Phase 1 changes; Neon `production` remains untouched.
+`Vary: Cookie`, `noindex` (preview only). This branch also adds the **owner publishing/review UI** (OpenSpec
+`establish-research-publishing-pipeline`): `New draft`, `/wall/articles/:id`
+(safe markdown preview, citations with public-approval toggles, revision
+history, provenance, review history, submit-review/approve/publish/revoke/
+archive actions with explicit confirmations, add-revision with optimistic
+concurrency), owner-only `/wall/media/:id` proxy, and the public
+service-to-service `POST /api/research/submissions` ingress (Bearer token
+forwarded to the backend; internal secret added server-side). The safe
+markdown renderer lives in `src/research/markdown.ts`. Public blog, Muse
+credential wiring, backups, monitoring/usage capture and benchmarks are still
+later Phase 1 changes; Neon `production` remains untouched.
 
 Guardrails: this change touches no Neon resource — no writes, schema
 changes, or experimental workloads. Agents must not touch the Neon project's

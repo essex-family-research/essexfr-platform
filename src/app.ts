@@ -18,16 +18,24 @@ import { renderShowcasePage } from "./design/render";
 import type { Env } from "./env";
 import {
   backendConfigured,
+  callBackend,
   checkSession,
+  errorCodeOf,
+  fetchArticle,
   fetchArticles,
   parseTab,
+  proxySubmission,
+  researchCall,
   signIn,
   signOut,
   submitOwnerSetup,
 } from "./wall/backend";
 import {
+  renderArticleDetailPage,
   renderDenyPage,
   renderLoginPage,
+  renderNewDraftPage,
+  renderNotFoundPage,
   renderSetupPage,
   renderWallPage,
 } from "./wall/pages";
@@ -89,12 +97,15 @@ function isSameOriginPost(request: Request): boolean {
   }
 }
 
-async function readForm(request: Request): Promise<URLSearchParams | null> {
+async function readForm(
+  request: Request,
+  maxBytes = 8192,
+): Promise<{ form: URLSearchParams | null; tooLarge: boolean }> {
   const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
-  if (!contentType.includes("application/x-www-form-urlencoded")) return null;
+  if (!contentType.includes("application/x-www-form-urlencoded")) return { form: null, tooLarge: false };
   const text = await request.text();
-  if (text.length > 8192) return null;
-  return new URLSearchParams(text);
+  if (new TextEncoder().encode(text).length > maxBytes) return { form: null, tooLarge: true };
+  return { form: new URLSearchParams(text), tooLarge: false };
 }
 
 /** Copy backend Set-Cookie headers, stripping any Domain (cookies stay host-only). */
@@ -177,7 +188,7 @@ async function handleLogin(request: Request, env: Env, url: URL): Promise<Respon
   if (!backendConfigured(env)) {
     return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
   }
-  const form = await readForm(request);
+  const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(renderLoginPage({ error: "Enter your email and password." }), 400, PRIVATE_HEADERS);
   }
@@ -242,7 +253,7 @@ async function handleSetup(request: Request, env: Env, url: URL): Promise<Respon
   if (!backendConfigured(env)) {
     return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
   }
-  const form = await readForm(request);
+  const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(renderSetupPage({ invalidLink: true }), 400, PRIVATE_HEADERS);
   }
@@ -285,8 +296,227 @@ async function handleSetup(request: Request, env: Env, url: URL): Promise<Respon
   }
 }
 
+// ---------------------------------------------------------------------------
+// Publishing UI (owner review/preview/visibility) + external submission proxy
+// ---------------------------------------------------------------------------
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function redirectArticle(articleId: string, notice?: string | null, error?: string | null): Response {
+  const params = new URLSearchParams();
+  if (notice) params.set("notice", notice);
+  if (error) params.set("error", error);
+  const query = params.toString();
+  return redirectResponse(`/wall/articles/${articleId}${query ? `?${query}` : ""}`, 303);
+}
+
+async function gateSession(
+  env: Env,
+  request: Request,
+): Promise<{ ok: true } | { ok: false; response: Response }> {
+  if (!backendConfigured(env)) {
+    return { ok: false, response: htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS) };
+  }
+  const session = await checkSession(env, request);
+  if (session.kind === "anonymous") return { ok: false, response: redirectResponse("/wall/login", 303) };
+  if (session.kind === "forbidden") return { ok: false, response: htmlResponse(renderDenyPage("forbidden"), 403, PRIVATE_HEADERS) };
+  if (session.kind === "unavailable") return { ok: false, response: htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS) };
+  return { ok: true };
+}
+
+async function handleNewDraft(request: Request, env: Env): Promise<Response> {
+  if (request.method === "GET" || request.method === "HEAD") {
+    const gate = await gateSession(env, request);
+    if (!gate.ok) return gate.response;
+    return htmlResponse(renderNewDraftPage(), 200, PRIVATE_HEADERS);
+  }
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden"), 403, PRIVATE_HEADERS);
+  const gate = await gateSession(env, request);
+  if (!gate.ok) return gate.response;
+  const { form, tooLarge } = await readForm(request, 262144);
+  if (!form) {
+    return htmlResponse(
+      renderNewDraftPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }),
+      tooLarge ? 413 : 400,
+      PRIVATE_HEADERS,
+    );
+  }
+  const payload = {
+    slug: (form.get("slug") ?? "").trim(),
+    title: (form.get("title") ?? "").trim(),
+    excerpt: (form.get("excerpt") ?? "").trim() || undefined,
+    bodyMarkdown: form.get("bodyMarkdown") ?? "",
+  };
+  try {
+    const response = await researchCall(env, request, "POST", "/api/research/articles", payload);
+    if (response.status === 201) {
+      const body = (await response.json()) as { data: { articleId: string } };
+      return redirectArticle(body.data.articleId, "created");
+    }
+    if (response.status === 401) return redirectResponse("/wall/login", 303);
+    if (response.status === 503) return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
+    const code = await errorCodeOf(response);
+    return htmlResponse(renderNewDraftPage({ error: code, values: payload }), response.status === 422 || response.status === 409 ? 400 : 400, PRIVATE_HEADERS);
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
+  }
+}
+
+async function handleArticleDetail(request: Request, env: Env, url: URL, articleId: string): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!UUID_RE.test(articleId)) return htmlResponse(renderNotFoundPage(), 404, PRIVATE_HEADERS);
+  const gate = await gateSession(env, request);
+  if (!gate.ok) return gate.response;
+  const result = await fetchArticle(env, request, articleId);
+  if (result.status === 404) return htmlResponse(renderNotFoundPage(), 404, PRIVATE_HEADERS);
+  if (result.status === 401) return redirectResponse("/wall/login", 303);
+  if (result.status === 403) return htmlResponse(renderDenyPage("forbidden"), 403, PRIVATE_HEADERS);
+  if (result.status !== 200 || !result.article) {
+    return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
+  }
+  const notice = url.searchParams.get("notice");
+  const error = url.searchParams.get("error");
+  return htmlResponse(renderArticleDetailPage(result.article, { notice, error }), 200, PRIVATE_HEADERS);
+}
+
+async function handleArticleAction(
+  request: Request,
+  env: Env,
+  articleId: string,
+  action: string,
+  revisionId?: string,
+  citationId?: string,
+): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden"), 403, PRIVATE_HEADERS);
+  if (!UUID_RE.test(articleId) || (revisionId !== undefined && !UUID_RE.test(revisionId)) || (citationId !== undefined && !UUID_RE.test(citationId))) {
+    return htmlResponse(renderNotFoundPage(), 404, PRIVATE_HEADERS);
+  }
+  const gate = await gateSession(env, request);
+  if (!gate.ok) return gate.response;
+  const { form, tooLarge } = await readForm(request, 262144);
+  if (tooLarge) return redirectArticle(articleId, null, "payload_too_large");
+
+  let path = "";
+  let payload: unknown = undefined;
+  let notice = "";
+  if (action === "submit-review") {
+    path = `/api/research/articles/${articleId}/submit-review`;
+    notice = "submitted";
+  } else if (action === "approve" && revisionId) {
+    path = `/api/research/articles/${articleId}/revisions/${revisionId}/approve`;
+    payload = { notes: (form?.get("notes") ?? "").trim() || undefined };
+    notice = "approved";
+  } else if (action === "citation" && revisionId && citationId) {
+    const raw = form?.get("publicApproved");
+    if (raw !== "true" && raw !== "false") return redirectArticle(articleId, null, "invalid_input");
+    path = `/api/research/articles/${articleId}/revisions/${revisionId}/citations/${citationId}/approval`;
+    payload = { publicApproved: raw === "true" };
+    notice = "citation_approved";
+  } else if (action === "publish") {
+    if (form?.get("confirm") !== "PUBLISH") return redirectArticle(articleId, null, "invalid_input");
+    path = `/api/research/articles/${articleId}/publish`;
+    notice = "published";
+  } else if (action === "revoke") {
+    if (form?.get("confirm") !== "REVOKE") return redirectArticle(articleId, null, "invalid_input");
+    path = `/api/research/articles/${articleId}/revoke`;
+    notice = "revoked";
+  } else if (action === "archive") {
+    path = `/api/research/articles/${articleId}/archive`;
+    notice = "archived";
+  } else if (action === "revisions") {
+    if (!form) return redirectArticle(articleId, null, "invalid_input");
+    const expectedRaw = form.get("expectedRevisionNo");
+    const expected = expectedRaw !== null && expectedRaw !== "" ? Number(expectedRaw) : undefined;
+    path = `/api/research/articles/${articleId}/revisions`;
+    payload = {
+      title: (form.get("title") ?? "").trim(),
+      excerpt: (form.get("excerpt") ?? "").trim() || undefined,
+      bodyMarkdown: form.get("bodyMarkdown") ?? "",
+      expectedRevisionNo: Number.isInteger(expected) ? expected : undefined,
+    };
+    notice = "revision_added";
+  } else {
+    return htmlResponse(renderNotFoundPage(), 404, PRIVATE_HEADERS);
+  }
+
+  try {
+    const response = await researchCall(env, request, "POST", path, payload);
+    if (response.status >= 200 && response.status < 300) return redirectArticle(articleId, notice);
+    if (response.status === 401) return redirectResponse("/wall/login", 303);
+    if (response.status === 503) return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
+    return redirectArticle(articleId, null, await errorCodeOf(response));
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
+  }
+}
+
+async function handleWallMedia(request: Request, env: Env, mediaId: string): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!UUID_RE.test(mediaId)) return jsonResponse({ error: "not_found" }, 404, PRIVATE_HEADERS);
+  const gate = await gateSession(env, request);
+  if (!gate.ok) return gate.response;
+  try {
+    const backend = await callBackend(env, { path: `/api/research/media/${mediaId}/content`, request });
+    if (backend.status !== 200) {
+      const status = backend.status === 404 ? 404 : backend.status === 401 ? 401 : 503;
+      return jsonResponse({ error: status === 404 ? "not_found" : "unavailable" }, status, PRIVATE_HEADERS);
+    }
+    const headers = new Headers(PRIVATE_HEADERS);
+    const contentType = backend.headers.get("content-type");
+    const disposition = backend.headers.get("content-disposition");
+    const length = backend.headers.get("content-length");
+    if (contentType) headers.set("Content-Type", contentType);
+    if (disposition) headers.set("Content-Disposition", disposition);
+    if (length) headers.set("Content-Length", length);
+    headers.delete("Content-Security-Policy");
+    return new Response(backend.body, { status: 200, headers });
+  } catch {
+    return jsonResponse({ error: "unavailable" }, 503, PRIVATE_HEADERS);
+  }
+}
+
+/** Public service-to-service ingress for scoped submissions (change 3 wires Muse). */
+async function handleSubmissionProxy(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!backendConfigured(env)) return jsonResponse({ error: "unavailable" }, 503, PRIVATE_HEADERS);
+  const authorization = request.headers.get("authorization");
+  if (!authorization || !/^Bearer\s+\S+$/i.test(authorization)) {
+    return jsonResponse({ error: "unauthorized" }, 401, PRIVATE_HEADERS);
+  }
+  const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+  if (!contentType.includes("application/json")) {
+    return jsonResponse({ error: "unsupported_media_type" }, 415, PRIVATE_HEADERS);
+  }
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > 262144) {
+    return jsonResponse({ error: "payload_too_large" }, 413, PRIVATE_HEADERS);
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, PRIVATE_HEADERS);
+  }
+  try {
+    const backend = await proxySubmission(env, request, body, authorization);
+    const headers = new Headers(PRIVATE_HEADERS);
+    headers.set("Content-Type", "application/json; charset=utf-8");
+    return new Response(await backend.text(), { status: backend.status, headers });
+  } catch {
+    return jsonResponse({ error: "unavailable" }, 503, PRIVATE_HEADERS);
+  }
+}
+
 export async function handleRequest(request: Request, env: Env = {}): Promise<Response> {
   const url = new URL(request.url);
+
+  if (url.pathname === "/api/research/submissions") return handleSubmissionProxy(request, env);
 
   if (url.pathname === "/health") {
     return jsonResponse({ status: "ok", service: SERVICE_NAME }, 200, BASE_SECURITY_HEADERS);
@@ -300,6 +530,28 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   }
 
   const wallPath = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+  if (wallPath === "/wall/articles/new") return handleNewDraft(request, env);
+  if (wallPath.startsWith("/wall/articles/")) {
+    const parts = wallPath.split("/").filter(Boolean); // wall, articles, ...
+    const articleId = parts[2] ?? "";
+    if (parts.length === 3) return handleArticleDetail(request, env, url, articleId);
+    if (parts.length === 4 && parts[3] === "submit-review") return handleArticleAction(request, env, articleId, "submit-review");
+    if (parts.length === 4 && parts[3] === "publish") return handleArticleAction(request, env, articleId, "publish");
+    if (parts.length === 4 && parts[3] === "revoke") return handleArticleAction(request, env, articleId, "revoke");
+    if (parts.length === 4 && parts[3] === "archive") return handleArticleAction(request, env, articleId, "archive");
+    if (parts.length === 4 && parts[3] === "revisions") return handleArticleAction(request, env, articleId, "revisions");
+    if (parts.length === 6 && parts[3] === "revisions" && parts[5] === "approve") {
+      return handleArticleAction(request, env, articleId, "approve", parts[4]);
+    }
+    if (parts.length === 8 && parts[3] === "revisions" && parts[5] === "citations" && parts[7] === "approval") {
+      return handleArticleAction(request, env, articleId, "citation", parts[4], parts[6]);
+    }
+    return jsonResponse({ error: "not_found", service: SERVICE_NAME }, 404, PRIVATE_HEADERS);
+  }
+  if (wallPath.startsWith("/wall/media/")) {
+    const parts = wallPath.split("/").filter(Boolean);
+    if (parts.length === 3) return handleWallMedia(request, env, parts[2]);
+  }
   if (wallPath === "/wall") return handleWall(request, env, url);
   if (wallPath === "/wall/login") return handleLogin(request, env, url);
   if (wallPath === "/wall/logout") return handleLogout(request, env);

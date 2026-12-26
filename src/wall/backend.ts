@@ -22,6 +22,8 @@ export interface BackendCallOptions {
   json?: unknown;
   /** Origin the browser sent; Better Auth checks it against the trusted origin. */
   origin?: string | null;
+  /** Service-token bearer forwarded only for the public submission endpoint. */
+  authorization?: string | null;
 }
 
 const FORWARDED_REQUEST_HEADERS = [
@@ -48,9 +50,10 @@ export async function callBackend(
     }
   }
   const cookie = options.cookie ?? options.request?.headers.get("cookie") ?? null;
-  if (cookie) headers.set("cookie", cookie);
+  if (cookie && !options.authorization) headers.set("cookie", cookie);
   const origin = options.origin ?? options.request?.headers.get("origin") ?? null;
-  if (origin) headers.set("origin", origin);
+  if (origin && !options.authorization) headers.set("origin", origin);
+  if (options.authorization) headers.set("authorization", options.authorization);
   let body: string | undefined;
   if (options.json !== undefined) {
     headers.set("content-type", "application/json");
@@ -184,5 +187,106 @@ export async function submitOwnerSetup(
     path: "/api/wall/setup",
     request,
     json: input,
+  });
+}
+
+
+// ---------------------------------------------------------------------------
+// Publishing API calls (owner actions through the binding; browser never
+// calls the backend directly). Each returns the raw backend Response so the
+// caller can map status/error codes.
+// ---------------------------------------------------------------------------
+
+export interface ArticleDetail {
+  article: {
+    articleId: string;
+    slug: string;
+    status: "DRAFT" | "PENDING_REVIEW" | "PUBLISHED" | "ARCHIVED";
+    visibility: "PRIVATE" | "PUBLIC";
+    approvedRevisionId: string | null;
+    publicVersion: number;
+    createdAt: string;
+    updatedAt: string;
+  };
+  revisions: Array<{
+    revision_id: string;
+    revision_no: number;
+    title: string;
+    excerpt: string | null;
+    body_markdown: string;
+    content_hash: string;
+    private_notes: string | null;
+    created_at: string;
+  }>;
+  citations: Array<{
+    citation_id: string;
+    revision_id: string;
+    source_title: string;
+    source_url: string | null;
+    locator: string | null;
+    public_approved: boolean;
+  }>;
+  reviews: Array<{ review_id: string; revision_id: string; decision: string; notes: string | null; created_at: string }>;
+  provenance: Array<{ revision_id: string; language: string; source_metadata: unknown; ai_attribution: unknown; footnotes: string[] }>;
+  media: Array<{ media_id: string; revision_id: string; role: string; ordinal: number; content_type: string; byte_size: number; status: string; original_filename: string | null }>;
+  taxonomy: { categories: Array<{ category_id: string; slug: string; name: string }>; tags: Array<{ tag_id: string; slug: string; name: string }> };
+  publication: { article_id: string; revision_id: string; slug: string; published_at: string; updated_at: string } | null;
+}
+
+export async function researchCall(
+  env: Env,
+  request: Request,
+  method: "GET" | "POST",
+  path: string,
+  json?: unknown,
+): Promise<Response> {
+  return callBackend(env, {
+    method,
+    path,
+    request,
+    origin: method === "POST" ? new URL(request.url).origin : null,
+    json,
+  });
+}
+
+export async function fetchArticle(
+  env: Env,
+  request: Request,
+  articleId: string,
+): Promise<{ status: number; article?: ArticleDetail; errorCode?: string }> {
+  try {
+    const response = await researchCall(env, request, "GET", `/api/research/articles/${encodeURIComponent(articleId)}`);
+    if (response.status === 200) {
+      const body = (await response.json()) as { data: ArticleDetail };
+      return { status: 200, article: body.data };
+    }
+    return { status: response.status, errorCode: await errorCodeOf(response) };
+  } catch {
+    return { status: 503, errorCode: "unavailable" };
+  }
+}
+
+export async function errorCodeOf(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: { code?: string } | string };
+    if (typeof body.error === "string") return body.error;
+    return body.error?.code ?? "error";
+  } catch {
+    return "error";
+  }
+}
+
+export async function proxySubmission(
+  env: Env,
+  request: Request,
+  body: unknown,
+  authorization: string,
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/research/submissions",
+    request,
+    authorization,
+    json: body,
   });
 }
