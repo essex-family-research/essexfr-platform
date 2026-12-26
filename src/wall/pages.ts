@@ -12,7 +12,8 @@ import {
   renderMenubar,
 } from "../design/components";
 import { MENU_SCRIPT } from "../design/menu";
-import { WALL_TABS, type WallArticlesData, type WallOwnerSummary, type WallTab } from "./backend";
+import { renderMarkdown } from "../research/markdown";
+import { WALL_TABS, type ArticleDetail, type WallArticlesData, type WallOwnerSummary, type WallTab } from "./backend";
 
 const WALL_CSS = `
 .wall-hero { padding-top: clamp(40px, 6vw, 72px); }
@@ -43,8 +44,31 @@ const WALL_CSS = `
 .wall-form { max-width: 460px; display: grid; gap: 16px; }
 .wall-field { display: grid; gap: 6px; }
 .wall-field label { font-weight: 600; color: var(--colors-title); }
-.wall-field input { min-height: 48px; width: 100%; padding: 12px 14px; border: 0; border-radius: var(--radius-control); background: var(--colors-tile); color: var(--colors-ink); font: inherit; }
-.wall-field input:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 2px; background: var(--colors-surface); }
+.wall-field input, .wall-field textarea { min-height: 48px; width: 100%; padding: 12px 14px; border: 0; border-radius: var(--radius-control); background: var(--colors-tile); color: var(--colors-ink); font: inherit; }
+.wall-field textarea { min-height: 220px; resize: vertical; line-height: 1.55; }
+.wall-field input:focus-visible, .wall-field textarea:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 2px; background: var(--colors-surface); }
+.wall-actions-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 0; }
+.wall-actions-row form { margin: 0; }
+.wall-actions-row > form.wall-form { flex: 1 1 100%; }
+.wall-detail-grid { display: grid; gap: 20px; }
+.wall-panel { background: var(--colors-surface); border-radius: var(--radius-card); padding: 22px; box-shadow: var(--shadows-card); }
+.wall-panel h2 { font-size: var(--type-h3); margin-bottom: 12px; }
+.wall-panel h3 { font-size: 1.1rem; margin-bottom: 8px; }
+.wall-preview h2 { font-size: 1.5rem; margin: 20px 0 8px; }
+.wall-preview h3 { font-size: 1.25rem; margin: 18px 0 8px; }
+.wall-preview h4 { font-size: 1.1rem; margin: 16px 0 6px; }
+.wall-preview blockquote { margin: 12px 0; padding: 8px 16px; background: var(--colors-tile); border-radius: var(--radius-control); }
+.wall-preview pre { background: var(--colors-tile); padding: 12px 14px; border-radius: var(--radius-control); overflow-x: auto; }
+.wall-preview code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+.wall-preview img { border-radius: var(--radius-fig); max-width: 100%; height: auto; }
+.wall-citation { background: var(--colors-tile); border-radius: var(--radius-control); padding: 14px 16px; margin-bottom: 10px; }
+.wall-citation p { margin: 0 0 6px; }
+.wall-citation p:last-child { margin-bottom: 0; }
+.wall-muted { color: var(--colors-gray); font-size: var(--type-small); }
+.wall-inline-form { display: inline; }
+.wall-radio { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
+.wall-field .wall-radio input { width: auto; min-height: 0; }
+.wall-field input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; }
 .wall-hint { margin: 0; color: var(--colors-gray); font-size: var(--type-small); }
 .wall-form button.btn { border: 0; }
 .wall-form button.btn--secondary { border: 2px solid var(--colors-accent); }
@@ -229,7 +253,7 @@ export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData):
               .filter(Boolean)
               .join("");
             return `<li class="wall-item">
-        <h3 class="wall-item-title">${escapeHtml(item.title)}</h3>
+        <h3 class="wall-item-title"><a href="/wall/articles/${escapeAttr(item.articleId)}">${escapeHtml(item.title)}</a></h3>
         <p class="wall-item-meta">${meta}</p>
       </li>`;
           })
@@ -262,7 +286,10 @@ export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData):
 </section>
 <section class="page-section section--tile">
   <div class="wrap">
-    <h2>Your research</h2>
+    <div class="wall-actions-row" style="justify-content: space-between; margin-bottom: 20px;">
+      <h2 style="margin: 0;">Your research</h2>
+      <a class="btn btn--primary" href="/wall/articles/new">New draft</a>
+    </div>
     <nav aria-label="Research status">
       <ul class="wall-tabs">${tabs}</ul>
     </nav>
@@ -286,6 +313,336 @@ export function renderDenyPage(kind: "forbidden" | "unavailable"): string {
     <p class="kicker">Personal research wall</p>
     <h1>${escapeHtml(title)}</h1>
     <p class="section-intro" role="status">${escapeHtml(message)}</p>
+  </div>
+</section>`,
+  );
+}
+
+
+// ---------------------------------------------------------------------------
+// Publishing UI: article detail/preview/actions and new draft form
+// ---------------------------------------------------------------------------
+
+const ERROR_MESSAGES: Record<string, string> = {
+  invalid_status_transition: "That action is not allowed in the current status.",
+  article_not_approved: "Approve a revision before publishing.",
+  article_archived: "This article is archived and cannot be changed.",
+  article_must_be_revoked_first: "Revoke the public publication before archiving.",
+  public_slug_conflict: "That public slug is already in use.",
+  slug_conflict: "An article with this slug already exists.",
+  revision_conflict: "The article changed since this page was loaded. Reload and try again.",
+  approved_revision_immutable: "An approved revision cannot be changed.",
+  citation_immutable: "Citations of an approved revision cannot be changed.",
+  citation_not_found: "Citation not found.",
+  taxonomy_immutable: "Taxonomy of a public article cannot be changed.",
+  invalid_input: "Some fields are invalid. Check the form and try again.",
+  invalid_slug: "The slug must be lowercase letters, digits and single hyphens.",
+  invalid_markdown: "Raw HTML is not allowed; write markdown only.",
+  invalid_citations: "Citations are invalid.",
+  invalid_taxonomy: "Taxonomy selection is invalid.",
+  invalid_media_refs: "Media references are invalid.",
+  invalid_provenance: "Provenance data is invalid.",
+  forbidden: "You do not have permission to do that.",
+  unavailable: "The service is temporarily unavailable. Nothing was changed.",
+};
+
+export function actionErrorMessage(code: string | null | undefined): string | null {
+  if (!code) return null;
+  return ERROR_MESSAGES[code] ?? "The action could not be completed.";
+}
+
+function noticeBanner(notice?: string | null, error?: string | null): string {
+  const parts: string[] = [];
+  const noticeText = notice === "published"
+    ? "Published. Approved public content is now in the public projection."
+    : notice === "revoked"
+      ? "Revoked. The public projection was removed in the same transaction; the article is private again."
+      : notice === "approved"
+        ? "Revision approved."
+        : notice === "submitted"
+          ? "Submitted for review."
+          : notice === "archived"
+            ? "Archived."
+            : notice === "revision_added"
+              ? "New revision added. It is not public until it is approved (and the public copy updated)."
+              : notice === "citation_approved"
+                ? "Citation public-approval saved."
+                : notice === "created"
+                  ? "Draft created."
+                  : null;
+  if (noticeText) parts.push(`<p class="wall-alert" role="status">${escapeHtml(noticeText)}</p>`);
+  const errorText = actionErrorMessage(error);
+  if (errorText) parts.push(`<p class="wall-alert" role="alert"><strong>Action failed.</strong> ${escapeHtml(errorText)}</p>`);
+  return parts.join("");
+}
+
+function statusBadge(status: string): string {
+  return `<span class="wall-badge">${escapeHtml(STATUS_LABELS[status] ?? status)}</span>`;
+}
+
+function visibilityBadge(visibility: string): string {
+  return `<span class="wall-badge${visibility === "PUBLIC" ? " wall-badge--public" : ""}">${escapeHtml(visibility === "PUBLIC" ? "Public" : "Private")}</span>`;
+}
+
+function renderProvenance(prov: ArticleDetail["provenance"][number] | undefined): string {
+  if (!prov) return "";
+  const meta = prov.source_metadata && typeof prov.source_metadata === "object" ? JSON.stringify(prov.source_metadata) : "{}";
+  const ai = prov.ai_attribution && typeof prov.ai_attribution === "object" ? JSON.stringify(prov.ai_attribution) : "{}";
+  const footnotes = Array.isArray(prov.footnotes) && prov.footnotes.length > 0
+    ? `<ul>${prov.footnotes.map((f) => `<li>${escapeHtml(f)}</li>`).join("")}</ul>`
+    : `<p class="wall-muted">No footnotes recorded.</p>`;
+  return `<div class="wall-panel">
+      <h2>Sources and attribution</h2>
+      <p class="wall-muted">Language: ${escapeHtml(prov.language || "en")}</p>
+      <h3>Source metadata</h3>
+      <p class="wall-muted" style="overflow-wrap: anywhere;">${escapeHtml(meta.slice(0, 2000))}</p>
+      <h3>AI attribution</h3>
+      <p class="wall-muted" style="overflow-wrap: anywhere;">${escapeHtml(ai)}</p>
+      <h3>Footnotes</h3>
+      ${footnotes}
+    </div>`;
+}
+
+export function renderNewDraftPage(options: { error?: string; values?: { slug?: string; title?: string; excerpt?: string; bodyMarkdown?: string } } = {}): string {
+  const v = options.values ?? {};
+  const error = actionErrorMessage(options.error);
+  return renderShell(
+    "New draft",
+    `<section class="page-section section--bg wall-hero">
+  <div class="wrap wall-narrow">
+    <p class="kicker">Personal research wall</p>
+    <h1>New draft</h1>
+    <p class="section-intro">Drafts start private. Nothing is public until a revision is approved and you publish it.</p>
+    ${error ? `<p class="wall-alert" role="alert"><strong>Could not create draft.</strong> ${escapeHtml(error)}</p>` : ""}
+    <form class="wall-form" method="post" action="/wall/articles/new">
+      <div class="wall-field">
+        <label for="draft-slug">Slug</label>
+        <input id="draft-slug" name="slug" type="text" required maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*" value="${escapeAttr(v.slug ?? "")}">
+        <p class="wall-hint">Lowercase letters, digits and single hyphens, e.g. essex-will-research-note.</p>
+      </div>
+      <div class="wall-field">
+        <label for="draft-title">Title</label>
+        <input id="draft-title" name="title" type="text" required maxlength="200" value="${escapeAttr(v.title ?? "")}">
+      </div>
+      <div class="wall-field">
+        <label for="draft-excerpt">Summary (optional)</label>
+        <input id="draft-excerpt" name="excerpt" type="text" maxlength="1000" value="${escapeAttr(v.excerpt ?? "")}">
+      </div>
+      <div class="wall-field">
+        <label for="draft-body">Body (markdown)</label>
+        <textarea id="draft-body" name="bodyMarkdown" required maxlength="204800" aria-describedby="draft-body-hint">${escapeHtml(v.bodyMarkdown ?? "")}</textarea>
+        <p class="wall-hint" id="draft-body-hint">Markdown only. Raw HTML is not allowed.</p>
+      </div>
+      <div class="wall-actions-row">
+        <button class="btn btn--primary" type="submit">Create draft</button>
+        <a class="btn btn--secondary" href="/wall">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>`,
+  );
+}
+
+export function renderNotFoundPage(): string {
+  return renderShell(
+    "Not found",
+    `<section class="page-section section--bg wall-hero">
+  <div class="wrap wall-narrow">
+    <p class="kicker">Personal research wall</p>
+    <h1>Not found</h1>
+    <p class="section-intro" role="status">That article was not found.</p>
+    <div class="wall-actions-row"><a class="btn btn--secondary" href="/wall">Back to wall</a></div>
+  </div>
+</section>`,
+  );
+}
+
+export function renderArticleDetailPage(
+  detail: ArticleDetail,
+  options: { notice?: string | null; error?: string | null; ownerName?: string } = {},
+): string {
+  const { article, revisions, citations, reviews, provenance, media, taxonomy, publication } = detail;
+  const latest = revisions[0];
+  const approvedRev = revisions.find((r) => r.revision_id === article.approvedRevisionId);
+  const latestApproved = latest && latest.revision_id === article.approvedRevisionId;
+  const latestCitations = citations.filter((c) => c.revision_id === latest?.revision_id);
+  const latestProv = provenance.find((p) => p.revision_id === latest?.revision_id);
+  const latestMedia = media.filter((m) => m.revision_id === latest?.revision_id);
+  const previewHtml = latest ? renderMarkdown(latest.body_markdown) : "";
+
+  const citationRows = latestCitations.length > 0
+    ? latestCitations
+        .map((c) => {
+          const link = c.source_url
+            ? `<a href="${escapeAttr(c.source_url)}" rel="noopener noreferrer">${escapeHtml(c.source_url)}</a>`
+            : "";
+          const toggle = latestApproved
+            ? `<p class="wall-muted">Approved with the revision; citations are now immutable.</p>`
+            : `<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/revisions/${escapeAttr(latest!.revision_id)}/citations/${escapeAttr(c.citation_id)}/approval">
+                 <input type="hidden" name="publicApproved" value="${c.public_approved ? "false" : "true"}">
+                 <button class="btn btn--secondary" type="submit">${c.public_approved ? "Exclude from public" : "Approve for public"}</button>
+               </form>`;
+          return `<div class="wall-citation">
+            <p><strong>${escapeHtml(c.source_title)}</strong></p>
+            ${c.locator ? `<p class="wall-muted">Locator: ${escapeHtml(c.locator)}</p>` : ""}
+            ${link ? `<p class="wall-muted" style="overflow-wrap: anywhere;">${link}</p>` : ""}
+            <p>${c.public_approved ? '<span class="wall-badge wall-badge--public">Public approved</span>' : '<span class="wall-badge">Private until approved</span>'}</p>
+            ${toggle}
+          </div>`;
+        })
+        .join("")
+    : `<p class="wall-muted">No citations on the latest revision.</p>`;
+
+  const actionForms: string[] = [];
+  if (article.status === "DRAFT") {
+    actionForms.push(`<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/submit-review">
+        <button class="btn btn--secondary" type="submit">Submit for review</button>
+      </form>`);
+  }
+  if (latest && !latestApproved && (article.status === "PENDING_REVIEW" || article.status === "PUBLISHED")) {
+    actionForms.push(`<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/revisions/${escapeAttr(latest.revision_id)}/approve" class="wall-form" style="max-width: 520px; margin-top: 12px;">
+        <div class="wall-field">
+          <label for="review-notes">Review notes (optional)</label>
+          <input id="review-notes" name="notes" type="text" maxlength="2000">
+        </div>
+        <div><button class="btn btn--primary" type="submit">Approve revision ${escapeHtml(String(latest.revision_no))}</button></div>
+      </form>`);
+  }
+  if (article.status === "PUBLISHED" && article.visibility === "PRIVATE" && article.approvedRevisionId) {
+    actionForms.push(`<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/publish" class="wall-form" style="max-width: 520px; margin-top: 12px;">
+        <div class="wall-field">
+          <label class="wall-radio"><input type="checkbox" name="confirm" value="PUBLISH" required> I confirm this approved revision should be public.</label>
+        </div>
+        <div><button class="btn btn--primary" type="submit">Publish public</button></div>
+      </form>`);
+  }
+  if (article.visibility === "PUBLIC") {
+    actionForms.push(`<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/revoke" class="wall-form" style="max-width: 520px; margin-top: 12px;">
+        <div class="wall-field">
+          <label class="wall-radio"><input type="checkbox" name="confirm" value="REVOKE" required> I confirm this article should be removed from public.</label>
+        </div>
+        <div><button class="btn btn--secondary" type="submit">Revoke to private</button></div>
+      </form>`);
+  }
+  if (article.status !== "ARCHIVED" && article.visibility === "PRIVATE") {
+    actionForms.push(`<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/archive" style="margin-top: 12px;">
+        <button class="btn btn--secondary" type="submit">Archive</button>
+      </form>`);
+  }
+
+  const revisionForm = article.status !== "ARCHIVED"
+    ? `<div class="wall-panel">
+        <h2>Add a revision</h2>
+        <p class="wall-muted">A new revision never changes the approved/public version until you approve it. Revision numbers are immutable.</p>
+        <form class="wall-form" method="post" action="/wall/articles/${escapeAttr(article.articleId)}/revisions" style="max-width: none;">
+          <input type="hidden" name="expectedRevisionNo" value="${escapeHtml(String(latest?.revision_no ?? 0))}">
+          <div class="wall-field">
+            <label for="rev-title">Revision title</label>
+            <input id="rev-title" name="title" type="text" required maxlength="200" value="${escapeAttr(latest?.title ?? "")}">
+          </div>
+          <div class="wall-field">
+            <label for="rev-excerpt">Summary (optional)</label>
+            <input id="rev-excerpt" name="excerpt" type="text" maxlength="1000" value="${escapeAttr(latest?.excerpt ?? "")}">
+          </div>
+          <div class="wall-field">
+            <label for="rev-body">Revision body (markdown)</label>
+            <textarea id="rev-body" name="bodyMarkdown" required maxlength="204800">${escapeHtml(latest?.body_markdown ?? "")}</textarea>
+            <p class="wall-hint">Markdown only. Raw HTML is not allowed.</p>
+          </div>
+          <div><button class="btn btn--primary" type="submit">Add revision</button></div>
+        </form>
+      </div>`
+    : `<div class="wall-panel"><h2>Archived</h2><p class="wall-muted">Archived articles cannot receive new revisions.</p></div>`;
+
+  const revisionRows = revisions
+    .map((r) => {
+      const isApproved = r.revision_id === article.approvedRevisionId;
+      return `<li class="wall-item">
+        <h3 class="wall-item-title">Revision ${escapeHtml(String(r.revision_no))}: ${escapeHtml(r.title)}</h3>
+        <p class="wall-item-meta">
+          ${isApproved ? '<span class="wall-badge wall-badge--public">Approved</span>' : '<span class="wall-badge">Not approved</span>'}
+          <span>Created ${escapeHtml(formatDate(r.created_at))}</span>
+        </p>
+      </li>`;
+    })
+    .join("");
+
+  const mediaRows = latestMedia.length > 0
+    ? `<div class="wall-panel">
+        <h2>Media on the latest revision</h2>
+        <ul>${latestMedia
+          .map((m) => `<li>${escapeHtml(m.role)} · ${escapeHtml(m.content_type)} · ${escapeHtml(String(m.byte_size))} bytes · <a href="/wall/media/${escapeAttr(m.media_id)}">owner-only media</a></li>`)
+          .join("")}</ul>
+        <p class="wall-muted">Private media is served only through the authorized owner gateway; there is no public URL.</p>
+      </div>`
+    : "";
+
+  const publishedInfo = publication
+    ? `<p class="wall-muted">Public since ${escapeHtml(formatDate(publication.published_at))} at slug <code>${escapeHtml(publication.slug)}</code> (public version ${escapeHtml(String(article.publicVersion))}).</p>`
+    : `<p class="wall-muted">Not currently public (public version ${escapeHtml(String(article.publicVersion))}).</p>`;
+
+  const taxonomyText = [...taxonomy.categories.map((c) => c.name), ...taxonomy.tags.map((t) => t.name)];
+  const reviewRows = reviews.length > 0
+    ? `<ul>${reviews
+        .map((r) => `<li>${escapeHtml(r.decision)} on ${escapeHtml(formatDate(r.created_at))}${r.notes ? ` — ${escapeHtml(r.notes)}` : ""}</li>`)
+        .join("")}</ul>`
+    : `<p class="wall-muted">No review decisions recorded yet.</p>`;
+
+  return renderShell(
+    `Article — ${latest?.title ?? article.slug}`,
+    `<section class="page-section section--bg wall-hero">
+  <div class="wrap">
+    <p class="kicker">Personal research wall · owner review</p>
+    <h1>${escapeHtml(latest?.title ?? article.slug)}</h1>
+    <p class="wall-item-meta" style="margin-bottom: 12px;">
+      ${statusBadge(article.status)} ${visibilityBadge(article.visibility)}
+      <span>Slug <code>${escapeHtml(article.slug)}</code></span>
+      <span>Updated ${escapeHtml(formatDate(article.updatedAt))}</span>
+    </p>
+    ${noticeBanner(options.notice, options.error)}
+    <div class="wall-actions-row" style="margin-top: 0;">
+      <a class="btn btn--secondary" href="/wall">Back to wall</a>
+    </div>
+  </div>
+</section>
+<section class="page-section section--tile">
+  <div class="wrap wall-detail-grid">
+    <div class="wall-panel">
+      <h2>Owner actions</h2>
+      ${publishedInfo}
+      ${actionForms.length > 0 ? `<div class="wall-actions-row">${actionForms.join("")}</div>` : '<p class="wall-muted">No status actions are available.</p>'}
+      ${article.visibility === "PUBLIC" ? '<p class="wall-muted">Public→Private revocation removes the public projection in the same database transaction (fail-closed); public delivery copies are handled by the public blog change.</p>' : ""}
+    </div>
+
+    <div class="wall-panel">
+      <h2>Preview ${latestApproved ? "(approved revision)" : "(latest revision — not approved)"}</h2>
+      <p class="wall-muted">Safe server-rendered preview. Raw HTML cannot pass; markdown only.</p>
+      <div class="wall-preview">${previewHtml}</div>
+      ${latest?.private_notes ? `<h3>Owner private notes</h3><p class="wall-muted">${escapeHtml(latest.private_notes)}</p>` : ""}
+    </div>
+
+    <div class="wall-panel">
+      <h2>Citations on the latest revision</h2>
+      <p class="wall-muted">Only approved citations are projected publicly. Citations freeze once the revision is approved.</p>
+      ${citationRows}
+    </div>
+
+    ${renderProvenance(latestProv)}
+
+    <div class="wall-panel">
+      <h2>Revision history</h2>
+      <ul class="wall-list">${revisionRows}</ul>
+    </div>
+
+    ${revisionForm}
+    ${mediaRows}
+
+    <div class="wall-panel">
+      <h2>Taxonomy</h2>
+      ${taxonomyText.length > 0 ? `<p>${taxonomyText.map((t) => `<span class="wall-badge" style="margin-right: 6px;">${escapeHtml(t)}</span>`).join("")}</p>` : '<p class="wall-muted">No categories or tags assigned.</p>'}
+      <h2 style="margin-top: 18px;">Review history</h2>
+      ${reviewRows}
+    </div>
   </div>
 </section>`,
   );
