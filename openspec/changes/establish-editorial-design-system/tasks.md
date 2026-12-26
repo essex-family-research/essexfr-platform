@@ -40,18 +40,22 @@ See the integrator report for the exact blocker and what to re-run.
       name/main/compatibility_date/workers_dev unchanged; no routes or
       custom domains. Wrangler dry-run evidence pending — shell blocked)
 - [x] **T03** Add `_headers` setting cache control for
-      `/logo-wood.svg` (explicit `Cache-Control` for the SVG asset) and
-      `X-Robots-Tag: noindex` for `/` and `/design-system`.
-      Acceptance: header rules cover exactly the logo cache and the two
-      noindex pages; no rule affects other routes.
+      `/logo-wood.svg` (explicit `Cache-Control` for the SVG asset).
+      `X-Robots-Tag: noindex` for `/` and `/design-system` is owned by the
+      Worker response headers (`src/index.ts`), not by `_headers`
+      (static-asset rules do not apply to Worker-generated HTML).
+      Acceptance: header rules cover exactly the logo cache; no rule
+      affects other routes; both HTML routes emit
+      `X-Robots-Tag: noindex` from the Worker.
       Evidence: `evidence/editorial-design-system/t03-headers-file.txt`
-      (integrator note 2026-12-25: `public/_headers` contains exactly
-      three rules — logo `Cache-Control: public, max-age=86400, immutable`
-      + `X-Content-Type-Options: nosniff`, and `X-Robots-Tag: noindex` for
-      `/` and `/design-system`; the Worker additionally emits
-      `X-Robots-Tag` on both HTML routes (src/index.ts). Runtime
-      application of `_headers` on Workers assets is unverified pending
-      the wrangler dry-run/live evidence)
+      (integrator note 2026-12-25: `public/_headers` contains exactly one
+      rule — logo `Cache-Control: public, max-age=86400, immutable` +
+      `X-Content-Type-Options: nosniff`. The `X-Robots-Tag: noindex` rules
+      for `/` and `/design-system` were removed in QA repair round 2 as
+      inert: those routes are Worker-generated HTML and `_headers` applies
+      only to static assets, so the Worker response headers (src/index.ts)
+      own noindex. Runtime application of `_headers` on Workers assets is
+      unverified pending the wrangler dry-run/live evidence)
 - [x] **T04** Place the logo byte-for-byte verbatim at
       `public/logo-wood.svg` (no edit, recolour, or inline).
       Acceptance: sha-256 of the committed file matches the source asset
@@ -125,7 +129,8 @@ See the integrator report for the exact blocker and what to re-run.
       [DS-15]).
       Acceptance: variant styles derive from tokens; size and focus
       assertions pass; outline variant is the excepted border (design D4).
-      Evidence: `evidence/editorial-design-system/t32-a11y.json`
+      Evidence: (axe evidence pending T32; unit + Playwright evidence in
+      workspace `essexfr-design-system-2026-12-25/measurements`)
 - [x] **T14** Card: background-only surface, sample-labelled content
       slot, no border/shadow-line (spec [DS-10]).
       Acceptance: component test + screenshot show background-only
@@ -140,7 +145,8 @@ See the integrator report for the exact blocker and what to re-run.
       current item, text-glyph separators (`/`), never borders (spec
       [DS-12]).
       Acceptance: component test + axe pass.
-      Evidence: `evidence/editorial-design-system/t32-a11y.json`
+      Evidence: (axe evidence pending T32; unit + Playwright evidence in
+      workspace `essexfr-design-system-2026-12-25/measurements`)
 - [x] **T17** Footer: background-only (no top border/divider), text uses
       the footer contrast tokens, required links present (spec [DS-13],
       [DS-14]).
@@ -191,7 +197,8 @@ See the integrator report for the exact blocker and what to re-run.
       nav/main/footer landmarks, heading order (supports spec [DS-17]).
       Acceptance: landmark and skip-link checks pass in the axe run
       (T32); keyboard traversal reaches all interactive elements.
-      Evidence: `evidence/editorial-design-system/t32-a11y.json`
+      Evidence: (axe evidence pending T32; unit + Playwright evidence in
+      workspace `essexfr-design-system-2026-12-25/measurements`)
 
 ## F. Local gates (all must pass before the PR)
 
@@ -234,6 +241,9 @@ See the integrator report for the exact blocker and what to re-run.
       `/design-system`; dependency + licence entry recorded.
       Evidence: `evidence/editorial-design-system/t31-shots/` (desktop.png,
       tablet.png, mobile.png, burger-open.png, focus-dark.png)
+      (integrator note 2026-12-25: Playwright run from workspace tooling
+      outside the repo, no repo dependency added, THIRD_PARTY_NOTICES
+      unchanged)
 - [ ] **T32** Automated accessibility scan (axe-core via Playwright) on
       both showcase pages plus keyboard traversal: zero WCAG 2.2 AA
       violations; focus never obscured; target sizes pass (spec [DS-17]).

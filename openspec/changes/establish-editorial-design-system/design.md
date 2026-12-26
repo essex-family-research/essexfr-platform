@@ -109,7 +109,7 @@ repository root.
 | [DS-03] burgundy sole accent | No blue accent; accent resolves to `#8b071c` | T05, T06 | `tokens.test.ts` colour assertions | `evidence/editorial-design-system/t06-tokens-tests.txt` |
 | [DS-04] background-only distinction | No border/divider in rendered CSS; sections differ by background | T10–T17 | component no-border tests + screenshot review | `evidence/editorial-design-system/t31-shots/` |
 | [DS-05] logo verbatim | `/logo-wood.svg` 200, bytes unchanged, cache header present | T03, T04, T39 | sha-256 check + post-merge curl | `evidence/editorial-design-system/t04-logo-sha256.txt`, `t39-post-merge-qa.txt` |
-| [DS-06] absolute menubar URLs | Exact seven hrefs present | T11 | `nav.test.ts` href assertions | `evidence/editorial-design-system/t27-test.txt` |
+| [DS-06] absolute menubar URLs | Exact seven hrefs present | T11 | `components.test.ts` href assertions | `evidence/editorial-design-system/t27-test.txt` |
 | [DS-07] header/menubar rendering | Desktop shows all items; header background-only | T10, T11 | Playwright desktop screenshot | `evidence/editorial-design-system/t31-shots/desktop.png` |
 | [DS-08] burger behaviour | Toggle, Escape, focus return, keyboard open | T12 | Playwright burger spec | `evidence/editorial-design-system/t31-shots/burger-open.png` |
 | [DS-09] buttons | Variants, focus visible, target size | T13 | Playwright + axe target-size rule | `evidence/editorial-design-system/t32-a11y.json` |

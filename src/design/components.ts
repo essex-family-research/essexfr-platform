@@ -279,13 +279,14 @@ p { margin: 0 0 1em; }
   outline-offset: 3px;
 }
 
-/* White focus outline on burgundy fills (drawn inside the fill so it
-   stays visible against near-white page bands). The account pill is an
-   outline control by default, so it keeps the global burgundy outline. */
+/* Dual focus indicator on burgundy fills (design D8): the global
+   :focus-visible outline above stays as the outer accent outline, and the
+   fill adds an inner white ring via inset box-shadow — both visible at
+   once, never one replacing the other. The account pill is an outline
+   control by default, so it keeps the global burgundy outline alone. */
 .skip-link:focus-visible,
 .btn--primary:focus-visible {
-  outline: 2px solid var(--colors-on-accent);
-  outline-offset: -6px;
+  box-shadow: inset 0 0 0 2px var(--colors-on-accent);
 }
 
 .skip-link {
@@ -790,6 +791,11 @@ p { margin: 0 0 1em; }
   border-radius: var(--radius-card);
 }
 
+/* Card title links cover the whole card via the ::after hit area, so the
+   anchor's own outline would only ring the inline text. It is replaced,
+   not removed: the same outer accent outline (global focus style) is drawn
+   on the card-sized ::after surface — that surface outline is the focus
+   indicator for this control. */
 .card-title a:focus-visible {
   outline: none;
 }

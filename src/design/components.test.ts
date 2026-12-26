@@ -175,6 +175,34 @@ describe("stylesheet rules", () => {
     expect(css).toContain("border: 1px solid color-mix(in srgb, var(--colors-accent) 45%, transparent)");
   });
 
+  it("shows both focus indicators on burgundy fills (outer accent outline + inner white ring)", () => {
+    const global = ruleBlocks(css).find((block) => block.selector === ":focus-visible");
+    expect(global?.body).toContain("outline: 2px solid var(--colors-accent)");
+
+    const fills = ruleBlocks(css).find((block) =>
+      block.selector.includes(".btn--primary:focus-visible"),
+    );
+    expect(fills?.selector).toContain(".skip-link:focus-visible");
+    // Inner white ring drawn inside the fill.
+    expect(fills?.body).toContain("box-shadow: inset 0 0 0 2px var(--colors-on-accent)");
+    // The global outer outline must survive: no outline override here.
+    expect(fills?.body).not.toMatch(/outline(?:-offset)?\s*:/);
+  });
+
+  it("keeps a visible outer accent outline on the card title focus surface", () => {
+    const anchor = ruleBlocks(css).find(
+      (block) => block.selector.trim() === ".card-title a:focus-visible",
+    );
+    // outline:none on the inline anchor is only legal with the ::after replacement.
+    expect(anchor?.body).toContain("outline: none");
+
+    const surface = ruleBlocks(css).find((block) =>
+      block.selector.includes(".card-title a:focus-visible::after"),
+    );
+    expect(surface?.body).toContain("outline: 2px solid var(--colors-accent)");
+    expect(surface?.body).toContain("outline-offset: 3px");
+  });
+
   it("keeps the mobile panel opaque and out of the tab order when closed", () => {
     expect(css).toContain("visibility: hidden");
     expect(css).toContain("visibility: visible");
