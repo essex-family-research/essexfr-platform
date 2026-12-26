@@ -25,7 +25,7 @@ Sol plan (`muse/plan.md`), DeepSeek V4 Pro cross-check
 |---|---|---|---|---|
 | PM-01 manual import fallback | owner import → PRIVATE DRAFT; submitForReview → PENDING_REVIEW; forced PRIVATE; never published; CSRF/auth gates | T10,T12,T13 | `tests/database/muse-import.test.ts`; `src/wall/import.test.ts` | `muse/evidence/db-tests-muse.log`, `local-gates-*.log` |
 | PM-02 idempotency & conflict | retry same id+hash → deduplicated same article; different content → 409 | T10,T11 | `muse-import.test.ts` | same |
-| PM-03 scoped service identity & token lifecycle | create/list/revoke/rotate, scopes, expiry, revoked 401 (verified synthetic) | T11,T14 | publishing integration tests + preview smoke | `muse/evidence/preview-smoke-muse.log` |
+| PM-03 scoped service identity & token lifecycle | create/list/revoke/rotate, scopes, expiry, revoked 401 (verified synthetic) | T11,T14 | publishing integration tests (`publishing.test.ts`, synthetic tokens) | `muse/evidence/db-tests-muse.log` (deployed preview smoke runs post-merge, T22) |
 | PM-04 untrusted sources | malicious text stored inert, raw HTML rejected, no server-side fetch, audit metadata only | T10,T11 | `muse-import.test.ts` (injection text, audit metadata) | `db-tests-muse.log` |
 | PM-05 RAG public boundary | docs contract: public canonical only, no private ingest, refresh on publish/revoke | T14 | review + public API/sitemap tests (blog change) | `docs/muse-integration.md` |
 | PM-06 capability honesty & rollback | live Muse E2E marked BLOCKED; rollback documented | T14 | review | `docs/muse-integration.md`, progress |

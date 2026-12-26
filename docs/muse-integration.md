@@ -97,8 +97,17 @@ Rules enforced by the backend:
 - **Idempotency:** same issuer + external id + same content → the existing
   article is returned with `deduplicated: true` (200). Same id with different
   content → 409 `submission_conflict`. The content hash is computed
-  server-side; a supplied `contentHash` must match (422
-  `content_hash_mismatch`).
+  server-side; `contentHash` is optional and integrators should **omit it** —
+  if supplied it must match (422 `content_hash_mismatch`). For reference the
+  canonical digest is SHA-256 of sorted-key JSON over:
+  `externalSubmissionId, title, summary, body, format ("markdown"), language,
+  citations, taxonomy {categoryIds, tagIds}, sourceMetadata, aiAttribution,
+  footnotes, mediaRefs, requestedVisibility` (for manual import the effective
+  `requestedVisibility` is always `"PRIVATE"`).
+- **Promoting a draft to review on retry:** `submitForReview` is not part of
+  the canonical hash; re-submitting the same id and content with
+  `submitForReview: true` moves the existing private DRAFT to PENDING_REVIEW
+  (and writes the `article.pending_review` audit row).
 - **Always PRIVATE:** the result is a PRIVATE `DRAFT`, or PRIVATE
   `PENDING_REVIEW` when `submitForReview: true` (requires `review:submit`).
   `requestedVisibility: "PUBLIC"` is accepted but ignored; the response

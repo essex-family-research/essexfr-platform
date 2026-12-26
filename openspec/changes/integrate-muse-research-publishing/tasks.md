@@ -35,7 +35,7 @@ and `~/Developer/phase1-2026-12-25/muse/evidence/`.
       256 KiB cap, contract JSON or minimal fields, escaped error/payload echo,
       success redirect to article detail; "Import from Muse" link on Wall.
       Trace: PM-01, PM-04.
-- [x] **T13 — Platform tests.** `src/wall/import.test.ts` (7 tests: gate,
+- [x] **T13 — Platform tests.** `src/wall/import.test.ts` (6 tests: gate,
       cross-origin, JSON import, minimal fields, invalid JSON/escaped payload,
       conflict/5xx mapping, oversize 413); 109 platform tests pass. Trace: PM-01, PM-02.
 - [x] **T14 — Integration docs + OpenSpec.** `docs/muse-integration.md`

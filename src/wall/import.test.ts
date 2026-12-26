@@ -178,7 +178,7 @@ describe("owner manual import UI (/wall/import)", () => {
       postImport(new URLSearchParams({ payload: JSON.stringify({ externalSubmissionId: "x", title: "T", body: "B", format: "markdown" }) }).toString()),
       conflictEnv.env,
     );
-    expect(conflict.status).toBe(400);
+    expect(conflict.status).toBe(409);
     expect(await conflict.text()).toContain("already used with different content");
 
     const downEnv = makeEnv((call) => sessionOk(call) ?? new Response("err", { status: 500 }));

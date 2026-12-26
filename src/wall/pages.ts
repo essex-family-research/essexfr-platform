@@ -702,7 +702,7 @@ export function renderImportPage(options: {
       <div class="wall-field">
         <label for="import-payload">Muse export JSON (optional if you fill the fields below)</label>
         <textarea id="import-payload" name="payload" maxlength="262144" spellcheck="false" aria-describedby="import-payload-hint">${escapeHtml(options.payload ?? "")}</textarea>
-        <p class="wall-hint" id="import-payload-hint">Accepted fields: externalSubmissionId, idempotencyKey, title, summary, body (markdown), format "markdown", citations, sourceMetadata, footnotes, aiAttribution, requestedVisibility, submitForReview. Example shape: <code>${escapeHtml(example.replace(/\n/g, " ").slice(0, 220))}…</code></p>
+        <p class="wall-hint" id="import-payload-hint">Accepted fields: externalSubmissionId, idempotencyKey, title, summary, body (markdown), format "markdown", language, taxonomy {categoryIds, tagIds}, citations, sourceMetadata, footnotes, aiAttribution, mediaRefs, requestedVisibility, submitForReview (full contract: docs/muse-integration.md §3). Example shape: <code>${escapeHtml(example.replace(/\n/g, " ").slice(0, 220))}…</code></p>
       </div>
       <div class="wall-field">
         <label for="import-external-id">External submission id (if not using JSON)</label>

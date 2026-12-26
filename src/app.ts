@@ -592,7 +592,7 @@ async function handleImport(request: Request, env: Env): Promise<Response> {
     const code = await errorCodeOf(response);
     return htmlResponse(
       renderImportPage({ error: code, payload: payloadRaw.slice(0, 8000), values: fields }),
-      response.status === 409 || response.status === 422 ? 400 : 400,
+      response.status === 409 ? 409 : 400,
       PRIVATE_HEADERS,
     );
   } catch {
