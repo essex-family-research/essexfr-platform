@@ -10,7 +10,7 @@ import { escapeAttr, escapeHtml } from "../design/components";
 import { renderMarkdown } from "../research/markdown";
 import { legacyDesignCss, renderLegacyDocument } from "../shell/legacy";
 import { renderShellPage, type ShellMode, type ShellOwner } from "../shell/shell";
-import { WALL_TABS, type ArticleDetail, type WallArticlesData, type WallOwnerSummary, type WallTab } from "./backend";
+import { WALL_TABS, type ArticleDetail, type WallArticle, type WallArticlesData, type WallOwnerSummary, type WallSummary, type WallTab } from "./backend";
 
 const WALL_CSS = `
 .wall-hero { padding-top: clamp(40px, 6vw, 72px); }
@@ -94,6 +94,8 @@ interface WallDocumentOptions {
   context: "public" | "app";
   owner?: ShellOwner | null;
   currentPath: string;
+  /** Optional page-specific stylesheet appended after WALL_CSS. */
+  extraCss?: string;
 }
 
 /**
@@ -102,14 +104,16 @@ interface WallDocumentOptions {
  *   renderLegacyDocument (no menubarCurrent — Phase 1 wall never set one).
  * - v50 (default): renderShellPage with the Community pill active; the sidebar
  *   (app context) and profile chip come from the shell.
+ * Existing callers pass no extraCss, so their output stays byte-identical.
  */
 function renderWallDocument(options: WallDocumentOptions): string {
+  const extraCss = options.extraCss ? `\n${options.extraCss}` : "";
   if (options.mode === "legacy") {
     return renderLegacyDocument({
       headHtml: `<meta name="robots" content="noindex, nofollow">\n<title>${escapeHtml(
         options.title,
       )} — Essex Family Research</title>`,
-      css: `${legacyDesignCss()}\n${WALL_CSS}`,
+      css: `${legacyDesignCss()}\n${WALL_CSS}${extraCss}`,
       main: options.main,
     });
   }
@@ -120,7 +124,7 @@ function renderWallDocument(options: WallDocumentOptions): string {
     currentPath: options.currentPath,
     owner: options.owner ?? null,
     main: options.main,
-    extraCss: WALL_CSS,
+    extraCss: `${WALL_CSS}${extraCss}`,
   });
 }
 
@@ -351,6 +355,245 @@ export function renderWallPage(
     </nav>
     ${integrity}
     ${items}
+  </div>
+</section>`,
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// V50-02 owner "My research" dashboard (spec V502-R10, design §4.4/§4.5)
+// ---------------------------------------------------------------------------
+
+/**
+ * Dashboard-only stylesheet: token-only (no colour literals of any kind),
+ * separation by flat background bands only (zero border declarations —
+ * border-radius is allowed), transition-only motion, no cream band, and
+ * larger type / 44px+ targets for older researchers.
+ */
+export const WALL_DASHBOARD_CSS = `
+.wall-dash-toolbar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin: 0 0 26px; }
+.wall-dash-tabs { flex: 1 1 320px; min-width: 0; }
+.wall-dash-tabs .wall-tabs { flex-wrap: wrap; margin: 0; }
+.wall-write { flex: none; }
+.wall-write svg { flex: none; }
+.wall-stats { list-style: none; margin: 0 0 28px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.wall-stat { display: flex; flex-direction: column; gap: 6px; min-height: 104px; padding: 20px 22px; border-radius: var(--radius-card); background: var(--colors-surface); color: var(--colors-ink); text-decoration: none; box-shadow: var(--shadows-card); transition: background-color var(--motion-durations-fast) var(--motion-easing-standard), color var(--motion-durations-fast) var(--motion-easing-standard); }
+.wall-stat:hover { background: var(--colors-tile); color: var(--colors-accent); }
+.wall-stat-value { font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.1; color: var(--colors-title); }
+.wall-stat-label { font-size: 1.0625rem; font-weight: 600; color: var(--colors-gray); }
+.wall-dash-tabs .wall-tab { min-height: 46px; font-size: 1rem; }
+.wall-dash-head { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin: 0 0 22px; }
+.wall-dash-head h2 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2rem); }
+.wall-viewall { display: inline-flex; align-items: center; min-height: 44px; font-size: 1.0625rem; font-weight: 600; text-decoration: none; }
+.wall-viewall:hover { color: var(--colors-accent); }
+.wall-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.wall-card { margin: 0; min-width: 0; }
+.wall-mcard { display: flex; flex-direction: column; height: 100%; background: var(--colors-surface); border-radius: var(--radius-card); box-shadow: var(--shadows-card); overflow: hidden; }
+.wall-card-cover { display: block; aspect-ratio: 16 / 9; background: var(--colors-tile); text-decoration: none; }
+.wall-card-cover img { width: 100%; height: 100%; object-fit: cover; }
+.wall-card-cover-fallback { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 100%; min-height: 150px; background: var(--colors-tile); color: var(--colors-gray); font-size: 1.0625rem; font-weight: 600; text-align: center; }
+.wall-card-body { display: flex; flex-direction: column; gap: 12px; padding: 22px; flex: 1; }
+.wall-card-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.wall-card .wall-item-title { margin: 0; font-size: 1.375rem; line-height: 1.25; }
+.wall-card .wall-item-title a { color: var(--colors-title); text-decoration: none; }
+.wall-card .wall-item-title a:hover { color: var(--colors-accent); }
+.wall-card-excerpt { margin: 0; color: var(--colors-gray); font-size: 1.0625rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wall-card .wall-item-meta { gap: 6px 14px; }
+.wall-card-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: auto 0 0; }
+.wall-card-actions .btn { min-height: 46px; padding: 10px 22px; }
+.wall-empty { display: grid; gap: 12px; justify-items: start; }
+.wall-empty p { margin: 0; font-size: 1.0625rem; }
+.wall-more-wrap { margin: 26px 0 0; text-align: center; }
+.wall-hero .hero-sub { margin-bottom: 26px; }
+@media (min-width: 768px) {
+  .wall-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wall-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1120px) {
+  .wall-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+`;
+
+/** What `/wall` renders for the signed-in owner (design §4.4). */
+export interface WallDashboardData {
+  tab: WallTab;
+  view: "recent" | "all";
+  summary: WallSummary;
+  items: WallArticle[];
+  nextCursor: string | null;
+}
+
+const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+const PEN_LINE_SVG =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+
+const FILE_TEXT_SVG =
+  '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>';
+
+/**
+ * Cover image for a dashboard card: the public gateway `/media/:id` only when
+ * the article is actually public (PUBLISHED + PUBLIC — a projected cover id is
+ * servable there); otherwise the authenticated owner gateway `/wall/media/:id`,
+ * so a private media id is never handed to the public gateway. No valid cover
+ * id -> a design-system fallback tile (never a stock photo or data URL).
+ */
+function dashboardCover(item: WallArticle): string {
+  const coverId = item.coverMediaId;
+  if (typeof coverId === "string" && UUID_PATTERN.test(coverId)) {
+    const isPublic = item.status === "PUBLISHED" && item.visibility === "PUBLIC";
+    const src = isPublic ? `/media/${coverId}` : `/wall/media/${coverId}`;
+    return `<img src="${escapeAttr(src)}" alt="" loading="lazy" decoding="async">`;
+  }
+  return `<span class="wall-card-cover-fallback" aria-hidden="true">${FILE_TEXT_SVG}<span>Research note</span></span>`;
+}
+
+function dashboardBadges(item: WallArticle): string {
+  return [
+    `<span class="wall-badge">${escapeHtml(STATUS_LABELS[item.status] ?? item.status)}</span>`,
+    `<span class="wall-badge${item.visibility === "PUBLIC" ? " wall-badge--public" : ""}">${escapeHtml(
+      item.visibility === "PUBLIC" ? "Public" : "Private",
+    )}</span>`,
+    item.status === "PUBLISHED" && item.visibility === "PRIVATE" && item.approved
+      ? '<span class="wall-badge">Approved · not public</span>'
+      : "",
+    item.integrityError
+      ? '<span class="wall-badge wall-badge--public">Integrity warning</span>'
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
+}
+
+function dashboardCard(item: WallArticle): string {
+  const href = `/wall/articles/${escapeAttr(item.articleId)}`;
+  const excerpt =
+    typeof item.excerpt === "string" && item.excerpt.trim() !== ""
+      ? `<p class="wall-card-excerpt">${escapeHtml(item.excerpt)}</p>`
+      : "";
+  const meta = [
+    item.revisionNo !== null ? `<span>Revision ${escapeHtml(String(item.revisionNo))}</span>` : "",
+    item.publishedAt ? `<span>Published ${escapeHtml(formatDate(item.publishedAt))}</span>` : "",
+    `<span>Updated ${escapeHtml(formatDate(item.updatedAt))}</span>`,
+    typeof item.pendingRevisionNo === "number"
+      ? `<span>Pending revision ${escapeHtml(String(item.pendingRevisionNo))}</span>`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
+  return `<li class="wall-card"><article class="wall-mcard">
+  <a class="wall-card-cover" href="${href}" tabindex="-1" aria-hidden="true">${dashboardCover(item)}</a>
+  <div class="wall-card-body">
+    <p class="wall-card-badges">${dashboardBadges(item)}</p>
+    <h3 class="wall-item-title"><a href="${href}">${escapeHtml(item.title)}</a></h3>
+    ${excerpt}
+    <p class="wall-item-meta">${meta}</p>
+    <p class="wall-card-actions"><a class="btn btn--secondary wall-card-open" href="${href}">Open</a><a class="btn btn--secondary wall-card-edit" href="${href}#add-revision">Edit</a></p>
+  </div>
+</article></li>`;
+}
+
+/**
+ * The V50-02 owner "My research" dashboard (spec V502-R10, design §4.4/§4.5):
+ * real summary counts as tabs + stat tiles, recent/all card grids with real
+ * covers (or the fallback tile), Open/Edit links, per-tab empty state and the
+ * integrity banner. No red kicker, no Documents tab/tile (MY-10 hidden until
+ * V50-13), no counts or social proof of any kind (D9), every dynamic value
+ * escaped.
+ */
+export function renderWallDashboardPage(
+  owner: WallOwnerSummary,
+  data: WallDashboardData,
+  mode: ShellMode = "v50",
+): string {
+  const tabs = WALL_TABS.map(({ key, label }) => {
+    const count = data.summary[key] ?? 0;
+    const current = key === data.tab ? ' aria-current="page"' : "";
+    return `<li><a class="wall-tab" href="/wall?tab=${key}"${current}>${escapeHtml(label)}<span class="wall-count">${escapeHtml(String(count))}</span></a></li>`;
+  }).join("");
+
+  const stats: ReadonlyArray<{ href: string; value: number; label: string }> = [
+    { href: "/wall?tab=all", value: data.summary.all, label: "Total research" },
+    { href: "/wall?tab=published", value: data.summary.published, label: "Published" },
+    { href: "/wall?tab=private", value: data.summary.private, label: "Private" },
+    { href: "/wall?tab=drafts", value: data.summary.drafts, label: "Drafts" },
+  ];
+  const statsHtml = `<ul class="wall-stats" aria-label="Research totals">${stats
+    .map(
+      (stat) =>
+        `<li><a class="wall-stat" href="${escapeAttr(stat.href)}"><b class="wall-stat-value">${escapeHtml(
+          String(stat.value),
+        )}</b><span class="wall-stat-label">${escapeHtml(stat.label)}</span></a></li>`,
+    )
+    .join("")}</ul>`;
+
+  const integrity =
+    data.summary.integrityErrors > 0
+      ? `<p class="wall-alert" role="alert"><strong>Data integrity warning.</strong> ${data.summary.integrityErrors} article(s) have a status and visibility combination that should not occur. They are listed only under All Research and are not treated as public.</p>`
+      : "";
+
+  const tabLabel = TAB_LABELS[data.tab];
+  const head =
+    data.view === "recent"
+      ? `<div class="wall-dash-head"><h2>Recent research</h2><a class="wall-viewall" href="/wall?tab=${data.tab}&view=all">View all →</a></div>`
+      : `<div class="wall-dash-head"><h2>${escapeHtml(tabLabel)} — all research</h2><a class="wall-viewall" href="/wall?tab=${data.tab}">Back to recent</a></div>`;
+
+  const content =
+    data.items.length > 0
+      ? `<ul class="wall-cards${data.view === "all" ? " wall-cards--all" : ""}">${data.items
+          .map(dashboardCard)
+          .join("")}</ul>`
+      : `<div class="wall-empty"><p>No research in ${escapeHtml(tabLabel)} yet.</p><p class="wall-placeholder-note">Start a new piece of research.</p><a class="btn btn--primary" href="/wall/articles/new">Write research</a></div>`;
+
+  const more =
+    data.view === "all" && data.nextCursor
+      ? `<p class="wall-more-wrap"><a class="btn btn--secondary wall-nextpage" href="/wall?tab=${data.tab}&view=all&cursor=${encodeURIComponent(
+          data.nextCursor,
+        )}">Next page</a></p>`
+      : "";
+
+  const biography = owner.biography?.trim()
+    ? `<p class="wall-profile-bio">${escapeHtml(owner.biography)}</p>`
+    : `<p class="wall-profile-bio wall-placeholder-note">Biography not provided yet.</p>`;
+
+  return renderWallDocument(
+    {
+      title: "My research",
+      mode,
+      context: "app",
+      owner,
+      currentPath: "/wall",
+      extraCss: WALL_DASHBOARD_CSS,
+      main: `<section class="page-section section--surface wall-hero">
+  <div class="wrap">
+    <h1>My research</h1>
+    <p class="hero-sub">Welcome back, ${escapeHtml(owner.displayName)}. Manage your research, drafts and documents in one place.</p>
+    <div class="wall-profile">
+      <div class="wall-avatar" role="img" aria-label="Placeholder avatar for ${escapeAttr(owner.displayName)}">${escapeHtml(initials(owner.displayName))}</div>
+      <div class="wall-profile-body">
+        <p class="wall-profile-name">${escapeHtml(owner.displayName)}</p>
+        <p class="wall-profile-role">Owner · placeholder avatar</p>
+        ${biography}
+        ${owner.hasAvatar ? "" : '<p class="wall-placeholder-note">No profile photo yet.</p>'}
+      </div>
+      <form class="wall-logout" method="post" action="/wall/logout">
+        <button class="btn btn--secondary" type="submit">Log out</button>
+      </form>
+    </div>
+  </div>
+</section>
+<section class="page-section section--bg">
+  <div class="wrap">
+    <div class="wall-dash-toolbar">
+      <nav class="wall-dash-tabs" aria-label="Research status"><ul class="wall-tabs">${tabs}</ul></nav>
+      <a class="btn btn--primary wall-write" href="/wall/articles/new">${PEN_LINE_SVG}Write research</a>
+    </div>
+    ${statsHtml}
+    ${integrity}
+    ${head}
+    ${content}
+    ${more}
   </div>
 </section>`,
     },
@@ -625,8 +868,12 @@ export function renderArticleDetailPage(
       </form>`);
   }
 
+  // The Edit link on dashboard cards targets this anchor; it is rendered only
+  // in v50 mode (the legacy Phase 1 body stays byte-identical, golden-tested).
+  const effectiveMode = options.mode ?? "v50";
+  const addRevisionAnchor = effectiveMode === "legacy" ? "" : ' id="add-revision"';
   const revisionForm = article.status !== "ARCHIVED"
-    ? `<div class="wall-panel">
+    ? `<div class="wall-panel"${addRevisionAnchor}>
         <h2>Add a revision</h2>
         <p class="wall-muted">A new revision never changes the approved/public version until you approve it. Revision numbers are immutable.</p>
         <form class="wall-form" method="post" action="/wall/articles/${escapeAttr(article.articleId)}/revisions" style="max-width: none;">
