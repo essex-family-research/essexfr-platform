@@ -130,3 +130,40 @@ This file and that change provision and connect nothing — documentation/
 OpenSpec only. Implementation remains gated on Michael's approvals; no
 database implementation, connection, measurement, backup, or benchmark
 exists yet.
+
+
+## Personal research wall — 2026-12-26 (preview only)
+
+OpenSpec change `build-secure-personal-research-wall` (auth decision by
+Michael 2026-12-25 23:32 MST: Better Auth email/password, owner-only, no public
+registration). On `essexfr-platform-preview`:
+
+- `/wall` — Worker-first: the Worker verifies the session through the
+  `EDITORIAL_STUDIO` Service Binding (`/api/wall/me`) **before** rendering any
+  HTML; anonymous → 302 `/wall/login`; non-owner → 403; backend/DB error → 503
+  deny (fail closed). Then `/api/wall/articles?tab=…` supplies the tabs (All
+  Research, Published, Private, Drafts, Pending Review) and profile. Private
+  responses: `Cache-Control: private, no-store`, `Vary: Cookie`,
+  `Content-Security-Policy` (inline styles/script only, `frame-ancestors
+  'none'`), `X-Robots-Tag: noindex, nofollow`.
+- `/wall/login` (GET form, POST server-side sign-in → relays the host-only
+  session cookie), `/wall/logout` (POST only → revokes the session),
+  `/wall/setup?token=…` (one-time owner password setup form; the owner chooses
+  the password — the team never sets it).
+- The platform Worker adds `X-Internal-Secret` from its own
+  `INTERNAL_BINDING_SECRET` Worker secret to every backend call (never forwards
+  a client value); `editorial-studio-preview` rejects `/api/*` without it with
+  404, so direct workers.dev calls to the backend API are closed.
+- Static assets contain no private data; `noindex` is not treated as access
+  control. No production route, custom domain or DNS change exists.
+- Browser-facing endpoints for auth stay on the platform origin; the platform
+  Worker calls `/api/auth/sign-in/email` and `/api/auth/sign-out` server-side,
+  so the session token in Better Auth's JSON response never reaches browser JS.
+
+Auth storage lives in `editorial-studio` (migration 0005): Better Auth tables
+in the `identity` schema, `identity.author_auth_link`, `identity.author_details`
+(minimal biography/avatar key) and `identity.owner_setup_claim` (hashed
+one-time token). Owner bootstrap (`scripts/owner-bootstrap.mjs` in
+`editorial-studio`) creates the single OWNER author and prints a one-time
+setup link; the real owner account uses Michael's own email and his own
+password. Synthetic accounts only for tests/preview verification.

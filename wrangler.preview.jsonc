@@ -9,5 +9,13 @@
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "none"
-  }
+  },
+  // Service Binding to the editorial-studio preview Worker: the platform
+  // Worker calls the auth + wall API server-side and adds the shared secret.
+  "services": [
+    {
+      "binding": "EDITORIAL_STUDIO",
+      "service": "editorial-studio-preview"
+    }
+  ]
 }
