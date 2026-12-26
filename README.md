@@ -14,12 +14,18 @@ Project ID `late-band-72193016`, Organisation ID
 `org-broad-bread-41363774` — identifiers for the record, not credentials).
 The documentation PR recording this decision is pending Michael's merge.
 
-There is still no database implementation or connection: no schemas,
-migrations, roles, application code, backup job, monitoring, measurements,
-or benchmarks exist yet, and R2 buckets are not created. This repository
-contains a minimal TypeScript Worker preview shell, CI, preview-deploy
-automation, and documentation. Phase 1 features (blog, wall, publishing
-API) land in later, separately approved changes.
+The database half is merged in `editorial-studio` (main `9c3ba57`, migration
+0001–0004 on the Neon dev branch). This repository now also carries the
+**owner-only Personal Wall frontend** (OpenSpec change
+`build-secure-personal-research-wall`): `/wall`, `/wall/login`, `/wall/setup`
+and `/wall/logout`, server-rendered with the existing design system, calling
+the `editorial-studio` preview Worker through an `EDITORIAL_STUDIO` Service
+Binding with an `INTERNAL_BINDING_SECRET` header the Worker sets itself. The
+browser never talks to the backend directly. Every `/wall*` response is
+server-side session-gated first, `Cache-Control: private, no-store`,
+`Vary: Cookie`, `noindex` (preview only). Public blog, publishing pipeline,
+Muse integration, R2 media, backups, monitoring/usage capture and benchmarks
+are still later Phase 1 changes; Neon `production` remains untouched.
 
 Guardrails: this change touches no Neon resource — no writes, schema
 changes, or experimental workloads. Agents must not touch the Neon project's
