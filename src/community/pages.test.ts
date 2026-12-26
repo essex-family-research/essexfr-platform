@@ -220,10 +220,13 @@ describe("COMMUNITY_CSS hygiene", () => {
     expect(COMMUNITY_CSS).toContain("var(--shadows-card)");
   });
 
-  it("declares no border (border-radius is allowed)", () => {
-    expect(COMMUNITY_CSS).not.toMatch(
-      /(^|[;\s{])border(?:-(?:top|right|bottom|left|width|style|color))?\s*:/,
-    );
+  it("draws no border or divider line: only border: 0 resets of the UA button/input frame (border-radius is allowed)", () => {
+    const decls = [...COMMUNITY_CSS.matchAll(/(^|[;\s{])border(?:-(?:top|right|bottom|left|width|style|color))?\s*:\s*([^;}]+)/g)].map((m) => m[2].trim());
+    // Only the `border: 0` reset that REMOVES the browser's default <button>/<input> frame is allowed.
+    expect(decls.every((v) => v === "0" || v === "none")).toBe(true);
+    expect(decls.length).toBeGreaterThan(0);
+    expect(COMMUNITY_CSS).not.toMatch(/border\s*:\s*[1-9]/);
+    expect(COMMUNITY_CSS).not.toMatch(/border-(?:top|right|bottom|left|width|style|color)\s*:/);
     expect(COMMUNITY_CSS).toContain("border-radius: var(--radius-card)");
   });
 
@@ -257,7 +260,7 @@ describe("COMMUNITY_CSS hygiene", () => {
     expect(COMMUNITY_CSS).toContain(".discover-card-title { margin: 0; font-size: 1.5rem;");
     expect(COMMUNITY_CSS).toMatch(/\.discover-card-excerpt[\s\S]*?font-size: 1\.0625rem/);
     expect(COMMUNITY_CSS).toMatch(/\.discover-chip \{[\s\S]*?min-height: 44px/);
-    expect(COMMUNITY_CSS).toMatch(/\.discover-search-btn \{ min-height: 48px; \}/);
+    expect(COMMUNITY_CSS).toMatch(/\.discover-search-btn \{[^}]*min-height: 48px;[^}]*\}/);
     expect(COMMUNITY_CSS).toMatch(/\.discover-more \{ min-height: 48px; \}/);
   });
 });

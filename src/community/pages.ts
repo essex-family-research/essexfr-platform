@@ -79,9 +79,10 @@ export const COMMUNITY_CSS = `
   font-size: 1.0625rem;
   color: var(--colors-ink);
   background: var(--colors-bg);
+  border: 0;
   border-radius: var(--radius-pill);
 }
-.discover-search-btn { min-height: 48px; }
+.discover-search-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; border: 0; }
 
 .discover-chips {
   display: flex;
@@ -95,6 +96,7 @@ export const COMMUNITY_CSS = `
   gap: 6px;
   min-height: 44px;
   padding: 8px 18px;
+  border: 0;
   border-radius: var(--radius-pill);
   background: var(--colors-surface);
   color: var(--colors-accent);
@@ -162,6 +164,7 @@ export const COMMUNITY_CSS = `
   min-width: 48px;
   min-height: 48px;
   padding: 8px;
+  border: 0;
   border-radius: var(--radius-pill);
   background: var(--colors-surface);
   color: var(--colors-gray);

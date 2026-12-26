@@ -376,7 +376,7 @@ export const WALL_DASHBOARD_CSS = `
 .wall-dash-tabs { flex: 1 1 320px; min-width: 0; }
 .wall-dash-tabs .wall-tabs { flex-wrap: wrap; margin: 0; }
 .wall-dash-actions { display: inline-flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.wall-write { flex: none; }
+.wall-write { flex: none; gap: 8px; }
 .wall-write svg { flex: none; }
 .wall-stats { list-style: none; margin: 0 0 28px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .wall-stat { display: flex; flex-direction: column; gap: 6px; min-height: 104px; padding: 20px 22px; border-radius: var(--radius-card); background: var(--colors-surface); color: var(--colors-ink); text-decoration: none; box-shadow: var(--shadows-card); transition: background-color var(--motion-durations-fast) var(--motion-easing-standard), color var(--motion-durations-fast) var(--motion-easing-standard); }
