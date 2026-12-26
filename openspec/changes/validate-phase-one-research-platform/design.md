@@ -23,7 +23,7 @@ validation/report change; the only repository change is this OpenSpec change and
   Michael to confirm no console/background activity).
 - Synthetic test data only; all synthetic articles/tokens/media/categories
   cleaned up (dev residue after validation: 0 articles, 0 tokens, 0 media,
-  0 public rows; audit rows and audit-linked synthetic authors remain by
+  0 categories; audit rows and audit-linked synthetic authors remain by
   append-only design).
 
 ## 2. Validation method
@@ -68,7 +68,7 @@ validation/report change; the only repository change is this OpenSpec change and
 | PV-03 security: private never public, backend sealed, CSRF, tokens, cookies | anonymous/private 404, direct backend 404, cross-origin 403, revoked 401, cookie flags, no-store | T11 | same + prior DB/unit security suites (`db-tests-*.log`) |
 | PV-04 accessibility & visual | axe 0 violations on all checked pages/viewports; no overflow; focus; reduced motion; screenshots | T12 | `validation-report-data.json` (`visual`, `axe`), `shots/` |
 | PV-05 performance lab honesty | measured TTFB/LCP/CLS vs targets; INP/field/cache-hit not measured; no false PASS | T13 | `validation-report-data.json` (`performance`) |
-| PV-06 rollback decision table & recovery limits | rollback table documented; DB reversibility tested on dev; backup/DR open | T14 | report §6–§7 |
+| PV-06 rollback decision table & recovery limits | rollback table documented; DB reversibility tested on dev; backup/DR open | T14 | report §7 |
 | PV-07 release readiness report, no release | verdict + blockers + unverified list; no production/DNS changes | T15 | `docs/phase-one-validation-report.md` |
 
 ## 4. Unverified items carried into the release readiness report

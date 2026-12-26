@@ -24,8 +24,9 @@ Michael's approval and the open blockers below.
   evidence packet (not caused by these scripts — flagged for Michael to confirm
   no console/background activity woke it).
 - Synthetic data only; all synthetic articles, tokens, media and categories
-  were removed (residue: 0 articles, 0 tokens, 0 media, 0 public rows).
-  Append-only audit rows and audit-linked synthetic authors remain on dev.
+  were removed (residue: 0 articles, 0 tokens, 0 media, 0 categories; public
+  surfaces were verified empty by the security checks). Append-only audit rows
+  and audit-linked synthetic authors remain on dev.
 
 ## 2. Regression gates (main commits)
 
@@ -34,7 +35,7 @@ Michael's approval and the open blockers below.
 | `essexfr-platform`: install frozen, typecheck, test, build, wrangler dry-run | **PASS** — 109/109 tests (10 files); bundle 132.38 KiB / 28.88 KiB gzip; binds `EDITORIAL_STUDIO` + `ASSETS` |
 | `editorial-studio`: install frozen, typecheck, test, build, wrangler dry-run | **PASS** — 60 unit passed / 65 DB-skipped; bundle 2233.42 KiB / 412.52 KiB gzip; binds `MEDIA_PRIVATE` |
 | `editorial-studio` DB integration suite (Neon dev, run in change 3b on `b60ce90`) | **PASS** — 84/84 (12 files; includes privileges, revocation, publishing, public API, Muse import) |
-| `openspec validate --strict` for all six changes | **PASS** — design system, database, wall, publishing pipeline, blog, Muse integration, this validation |
+| `openspec validate --strict` — six product changes at main `2fbf708` (`regression-gates.log`) + this validation change on the branch (`openspec-validate.log`) | **PASS** — 7/7 valid |
 
 Evidence: `validation/evidence/regression-gates.log`,
 `muse/evidence/db-tests-muse.log`.
@@ -44,7 +45,7 @@ Evidence: `validation/evidence/regression-gates.log`,
 | Check | Result |
 |---|---|
 | Owner login (Better Auth) | 303; cookie `HttpOnly`, `Secure`, `SameSite=Lax`, no `Domain` (host-only) |
-| Real R2 media upload (`/api/research/media`) | 201 READY |
+| Real R2 media upload (`/api/research/media`) | HTTP 201 accepted (public gateway later served the exact bytes) |
 | Publish public article | 200; `/blog` shows it, private draft hidden, canonical = production origin, preview `noindex` |
 | Reader page `/blog/:slug` | 200; heading/bold rendered, citation present, inline media `/media/<id>`, canonical + `og:type=article` |
 | Public media gateway | 200 bytes match, `Cache-Control: no-store`, `noindex` |
@@ -56,6 +57,13 @@ Evidence: `validation/evidence/regression-gates.log`,
 | Revoke Public→Private | article 404; listing hidden; public media 404; sitemap hidden |
 | Re-publish without rebuild | publish 200 → article page 200 again, no deploy/rebuild |
 | Existing routes | `/health` 200; `/design-system` 200 noindex; unknown route 404 |
+
+Header evidence for the rows above: `validation/evidence/header-captures.log`
+(`/blog`: `no-store`, no `Vary`, CSP hash, noindex; `/wall*`: `private,
+no-store`, `Vary: Cookie`, CSP, noindex; sitemap/robots: `no-store`). The
+"no reader cookies forwarded to backend" property is asserted by the platform
+unit test `src/blog/blog.test.ts` (public backend calls carry only
+`X-Internal-Secret` + `Accept`).
 
 ## 4. Security validation
 
@@ -85,15 +93,17 @@ owner `/wall`, `/wall/articles/new`, `/wall/import`, `/wall/articles/:id`
 (desktop) and `/wall/import` (tablet/mobile).
 
 - **axe-core (tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa): 0 violations
-  on all 15 page × viewport checks** (29–40 rules passed per page).
+  on all 15 page × viewport checks** (22–26 axe rule groups passed per page).
 - **0 console errors** on all checks; **no horizontal overflow**; first
   keyboard focus shows a solid 2 px outline; with `prefers-reduced-motion:
   reduce` 0 of 29–40 sampled elements retain transition/animation motion.
 - Controls ≥ 44 px (44–48 px) on all checks; the one 22 px element is the
   publish-confirm checkbox input inside its 44 px clickable label (axe pass).
-- Design system confirmed in screenshots: burgundy `rgb(139,7,28)` sole accent,
-  inline CSS only, no borders/dividers except outlined secondary buttons and
-  focus rings, burger menu on mobile (7 destinations), footer/menubar present.
+- Design system confirmed in screenshots and measurements: accent captured as
+  `rgb(139,7,28)` on the checked controls (the design-system token defines
+  burgundy `#8b071c` as the sole accent, pinned by `tokens.test.ts`), inline
+  CSS only, no borders/dividers except outlined secondary buttons and focus
+  rings, burger menu visible on all mobile checks, footer/menubar present.
 - **Playwright WebKit (Safari engine proxy):** `/blog`, `/blog/:slug`,
   `/wall/login` at 1440×1000 → 200, no overflow, 0 console errors.
 - **Real Safari CUA: NOT COMPLETED.** Safari opened the preview blog window
@@ -103,7 +113,7 @@ owner `/wall`, `/wall/articles/new`, `/wall/import`, `/wall/articles/:id`
 
 Evidence: `validation/evidence/validation-report-data.json` (`visual`, `axe`,
 `webkit`), screenshots in `validation/evidence/shots/`,
-`validation/evidence/cua-safari.log`.
+`validation/evidence/header-captures.log`, `validation/evidence/cua-safari.log`.
 
 ## 6. Performance (lab measurements — not field data)
 
