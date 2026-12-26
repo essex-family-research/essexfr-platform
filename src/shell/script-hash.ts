@@ -8,7 +8,7 @@
  * hash frozen in legacy.ts).
  */
 
-export const SHELL_SCRIPT_HASH = "RrFZC6p1SPgeN0yruw/DFFkpw2TVXJPNtggfMrVicT4=";
+export const SHELL_SCRIPT_HASH = "dplJsZ8q+R9nkRT3bfVM7mNJ3r5cQWwtA/iFDM1QQmc=";
 
 export const LEGACY_CSP_HASH = "LuVRGmJs5/sUJqUt/rgc0ypG8BOORAkgtJ1VCzMgi28=";
 

@@ -37,8 +37,31 @@ describe("SHELL_CSS colour hygiene", () => {
 });
 
 describe("SHELL_CSS divider and motion hygiene", () => {
-  it("has no border or border-* declaration (border-radius allowed)", () => {
-    expect(SHELL_CSS).not.toMatch(BORDER_DECLARATION);
+  it("draws no border or divider line: only UA-reset `border: 0` and the existing secondary-button outline", () => {
+    // Walk every declaration block; border declarations are allowed only as
+    // (a) `border: 0` resets that remove the browser's default <button> frame
+    // or (b) the existing design-system secondary-button outline on
+    // `button.btn--secondary` (same allowance as the design primitives).
+    const offenders: string[] = [];
+    const nonZero: string[] = [];
+    const blockPattern = /([^{}]+)\{([^{}]*)\}/g;
+    let match = blockPattern.exec(SHELL_CSS);
+    while (match !== null) {
+      const selector = match[1].trim();
+      for (const raw of match[2].split(";")) {
+        const decl = raw.trim();
+        if (!BORDER_DECLARATION.test(decl)) continue;
+        if (/^border\s*:\s*0$/.test(decl)) continue;
+        if (selector.includes("button.btn--secondary") && decl === "border: 2px solid var(--colors-accent)") {
+          nonZero.push(`${selector} { ${decl} }`);
+          continue;
+        }
+        offenders.push(`${selector} { ${decl} }`);
+      }
+      match = blockPattern.exec(SHELL_CSS);
+    }
+    expect(offenders).toEqual([]);
+    expect(nonZero).toEqual(["button.btn--secondary { border: 2px solid var(--colors-accent) }"]);
   });
 
   it("has no keyframes or animation declarations", () => {

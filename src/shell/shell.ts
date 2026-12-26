@@ -277,9 +277,11 @@ function renderMobileMenu(options: ShellPageOptions): string {
 }
 
 function renderHeader(options: ShellPageOptions, path: string): string {
-  const brand = `<a class="site-header-brand" href="${escapeAttr(COMMUNITY_HREF)}"><img class="site-logo" src="${escapeAttr(
-    LOGO_SRC,
-  )}" width="34" height="34" alt=""><span>${escapeHtml(SITE_NAME)}</span></a>`;
+  const brand = `<a class="site-header-brand" href="${escapeAttr(COMMUNITY_HREF)}" aria-label="${escapeAttr(
+    `${SITE_NAME} community home`,
+  )}"><img class="site-logo" src="${escapeAttr(LOGO_SRC)}" width="34" height="34" alt=""><span>${escapeHtml(
+    SITE_NAME,
+  )}</span></a>`;
   return `<header class="site-header">
   <div class="site-header-inner">
     ${brand}

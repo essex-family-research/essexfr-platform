@@ -1,0 +1,127 @@
+// No mock seed data, dead scripts or fake effects ship (spec V501-R7, AC-01.3).
+// Scans every non-test source file in src/ (the complete Worker bundle input)
+// and the rendered shell pages for the mockup's fabricated people, titles,
+// counts and notification/effect identifiers, and checks the one inline
+// script for forbidden APIs.
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { renderShellPage } from "./shell";
+import { SHELL_SCRIPT } from "./shell-script";
+import { renderShowcasePage } from "../design/render";
+import { renderCommunityNotFoundPage, renderCommunityPage } from "../community/pages";
+
+function collectTs(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) collectTs(full, out);
+    else if (entry.endsWith(".ts") && !entry.endsWith(".test.ts")) out.push(full);
+  }
+  return out;
+}
+
+const SOURCE_FILES = collectTs("src");
+const ALL_SOURCE = SOURCE_FILES.map((file) => `\n/* ${file} */\n${readFileSync(file, "utf8")}`).join("");
+
+/** Fabricated people, titles, counts and dead-script identifiers from the mockup. */
+const MOCK_PATTERNS: ReadonlyArray<[string, RegExp]> = [
+  ["mock person Patricia Reynolds", /Patricia Reynolds/],
+  ["mock person John Wood", /John Wood/],
+  ["mock person Linda Henry", /Linda Henry/],
+  ["mock person David Harris", /David Harris/],
+  ["mock person Michael Berress", /Michael Berress/],
+  ["fake live toast", /New match found/],
+  ["fake match label", /Strong match/],
+  ["fake result count", /researchers found/],
+  ["fake room counts", /\b(128|86|214|97) members\b/],
+  ["fake activity copy", /churchwardens' accounts|added photographs of Essex parishes/],
+  ["fake chat seed", /share an interest in Essex parish records/],
+  ["mock article title", /Wood families of North Essex|Reading an Essex parish through its wills|A Wood family settlement in North Essex|Reynolds family of Wethersfield|Parish mortgage records/],
+  ["mock role labels", /Local history researcher|Document historian|Parish records researcher/],
+  ["notification bell", /bellbadge|bellwrap|bellSwing|\bnotif-popover\b/],
+  ["dead collections menu script", /collectionsMenu/],
+  ["mock decorative effects", /countUp|IntersectionObserver|kenburns/],
+  ["hash router", /hashchange|location\.hash/],
+  ["placeholder site page", /\bsitepage\b|backCommunity/],
+];
+
+function expectNoMock(text: string, where: string): void {
+  for (const [label, pattern] of MOCK_PATTERNS) {
+    expect(pattern.test(text), `${label} found in ${where}`).toBe(false);
+  }
+}
+
+const RENDERED: ReadonlyArray<[string, string]> = [
+  [
+    "shell public (home)",
+    renderShellPage({ title: "Home", context: "public", active: "home", currentPath: "/", main: "<p>Sample</p>" }),
+  ],
+  [
+    "shell app anonymous",
+    renderShellPage({ title: "Community", context: "app", active: "community", currentPath: "/community", owner: null, main: "" }),
+  ],
+  [
+    "shell app owner",
+    renderShellPage({
+      title: "Wall",
+      context: "app",
+      active: "community",
+      currentPath: "/wall",
+      owner: { displayName: "Session Owner" },
+      main: "",
+    }),
+  ],
+  ["community anonymous", renderCommunityPage({ owner: null })],
+  ["community owner", renderCommunityPage({ owner: { displayName: "Session Owner" } })],
+  ["community 404", renderCommunityNotFoundPage()],
+  ["showcase v50", renderShowcasePage("v50")],
+  ["showcase legacy", renderShowcasePage("legacy")],
+];
+
+describe("no mock seed data or dead mock scripts ship", () => {
+  it("scans the complete bundled source tree", () => {
+    expect(SOURCE_FILES.length).toBeGreaterThan(10);
+    expectNoMock(ALL_SOURCE, "src/ non-test sources");
+  });
+
+  it("renders no mock content on the shell, community, 404 or showcase pages", () => {
+    for (const [name, html] of RENDERED) expectNoMock(html, name);
+  });
+
+  it("keeps the inline shell script free of forbidden APIs and fake effects", () => {
+    expect(SHELL_SCRIPT.length).toBeGreaterThan(500);
+    const forbidden: ReadonlyArray<[string, RegExp]> = [
+      ["setInterval", /\bsetInterval\s*\(/],
+      ["requestAnimationFrame", /\brequestAnimationFrame\s*\(/],
+      ["eval", /\beval\s*\(/],
+      ["innerHTML", /\binnerHTML\b/],
+      ["outerHTML", /\bouterHTML\b/],
+      ["insertAdjacentHTML", /\binsertAdjacentHTML\b/],
+      ["fetch", /\bfetch\s*\(/],
+      ["XMLHttpRequest", /\bXMLHttpRequest\b/],
+      ["location.hash", /\blocation\.hash\b/],
+      ["hashchange", /\bhashchange\b/],
+      ["localStorage", /\blocalStorage\b/],
+      ["sessionStorage", /\bsessionStorage\b/],
+      ["bell or notification", /\bbell|notification/i],
+      ["search hint rotation", /\bhints?\b|\bplaceholder\b/i],
+      ["closing script tag", /<\/script>/i],
+    ];
+    for (const [label, pattern] of forbidden) {
+      expect(pattern.test(SHELL_SCRIPT), `${label} found in SHELL_SCRIPT`).toBe(false);
+    }
+    // Only the mega hover-close grace and the toast auto-hide are timed.
+    const delays = Array.from(SHELL_SCRIPT.matchAll(/setTimeout\s*\([^,]+,\s*(\d+)\s*\)/g), (m) => Number(m[1]));
+    expect(delays.length).toBeGreaterThan(0);
+    for (const delay of delays) expect([180, 5200]).toContain(delay);
+  });
+
+  it("keeps the shell modules free of HTML-string injection and timers", () => {
+    for (const file of ["src/shell/shell.ts", "src/shell/shell-script.ts", "src/shell/overlays.ts", "src/community/pages.ts"]) {
+      const source = readFileSync(file, "utf8");
+      expect(/\.innerHTML\s*=|\bouterHTML\s*=/.test(source), `innerHTML assignment in ${file}`).toBe(false);
+      expect(/\bsetInterval\s*\(/.test(source), `setInterval in ${file}`).toBe(false);
+    }
+  });
+});

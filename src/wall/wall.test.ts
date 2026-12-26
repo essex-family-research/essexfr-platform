@@ -537,9 +537,9 @@ function flagOff(env: Env): Env {
 describe("Phase 1 golden rollback (V50_SHELL off)", () => {
   // Route statuses and the anonymous redirect are captured through the real
   // router with the flag set. Full-body sha256 equality is asserted below
-  // against the legacy render path: app.ts does not read V50_SHELL yet (the
-  // routing worker wires it in W4), and these same render functions are what
-  // it will call — the coordinator's rollback test covers route-level bodies.
+  // against the legacy render path (the same functions the router calls in
+  // legacy mode); src/shell/rollback.test.ts additionally asserts the
+  // route-level bodies through worker.fetch for every captured wall route.
   it("keeps Phase 1 route statuses and the anonymous redirect with the flag off", async () => {
     const status = (name: string): number => GOLDEN.routes[name]?.status ?? -1;
 

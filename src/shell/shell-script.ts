@@ -25,6 +25,7 @@ export const SHELL_SCRIPT = `(function () {
   var megaPanels = megaContainer ? megaContainer.querySelectorAll("[data-mega-panel]") : [];
   var megaOpenName = null;
   var megaHoverTimer = null;
+  var megaOpenedByHover = false;
   var hoverFine = false;
   if (window.matchMedia) {
     hoverFine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -172,6 +173,7 @@ export const SHELL_SCRIPT = `(function () {
       else megaButtons[i].classList.remove("is-open");
     }
     megaOpenName = name;
+    megaOpenedByHover = false;
     burgerClose(false);
     closeAllMenus();
   }
@@ -198,9 +200,18 @@ export const SHELL_SCRIPT = `(function () {
   function wireMegaButton(button) {
     var name = button.getAttribute("data-mega-button");
 
-    button.addEventListener("click", function () {
-      if (megaOpenName === name) megaClose(false);
-      else megaOpen(name);
+    button.addEventListener("click", function (event) {
+      if (megaOpenName === name) {
+        // A mouse click while the panel was opened by hover keeps it open
+        // (the hover is the opening gesture; a second click closes it).
+        if (megaOpenedByHover && event.detail > 0) {
+          megaOpenedByHover = false;
+        } else {
+          megaClose(false);
+        }
+      } else {
+        megaOpen(name);
+      }
     });
 
     button.addEventListener("keydown", function (event) {
@@ -224,7 +235,10 @@ export const SHELL_SCRIPT = `(function () {
     if (hoverFine) {
       button.addEventListener("mouseenter", function () {
         cancelMegaHover();
-        megaOpen(name);
+        if (megaOpenName !== name) {
+          megaOpen(name);
+          megaOpenedByHover = true;
+        }
       });
       button.addEventListener("mouseleave", function () {
         if (megaOpenName !== null) scheduleMegaHover();

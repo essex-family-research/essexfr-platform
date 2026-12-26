@@ -195,16 +195,14 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
 }
 
 .site-header-brand img {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   object-fit: contain;
 }
 
 .site-header-brand span {
-  font-size: 1.02rem;
+  font-size: 0.95rem;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ---- Pill menubar ---- */
@@ -238,6 +236,7 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   min-height: 44px;
   padding: 8px 20px;
   appearance: none;
+  border: 0;
   background: transparent;
   border-radius: var(--radius-pill);
   color: var(--colors-ink);
@@ -262,6 +261,10 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   background: var(--colors-accent);
   color: var(--colors-on-accent);
   font-weight: 700;
+}
+
+/* Inner on-accent ring on burgundy fills only while keyboard-focused (design D8). */
+.pill-item.is-active:focus-visible {
   box-shadow: inset 0 0 0 2px var(--colors-on-accent);
 }
 
@@ -284,6 +287,12 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
 .pill-toggle[aria-expanded="true"] .pill-chev {
   transform: rotate(180deg);
 }
+
+/* Sample <button> elements using the shared .btn styles: reset the UA button
+   border (a reset, not a divider); the secondary variant keeps the existing
+   design-system outline. */
+button.btn { border: 0; }
+button.btn--secondary { border: 2px solid var(--colors-accent); }
 
 /* ---- Frosted mega panels (desktop only; JS also closes them below 768px) ---- */
 
@@ -313,11 +322,12 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
 .mega-inner {
   display: flex;
   flex-wrap: wrap;
-  gap: 40px 56px;
+  gap: 32px 40px;
   max-width: var(--spacing-wrap);
   margin: 0 auto;
-  padding: 96px 48px 48px;
+  padding: 96px 40px 40px;
 }
+
 
 .mega-col {
   display: flex;
@@ -383,6 +393,7 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   height: 44px;
   padding: 0;
   appearance: none;
+  border: 0;
   background: transparent;
   border-radius: var(--radius-control);
   color: var(--colors-ink);
@@ -532,6 +543,7 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   margin-left: auto;
   padding: 4px 6px;
   appearance: none;
+  border: 0;
   background: transparent;
   color: var(--colors-on-accent);
   border-radius: var(--radius-control);
@@ -557,6 +569,7 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   min-height: 44px;
   padding: 10px 20px;
   appearance: none;
+  border: 0;
   background: var(--colors-cream);
   border-radius: var(--radius-pill);
   color: var(--colors-accent);
@@ -762,5 +775,25 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   .site--app .app {
     grid-template-columns: 220px minmax(0, 1fr);
   }
+
+  /* Compact pill so the 5 items fit beside the 220px sidebar from 768px up. */
+  .pill-list { gap: 2px; padding: 4px; }
+  .pill-item { gap: 4px; padding: 8px 10px; font-size: 0.86rem; }
+  .pill-chev { width: 14px; height: 14px; }
+
+  /* Public header: the wordmark cannot collide with the centred pill between
+     768px and 959px, so only the logo shows there (the link keeps aria-label). */
+  .site--public .site-header-brand span { display: none; }
+  .site--public .site-header-brand { gap: 8px; }
+
+  .mega-inner { padding-left: calc(220px + 32px); }
+}
+
+@media (min-width: 960px) and (max-width: 1119px) {
+  .site--public .site-header-brand span { display: block; }
+}
+
+@media (min-width: 1120px) {
+  .mega-inner { padding-left: calc(250px + 40px); padding-right: 48px; gap: 40px 48px; }
 }
 `;
