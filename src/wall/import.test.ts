@@ -49,9 +49,13 @@ describe("owner manual import UI (/wall/import)", () => {
   it("links from the Wall and gates the page behind the owner session", async () => {
     const { env } = makeEnv((call) => {
       if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      if (call.url.endsWith("/api/wall/summary")) {
+        return Response.json({ all: 0, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 0 });
+      }
       if (call.url.includes("/api/wall/articles")) {
         return Response.json({
           tab: "all",
+          nextCursor: null,
           items: [],
           counts: { all: 0, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 0 },
         });

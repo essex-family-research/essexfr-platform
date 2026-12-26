@@ -108,8 +108,7 @@ larger type, Lucide icons only, D9 no counts/social proof, SSR `no-store`).
 ## Scope (24 inventory rows — exactly V50-02)
 
 DSC-04…DSC-14, DSC-18; MY-01…MY-10, MY-12, MY-14. Every ID has exactly one
-disposition in `specs/v50-public-discovery-and-owner-library/spec.md`
-§Disposition checklist. MY-05 (Documents tab) and MY-10 (Documents stat)
+disposition in `tasks.md` §6 (disposition checklist). MY-05 (Documents tab) and MY-10 (Documents stat)
 cannot show real data until the archive schema ships in V50-13
 (`archive.document`): they are **hidden (no dead link, no fabricated count)**
 and deferred to V50-13. MY-11 (Write research, primary owner V50-04) is

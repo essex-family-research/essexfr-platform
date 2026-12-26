@@ -60,6 +60,8 @@ import {
   errorCodeOf,
   fetchArticle,
   fetchArticles,
+  fetchWallPage,
+  fetchWallSummary,
   parseTab,
   proxySubmission,
   researchCall,
@@ -76,6 +78,7 @@ import {
   renderNewDraftPage,
   renderNotFoundPage,
   renderSetupPage,
+  renderWallDashboardPage,
   renderWallPage,
 } from "./wall/pages";
 
@@ -235,6 +238,36 @@ async function handleWall(request: Request, env: Env, url: URL, mode: ShellMode)
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
   }
   const tab = parseTab(url.searchParams.get("tab"));
+  // V50-02 "My research" dashboard: real summary counts + recent cards, or the
+  // View-all cursor list (title A-Z). V50_DISCOVERY=off (or legacy) falls back
+  // to the V50-01 tabs+list page below.
+  if (mode === "v50" && discoveryEnabled(env)) {
+    const view = url.searchParams.get("view") === "all" ? "all" : "recent";
+    const rawCursor = url.searchParams.get("cursor");
+    const [summary, page] = await Promise.all([
+      fetchWallSummary(env, request),
+      fetchWallPage(
+        env,
+        request,
+        tab,
+        view === "all"
+          ? { limit: 8, sort: "title", cursor: rawCursor !== null && rawCursor !== "" ? rawCursor : null }
+          : { limit: 4, sort: "updated" },
+      ),
+    ]);
+    if (!summary || !page) {
+      return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+    }
+    return htmlResponse(
+      renderWallDashboardPage(
+        session.owner,
+        { tab, view, summary, items: page.items, nextCursor: page.nextCursor ?? null },
+        mode,
+      ),
+      200,
+      privateHeaders(mode),
+    );
+  }
   const data = await fetchArticles(env, request, tab);
   if (!data) {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));

@@ -375,6 +375,7 @@ export const WALL_DASHBOARD_CSS = `
 .wall-dash-toolbar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin: 0 0 26px; }
 .wall-dash-tabs { flex: 1 1 320px; min-width: 0; }
 .wall-dash-tabs .wall-tabs { flex-wrap: wrap; margin: 0; }
+.wall-dash-actions { display: inline-flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .wall-write { flex: none; }
 .wall-write svg { flex: none; }
 .wall-stats { list-style: none; margin: 0 0 28px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -587,7 +588,7 @@ export function renderWallDashboardPage(
   <div class="wrap">
     <div class="wall-dash-toolbar">
       <nav class="wall-dash-tabs" aria-label="Research status"><ul class="wall-tabs">${tabs}</ul></nav>
-      <a class="btn btn--primary wall-write" href="/wall/articles/new">${PEN_LINE_SVG}Write research</a>
+      <span class="wall-dash-actions"><a class="btn btn--secondary wall-import" href="/wall/import">Import from Muse</a><a class="btn btn--primary wall-write" href="/wall/articles/new">${PEN_LINE_SVG}Write research</a></span>
     </div>
     ${statsHtml}
     ${integrity}

@@ -73,6 +73,13 @@ ever changes the expression.
 `idx_article_owner_updated` is an addition to `api-and-data-design.md` §3.9
 noted in the evidence packet: without it the default owner cursor
 (`updated_at DESC, article_id DESC`) cannot be index-ordered for `tab=all`.
+Two literal divergences from the input catalogue §3.9 are deliberate (DeepSeek
+V4 Pro cross-check F1): (a) the FTS expression uses the columns that exist in
+0007 (`title || ' ' || coalesce(excerpt,'') || ' ' || body_markdown`); the
+catalogue's `case when source_format='html' … end` belongs to V50-04, which
+must rebuild the index then; (b) `idx_article_owner_status_updated` ends in
+`article_id DESC` so it matches the owner keyset `(updated_at DESC,
+article_id DESC)`.
 The `(lower(title), article_id)` title order compares the display title
 (`COALESCE(approved revision title, latest revision title, slug)`), which
 lives in `editorial.article_revision`, not in `editorial.article`; owner
