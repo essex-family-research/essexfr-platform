@@ -10,6 +10,7 @@ import { escapeAttr, escapeHtml } from "../design/components";
 import { renderMarkdown } from "../research/markdown";
 import { legacyDesignCss, renderLegacyDocument } from "../shell/legacy";
 import { renderShellPage, type ShellMode, type ShellOwner } from "../shell/shell";
+import { renderSignInPage } from "./auth-pages";
 import { WALL_TABS, type ArticleDetail, type WallArticle, type WallArticlesData, type WallOwnerSummary, type WallSummary, type WallTab } from "./backend";
 
 const WALL_CSS = `
@@ -156,10 +157,16 @@ function initials(name: string): string {
   return `${first}${last}`.toUpperCase().slice(0, 2);
 }
 
+/**
+ * `/wall/login`: v50 (default) renders the reference-design auth page from
+ * `./auth-pages` (add-auth-pages AUTH-R1); legacy (`V50_SHELL=off`) keeps the
+ * Phase 1 markup below byte-identical to the golden fixture.
+ */
 export function renderLoginPage(
   options: { error?: string; notice?: string } = {},
   mode: ShellMode = "v50",
 ): string {
+  if (mode !== "legacy") return renderSignInPage({ error: options.error, notice: options.notice });
   const notice = options.notice
     ? `<p class="wall-alert" role="status">${escapeHtml(options.notice)}</p>`
     : "";

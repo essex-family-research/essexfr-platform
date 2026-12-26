@@ -287,15 +287,24 @@ describe("wall session gate and backend binding", () => {
 });
 
 describe("wall login, logout and setup forms", () => {
-  it("serves the login form with no registration link", async () => {
+  // Deliberate update (OpenSpec add-auth-pages, AUTH-R1/AUTH-R3, cross-check
+  // F4): v50 mode now renders the reference-design sign-in page, which links
+  // the invite-only sign-up page at /wall/signup; public registration is still
+  // never offered. The Phase 1 copy stays pinned through the legacy renderer
+  // (byte-compared to the golden fixture below).
+  it("serves the sign-in form: v50 links the invite-only sign-up page, legacy keeps Phase 1 copy", async () => {
     const { env } = makeEnv(() => new Response("unexpected", { status: 500 }));
     const res = await worker.fetch(new Request(`${ORIGIN}/wall/login`), env);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     const html = await res.text();
     expect(html).toContain('method="post" action="/wall/login"');
-    expect(html).toContain("There is no public registration.");
-    expect(html).not.toMatch(/sign[ -]?up|register now|create account/i);
+    expect(html).toContain('<a class="auth-link" href="/wall/signup">Sign up</a>');
+    expect(html).not.toMatch(/register now|create a free account|public registration/i);
+    const legacy = renderLoginPage({}, "legacy");
+    expect(legacy).toContain("There is no public registration.");
+    expect(legacy).not.toMatch(/sign[ -]?up|register now|create account/i);
+    expect(legacy).not.toContain("/wall/signup");
   });
 
   it("rejects cross-origin login posts before calling the backend", async () => {

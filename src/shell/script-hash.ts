@@ -26,12 +26,22 @@ export function cspHeader(hash: string): string {
 }
 
 /** Same header as cspHeader but with several script hashes in `script-src`. */
-export function cspHeaderHashes(hashes: string[], options: { connectSelf?: boolean } = {}): string {
+export function cspHeaderHashes(
+  hashes: string[],
+  options: { connectSelf?: boolean; imgPublicMedia?: boolean } = {},
+): string {
   const sources = hashes.map((hash) => `'sha256-${hash}'`).join(" ");
+  // Auth pages (sign-in / sign-up / forgot) show left-panel photos that are
+  // existing EssexFR public-media objects (custom domain public-media.essexfr.org);
+  // every other page keeps `img-src 'self'` byte-identical to V50-01/V50-02.
+  const imgSrc =
+    options.imgPublicMedia === true
+      ? "img-src 'self' https://public-media.essexfr.org"
+      : "img-src 'self'";
   return (
     "default-src 'none'; style-src 'unsafe-inline'; script-src " +
     sources +
-    "; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" +
+    `; ${imgSrc}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` +
     // The Discover page's inline script fetches the same-origin JSON proxy
     // (/api/public/discover); every other page keeps default-src 'none' with
     // no connect-src (byte-identical to V50-01).
@@ -44,7 +54,10 @@ export function cspHeaderHashes(hashes: string[], options: { connectSelf?: boole
  * plus any `extraHashes` (e.g. the Discover script on /community).
  * `v50Csp()` is byte-identical to the single-hash `cspHeader(SHELL_SCRIPT_HASH)`.
  */
-export function v50Csp(extraHashes: string[] = [], options: { connectSelf?: boolean } = {}): string {
+export function v50Csp(
+  extraHashes: string[] = [],
+  options: { connectSelf?: boolean; imgPublicMedia?: boolean } = {},
+): string {
   return cspHeaderHashes([SHELL_SCRIPT_HASH, ...extraHashes], options);
 }
 
