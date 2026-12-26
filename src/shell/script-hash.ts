@@ -1,11 +1,16 @@
 /**
- * CSP hashes and the one header builder (contract `script-hash.ts`, design §8).
+ * CSP hashes and the header builders (contract `script-hash.ts`, design §8).
  *
  * `SHELL_SCRIPT_HASH` is the base64 SHA-256 of the exact `SHELL_SCRIPT`
  * string from ./shell-script; script.test.ts recomputes it with node:crypto
  * so drift between the constant and the script fails the suite. Every v50
  * HTML response gets `v50Csp()`; legacy mode keeps `legacyCsp()` (the Phase 1
  * hash frozen in legacy.ts).
+ *
+ * V50-02: `/community` serves a second inline script (the Discover client),
+ * so `v50Csp([DISCOVER_SCRIPT_HASH])` lists BOTH hashes in `script-src`.
+ * `v50Csp()` with no extras stays byte-identical to the V50-01 single-hash
+ * header, and `cspHeader` remains the exact single-hash builder for tests.
  */
 
 export const SHELL_SCRIPT_HASH = "ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=";
@@ -20,8 +25,23 @@ export function cspHeader(hash: string): string {
   );
 }
 
-export function v50Csp(): string {
-  return cspHeader(SHELL_SCRIPT_HASH);
+/** Same header as cspHeader but with several script hashes in `script-src`. */
+export function cspHeaderHashes(hashes: string[]): string {
+  const sources = hashes.map((hash) => `'sha256-${hash}'`).join(" ");
+  return (
+    "default-src 'none'; style-src 'unsafe-inline'; script-src " +
+    sources +
+    "; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+  );
+}
+
+/**
+ * v50 CSP for the current page's inline scripts: always the shell script,
+ * plus any `extraHashes` (e.g. the Discover script on /community).
+ * `v50Csp()` is byte-identical to the single-hash `cspHeader(SHELL_SCRIPT_HASH)`.
+ */
+export function v50Csp(extraHashes: string[] = []): string {
+  return cspHeaderHashes([SHELL_SCRIPT_HASH, ...extraHashes]);
 }
 
 export function legacyCsp(): string {

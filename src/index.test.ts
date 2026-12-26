@@ -62,12 +62,18 @@ describe("essexfr-platform foundation shell", () => {
     expect(await home.text()).toContain('class="pill-nav"');
 
     const community = await handleRequest(new Request(`${ORIGIN}/community`));
-    expect(community.status).toBe(200);
+    // V50-02 contract: discovery on but no backend binding configured →
+    // 503 error page inside the v50 shell, no fabricated cards.
+    expect(community.status).toBe(503);
     expect(community.headers.get("content-type")).toContain("text/html");
     const html = await community.text();
     expect(html).toContain('class="pill-nav"');
     expect(html).toContain("<aside");
     expect(html).toContain("Find research that helps yours.");
+    expect(html).toContain('class="discover-error"');
+    expect(html).toContain("Search is temporarily unavailable.");
+    expect(html).toContain('class="discover-grid"'); // shell renders, but empty
+    expect(html).not.toContain('<li class="discover-item">'); // no fabricated cards
     expect(html).not.toContain('class="menubar"');
   });
 
