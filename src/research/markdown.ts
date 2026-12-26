@@ -6,9 +6,9 @@
 //     raw HTML at write time (empty HTML allowlist).
 //   * Only a fixed allowlist of tags is emitted: h2–h6, p, br, ul, ol, li,
 //     blockquote, pre, code, strong, em, a, img.
-//   * Link/image targets must be absolute http(s) URLs or in-site /media/…
-//     paths; anything else (javascript:, data:, relative paths, credentials)
-//     degrades to plain text.
+//   * Link targets must be absolute http(s) URLs; image targets must be
+//     same-origin /media/<uuid> paths (no external image hosts). Anything
+//     else (javascript:, data:, relative paths, credentials) degrades to text.
 //   * External links carry rel="noopener noreferrer"; images use
 //     referrerpolicy="no-referrer" and loading="lazy".
 // This module is the canonical renderer for the Wall preview and the public
@@ -23,11 +23,10 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function safeUrl(raw: string): string | null {
+function safeHttpUrl(raw: string): string | null {
   const value = raw.trim();
   if (value.length === 0 || value.length > 2048) return null;
   if (/[\u0000-\u001F\u007F-\u009F\s]/.test(value)) return null;
-  if (/^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return value;
   try {
     const url = new URL(value);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
@@ -36,6 +35,13 @@ function safeUrl(raw: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Images are same-origin private media only (no external image hosts). */
+function safeImageUrl(raw: string): string | null {
+  const value = raw.trim();
+  if (/^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return value;
+  return null;
 }
 
 function renderInline(input: string): string {
@@ -58,13 +64,13 @@ function renderInlineNoCode(input: string): string {
   let out = escapeHtml(input);
   // Images: ![alt](url)
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt: string, url: string) => {
-    const safe = safeUrl(url.replace(/&amp;/g, "&"));
-    if (!safe) return match;
+    const safe = safeImageUrl(url.replace(/&amp;/g, "&"));
+    if (!safe) return alt; // external or unsafe image → plain alt text
     return `<img src="${escapeHtml(safe)}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer">`;
   });
   // Links: [text](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, text: string, url: string) => {
-    const safe = safeUrl(url.replace(/&amp;/g, "&"));
+    const safe = safeHttpUrl(url.replace(/&amp;/g, "&"));
     if (!safe) return text;
     return `<a href="${escapeHtml(safe)}" rel="noopener noreferrer">${text}</a>`;
   });

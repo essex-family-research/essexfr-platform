@@ -336,6 +336,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   citation_not_found: "Citation not found.",
   taxonomy_immutable: "Taxonomy of a public article cannot be changed.",
   invalid_input: "Some fields are invalid. Check the form and try again.",
+  payload_too_large: "The text is too long to submit. Shorten it and try again.",
   invalid_slug: "The slug must be lowercase letters, digits and single hyphens.",
   invalid_markdown: "Raw HTML is not allowed; write markdown only.",
   invalid_citations: "Citations are invalid.",
@@ -476,7 +477,9 @@ export function renderArticleDetailPage(
           const link = c.source_url
             ? `<a href="${escapeAttr(c.source_url)}" rel="noopener noreferrer">${escapeHtml(c.source_url)}</a>`
             : "";
-          const toggle = latestApproved
+          const toggle = article.status === "ARCHIVED"
+            ? `<p class="wall-muted">Archived articles cannot be changed.</p>`
+            : latestApproved
             ? `<p class="wall-muted">Approved with the revision; citations are now immutable.</p>`
             : `<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/revisions/${escapeAttr(latest!.revision_id)}/citations/${escapeAttr(c.citation_id)}/approval">
                  <input type="hidden" name="publicApproved" value="${c.public_approved ? "false" : "true"}">

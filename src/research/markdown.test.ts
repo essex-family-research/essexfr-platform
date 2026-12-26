@@ -59,12 +59,15 @@ describe("safe markdown renderer — features", () => {
     expect(html).toContain("<h4>Sub-sub</h4>");
   });
 
-  it("renders safe links with rel=noopener noreferrer and images with referrerpolicy", () => {
-    const html = renderMarkdown(
-      "[Record](https://example.org/record?x=1&y=2) and ![Cover](https://example.org/cover.png)",
-    );
+  it("renders safe http(s) links with rel=noopener noreferrer", () => {
+    const html = renderMarkdown("[Record](https://example.org/record?x=1&y=2)");
     expect(html).toContain('<a href="https://example.org/record?x=1&amp;y=2" rel="noopener noreferrer">Record</a>');
-    expect(html).toContain('<img src="https://example.org/cover.png" alt="Cover" loading="lazy" referrerpolicy="no-referrer">');
+  });
+
+  it("does not render external image hosts (CSP img-src 'self' parity); degrades to alt text", () => {
+    const html = renderMarkdown("![Cover](https://example.org/cover.png)");
+    expect(html).not.toContain("<img");
+    expect(html).toBe("<p>Cover</p>");
   });
 
   it("allows internal /media/<uuid> image targets", () => {

@@ -97,12 +97,15 @@ function isSameOriginPost(request: Request): boolean {
   }
 }
 
-async function readForm(request: Request): Promise<URLSearchParams | null> {
+async function readForm(
+  request: Request,
+  maxBytes = 8192,
+): Promise<{ form: URLSearchParams | null; tooLarge: boolean }> {
   const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
-  if (!contentType.includes("application/x-www-form-urlencoded")) return null;
+  if (!contentType.includes("application/x-www-form-urlencoded")) return { form: null, tooLarge: false };
   const text = await request.text();
-  if (text.length > 8192) return null;
-  return new URLSearchParams(text);
+  if (new TextEncoder().encode(text).length > maxBytes) return { form: null, tooLarge: true };
+  return { form: new URLSearchParams(text), tooLarge: false };
 }
 
 /** Copy backend Set-Cookie headers, stripping any Domain (cookies stay host-only). */
@@ -185,7 +188,7 @@ async function handleLogin(request: Request, env: Env, url: URL): Promise<Respon
   if (!backendConfigured(env)) {
     return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
   }
-  const form = await readForm(request);
+  const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(renderLoginPage({ error: "Enter your email and password." }), 400, PRIVATE_HEADERS);
   }
@@ -250,7 +253,7 @@ async function handleSetup(request: Request, env: Env, url: URL): Promise<Respon
   if (!backendConfigured(env)) {
     return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
   }
-  const form = await readForm(request);
+  const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(renderSetupPage({ invalidLink: true }), 400, PRIVATE_HEADERS);
   }
@@ -331,8 +334,14 @@ async function handleNewDraft(request: Request, env: Env): Promise<Response> {
   if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden"), 403, PRIVATE_HEADERS);
   const gate = await gateSession(env, request);
   if (!gate.ok) return gate.response;
-  const form = await readForm(request);
-  if (!form) return htmlResponse(renderNewDraftPage({ error: "invalid_input" }), 400, PRIVATE_HEADERS);
+  const { form, tooLarge } = await readForm(request, 262144);
+  if (!form) {
+    return htmlResponse(
+      renderNewDraftPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }),
+      tooLarge ? 413 : 400,
+      PRIVATE_HEADERS,
+    );
+  }
   const payload = {
     slug: (form.get("slug") ?? "").trim(),
     title: (form.get("title") ?? "").trim(),
@@ -388,7 +397,8 @@ async function handleArticleAction(
   }
   const gate = await gateSession(env, request);
   if (!gate.ok) return gate.response;
-  const form = await readForm(request);
+  const { form, tooLarge } = await readForm(request, 262144);
+  if (tooLarge) return redirectArticle(articleId, null, "payload_too_large");
 
   let path = "";
   let payload: unknown = undefined;
@@ -484,7 +494,9 @@ async function handleSubmissionProxy(request: Request, env: Env): Promise<Respon
     return jsonResponse({ error: "unsupported_media_type" }, 415, PRIVATE_HEADERS);
   }
   const text = await request.text();
-  if (text.length > 262144) return jsonResponse({ error: "payload_too_large" }, 413, PRIVATE_HEADERS);
+  if (new TextEncoder().encode(text).length > 262144) {
+    return jsonResponse({ error: "payload_too_large" }, 413, PRIVATE_HEADERS);
+  }
   let body: unknown;
   try {
     body = JSON.parse(text);
