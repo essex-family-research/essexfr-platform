@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { handleRequest, SERVICE_NAME } from "./index";
+import worker from "./index";
+
+const SERVICE_NAME = "essexfr-platform";
+const handleRequest = (request: Request): Response => worker.fetch(request);
 
 describe("essexfr-platform foundation shell", () => {
   it("reports health", async () => {
@@ -20,4 +23,17 @@ describe("essexfr-platform foundation shell", () => {
     expect(res.status).toBe(404);
     await expect(res.json()).resolves.toMatchObject({ error: "not_found" });
   });
+
+  for (const path of ["/", "/design-system"]) {
+    it(`serves the noindex showcase at ${path}`, async () => {
+      const res = handleRequest(new Request(`https://preview.example${path}`));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("text/html");
+      expect(res.headers.get("x-robots-tag")).toContain("noindex");
+      const html = await res.text();
+      expect(html).toContain('class="menubar"');
+      expect(html).toContain('href="https://essexfr.org/blog"');
+      expect(html).toContain('name="robots" content="noindex, nofollow"');
+    });
+  }
 });

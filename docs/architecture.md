@@ -23,6 +23,26 @@ and migrations live in `editorial-studio`.
   benchmark + revocation proof; whichever mechanism is chosen, revocation
   must purge/remove every static copy and fail closed.
 
+## Editorial design system — decided 2026-12-25
+
+The shared visual contract (tokens, components, navigation, showcase) is
+recorded in `openspec/changes/establish-editorial-design-system/` (proposal,
+design, tasks, `specs/editorial-design-system` — requirements [DS-01]–[DS-21]).
+Implementation lives in `src/design/` (`tokens.ts` is the single source of
+truth; CSS is generated from it and delivered inline — no external
+stylesheet). Burgundy `#8b071c` is the sole accent; sections are separated
+by background only, no borders or dividers except the outlined button and
+focus indicators; the logo is served verbatim at `/logo-wood.svg` from
+`public/` through preview Worker assets with `_headers` cache control.
+
+Preview routes on `essexfr-platform-preview` (preview-only worker — no
+production route or custom domain): `/` and `/design-system` render the
+design-system showcase as labelled sample content behind `noindex` (meta
+robots and `X-Robots-Tag`, no Open Graph or canonical tags); `/health`
+returns JSON health; `/logo-wood.svg` serves the verbatim logo asset; any
+other path returns 404 JSON. Performance budgets (LCP ≤2.5 s, INP ≤200 ms,
+CLS ≤0.1, cache-hit TTFB ≤200 ms) are targets and are **not yet measured**.
+
 ## Database topology — decided 2026-12-25
 
 One Neon project in Phase 1 (not three), one PostgreSQL database, schemas
