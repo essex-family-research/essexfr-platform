@@ -50,7 +50,7 @@ In v50 mode `GET /wall/signup` SHALL render ONE `<form method="post" action="/wa
 
 #### Scenario: Progress reflects the step
 - **WHEN** the visitor moves between steps
-- **THEN** segments 1..n are active for Step n and the progress `aria-label` reads `Step 1 of 3`, `Step 2 of 3` or `Step 3 of 3`
+- **THEN** segments 1..n are active for Step n and the progress (`role="progressbar"`, `aria-valuemin="1"`, `aria-valuemax="3"`) has `aria-valuenow` = n and `aria-label` reading `Step 1 of 3`, `Step 2 of 3` or `Step 3 of 3`
 
 #### Scenario: No-JS fallback
 - **WHEN** scripting is disabled (no-JS)

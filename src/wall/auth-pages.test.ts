@@ -209,7 +209,7 @@ describe("renderSignUpPage — Create account, real 3-step flow (SIGNUP-R1…R3)
     expect(html).toContain("<title>Create account — Essex Family Research</title>");
     expect(main).toContain('<h1 class="auth-title">Create account</h1>');
     expect(main).toContain('<p class="auth-subtitle">Three short steps. Private by default.</p>');
-    expect(main).toContain('<div class="auth-progress" role="img" aria-label="Step 1 of 3"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span><span class="auth-progress-seg"></span></div>');
+    expect(main).toContain('<div class="auth-progress" role="progressbar" aria-label="Step 1 of 3" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span><span class="auth-progress-seg"></span></div>');
     expect(main).toContain('<p class="auth-headline">Start with one surname.</p>');
     expect(main).toContain(
       '<p class="auth-lead">Create a private research home, find people researching near your families, and preserve the evidence that matters.</p>',

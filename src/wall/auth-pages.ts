@@ -476,7 +476,7 @@ body.auth-shell .app-main > main {
   overflow-wrap: anywhere;
 }
 .auth-terms-rules {
-  margin: 0;
+  margin: 4px 0 0;
 }
 .auth-link {
   display: inline-flex;
@@ -1036,6 +1036,9 @@ body.auth-shell .app-main > main {
   .auth-link {
     font-size: 1rem;
   }
+  .auth-terms-rules {
+    margin-top: 2px;
+  }
   .auth-footer {
     margin-top: 6px;
     font-size: 0.875rem;
@@ -1334,7 +1337,7 @@ export function renderSignUpPage(options: { error?: string } = {}): string {
         <div class="auth-actions">${backButton()}${submitButton("Create account", ' data-signup-submit')}</div>
       </section>`;
   const body = `<form class="auth-form auth-signup" method="post" action="/wall/signup" autocomplete="on" data-signup-steps>
-        <div class="auth-progress" role="img" aria-label="Step 1 of 3"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span><span class="auth-progress-seg"></span></div>
+        <div class="auth-progress" role="progressbar" aria-label="Step 1 of 3" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span><span class="auth-progress-seg"></span></div>
         ${terms}
         ${step1}
         ${step2}

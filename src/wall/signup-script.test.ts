@@ -14,7 +14,7 @@ function sha256Base64(value: string): string {
 describe("signup script hash and CSP", () => {
   it("pins SIGNUP_SCRIPT_HASH to the base64 SHA-256 of the exact script", () => {
     expect(sha256Base64(SIGNUP_SCRIPT)).toBe(SIGNUP_SCRIPT_HASH);
-    expect(SIGNUP_SCRIPT_HASH).toBe("JRaAxUzX6JEq5VJfOTEasNSj5gkXozEzbtiEVeEQI9I=");
+    expect(SIGNUP_SCRIPT_HASH).toBe("MoTUfSFrB7+vtlxM2hkGuGItI9cXgWmjA3v+Qwp8dkI=");
   });
 
   it("is served in its own hash beside the shell hash (never unsafe-inline)", async () => {
@@ -88,6 +88,7 @@ describe("signup script behaviour markers", () => {
     expect(SIGNUP_SCRIPT).toContain("form.noValidate = true");
     expect(SIGNUP_SCRIPT).toContain('form.setAttribute("data-enhanced", "true")');
     expect(SIGNUP_SCRIPT).toContain('"aria-label", "Step " + stepNumber + " of 3"');
+    expect(SIGNUP_SCRIPT).toContain('"aria-valuenow", String(stepNumber)');
     expect(SIGNUP_SCRIPT).toContain('setAttribute("aria-invalid", "true")');
     expect(SIGNUP_SCRIPT).toContain("submitButton.disabled = !termsInput.checked");
     expect(SIGNUP_SCRIPT).toContain("showModal");

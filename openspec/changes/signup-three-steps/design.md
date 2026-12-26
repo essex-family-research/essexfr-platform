@@ -48,7 +48,7 @@ Inputs: `brief.md` incl. Supplement 1 and Supplement 2, `Community_Rules.txt`
 
 ```
 <form class="auth-form auth-signup" method="post" action="/wall/signup" data-signup-steps autocomplete="on">
-  <div class="auth-progress" role="img" aria-label="Step 1 of 3">3 × seg</div>
+  <div class="auth-progress" role="progressbar" aria-label="Step 1 of 3" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1">3 × seg</div>
   <p class="auth-sr-only" aria-live="polite" data-step-status></p>
   <section class="auth-step is-active" data-step="1"> Full Name, Address, Continue(type=button data-step-next)
   <section class="auth-step" data-step="2"> invite notice, Invite code, Email, Password+hint, Re-enter Password, [Back][Continue]
@@ -87,7 +87,8 @@ the sentence.
   2–3 (`hidden` attribute + CSS `[data-enhanced="true"] .auth-step` rule),
   disables the `Create account` submit until the checkbox is checked.
 - `showStep(n)`: toggles `hidden`/`.is-active`, toggles `.is-active` on the
-  first `n` progress segments, sets progress `aria-label` `Step n of 3`, writes
+  first `n` progress segments, sets progress `aria-label` `Step n of 3` and
+  `aria-valuenow` `n` (progressbar 1..3), writes
   `Step n of 3` into the polite live region, focuses the first field of the
   new step (step 3: the checkbox).
 - Step validation (Continue / final submit; first invalid focused, all errors

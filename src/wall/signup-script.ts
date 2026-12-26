@@ -136,7 +136,10 @@ export const SIGNUP_SCRIPT = `(function () {
       if (j < stepNumber) segs[j].classList.add("is-active");
       else segs[j].classList.remove("is-active");
     }
-    if (progress) progress.setAttribute("aria-label", "Step " + stepNumber + " of 3");
+    if (progress) {
+      progress.setAttribute("aria-label", "Step " + stepNumber + " of 3");
+      progress.setAttribute("aria-valuenow", String(stepNumber));
+    }
     if (status) status.textContent = "Step " + stepNumber + " of 3";
     if (moveFocus) {
       var stepEl = form.querySelector('[data-step="' + stepNumber + '"]');
@@ -252,4 +255,4 @@ export const SIGNUP_SCRIPT = `(function () {
 })();`;
 
 /** Base64 SHA-256 of SIGNUP_SCRIPT (pinned by signup-script.test.ts). */
-export const SIGNUP_SCRIPT_HASH = "JRaAxUzX6JEq5VJfOTEasNSj5gkXozEzbtiEVeEQI9I=";
+export const SIGNUP_SCRIPT_HASH = "MoTUfSFrB7+vtlxM2hkGuGItI9cXgWmjA3v+Qwp8dkI=";
