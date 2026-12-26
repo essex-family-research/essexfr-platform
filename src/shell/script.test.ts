@@ -44,6 +44,21 @@ describe("script hash and CSP", () => {
     expect(legacyCsp()).toContain(`script-src 'sha256-${LEGACY_CSP_HASH}'`);
     expect(v50Csp()).not.toContain(LEGACY_CSP_HASH);
   });
+
+  it("pins DISCOVER_SCRIPT_HASH to the base64 SHA-256 of DISCOVER_SCRIPT", async () => {
+    const { DISCOVER_SCRIPT, DISCOVER_SCRIPT_HASH } = await import("../community/discover-script");
+    expect(sha256Base64(DISCOVER_SCRIPT)).toBe(DISCOVER_SCRIPT_HASH);
+  });
+
+  it("v50Csp([hash]) lists both hashes while v50Csp() stays single-hash", async () => {
+    const { DISCOVER_SCRIPT_HASH } = await import("../community/discover-script");
+    const two = v50Csp([DISCOVER_SCRIPT_HASH]);
+    expect(two).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${DISCOVER_SCRIPT_HASH}'`);
+    expect(two.split("script-src")[1]?.match(/sha256-/g)).toHaveLength(2);
+    // The no-arg form is byte-identical to the single-shell-hash header.
+    expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
+    expect(v50Csp()).not.toContain(DISCOVER_SCRIPT_HASH);
+  });
 });
 
 describe("script hygiene", () => {

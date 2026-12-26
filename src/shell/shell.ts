@@ -70,6 +70,12 @@ export interface ShellPageOptions {
   owner?: ShellOwner | null;
   main: string;
   extraCss?: string;
+  /**
+   * V50-02: a second inline <script> emitted AFTER the shell script, only
+   * when it is a non-empty string (e.g. the /community Discover client).
+   * Pages without it are byte-identical to the V50-01 output.
+   */
+  extraScript?: string;
 }
 
 /** Strip trailing slashes except root: "/wall/" -> "/wall", "/" stays "/". */
@@ -371,6 +377,10 @@ export function renderShellPage(options: ShellPageOptions): string {
 ${description}<title>${escapeHtml(options.title)} — Essex Family Research</title>`;
   }
   const extraCss = options.extraCss !== undefined && options.extraCss !== "" ? `\n\n${options.extraCss}` : "";
+  const extraScript =
+    options.extraScript !== undefined && options.extraScript !== ""
+      ? `\n<script>${options.extraScript}</script>`
+      : "";
 
   const sidebar = options.context === "app" ? renderSidebar(options, path) : "";
   const appMain = `<div class="app-main">${renderHeader(
@@ -397,7 +407,7 @@ ${sidebar}${appMain}
 </div>
 ${renderMegaPanels()}
 ${renderToastRegion()}
-<script>${SHELL_SCRIPT}</script>
+<script>${SHELL_SCRIPT}</script>${extraScript}
 </body>
 </html>`;
 }

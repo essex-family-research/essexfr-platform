@@ -44,6 +44,8 @@ const MOCK_PATTERNS: ReadonlyArray<[string, RegExp]> = [
   ["mock decorative effects", /countUp|IntersectionObserver|kenburns/],
   ["hash router", /hashchange|location\.hash/],
   ["placeholder site page", /\bsitepage\b|backCommunity/],
+  ["mock card counts", /♡\s*\d+|◯\s*\d+/],
+  ["data-url image", /data:image\//],
 ];
 
 function expectNoMock(text: string, where: string): void {
@@ -73,6 +75,34 @@ const RENDERED: ReadonlyArray<[string, string]> = [
     }),
   ],
   ["community anonymous", renderCommunityPage({ owner: null })],
+  [
+    "community discover feed (synthetic view)",
+    renderCommunityPage({
+      owner: null,
+      view: {
+        q: null,
+        kind: null,
+        facet: null,
+        cursor: null,
+        items: [
+          {
+            articleId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            slug: "synthetic-route-card",
+            title: "Synthetic route card",
+            excerpt: "A synthetic excerpt for the scan.",
+            coverMediaId: "22222222-2222-4222-8222-222222222222",
+            author: { displayName: "Synthetic Owner", initials: "SO" },
+            facets: [{ kind: "SURNAME", slug: "synthetic-surname", label: "Synthetic Surname" }],
+            publishedAt: "2026-12-26T09:30:00.000Z",
+            updatedAt: "2026-12-26T09:30:00.000Z",
+          },
+        ],
+        nextCursor: "c29tZS1jdXJzb3I",
+        themeFacets: [{ kind: "THEME", slug: "synthetic-theme", label: "Synthetic Theme", count: 1 }],
+        error: null,
+      },
+    }),
+  ],
   ["community owner", renderCommunityPage({ owner: { displayName: "Session Owner" } })],
   ["community 404", renderCommunityNotFoundPage()],
   ["showcase v50", renderShowcasePage("v50")],
