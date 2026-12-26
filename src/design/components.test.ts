@@ -191,7 +191,7 @@ describe("stylesheet rules", () => {
 
   it("keeps a visible outer accent outline on the card title focus surface", () => {
     const anchor = ruleBlocks(css).find(
-      (block) => block.selector.includes(".card-title a:focus-visible") && !block.selector.includes("::after"),
+      (block) => block.selector.trimEnd().endsWith(".card-title a:focus-visible"),
     );
     // outline:none on the inline anchor is only legal with the ::after replacement.
     expect(anchor?.body).toContain("outline: none");
