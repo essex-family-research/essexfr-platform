@@ -25,7 +25,8 @@ Michael's approval and the open blockers below.
   no console/background activity woke it).
 - Synthetic data only; all synthetic articles, tokens, media and categories
   were removed (residue: 0 articles, 0 tokens, 0 media, 0 categories; public
-  surfaces were verified empty by the security checks). Append-only audit rows
+  surfaces were verified to hide private/revoked content by the security
+  checks). Append-only audit rows
   and audit-linked synthetic authors remain on dev.
 
 ## 2. Regression gates (main commits)
@@ -35,7 +36,7 @@ Michael's approval and the open blockers below.
 | `essexfr-platform`: install frozen, typecheck, test, build, wrangler dry-run | **PASS** — 109/109 tests (10 files); bundle 132.38 KiB / 28.88 KiB gzip; binds `EDITORIAL_STUDIO` + `ASSETS` |
 | `editorial-studio`: install frozen, typecheck, test, build, wrangler dry-run | **PASS** — 60 unit passed / 65 DB-skipped; bundle 2233.42 KiB / 412.52 KiB gzip; binds `MEDIA_PRIVATE` |
 | `editorial-studio` DB integration suite (Neon dev, run in change 3b on `b60ce90`) | **PASS** — 84/84 (12 files; includes privileges, revocation, publishing, public API, Muse import) |
-| `openspec validate --strict` — six product changes at main `2fbf708` (`regression-gates.log`) + this validation change on the branch (`openspec-validate.log`) | **PASS** — 7/7 valid |
+| `openspec validate --strict` — six product changes at main `2fbf708` (`regression-gates.log`) + this validation change on the branch (`openspec-validate.log`) | **PASS** — 8/8 valid (log includes foundation change; 6 product changes at main + validation change on branch) |
 
 Evidence: `validation/evidence/regression-gates.log`,
 `muse/evidence/db-tests-muse.log`.

@@ -21,7 +21,7 @@ Evidence: `~/Developer/phase1-2026-12-25/validation/evidence/` and
 - [x] **T13 — Lab performance measurements** (`performance`): blog/article
       TTFB/FCP/LCP/CLS recorded with scope caveats; INP/field/cache-hit not
       measured/not applicable.
-- [x] **T14 — Rollback decision table + recovery limits** in the report §6–§7;
+- [x] **T14 — Rollback decision table + recovery limits** in the report §7;
       DB reversibility from dev-branch migration tests; backup/DR open.
 - [x] **T15 — Release readiness report** `docs/phase-one-validation-report.md`;
       verdict: Phase 1 preview-ready, NOT released; blockers listed.
