@@ -1,0 +1,69 @@
+# Deploy the PREVIEW Worker only (essexfr-platform-preview on workers.dev).
+# Trigger: push to main (Michael merges a PR) or manual Run workflow.
+# This workflow can never deploy production: it only uses
+# wrangler.preview.jsonc, which has no production route or custom domain.
+#
+# Required repository secrets:
+#   CLOUDFLARE_API_TOKEN - shared EssexFR deploy token
+#   R2_ACCOUNT_ID        - Cloudflare account ID (shared with static-page)
+name: Preview deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck and unit tests
+        run: |
+          pnpm typecheck
+          pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Deploy to preview Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN or R2_ACCOUNT_ID secret."
+            exit 1
+          fi
+          pnpm exec wrangler deploy --config wrangler.preview.jsonc | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
+          if [ -z "$url" ]; then
+            echo "::error::No workers.dev URL found in wrangler output."
+            exit 1
+          fi
+          echo "Preview URL: $url"
+          code=000
+          for attempt in 1 2 3 4 5; do
+            code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' "$url/health" || echo 000)
+            echo "attempt $attempt: $url/health -> HTTP $code"
+            [ "$code" = "200" ] && break
+            sleep 5
+          done
+          test "$code" = "200"

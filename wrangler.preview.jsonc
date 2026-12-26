@@ -1,0 +1,8 @@
+{
+  // Preview Worker only. No production route, no custom domain.
+  // Production routing is a later, separately approved OpenSpec change.
+  "name": "essexfr-platform-preview",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": true
+}
