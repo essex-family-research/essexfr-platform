@@ -42,6 +42,11 @@ const BASE_SECURITY_HEADERS: Record<string, string> = {
 
 const PRIVATE_HEADERS: Record<string, string> = {
   ...BASE_SECURITY_HEADERS,
+  // same-origin (not no-referrer): Chromium sends Origin: null on form POSTs
+  // when the document policy is no-referrer, which would break the same-origin
+  // CSRF check and Better Auth's trusted-origin check. Same-origin still leaks
+  // nothing to other origins.
+  "Referrer-Policy": "same-origin",
   "Cache-Control": "private, no-store",
   Vary: "Cookie",
   Pragma: "no-cache",

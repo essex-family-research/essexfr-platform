@@ -211,7 +211,7 @@ export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData):
             const badges = [
               `<span class="wall-badge">${escapeHtml(STATUS_LABELS[item.status] ?? item.status)}</span>`,
               `<span class="wall-badge${item.visibility === "PUBLIC" ? " wall-badge--public" : ""}">${escapeHtml(item.visibility === "PUBLIC" ? "Public" : "Private")}</span>`,
-              item.approved && item.visibility === "PRIVATE"
+              item.status === "PUBLISHED" && item.visibility === "PRIVATE" && item.approved
                 ? '<span class="wall-badge">Approved · not public</span>'
                 : "",
               item.integrityError
