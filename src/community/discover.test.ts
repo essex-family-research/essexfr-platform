@@ -572,6 +572,13 @@ describe("/community feed route", () => {
     );
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${DISCOVER_SCRIPT_HASH}'`);
+    // The inline Discover script fetches the same-origin JSON proxy, so ONLY
+    // the Discover page allows connect-src 'self' (default-src stays 'none').
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("default-src 'none'");
+    // Other routes keep the V50-01 CSP with no connect-src.
+    const login = await worker.fetch(new Request(`${ORIGIN}/wall/login`), {});
+    expect(login.headers.get("content-security-policy") ?? "").not.toContain("connect-src");
     // style-src 'unsafe-inline' is legitimate (SSR <style>); script-src must not be.
     const scriptSrc =
       csp

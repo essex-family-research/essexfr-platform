@@ -949,7 +949,8 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   // CSP lists both hashes — success and every error page alike.
   const feedHeaders: Record<string, string> = {
     ...privateHeaders(mode),
-    "Content-Security-Policy": v50Csp([DISCOVER_SCRIPT_HASH]),
+    // connect-src 'self' lets the Discover script fetch the same-origin proxy.
+    "Content-Security-Policy": v50Csp([DISCOVER_SCRIPT_HASH], { connectSelf: true }),
   };
 
   const url = new URL(request.url);

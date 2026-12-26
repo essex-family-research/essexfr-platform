@@ -26,12 +26,16 @@ export function cspHeader(hash: string): string {
 }
 
 /** Same header as cspHeader but with several script hashes in `script-src`. */
-export function cspHeaderHashes(hashes: string[]): string {
+export function cspHeaderHashes(hashes: string[], options: { connectSelf?: boolean } = {}): string {
   const sources = hashes.map((hash) => `'sha256-${hash}'`).join(" ");
   return (
     "default-src 'none'; style-src 'unsafe-inline'; script-src " +
     sources +
-    "; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    "; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" +
+    // The Discover page's inline script fetches the same-origin JSON proxy
+    // (/api/public/discover); every other page keeps default-src 'none' with
+    // no connect-src (byte-identical to V50-01).
+    (options.connectSelf === true ? "; connect-src 'self'" : "")
   );
 }
 
@@ -40,8 +44,8 @@ export function cspHeaderHashes(hashes: string[]): string {
  * plus any `extraHashes` (e.g. the Discover script on /community).
  * `v50Csp()` is byte-identical to the single-hash `cspHeader(SHELL_SCRIPT_HASH)`.
  */
-export function v50Csp(extraHashes: string[] = []): string {
-  return cspHeaderHashes([SHELL_SCRIPT_HASH, ...extraHashes]);
+export function v50Csp(extraHashes: string[] = [], options: { connectSelf?: boolean } = {}): string {
+  return cspHeaderHashes([SHELL_SCRIPT_HASH, ...extraHashes], options);
 }
 
 export function legacyCsp(): string {
