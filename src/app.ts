@@ -49,6 +49,7 @@ import {
 import {
   renderArticleDetailPage,
   renderDenyPage,
+  renderImportPage,
   renderLoginPage,
   renderNewDraftPage,
   renderNotFoundPage,
@@ -533,6 +534,72 @@ async function handleNewDraft(request: Request, env: Env): Promise<Response> {
   }
 }
 
+async function handleImport(request: Request, env: Env): Promise<Response> {
+  if (request.method === "GET" || request.method === "HEAD") {
+    const gate = await gateSession(env, request);
+    if (!gate.ok) return gate.response;
+    return htmlResponse(renderImportPage(), 200, PRIVATE_HEADERS);
+  }
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden"), 403, PRIVATE_HEADERS);
+  const gate = await gateSession(env, request);
+  if (!gate.ok) return gate.response;
+  const { form, tooLarge } = await readForm(request, 262144);
+  if (!form) {
+    return htmlResponse(renderImportPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }), tooLarge ? 413 : 400, PRIVATE_HEADERS);
+  }
+  const payloadRaw = (form.get("payload") ?? "").trim();
+  const fields = {
+    externalSubmissionId: (form.get("externalSubmissionId") ?? "").trim(),
+    title: (form.get("title") ?? "").trim(),
+    summary: (form.get("summary") ?? "").trim(),
+    body: form.get("body") ?? "",
+  };
+  let payload: unknown;
+  if (payloadRaw.length > 0) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(payloadRaw);
+    } catch {
+      return htmlResponse(renderImportPage({ error: "invalid_json", payload: payloadRaw.slice(0, 8000), values: fields }), 400, PRIVATE_HEADERS);
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return htmlResponse(renderImportPage({ error: "invalid_input", payload: payloadRaw.slice(0, 8000), values: fields }), 400, PRIVATE_HEADERS);
+    }
+    payload = parsed;
+  } else {
+    if (!fields.externalSubmissionId || !fields.title || !fields.body.trim()) {
+      return htmlResponse(renderImportPage({ error: "invalid_input", values: fields }), 400, PRIVATE_HEADERS);
+    }
+    payload = {
+      externalSubmissionId: fields.externalSubmissionId,
+      idempotencyKey: fields.externalSubmissionId,
+      title: fields.title,
+      summary: fields.summary || undefined,
+      body: fields.body,
+      format: "markdown",
+    };
+  }
+  try {
+    const response = await researchCall(env, request, "POST", "/api/research/import", payload);
+    if (response.status === 201 || response.status === 200) {
+      const body = (await response.json()) as { data?: { articleId?: string } };
+      if (body.data?.articleId) return redirectArticle(body.data.articleId, "imported");
+      return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
+    }
+    if (response.status === 401) return redirectResponse("/wall/login", 303);
+    if (response.status >= 500) return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
+    const code = await errorCodeOf(response);
+    return htmlResponse(
+      renderImportPage({ error: code, payload: payloadRaw.slice(0, 8000), values: fields }),
+      response.status === 409 || response.status === 422 ? 400 : 400,
+      PRIVATE_HEADERS,
+    );
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable"), 503, PRIVATE_HEADERS);
+  }
+}
+
 async function handleArticleDetail(request: Request, env: Env, url: URL, articleId: string): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
@@ -724,6 +791,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     if (parts.length !== 2) return blogHtml(renderBlogErrorPage("not_found"), 404);
     return handleBlogArticle(request, env, parts[1]);
   }
+  if (wallPath === "/wall/import") return handleImport(request, env);
   if (wallPath === "/wall/articles/new") return handleNewDraft(request, env);
   if (wallPath.startsWith("/wall/articles/")) {
     const parts = wallPath.split("/").filter(Boolean); // wall, articles, ...

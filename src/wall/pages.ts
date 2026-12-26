@@ -288,7 +288,10 @@ export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData):
   <div class="wrap">
     <div class="wall-actions-row" style="justify-content: space-between; margin-bottom: 20px;">
       <h2 style="margin: 0;">Your research</h2>
-      <a class="btn btn--primary" href="/wall/articles/new">New draft</a>
+      <span class="wall-actions-row" style="margin: 0;">
+        <a class="btn btn--secondary" href="/wall/import">Import from Muse</a>
+        <a class="btn btn--primary" href="/wall/articles/new">New draft</a>
+      </span>
     </div>
     <nav aria-label="Research status">
       <ul class="wall-tabs">${tabs}</ul>
@@ -342,6 +345,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_citations: "Citations are invalid.",
   invalid_taxonomy: "Taxonomy selection is invalid.",
   invalid_media_refs: "Media references are invalid.",
+  invalid_json: "The pasted JSON is not valid.",
+  idempotency_key_mismatch: "The idempotency key must match the external submission id.",
+  submission_conflict: "This import id was already used with different content.",
+  content_hash_mismatch: "The content hash does not match the submitted content.",
+  insufficient_scope: "This action is not allowed.",
   invalid_provenance: "Provenance data is invalid.",
   forbidden: "You do not have permission to do that.",
   unavailable: "The service is temporarily unavailable. Nothing was changed.",
@@ -370,7 +378,9 @@ function noticeBanner(notice?: string | null, error?: string | null): string {
                 ? "Citation public-approval saved."
                 : notice === "created"
                   ? "Draft created."
-                  : null;
+                  : notice === "imported"
+                    ? "Imported as a private draft. Review the sources, approve a revision, and publish it yourself."
+                    : null;
   if (noticeText) parts.push(`<p class="wall-alert" role="status">${escapeHtml(noticeText)}</p>`);
   const errorText = actionErrorMessage(error);
   if (errorText) parts.push(`<p class="wall-alert" role="alert"><strong>Action failed.</strong> ${escapeHtml(errorText)}</p>`);
@@ -646,6 +656,75 @@ export function renderArticleDetailPage(
       <h2 style="margin-top: 18px;">Review history</h2>
       ${reviewRows}
     </div>
+  </div>
+</section>`,
+  );
+}
+
+
+// ---------------------------------------------------------------------------
+// Owner manual import (Muse fallback; PRIVATE DRAFT / PENDING_REVIEW only)
+// ---------------------------------------------------------------------------
+
+export function renderImportPage(options: {
+  error?: string;
+  payload?: string;
+  values?: { externalSubmissionId?: string; title?: string; summary?: string; body?: string };
+} = {}): string {
+  const v = options.values ?? {};
+  const errorText = actionErrorMessage(options.error);
+  const example = JSON.stringify(
+    {
+      externalSubmissionId: "muse-export-0001",
+      idempotencyKey: "muse-export-0001",
+      title: "Research note title",
+      summary: "Short summary",
+      body: "# Heading\n\nMarkdown body",
+      format: "markdown",
+      citations: [{ source_title: "Source title", source_url: "https://example.org/source" }],
+      sourceMetadata: { archive: "Archive name" },
+      aiAttribution: { assisted: true, tool: "muse" },
+      requestedVisibility: "PRIVATE",
+      submitForReview: false,
+    },
+    null,
+    2,
+  );
+  return renderShell(
+    "Import from Muse",
+    `<section class="page-section section--bg wall-hero">
+  <div class="wrap wall-narrow">
+    <p class="kicker">Personal research wall</p>
+    <h1>Import research from Muse</h1>
+    <p class="section-intro">Paste a Muse export as JSON. Imports always start as a private draft (or pending review if you ask for review); nothing is published until you approve a revision and publish it yourself. Raw HTML is not accepted.</p>
+    ${errorText ? `<p class="wall-alert" role="alert"><strong>Import failed.</strong> ${escapeHtml(errorText)}</p>` : ""}
+    <form class="wall-form" method="post" action="/wall/import" style="max-width: none;">
+      <div class="wall-field">
+        <label for="import-payload">Muse export JSON (optional if you fill the fields below)</label>
+        <textarea id="import-payload" name="payload" maxlength="262144" spellcheck="false" aria-describedby="import-payload-hint">${escapeHtml(options.payload ?? "")}</textarea>
+        <p class="wall-hint" id="import-payload-hint">Accepted fields: externalSubmissionId, idempotencyKey, title, summary, body (markdown), format "markdown", citations, sourceMetadata, footnotes, aiAttribution, requestedVisibility, submitForReview. Example shape: <code>${escapeHtml(example.replace(/\n/g, " ").slice(0, 220))}…</code></p>
+      </div>
+      <div class="wall-field">
+        <label for="import-external-id">External submission id (if not using JSON)</label>
+        <input id="import-external-id" name="externalSubmissionId" type="text" maxlength="200" value="${escapeAttr(v.externalSubmissionId ?? "")}">
+      </div>
+      <div class="wall-field">
+        <label for="import-title">Title (if not using JSON)</label>
+        <input id="import-title" name="title" type="text" maxlength="200" value="${escapeAttr(v.title ?? "")}">
+      </div>
+      <div class="wall-field">
+        <label for="import-summary">Summary (optional)</label>
+        <input id="import-summary" name="summary" type="text" maxlength="1000" value="${escapeAttr(v.summary ?? "")}">
+      </div>
+      <div class="wall-field">
+        <label for="import-body">Body (markdown, if not using JSON)</label>
+        <textarea id="import-body" name="body" maxlength="204800">${escapeHtml(v.body ?? "")}</textarea>
+      </div>
+      <div class="wall-actions-row">
+        <button class="btn btn--primary" type="submit">Import as private draft</button>
+        <a class="btn btn--secondary" href="/wall">Cancel</a>
+      </div>
+    </form>
   </div>
 </section>`,
   );
