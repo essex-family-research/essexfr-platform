@@ -213,6 +213,7 @@ export const COMMUNITY_CSS = `
 .discover-cover {
   display: block;
   aspect-ratio: 16 / 10;
+  min-width: 0;
   overflow: hidden;
   border-radius: var(--radius-fig);
   background: var(--colors-tile);
@@ -319,10 +320,12 @@ export const COMMUNITY_CSS = `
   display: grid;
   grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);
 }
-.discover-view-list .discover-cover { height: 100%; }
+/* List mode: the cover fills its fixed-width grid cell (aspect-ratio: auto
+   so height: 100% cannot widen the box past the column and overlap the body). */
+.discover-view-list .discover-cover { height: 100%; aspect-ratio: auto; }
 @media (max-width: 767px) {
   .discover-view-list .discover-card { grid-template-columns: minmax(0, 1fr); }
-  .discover-view-list .discover-cover { height: auto; }
+  .discover-view-list .discover-cover { height: auto; aspect-ratio: 16 / 10; }
 }
 `;
 
