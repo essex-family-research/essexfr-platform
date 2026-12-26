@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
-import { readingTime } from "./pages";
+import { readingTime, renderBlogListPage, type BlogListPageProps } from "./pages";
 
 const ORIGIN = "https://preview.example";
 const SECRET = "platform-test-internal-secret-0123456789";
@@ -326,5 +328,66 @@ describe("sitemap, robots and public media", () => {
     expect(unknown.headers.get("cache-control")).toBe("no-store");
     const bad = await worker.fetch(new Request(`${ORIGIN}/media/not-a-uuid`), env);
     expect(bad.status).toBe(404);
+  });
+});
+
+describe("blog pages (legacy mode)", () => {
+  const golden: {
+    routes: Record<string, { sha256: string; bytes: number; html?: string }>;
+  } = JSON.parse(readFileSync("tests/fixtures/phase1-golden.json", "utf8"));
+
+  // Reconstructed from the captured golden body: one featured article
+  // (excerpt "Synthetic summary."), one category chip with count 0, no
+  // filters, single page.
+  const legacyListProps: BlogListPageProps = {
+    data: {
+      articles: [
+        {
+          articleId: "a1",
+          slug: "synthetic-public-one",
+          title: "Synthetic public research <note>",
+          excerpt: "Synthetic summary.",
+          authorDisplayName: "Synthetic Owner",
+          publishedAt: "2026-12-20T10:00:00.000Z",
+          updatedAt: "2026-12-21T10:00:00.000Z",
+          version: 2,
+          categories: [{ id: "c1", slug: "synthetic-cat", name: "Synthetic Cat" }],
+          tags: [],
+        },
+      ],
+      pagination: { page: 1, limit: 12, total: 1, totalPages: 1, hasNext: false, hasPrev: false },
+      filters: { category: null, tag: null, q: null },
+    },
+    categories: [{ id: "c1", slug: "synthetic-cat", name: "Synthetic Cat", articleCount: 0 }],
+  };
+
+  it("renders the Phase 1 blog list byte-exact vs the golden fixture", () => {
+    const html = renderBlogListPage(legacyListProps, "legacy");
+    const sha256 = createHash("sha256").update(html, "utf8").digest("hex");
+    expect(sha256).toBe(golden.routes["blog-list"].sha256);
+    // The fixture's "bytes" field is the JS string length (UTF-16 code
+    // units); the sha256 above is the UTF-8 byte-level proof.
+    expect(html.length).toBe(golden.routes["blog-list"].bytes);
+  });
+
+  it("renders the Phase 1 chrome and no v50 pill nav", () => {
+    const html = renderBlogListPage(legacyListProps, "legacy");
+    expect(html).toContain('class="menubar"');
+    expect(html).toContain('class="menubar-account"');
+    expect(html).toContain('class="site-footer"');
+    expect(html).not.toContain('class="pill-nav"');
+    expect(html).not.toContain("data-toast-demo");
+  });
+
+  it("renders the blog list in the v50 shell by default", () => {
+    const html = renderBlogListPage(legacyListProps);
+    expect(html).toContain('class="pill-nav"');
+    expect(html).toContain('data-mega-button="collections"');
+    expect(html).not.toContain('class="menubar"');
+    expect(html).toContain('<div class="toast-region"');
+    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/blog"');
+    expect(html).toContain("Synthetic public research &lt;note&gt;");
+    expect(html).toContain('action="/blog"');
+    expect(html.match(/<script>/g) ?? []).toHaveLength(1);
   });
 });

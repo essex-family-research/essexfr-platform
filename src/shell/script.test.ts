@@ -1,0 +1,156 @@
+/**
+ * SHELL_SCRIPT invariants (contract §shell-script.ts / §script-hash.ts):
+ * CSP hash equality, exact header strings, forbidden-token hygiene, allowed
+ * setTimeout delays only (180 hover grace / 5200 toast auto-hide), required
+ * behaviour markers and no fake-alert content.
+ *
+ * This suite depends only on shell-script.ts + script-hash.ts, so it runs in
+ * the W1b worktree before nav.ts / overlays.ts / shell-css.ts (W1a) land.
+ */
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { SHELL_SCRIPT } from "./shell-script";
+import {
+  cspHeader,
+  legacyCsp,
+  LEGACY_CSP_HASH,
+  SHELL_SCRIPT_HASH,
+  v50Csp,
+} from "./script-hash";
+
+function sha256Base64(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("base64");
+}
+
+describe("script hash and CSP", () => {
+  it("pins SHELL_SCRIPT_HASH to the base64 SHA-256 of the exact script", () => {
+    expect(sha256Base64(SHELL_SCRIPT)).toBe(SHELL_SCRIPT_HASH);
+  });
+
+  it("keeps the frozen Phase 1 legacy hash", () => {
+    expect(LEGACY_CSP_HASH).toBe("LuVRGmJs5/sUJqUt/rgc0ypG8BOORAkgtJ1VCzMgi28=");
+  });
+
+  it("builds the exact CSP header", () => {
+    expect(cspHeader("abc123")).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-abc123'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    );
+  });
+
+  it("v50Csp and legacyCsp use their respective hashes", () => {
+    expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
+    expect(legacyCsp()).toBe(cspHeader(LEGACY_CSP_HASH));
+    expect(v50Csp()).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}'`);
+    expect(legacyCsp()).toContain(`script-src 'sha256-${LEGACY_CSP_HASH}'`);
+    expect(v50Csp()).not.toContain(LEGACY_CSP_HASH);
+  });
+});
+
+describe("script hygiene", () => {
+  const forbidden: RegExp[] = [
+    /setInterval/,
+    /(^|[^A-Za-z0-9_$])eval([^A-Za-z0-9_$]|$)/,
+    /innerHTML/,
+    /outerHTML/,
+    /insertAdjacentHTML/,
+    /fetch\s*\(/,
+    /XMLHttpRequest/,
+    /location\.hash/,
+    /hashchange/,
+    /localStorage/,
+    /sessionStorage/,
+    /requestAnimationFrame/,
+    /console\./,
+    /<\/script>/,
+  ];
+
+  it("contains no forbidden tokens", () => {
+    for (const pattern of forbidden) {
+      expect(SHELL_SCRIPT, `forbidden pattern ${pattern}`).not.toMatch(pattern);
+    }
+  });
+
+  it("uses setTimeout only with the 180 ms hover grace and 5200 ms toast auto-hide", () => {
+    const calls = [...SHELL_SCRIPT.matchAll(/setTimeout\(([^)]*)\)/g)].map(
+      (match) => match[1],
+    );
+    // Every setTimeout call must be the simple `fn, <literal delay>` shape so
+    // the delay audit below sees them all (no nested parens in the call).
+    expect(calls).toHaveLength((SHELL_SCRIPT.match(/setTimeout\(/g) ?? []).length);
+    expect(calls.length).toBeGreaterThan(0);
+    const delays = calls.map((args) => {
+      const match = /^\s*[A-Za-z_$][\w$]*\s*,\s*(\d+)\s*$/.exec(args);
+      expect(match, `unexpected setTimeout call: setTimeout(${args})`).not.toBeNull();
+      return Number(match?.[1]);
+    });
+    for (const delay of delays) {
+      expect([180, 5200]).toContain(delay);
+    }
+    expect(new Set(delays)).toEqual(new Set([180, 5200]));
+  });
+
+  it("is ES5-only (var/function, no arrows, const, let or backticks)", () => {
+    expect(SHELL_SCRIPT).not.toMatch(/=>/);
+    expect(SHELL_SCRIPT).not.toMatch(/\bconst\s/);
+    expect(SHELL_SCRIPT).not.toMatch(/\blet\s/);
+    expect(SHELL_SCRIPT).not.toMatch(/`/);
+  });
+
+  it("carries no fake-alert or mock notification content", () => {
+    for (const token of [
+      "New match",
+      "Strong match",
+      "Patricia",
+      "researchers found",
+      "notifications",
+      "bell",
+      "badge",
+    ]) {
+      expect(SHELL_SCRIPT, `token ${token}`).not.toContain(token);
+    }
+  });
+});
+
+describe("required behaviour markers", () => {
+  const markers = [
+    "data-mega-button",
+    "data-mega-panel",
+    "data-mega-blur",
+    "data-toast-region",
+    "data-toast-demo",
+    "data-menu-toggle",
+    '[role="menu"]',
+    '[role="menuitem"]',
+    'window.matchMedia("(hover: hover) and (pointer: fine)")',
+    "Escape",
+    "ArrowDown",
+    "ArrowUp",
+    "Home",
+    "End",
+    "aria-expanded",
+    "5200",
+    "Dismiss",
+    ".focus()",
+    "mobile-menu--open",
+    "DESKTOP_MIN_WIDTH = 768",
+    "textContent",
+    "createElementNS",
+  ];
+
+  it("mentions every marker the contract requires", () => {
+    for (const marker of markers) {
+      expect(SHELL_SCRIPT, `marker ${marker}`).toContain(marker);
+    }
+  });
+
+  it("wires the four sections and builds toasts without HTML strings", () => {
+    expect(SHELL_SCRIPT).toContain("wireBurger()");
+    expect(SHELL_SCRIPT).toContain("wireMega()");
+    expect(SHELL_SCRIPT).toContain("wireMenus()");
+    expect(SHELL_SCRIPT).toContain("wireToast()");
+    // Toast DOM is built with createElement + textContent only.
+    expect(SHELL_SCRIPT).toContain('setAttribute("aria-label", "Dismiss")');
+    expect(SHELL_SCRIPT).toContain('type", "button"');
+    expect(SHELL_SCRIPT).not.toMatch(/\.innerHTML|outerHTML|insertAdjacent/);
+  });
+});

@@ -1,6 +1,19 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
+import type { ArticleDetail, WallArticlesData, WallOwnerSummary } from "./backend";
+import {
+  renderArticleDetailPage,
+  renderDenyPage,
+  renderImportPage,
+  renderLoginPage,
+  renderNewDraftPage,
+  renderNotFoundPage,
+  renderSetupPage,
+  renderWallPage,
+} from "./pages";
 
 const ORIGIN = "https://preview.example";
 const SECRET = "platform-test-internal-secret-0123456789";
@@ -33,7 +46,7 @@ function makeEnv(handler: Handler): { env: Env; calls: RecordedCall[] } {
   return { env: { EDITORIAL_STUDIO: fetcher as unknown as Fetcher, INTERNAL_BINDING_SECRET: SECRET }, calls };
 }
 
-const OWNER = { authorId: "11111111-1111-4111-8111-111111111111", displayName: "Michael Sample", role: "OWNER", biography: null, hasAvatar: false };
+const OWNER: WallOwnerSummary = { authorId: "11111111-1111-4111-8111-111111111111", displayName: "Michael Sample", role: "OWNER", biography: null, hasAvatar: false };
 
 const ARTICLES = {
   tab: "all" as const,
@@ -173,11 +186,39 @@ describe("wall session gate and backend binding", () => {
     expect(html).toContain("Private");
     expect(html).toContain("Draft");
     expect(html).toContain('action="/wall/logout"');
-    expect(html).toContain('class="menubar"');
+    expect(html).toContain('class="pill-nav"');
     expect(html).toContain('class="site-footer"');
     expect(html).toContain("data-menu-button");
+    expect(html).toContain('aria-controls="mobile-menu"');
+    expect(html).not.toContain('class="menubar"');
     expect(html).not.toContain("<hr");
-    expect(html).not.toContain("http://");
+    // No insecure http:// links anywhere in the page (the inline shell script's
+    // SVG namespace URI is not a fetched resource and is exempt by shape).
+    expect(html).not.toMatch(/(?:href|src)="http:\/\//);
+  });
+
+  it("renders the v50 app-context shell on /wall and the public shell on /wall/login", async () => {
+    const { env } = makeEnv((call) => okSession(call) ?? new Response("nope", { status: 404 }));
+    const wall = await worker.fetch(
+      new Request(`${ORIGIN}/wall?tab=all`, { headers: { cookie: "essexfr.session_token=s" } }),
+      env,
+    );
+    expect(wall.status).toBe(200);
+    const html = await wall.text();
+    // App context: sidebar with the real session owner and the active slot.
+    expect(html).toContain("<aside");
+    expect(html).toContain('class="sidebar-link is-active" href="/wall" aria-current="page"');
+    expect(html).toContain("My research");
+    expect(html).toContain('class="profile-name">Michael Sample</span>');
+    expect(html).toContain("Michael Sample");
+
+    const loginEnv = makeEnv(() => new Response("unexpected", { status: 500 }));
+    const login = await worker.fetch(new Request(`${ORIGIN}/wall/login`), loginEnv.env);
+    expect(login.status).toBe(200);
+    const loginHtml = await login.text();
+    // Public context: no sidebar on the sign-in page.
+    expect(loginHtml).not.toContain("<aside");
+    expect(loginHtml).not.toContain("Michael Sample");
   });
 
   it("renders the integrity warning and never hides an inconsistent row as public", async () => {
@@ -430,5 +471,169 @@ describe("wall login, logout and setup forms", () => {
     const bad = await worker.fetch(form("a-long-owner-chosen-password", "a-long-owner-chosen-password"), invalid.env);
     expect(bad.status).toBe(400);
     expect(await bad.text()).toContain("invalid, expired, or already used");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 1 golden rollback (V50_SHELL off)
+// ---------------------------------------------------------------------------
+
+const GOLDEN = JSON.parse(readFileSync("tests/fixtures/phase1-golden.json", "utf8")) as {
+  routes: Record<string, { status: number; location?: string | null; sha256?: string; bytes?: number; html?: string }>;
+};
+
+const sha256 = (value: string): string => createHash("sha256").update(value, "utf8").digest("hex");
+
+/** Fixture-capture inputs (w3 brief history): setup token and login notice. */
+const GOLDEN_SETUP_TOKEN = "abcdefghijklmnopqrstuvwxyz0123456789";
+const GOLDEN_LOGIN_NOTICE = "Password saved. Sign in with your email and password.";
+
+/** Fixture-capture wall list: one published public article, no integrity errors. */
+const GOLDEN_WALL_DATA: WallArticlesData = {
+  tab: "all",
+  items: [ARTICLES.items[0]],
+  counts: { all: 1, published: 1, private: 0, drafts: 0, pending: 0, integrityErrors: 0 },
+};
+
+const GOLDEN_ARTICLE_ID = "22222222-2222-4222-8222-222222222222";
+const GOLDEN_REVISION_ID = "33333333-3333-4333-8333-333333333333";
+
+/** Fixture-capture article detail: DRAFT/PRIVATE, one revision, no citations/provenance. */
+const GOLDEN_DETAIL: ArticleDetail = {
+  article: {
+    articleId: GOLDEN_ARTICLE_ID,
+    slug: "synthetic-detail",
+    status: "DRAFT",
+    visibility: "PRIVATE",
+    approvedRevisionId: null,
+    publicVersion: 0,
+    createdAt: "2026-12-26T00:00:00.000Z",
+    updatedAt: "2026-12-26T00:00:00.000Z",
+  },
+  revisions: [
+    {
+      revision_id: GOLDEN_REVISION_ID,
+      revision_no: 1,
+      title: "Synthetic detail title",
+      excerpt: "Synthetic excerpt",
+      body_markdown: "# Heading\n\nSome **bold** text.",
+      content_hash: "a".repeat(64),
+      private_notes: null,
+      created_at: "2026-12-26T00:00:00.000Z",
+    },
+  ],
+  citations: [],
+  reviews: [],
+  provenance: [],
+  media: [],
+  taxonomy: { categories: [], tags: [] },
+  publication: null,
+};
+
+function flagOff(env: Env): Env {
+  return { ...env, V50_SHELL: "off" } as Env;
+}
+
+describe("Phase 1 golden rollback (V50_SHELL off)", () => {
+  // Route statuses and the anonymous redirect are captured through the real
+  // router with the flag set. Full-body sha256 equality is asserted below
+  // against the legacy render path (the same functions the router calls in
+  // legacy mode); src/shell/rollback.test.ts additionally asserts the
+  // route-level bodies through worker.fetch for every captured wall route.
+  it("keeps Phase 1 route statuses and the anonymous redirect with the flag off", async () => {
+    const status = (name: string): number => GOLDEN.routes[name]?.status ?? -1;
+
+    const formEnv = makeEnv(() => new Response("unexpected", { status: 500 }));
+    const login = await worker.fetch(new Request(`${ORIGIN}/wall/login`), flagOff(formEnv.env));
+    expect(login.status).toBe(status("wall-login"));
+    const notice = await worker.fetch(new Request(`${ORIGIN}/wall/login?setup=ok`), flagOff(formEnv.env));
+    expect(notice.status).toBe(status("wall-login-notice"));
+    const setup = await worker.fetch(
+      new Request(`${ORIGIN}/wall/setup?token=${GOLDEN_SETUP_TOKEN}`),
+      flagOff(formEnv.env),
+    );
+    expect(setup.status).toBe(status("wall-setup"));
+    const setupInvalid = await worker.fetch(new Request(`${ORIGIN}/wall/setup`), flagOff(formEnv.env));
+    expect(setupInvalid.status).toBe(status("wall-setup-invalid"));
+
+    const anonEnv = makeEnv(() => Response.json({ error: "unauthorized" }, { status: 401 }));
+    const anon = await worker.fetch(new Request(`${ORIGIN}/wall`), flagOff(anonEnv.env));
+    expect(anon.status).toBe(GOLDEN.routes["wall-anon-redirect"]?.status);
+    expect(anon.headers.get("location")).toBe(GOLDEN.routes["wall-anon-redirect"]?.location ?? null);
+    expect(anon.headers.get("location")).toBe("/wall/login");
+
+    const authedEnv = makeEnv((call) => okSession(call) ?? new Response("nope", { status: 404 }));
+    const authed = await worker.fetch(
+      new Request(`${ORIGIN}/wall?tab=all`, { headers: { cookie: "essexfr.session_token=s" } }),
+      flagOff(authedEnv.env),
+    );
+    expect(authed.status).toBe(status("wall-authed"));
+
+    const forbiddenEnv = makeEnv(() => Response.json({ error: "forbidden" }, { status: 403 }));
+    const forbidden = await worker.fetch(
+      new Request(`${ORIGIN}/wall`, { headers: { cookie: "essexfr.session_token=s" } }),
+      flagOff(forbiddenEnv.env),
+    );
+    expect(forbidden.status).toBe(status("wall-forbidden"));
+
+    const unavailableEnv = makeEnv(() => new Response("boom", { status: 500 }));
+    const unavailable = await worker.fetch(
+      new Request(`${ORIGIN}/wall`, { headers: { cookie: "essexfr.session_token=s" } }),
+      flagOff(unavailableEnv.env),
+    );
+    expect(unavailable.status).toBe(status("wall-unavailable"));
+
+    const unconfigured = await worker.fetch(new Request(`${ORIGIN}/wall`), flagOff({} as Env));
+    expect(unconfigured.status).toBe(status("wall-unconfigured"));
+
+    const detailOkEnv = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      if (call.url.includes(`/api/research/articles/${GOLDEN_ARTICLE_ID}`)) {
+        return Response.json({ data: GOLDEN_DETAIL }, { status: 200 });
+      }
+      return new Response("no", { status: 404 });
+    });
+    const cookie = { headers: { cookie: "essexfr.session_token=s" } };
+    const newDraft = await worker.fetch(new Request(`${ORIGIN}/wall/articles/new`, cookie), flagOff(detailOkEnv.env));
+    expect(newDraft.status).toBe(status("wall-new-draft"));
+    const imported = await worker.fetch(new Request(`${ORIGIN}/wall/import`, cookie), flagOff(detailOkEnv.env));
+    expect(imported.status).toBe(status("wall-import"));
+    const detail = await worker.fetch(
+      new Request(`${ORIGIN}/wall/articles/${GOLDEN_ARTICLE_ID}`, cookie),
+      flagOff(detailOkEnv.env),
+    );
+    expect(detail.status).toBe(status("wall-article-detail"));
+
+    const detailMissingEnv = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    });
+    const notFound = await worker.fetch(
+      new Request(`${ORIGIN}/wall/articles/${GOLDEN_ARTICLE_ID}`, cookie),
+      flagOff(detailMissingEnv.env),
+    );
+    expect(notFound.status).toBe(status("wall-article-notfound"));
+  });
+
+  it("renders byte-exact Phase 1 bodies for every captured wall route", () => {
+    const cases: Array<[string, string]> = [
+      ["wall-login", renderLoginPage({}, "legacy")],
+      ["wall-login-notice", renderLoginPage({ notice: GOLDEN_LOGIN_NOTICE }, "legacy")],
+      ["wall-setup", renderSetupPage({ token: GOLDEN_SETUP_TOKEN }, "legacy")],
+      ["wall-setup-invalid", renderSetupPage({ invalidLink: true }, "legacy")],
+      ["wall-authed", renderWallPage(OWNER, GOLDEN_WALL_DATA, "legacy")],
+      ["wall-forbidden", renderDenyPage("forbidden", "legacy")],
+      ["wall-unavailable", renderDenyPage("unavailable", "legacy")],
+      ["wall-unconfigured", renderDenyPage("unavailable", "legacy")],
+      ["wall-new-draft", renderNewDraftPage({}, { mode: "legacy" })],
+      ["wall-import", renderImportPage({}, { mode: "legacy" })],
+      ["wall-article-notfound", renderNotFoundPage({ mode: "legacy" })],
+      ["wall-article-detail", renderArticleDetailPage(GOLDEN_DETAIL, { mode: "legacy" })],
+    ];
+    for (const [name, html] of cases) {
+      expect(sha256(html), `${name} must match the Phase 1 golden sha256`).toBe(GOLDEN.routes[name]?.sha256);
+    }
+    // wall-login ships its full Phase 1 HTML in the fixture: byte-compare too.
+    expect(renderLoginPage({}, "legacy")).toBe(GOLDEN.routes["wall-login"]?.html);
   });
 });
