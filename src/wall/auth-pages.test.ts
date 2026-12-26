@@ -21,7 +21,7 @@ import {
   SIGNIN_RATE_LIMIT_ERROR,
   SIGNUP_ADDRESS_ERROR,
   SIGNUP_CLIENT_MESSAGES,
-  SIGNUP_CLOSED_ERROR,
+  SIGNUP_CREATED_NOTICE,
   SIGNUP_FIELDS_ERROR,
   SIGNUP_INVITE_ERROR,
   SIGNUP_INVITE_NOTICE,
@@ -29,6 +29,7 @@ import {
   SIGNUP_PASSWORD_ERROR,
   SIGNUP_PASSWORD_MATCH_ERROR,
   SIGNUP_RATE_LIMIT_ERROR,
+  SIGNUP_REJECTED_ERROR,
   SIGNUP_TERMS_ERROR,
   SIGNUP_TERMS_FALLBACK_NAME,
   SIGNUP_NOSCRIPT_CSS,
@@ -327,17 +328,22 @@ describe("renderSignUpPage — Create account, real 3-step flow (SIGNUP-R1…R3)
     expect(SIGNUP_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
   });
 
-  it("renders the closed invite-only error as an alert outside the steps, never as success", () => {
-    const closed = renderSignUpPage({ error: SIGNUP_CLOSED_ERROR });
-    const closedMain = mainOf(closed);
-    const alertAt = closedMain.indexOf('<div class="auth-alert" role="alert">');
+  it("renders the generic invite rejection as an alert outside the steps, never as success", () => {
+    // add-invite-code-signup: ONE generic rejection message for wrong/expired/
+    // used/revoked/email-mismatched codes and duplicate email (no enumeration).
+    const rejected = renderSignUpPage({ error: SIGNUP_REJECTED_ERROR });
+    const rejectedMain = mainOf(rejected);
+    const alertAt = rejectedMain.indexOf('<div class="auth-alert" role="alert">');
     expect(alertAt).toBeGreaterThanOrEqual(0);
-    expect(alertAt).toBeLessThan(closedMain.indexOf('data-step="1"'));
-    expect(closed).toContain("Account not created.");
-    expect(closed).toContain("No account was created and nothing you entered was saved.");
-    expect(closed).not.toMatch(/welcome|account created!|email sent/i);
-    expect(SIGNUP_CLOSED_ERROR).toContain("invite-only");
+    expect(alertAt).toBeLessThan(rejectedMain.indexOf('data-step="1"'));
+    expect(rejected).toContain("Account not created.");
+    expect(rejected).toContain("No account was created and nothing you entered was saved.");
+    expect(rejected).not.toMatch(/welcome|account created!|email sent|already registered|expired|revoked/i);
+    expect(SIGNUP_REJECTED_ERROR).toBe(
+      "Account not created. The invite code or email could not be accepted. No account was created and nothing you entered was saved.",
+    );
     expect(SIGNUP_RATE_LIMIT_ERROR).toContain("Wait a minute");
+    expect(SIGNUP_CREATED_NOTICE).toBe("Account created. Sign in with your email and password.");
   });
 
   it("pins the canonical validation messages and client/server parity", () => {
@@ -437,7 +443,8 @@ describe("renderForgotPasswordPage — honest state (AUTH-R4, FORGOT-R1)", () =>
       SIGNIN_GENERIC_ERROR,
       SIGNIN_RATE_LIMIT_ERROR,
       SIGNIN_FIELDS_ERROR,
-      SIGNUP_CLOSED_ERROR,
+      SIGNUP_REJECTED_ERROR,
+      SIGNUP_CREATED_NOTICE,
       SIGNUP_RATE_LIMIT_ERROR,
       SIGNUP_FIELDS_ERROR,
       SIGNUP_NAME_ERROR,

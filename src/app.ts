@@ -61,15 +61,16 @@ import {
   fetchArticle,
   fetchArticles,
   fetchAuthConfig,
+  fetchSession,
   fetchWallPage,
   fetchWallSummary,
+  inviteSignUp,
   parseTab,
   proxySubmission,
   requestPasswordReset,
   researchCall,
   signIn,
   signOut,
-  signUp,
   submitOwnerSetup,
   type WallOwnerSummary,
 } from "./wall/backend";
@@ -86,13 +87,14 @@ import {
   SIGNIN_GENERIC_ERROR,
   SIGNIN_RATE_LIMIT_ERROR,
   SIGNUP_ADDRESS_ERROR,
-  SIGNUP_CLOSED_ERROR,
+  SIGNUP_CREATED_NOTICE,
   SIGNUP_FIELDS_ERROR,
   SIGNUP_INVITE_ERROR,
   SIGNUP_NAME_ERROR,
   SIGNUP_PASSWORD_ERROR,
   SIGNUP_PASSWORD_MATCH_ERROR,
   SIGNUP_RATE_LIMIT_ERROR,
+  SIGNUP_REJECTED_ERROR,
   SIGNUP_TERMS_ERROR,
 } from "./wall/auth-pages";
 import { SIGNUP_SCRIPT_HASH } from "./wall/signup-script";
@@ -101,6 +103,7 @@ import {
   renderDenyPage,
   renderImportPage,
   renderLoginPage,
+  renderMemberHomePage,
   renderNewDraftPage,
   renderNotFoundPage,
   renderSetupPage,
@@ -286,6 +289,13 @@ async function handleWall(request: Request, env: Env, url: URL, mode: ShellMode)
     return redirectResponse("/wall/login", 302, privateHeaders(mode));
   }
   if (session.kind === "forbidden") {
+    // add-invite-code-signup INVITE-R5: a signed-in MEMBER is sent to the
+    // member-safe landing instead of the owner dashboard; every other
+    // non-owner account keeps the 403 deny page. No owner data is fetched.
+    const access = await fetchSession(env, request);
+    if (access.kind === "ok" && access.role === "MEMBER") {
+      return redirectResponse("/wall/member", 302, privateHeaders(mode));
+    }
     return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
   }
   if (session.kind === "unavailable") {
@@ -334,12 +344,24 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
     if (!backendConfigured(env)) {
       return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     }
-    // If the browser already has a valid session, go straight to the wall.
+    // If the browser already has a valid session, go straight to the wall
+    // (OWNER) or to the member-safe landing (MEMBER, add-invite-code-signup).
     if (request.headers.get("cookie")) {
       const session = await checkSession(env, request);
       if (session.kind === "ok") return redirectResponse("/wall", 302, privateHeaders(mode));
+      if (session.kind === "forbidden") {
+        const access = await fetchSession(env, request);
+        if (access.kind === "ok" && access.role === "MEMBER") {
+          return redirectResponse("/wall/member", 302, privateHeaders(mode));
+        }
+      }
     }
-    const notice = url.searchParams.get("setup") === "ok" ? "Password saved. Sign in with your email and password." : undefined;
+    const notice =
+      url.searchParams.get("setup") === "ok"
+        ? "Password saved. Sign in with your email and password."
+        : url.searchParams.get("created") === "1"
+          ? SIGNUP_CREATED_NOTICE
+          : undefined;
     return htmlResponse(renderLoginPage({ notice }, mode), 200, authHeaders(mode));
   }
   if (request.method !== "POST") {
@@ -380,9 +402,10 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
 }
 
 // ---------------------------------------------------------------------------
-// Auth pages (OpenSpec add-auth-pages): /wall/signup (invite-only, closed)
-// and /wall/forgot (honest reset-email state). v50 mode only — with
-// V50_SHELL=off both fall through to the Phase 1 JSON 404 in handleRequest.
+// Auth pages (OpenSpec add-auth-pages + signup-three-steps + add-invite-code-
+// signup): /wall/signup (real invite-gated sign-up, 3 steps) and /wall/forgot
+// (honest reset-email state). v50 mode only — with V50_SHELL=off both fall
+// through to the Phase 1 JSON 404 in handleRequest.
 // ---------------------------------------------------------------------------
 
 const EMAIL_SYNTAX_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -435,25 +458,27 @@ async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promis
   // Server-side validation is the control (SIGNUP-R4): every step's fields and
   // the terms checkbox are checked here, in DOM order, before any backend call.
   // Failures return 400 with a canonical alert (never echoing input), create
-  // nothing and make zero backend calls. Only {name, email, password} ever
-  // leave the Worker; address, invite code, re-enter password and terms flag
-  // are never forwarded, logged or stored.
+  // nothing and make zero backend calls. The postal address and the re-entered
+  // password never leave the Worker; nothing entered is ever logged.
   const validationError = signupValidationError(form);
   if (validationError !== null) {
     return htmlResponse(renderSignUpPage({ error: validationError }), 400, signupHeaders(mode));
   }
-  // Better Auth's normal instance always has disableSignUp: true, so
-  // sign-up/email rejects before any write and still counts against its DB
-  // rate limit (5/min per cf-connecting-ip). Every 4xx maps to the same honest
-  // invite-only answer (no email-existence signal).
+  // Invite-gated sign-up (add-invite-code-signup INVITE-R2/R6): the studio
+  // endpoint verifies the invite server-side and creates the MEMBER account
+  // atomically. Only name/email/password/inviteCode/termsAccepted leave the
+  // platform; the postal address, the re-entered password and the raw
+  // checkbox value are never forwarded, logged or stored.
   const payload = {
     name: (form.get("name") ?? "").trim(),
     email: (form.get("email") ?? "").trim().toLowerCase(),
     password: form.get("password") ?? "",
+    inviteCode: (form.get("inviteCode") ?? "").trim(),
+    termsAccepted: true as const,
   };
   let backend: Response;
   try {
-    backend = await signUp(env, request, payload);
+    backend = await inviteSignUp(env, request, payload);
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
   }
@@ -464,12 +489,56 @@ async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promis
       signupHeaders(mode),
     );
   }
-  if (backend.status >= 400 && backend.status < 500) {
-    return htmlResponse(renderSignUpPage({ error: SIGNUP_CLOSED_ERROR }), 403, signupHeaders(mode));
+  if (backend.status === 201) {
+    // Only an explicit {ok:true} counts as success. No session is created and
+    // no cookie is relayed: the member signs in at /wall/login next.
+    let ok = false;
+    try {
+      const body = (await backend.json()) as { ok?: unknown };
+      ok = body.ok === true;
+    } catch {
+      ok = false;
+    }
+    if (ok) return redirectResponse("/wall/login?created=1", 303, privateHeaders(mode));
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
   }
-  // Fail closed: an unexpected 2xx can never be treated as success and its
-  // cookies are never relayed.
+  // Every invite/duplicate-email rejection (400 or 403 from the studio) maps
+  // to ONE generic answer: no signal about which part failed or whether the
+  // email exists. Nothing was created and nothing entered was saved.
+  if (backend.status === 400 || backend.status === 403) {
+    return htmlResponse(renderSignUpPage({ error: SIGNUP_REJECTED_ERROR }), 403, signupHeaders(mode));
+  }
+  // Fail closed on anything else (5xx, 404, unexpected statuses): the deny
+  // page never relays cookies or claims an account was created.
   return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+}
+
+/**
+ * `/wall/member` (v50 only, add-invite-code-signup INVITE-R5): truthful
+ * member-safe landing. OWNER → /wall; anonymous → /wall/login; MEMBER → the
+ * page; anything else → 403 deny. No owner data is ever fetched here.
+ */
+async function handleMemberHome(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!backendConfigured(env)) {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const access = await fetchSession(env, request);
+  if (access.kind === "anonymous") {
+    return redirectResponse("/wall/login", 302, privateHeaders(mode));
+  }
+  if (access.kind === "unavailable") {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (access.kind === "forbidden") {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (access.role === "OWNER") {
+    return redirectResponse("/wall", 302, privateHeaders(mode));
+  }
+  return htmlResponse(renderMemberHomePage({ displayName: access.displayName }, mode), 200, privateHeaders(mode));
 }
 
 async function handleForgot(request: Request, env: Env, mode: ShellMode): Promise<Response> {
@@ -1403,6 +1472,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   }
   if (wallPath === "/wall") return handleWall(request, env, url, mode);
   if (wallPath === "/wall/login") return handleLogin(request, env, url, mode);
+  if (mode === "v50" && wallPath === "/wall/member") return handleMemberHome(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/signup") return handleSignUp(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/forgot") return handleForgot(request, env, mode);
   if (wallPath === "/wall/logout") return handleLogout(request, env, mode);

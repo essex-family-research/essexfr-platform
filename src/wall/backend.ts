@@ -245,23 +245,65 @@ export async function signIn(
 }
 
 /**
- * Closed sign-up probe (add-auth-pages AUTH-R3): calls Better Auth's sign-up
- * endpoint, which always has `disableSignUp: true` outside owner setup, so it
- * rejects before any write while still counting against Better Auth's DB rate
- * limit (5/min). The invite code is never forwarded.
+ * Invite-gated sign-up (add-invite-code-signup INVITE-R2/R6): the studio
+ * endpoint verifies the invite server-side and creates the MEMBER account
+ * atomically. Only these five fields are sent — the postal address, the
+ * re-entered password and the raw checkbox value never leave the platform.
+ * Never logged.
  */
-export async function signUp(
+export async function inviteSignUp(
   env: Env,
   request: Request,
-  input: { name: string; email: string; password: string },
+  input: {
+    name: string;
+    email: string;
+    password: string;
+    inviteCode: string;
+    termsAccepted: true;
+  },
 ): Promise<Response> {
   return callBackend(env, {
     method: "POST",
-    path: "/api/auth/sign-up/email",
+    path: "/api/wall/invite-signup",
     request,
     origin: new URL(request.url).origin,
-    json: { name: input.name, email: input.email, password: input.password },
+    json: {
+      name: input.name,
+      email: input.email,
+      password: input.password,
+      inviteCode: input.inviteCode,
+      termsAccepted: true,
+    },
   });
+}
+
+export type SessionAccess =
+  | { kind: "ok"; role: "OWNER" | "MEMBER"; displayName: string }
+  | { kind: "anonymous" }
+  | { kind: "forbidden" }
+  | { kind: "unavailable" };
+
+/**
+ * Role-aware session probe (`GET /api/wall/session`). Used only to pick a
+ * truthful landing: OWNER → /wall, MEMBER → /wall/member. Owner data is never
+ * returned here.
+ */
+export async function fetchSession(env: Env, request: Request): Promise<SessionAccess> {
+  if (!backendConfigured(env)) return { kind: "unavailable" };
+  try {
+    const response = await callBackend(env, { path: "/api/wall/session", request });
+    if (response.status === 401) return { kind: "anonymous" };
+    if (response.status === 403) return { kind: "forbidden" };
+    if (response.status !== 200) return { kind: "unavailable" };
+    const data = (await response.json()) as { role?: unknown; displayName?: unknown };
+    if ((data.role !== "OWNER" && data.role !== "MEMBER") || typeof data.displayName !== "string") {
+      return { kind: "unavailable" };
+    }
+    if (data.displayName.trim() === "") return { kind: "unavailable" };
+    return { kind: "ok", role: data.role, displayName: data.displayName };
+  } catch {
+    return { kind: "unavailable" };
+  }
 }
 
 /**

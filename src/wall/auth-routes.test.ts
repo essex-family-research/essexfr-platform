@@ -24,7 +24,8 @@ import {
   SIGNIN_FIELDS_ERROR,
   SIGNIN_GENERIC_ERROR,
   SIGNIN_RATE_LIMIT_ERROR,
-  SIGNUP_CLOSED_ERROR,
+  SIGNUP_CREATED_NOTICE,
+  SIGNUP_REJECTED_ERROR,
   SIGNUP_FIELDS_ERROR,
   SIGNUP_RATE_LIMIT_ERROR,
 } from "./auth-pages";
@@ -260,26 +261,29 @@ describe("POST /wall/login — Remember me forwarded truthfully (AUTH-R2)", () =
 });
 
 // ---------------------------------------------------------------------------
-// Sign-up: invite-only closed state (AUTH-R3)
+// Sign-up: real invite-gated flow (add-invite-code-signup INVITE-R2/R6)
 // ---------------------------------------------------------------------------
 
-describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => {
+describe("POST /wall/signup — invite-gated, generic rejection, fail closed (INVITE-R6)", () => {
   const signupFields = {
     name: "Synthetic Signup Attempt",
     address: "1 Synthetic Test Lane, Nowhere",
-    inviteCode: "SYNTHETIC-INVITE-CODE-0001",
+    inviteCode: "EFR-ABCDE-FGHJK-MNPQR-STVWX",
     email: "Synthetic.Signup@Wall-Preview.Invalid",
     password: "Synthetic-Password-0001!",
     passwordConfirm: "Synthetic-Password-0001!",
     termsAccepted: "on",
   };
 
-  it("calls sign-up/email with only name/email/password, maps 4xx to 403 invite-only, echoes nothing, relays no cookie", async () => {
+  it("calls invite-signup with exactly name/email/password/inviteCode/termsAccepted; address never forwarded; 403 generic; no echo; no cookie relay", async () => {
     const { env, calls } = makeEnv(
       () =>
-        new Response(JSON.stringify({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED", message: "Email and password sign up is not enabled" }), {
-          status: 400,
-          headers: { "content-type": "application/json", "set-cookie": "essexfr.session_token=must-not-relay; Path=/; HttpOnly; Secure" },
+        new Response(JSON.stringify({ error: "signup_rejected" }), {
+          status: 403,
+          headers: {
+            "content-type": "application/json",
+            "set-cookie": "essexfr.session_token=must-not-relay; Path=/; HttpOnly; Secure",
+          },
         }),
     );
     const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
@@ -288,7 +292,7 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe("https://editorial-studio.internal/api/auth/sign-up/email");
+    expect(calls[0].url).toBe("https://editorial-studio.internal/api/wall/invite-signup");
     expect(calls[0].method).toBe("POST");
     expect(calls[0].headers.get("x-internal-secret")).toBe(SECRET);
     expect(calls[0].headers.get("origin")).toBe(ORIGIN);
@@ -296,71 +300,133 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
       name: "Synthetic Signup Attempt",
       email: "synthetic.signup@wall-preview.invalid",
       password: "Synthetic-Password-0001!",
+      inviteCode: "EFR-ABCDE-FGHJK-MNPQR-STVWX",
+      termsAccepted: true,
     });
-    expect(calls[0].body).not.toContain("SYNTHETIC-INVITE-CODE-0001");
-    expect(calls[0].body).not.toContain("inviteCode");
+    // address, re-entered password and the raw checkbox value never leave the platform
     expect(calls[0].body).not.toContain("1 Synthetic Test Lane");
     expect(calls[0].body).not.toContain("address");
     expect(calls[0].body).not.toContain("passwordConfirm");
-    expect(calls[0].body).not.toContain("termsAccepted");
+    expect(calls[0].body).not.toContain('"on"');
     const html = await res.text();
     expect(html).toContain('class="auth-alert" role="alert"');
-    expect(html).toContain(SIGNUP_CLOSED_ERROR);
+    expect(html).toContain(SIGNUP_REJECTED_ERROR);
     expect(html).not.toContain("Synthetic-Password-0001!");
-    expect(html).not.toContain("SYNTHETIC-INVITE-CODE-0001");
+    expect(html).not.toContain("EFR-ABCDE-FGHJK-MNPQR-STVWX");
     expect(html).not.toContain("1 Synthetic Test Lane");
     expect(html).not.toContain("synthetic.signup@wall-preview.invalid");
     expect(html).not.toMatch(/account created|welcome!|check your inbox|email sent/i);
   });
 
-  it("answers identically for an existing-looking and a fresh email", async () => {
-    const handler = () => Response.json({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED" }, { status: 400 });
-    const a = makeEnv(handler);
-    const b = makeEnv(handler);
-    const resA = await worker.fetch(
-      formPost("/wall/signup", { ...signupFields, email: "synthetic-owner@wall-preview.invalid" }),
-      a.env,
+  it("forwards the client IP and a trimmed invite code to the studio endpoint", async () => {
+    const { env, calls } = makeEnv(() => Response.json({ error: "signup_rejected" }, { status: 403 }));
+    await worker.fetch(
+      formPost(
+        "/wall/signup",
+        { ...signupFields, inviteCode: "  EFR-ABCDE-FGHJK-MNPQR-STVWX  " },
+        { "cf-connecting-ip": "203.0.113.7" },
+      ),
+      env,
     );
-    const resB = await worker.fetch(
-      formPost("/wall/signup", { ...signupFields, email: "brand-new-person-0000@wall-preview.invalid" }),
-      b.env,
-    );
-    expect(resA.status).toBe(resB.status);
-    expect(resA.status).toBe(403);
-    expect(await resA.text()).toBe(await resB.text());
+    expect(calls[0].headers.get("cf-connecting-ip")).toBe("203.0.113.7");
+    expect((await jsonBody(calls[0])).inviteCode).toBe("EFR-ABCDE-FGHJK-MNPQR-STVWX");
+  });
+
+  it("answers identically for every rejection reason and for an existing-looking vs fresh email (no enumeration)", async () => {
+    // Studio 400 (malformed), 403 signup_rejected (wrong/expired/used/revoked/
+    // email-mismatch/duplicate email) and 403 signup_closed all collapse to
+    // ONE status and ONE body on the platform.
+    const statuses: Array<[number, Record<string, unknown>]> = [
+      [403, { error: "signup_rejected" }],
+      [400, { error: "signup_failed" }],
+      [403, { error: "signup_closed" }],
+    ];
+    const bodies: string[] = [];
+    for (const [status, body] of statuses) {
+      for (const email of ["synthetic-owner@wall-preview.invalid", "brand-new-person-0000@wall-preview.invalid"]) {
+        const { env } = makeEnv(() => Response.json(body, { status }));
+        const res = await worker.fetch(formPost("/wall/signup", { ...signupFields, email }), env);
+        expect(res.status, `${status} ${email}`).toBe(403);
+        bodies.push(await res.text());
+      }
+    }
+    expect(new Set(bodies).size).toBe(1);
+    const alert = mainOf(bodies[0]).match(/<div class="auth-alert" role="alert">[\s\S]*?<span>([\s\S]*?)<\/span><\/div>/);
+    expect(alert?.[1]).toBe(SIGNUP_REJECTED_ERROR);
+    expect(alert?.[1] ?? "").not.toMatch(/already|exists|expired|revoked|used|closed|not found/i);
   });
 
   it("preserves the 429 rate-limit answer", async () => {
-    const { env } = makeEnv(() => new Response("Too many requests", { status: 429 }));
+    const { env } = makeEnv(() => Response.json({ error: "rate_limited" }, { status: 429 }));
     const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
     expect(res.status).toBe(429);
     expect(res.headers.get("content-security-policy")).toBe(SIGNUP_CSP);
     const html = await res.text();
     expect(html).toContain(SIGNUP_RATE_LIMIT_ERROR);
     expect(html).toContain('role="alert"');
-    expect(html).not.toContain(SIGNUP_CLOSED_ERROR);
+    expect(html).not.toContain(SIGNUP_REJECTED_ERROR);
   });
 
-  it("fails closed on an unexpected 2xx: 503 deny page, no cookie relayed, no success claim", async () => {
-    const { env } = makeEnv(
+  it("success: explicit 201 {ok:true} → 303 to /wall/login?created=1, no cookie relayed; the login page shows the created notice", async () => {
+    const { env, calls } = makeEnv(
       () =>
-        new Response(JSON.stringify({ user: { id: "u1" }, token: "t" }), {
-          status: 200,
-          headers: { "content-type": "application/json", "set-cookie": "essexfr.session_token=evil; Path=/; HttpOnly; Secure" },
+        new Response(JSON.stringify({ ok: true, authorId: "11111111-1111-4111-8111-111111111111" }), {
+          status: 201,
+          headers: {
+            "content-type": "application/json",
+            "set-cookie": "essexfr.session_token=must-not-relay; Path=/; HttpOnly; Secure",
+          },
         }),
     );
     const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/wall/login?created=1");
     expect(res.headers.get("set-cookie")).toBeNull();
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("content-security-policy")).toBe(WALL_CSP);
     const html = await res.text();
-    expect(html).toContain("Temporarily unavailable");
-    expect(html).not.toContain("Create account");
-    expect(html).not.toContain(SIGNUP_CLOSED_ERROR);
+    expect(html).not.toContain(SIGNUP_REJECTED_ERROR);
+    expect(html).not.toContain("Synthetic-Password-0001!");
+    expect(html).not.toContain("EFR-ABCDE-FGHJK-MNPQR-STVWX");
+    expect(calls).toHaveLength(1);
+
+    // Following the redirect: GET /wall/login?created=1 shows the notice, no backend call.
+    const loginEnv = makeEnv(() => new Response("unexpected", { status: 500 }));
+    const login = await worker.fetch(new Request(`${ORIGIN}/wall/login?created=1`), loginEnv.env);
+    expect(login.status).toBe(200);
+    expect(await login.text()).toContain(SIGNUP_CREATED_NOTICE);
+    expect(loginEnv.calls).toHaveLength(0);
+    // ?created=0 does not show it
+    const plain = await worker.fetch(new Request(`${ORIGIN}/wall/login?created=0`), loginEnv.env);
+    expect(await plain.text()).not.toContain(SIGNUP_CREATED_NOTICE);
   });
 
-  it("maps backend 5xx and thrown binding errors to the 503 deny page", async () => {
-    const five = makeEnv(() => new Response("boom", { status: 500 }));
-    expect((await worker.fetch(formPost("/wall/signup", signupFields), five.env)).status).toBe(503);
+  it("fails closed on every non-success shape: 403 never reaches success, 5xx/404/malformed 2xx/throw → 503 deny page, no cookie, no success claim", async () => {
+    const failClosed: Array<[string, () => Response]> = [
+      ["201 without ok", () => Response.json({ ok: false }, { status: 201 })],
+      ["201 ok as string", () => Response.json({ ok: "true" }, { status: 201 })],
+      ["201 invalid json", () => new Response("<html>ok</html>", { status: 201 })],
+      ["200 with ok:true", () => Response.json({ ok: true }, { status: 200 })],
+      ["500", () => new Response("boom", { status: 500 })],
+      ["503", () => Response.json({ error: "unavailable" }, { status: 503 })],
+      ["404", () => Response.json({ error: "not_found" }, { status: 404 })],
+    ];
+    for (const [label, make] of failClosed) {
+      const { env } = makeEnv(
+        () =>
+          new Response(make().body, {
+            status: make().status,
+            headers: { "content-type": "application/json", "set-cookie": "essexfr.session_token=evil; Path=/; HttpOnly; Secure" },
+          }),
+      );
+      const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
+      expect(res.status, label).toBe(503);
+      expect(res.headers.get("set-cookie"), label).toBeNull();
+      const html = await res.text();
+      expect(html, label).toContain("Temporarily unavailable");
+      expect(html, label).not.toContain(SIGNUP_REJECTED_ERROR);
+      expect(html, label).not.toContain("Account created");
+    }
     const thrown = makeEnv(() => {
       throw new Error("binding down");
     });
@@ -401,7 +467,7 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
     const base = {
       name: "Synthetic Signup Attempt",
       address: "1 Synthetic Test Lane, Nowhere",
-      inviteCode: "SYNTHETIC-INVITE-CODE-0001",
+      inviteCode: "EFR-ABCDE-FGHJK-MNPQR-STVWX",
       email: "Synthetic.Signup@Wall-Preview.Invalid",
       password: "Synthetic-Password-0001!",
       passwordConfirm: "Synthetic-Password-0001!",
@@ -451,7 +517,7 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
       // never echo secrets or the address
       expect(html, label).not.toContain("Synthetic-Password-0001!");
       expect(html, label).not.toContain("Synthetic-Password-0002!");
-      expect(html, label).not.toContain("SYNTHETIC-INVITE-CODE-0001");
+      expect(html, label).not.toContain("EFR-ABCDE-FGHJK-MNPQR-STVWX");
       expect(html, label).not.toContain("1 Synthetic Test Lane");
       expect(html, label).not.toContain("synthetic.signup@wall-preview.invalid");
       expect((html.match(/<script\b/g) ?? []).length, label).toBe(2);
@@ -556,6 +622,179 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
     const { env } = makeEnv(() => new Response("unexpected", { status: 500 }));
     const res = await worker.fetch(new Request(`${ORIGIN}/wall/signup`, { method: "DELETE" }), env);
     expect(res.status).toBe(405);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Member-safe landing: /wall/member and the MEMBER redirects (INVITE-R5)
+// ---------------------------------------------------------------------------
+
+describe("MEMBER landing — /wall/member, /wall and /wall/login redirects (INVITE-R5)", () => {
+  const COOKIE = { cookie: "essexfr.session_token=s" };
+  const OWNER = {
+    authorId: "11111111-1111-4111-8111-111111111111",
+    displayName: "Synthetic Owner",
+    role: "OWNER",
+    biography: null,
+    hasAvatar: false,
+  };
+
+  function memberEnv() {
+    return makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ error: "forbidden" }, { status: 403 });
+      if (call.url.endsWith("/api/wall/session")) {
+        return Response.json({ role: "MEMBER", displayName: "Synthetic Member" }, { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+  }
+
+  it("GET /wall for a MEMBER → 302 /wall/member without touching owner data endpoints", async () => {
+    const { env, calls } = memberEnv();
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall`, { headers: COOKIE }), env);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/wall/member");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("content-security-policy")).toBe(WALL_CSP);
+    const urls = calls.map((c) => c.url);
+    expect(urls).toEqual([
+      "https://editorial-studio.internal/api/wall/me",
+      "https://editorial-studio.internal/api/wall/session",
+    ]);
+    expect(urls.some((u) => u.includes("/api/wall/summary") || u.includes("/api/wall/articles"))).toBe(false);
+  });
+
+  it("GET /wall/member for a MEMBER → 200 truthful landing (no email, sign-out form, Community link, owner-wall notice)", async () => {
+    const { env, calls } = memberEnv();
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("vary")).toContain("Cookie");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("content-security-policy")).toBe(WALL_CSP);
+    const html = await res.text();
+    expect(html).toContain("Your member account is ready, Synthetic Member.");
+    expect(html).toContain("You are signed in to Essex Family Research as a member.");
+    expect(html).toContain("Member profile, settings and the partner directory are coming in a later update.");
+    expect(html).toContain("Email verification is not available yet, so your email address is not verified.");
+    expect(html).toContain("the personal research wall is for the site owner.");
+    expect(html).toContain('<a href="/community">Community</a>');
+    expect(html).toContain('<form class="wall-logout" method="post" action="/wall/logout">');
+    expect(html).toContain("Sign out");
+    const main = mainOf(html);
+    expect(main).not.toContain("@");
+    expect(main).not.toContain("Settings");
+    expect(calls.map((c) => c.url)).toEqual(["https://editorial-studio.internal/api/wall/session"]);
+    // single shell script only (no extra inline script)
+    expect((html.match(/<script\b/g) ?? []).length).toBe(1);
+  });
+
+  it("escapes the display name on the member landing (no HTML injection)", async () => {
+    const { env } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/session")) {
+        return Response.json({ role: "MEMBER", displayName: '<img src=x onerror=alert(1)> & "co"' }, { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain("<img src=x");
+    expect(html).not.toMatch(/<img[^>]*onerror/i);
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;co&quot;");
+  });
+
+  it("anonymous /wall/member → 302 /wall/login; OWNER /wall/member → 302 /wall", async () => {
+    const anon = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/session")) return Response.json({ error: "unauthorized" }, { status: 401 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const anonRes = await worker.fetch(new Request(`${ORIGIN}/wall/member`), anon.env);
+    expect(anonRes.status).toBe(302);
+    expect(anonRes.headers.get("location")).toBe("/wall/login");
+
+    const owner = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/session")) return Response.json({ role: "OWNER", displayName: "Synthetic Owner" }, { status: 200 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const ownerRes = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), owner.env);
+    expect(ownerRes.status).toBe(302);
+    expect(ownerRes.headers.get("location")).toBe("/wall");
+  });
+
+  it("forbidden / unavailable / non-member on /wall/member → 403 or 503 deny page, never member data", async () => {
+    const forbidden = makeEnv(() => Response.json({ error: "forbidden" }, { status: 403 }));
+    const fRes = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), forbidden.env);
+    expect(fRes.status).toBe(403);
+    expect(await fRes.text()).toContain("Access denied");
+
+    const down = makeEnv(() => new Response("boom", { status: 500 }));
+    const dRes = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), down.env);
+    expect(dRes.status).toBe(503);
+
+    const noBackend = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), {});
+    expect(noBackend.status).toBe(503);
+  });
+
+  it("a forbidden non-member on /wall keeps the 403 deny page (no session role)", async () => {
+    const { env } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ error: "forbidden" }, { status: 403 });
+      if (call.url.endsWith("/api/wall/session")) return Response.json({ error: "forbidden" }, { status: 403 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall`, { headers: COOKIE }), env);
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain("This account does not have access to the personal research wall.");
+  });
+
+  it("OWNER still gets the owner dashboard from /wall (unchanged backend calls)", async () => {
+    const { env, calls } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      if (call.url.endsWith("/api/wall/summary")) {
+        return Response.json({ all: 0, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 0 }, { status: 200 });
+      }
+      if (call.url.includes("/api/wall/articles")) {
+        return Response.json(
+          { tab: "all", items: [], counts: { all: 0, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 0 }, nextCursor: null },
+          { status: 200 },
+        );
+      }
+      if (call.url.endsWith("/api/wall/session")) return Response.json({ role: "OWNER", displayName: "Synthetic Owner" }, { status: 200 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall`, { headers: COOKIE }), env);
+    expect(res.status).toBe(200);
+    const urls = calls.map((c) => c.url);
+    expect(urls[0]).toBe("https://editorial-studio.internal/api/wall/me");
+    expect(urls).toContain("https://editorial-studio.internal/api/wall/summary");
+    expect(urls.some((u) => u.includes("/api/wall/articles"))).toBe(true);
+    expect(urls).not.toContain("https://editorial-studio.internal/api/wall/session");
+  });
+
+  it("GET /wall/login with a signed-in MEMBER cookie → 302 /wall/member; OWNER → 302 /wall", async () => {
+    const member = memberEnv();
+    const mRes = await worker.fetch(new Request(`${ORIGIN}/wall/login`, { headers: COOKIE }), member.env);
+    expect(mRes.status).toBe(302);
+    expect(mRes.headers.get("location")).toBe("/wall/member");
+
+    const owner = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const oRes = await worker.fetch(new Request(`${ORIGIN}/wall/login`, { headers: COOKIE }), owner.env);
+    expect(oRes.status).toBe(302);
+    expect(oRes.headers.get("location")).toBe("/wall");
+  });
+
+  it("/wall/member is v50-only (legacy JSON 404) and rejects non-GET methods with 405", async () => {
+    const { env } = makeEnv(() => new Response("unexpected", { status: 500 }));
+    const legacy = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), { ...env, V50_SHELL: "off" });
+    expect(legacy.status).toBe(404);
+    expect(legacy.headers.get("content-type")).toContain("application/json");
+    const del = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { method: "DELETE" }), env);
+    expect(del.status).toBe(405);
+    const post = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { method: "POST", body: "x" }), env);
+    expect(post.status).toBe(405);
   });
 });
 

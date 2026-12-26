@@ -48,8 +48,17 @@ export const SIGNIN_FIELDS_ERROR = "Sign-in failed. Enter your email and passwor
 
 export const SIGNUP_INVITE_NOTICE =
   "Essex Family Research is invite-only while we beta test. If you have an invitation, enter your invite code.";
-export const SIGNUP_CLOSED_ERROR =
-  "Account not created. Essex Family Research is invite-only while we beta test. No account was created and nothing you entered was saved. The site owner sets up accounts for invited researchers.";
+/**
+ * ONE generic rejection (add-invite-code-signup SIGNUP-R5): wrong, expired,
+ * used, revoked and email-mismatched invite codes and a duplicate email all
+ * produce this identical message — never which part failed or whether the
+ * email exists.
+ */
+export const SIGNUP_REJECTED_ERROR =
+  "Account not created. The invite code or email could not be accepted. No account was created and nothing you entered was saved.";
+/** `GET /wall/login?created=1` after a successful sign-up (no auto sign-in). */
+export const SIGNUP_CREATED_NOTICE =
+  "Account created. Sign in with your email and password.";
 export const SIGNUP_RATE_LIMIT_ERROR = "Too many attempts. Wait a minute and try again.";
 export const SIGNUP_FIELDS_ERROR =
   "Enter your full name, address, invite code, email and password, then try again.";
