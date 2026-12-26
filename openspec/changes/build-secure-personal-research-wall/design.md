@@ -117,20 +117,28 @@ email/password/session columns are added to it.**
 
 ```
 browser ── https ──▶ essexfr-platform-preview.<sub>.workers.dev   (first-party origin, noindex)
-                       ├─ /wall, /wall/*   Worker-first: session check BEFORE shell/data
-                       ├─ /api/auth/*      proxy ─┐
-                       ├─ /api/wall/*      proxy ─┤  Service Binding + INTERNAL_BINDING_SECRET
-                       ├─ /, /design-system, /health (unchanged)
+                       ├─ /wall            Worker-first: session check BEFORE shell/data
+                       ├─ /wall/login      server-side POST → backend /api/auth/sign-in/email
+                       ├─ /wall/logout     server-side POST → backend /api/auth/sign-out
+                       ├─ /wall/setup      one-time owner password form → backend /api/wall/setup
+                       ├─ /, /design-system, /health (unchanged; public /api/* → 404)
                        └─ static assets (public/, no private data)
-                                              ▼
+                                              ▼  Service Binding + INTERNAL_BINDING_SECRET
                        editorial-studio-preview.<sub>.workers.dev  (Worker)
                        ├─ direct public access to /api/auth/* and /api/wall/* DENIED without secret
-                       ├─ Better Auth handler (/api/auth/*)
-                       ├─ Wall read API (/api/wall/*) — owner-scoped SQL
+                       ├─ Better Auth handler (/api/auth/*), called only by the platform Worker
+                       ├─ Wall read API (/api/wall/me, /api/wall/articles) — owner-scoped SQL
                        └─ /health, / (unchanged)
                                               ▼
-                       Neon PostgreSQL (dev branch for this work) — app_backend role
+                       Neon PostgreSQL (dev branch for this work) — app_backend login role
 ```
+
+Implementation note: the browser never calls `/api/auth/*` or `/api/wall/*`
+directly. The platform Worker calls them server-side through the binding, so
+Better Auth's JSON `token` never reaches browser JavaScript; the browser only
+receives the host-only `Set-Cookie` relayed from sign-in and uses `/wall*`
+forms. This is stricter than exposing an `/api/*` proxy and removes CORS from
+the threat model.
 
 Decisions:
 
