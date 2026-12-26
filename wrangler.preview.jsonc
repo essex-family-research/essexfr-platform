@@ -6,8 +6,10 @@
   "compatibility_date": "2025-12-01",
   "workers_dev": true,
   // V50-01 shell flag: preview sees the v50 shell (rollback = set "off" and
-  // redeploy). Plain var, no secret, no route/domain change.
-  "vars": { "V50_SHELL": "on" },
+  // redeploy). V50-02 discovery flag: preview sees the /community Discover
+  // feed + public discovery proxies (rollback = set "off" and redeploy).
+  // Plain vars, no secrets, no route/domain change.
+  "vars": { "V50_SHELL": "on", "V50_DISCOVERY": "on" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

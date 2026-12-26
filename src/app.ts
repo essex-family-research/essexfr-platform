@@ -40,8 +40,16 @@ import {
   renderBlogListPage,
   renderSitemapXml,
 } from "./blog/pages";
-import { renderCommunityNotFoundPage, renderCommunityPage } from "./community/pages";
-import type { Env } from "./env";
+import { renderCommunityNotFoundPage, renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./community/pages";
+import { DISCOVER_SCRIPT_HASH } from "./community/discover-script";
+import {
+  fetchDiscover,
+  fetchPublicFacets,
+  isFacetKind,
+  publicDiscoverConfigured,
+  type DiscoverItem,
+} from "./discovery/api";
+import { discoveryEnabled, type Env } from "./env";
 import { resolveCommunityRoute } from "./shell/nav";
 import { legacyCsp, v50Csp } from "./shell/script-hash";
 import { shellEnabled, type ShellMode } from "./shell/shell";
@@ -52,6 +60,8 @@ import {
   errorCodeOf,
   fetchArticle,
   fetchArticles,
+  fetchWallPage,
+  fetchWallSummary,
   parseTab,
   proxySubmission,
   researchCall,
@@ -68,6 +78,7 @@ import {
   renderNewDraftPage,
   renderNotFoundPage,
   renderSetupPage,
+  renderWallDashboardPage,
   renderWallPage,
 } from "./wall/pages";
 
@@ -227,6 +238,36 @@ async function handleWall(request: Request, env: Env, url: URL, mode: ShellMode)
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
   }
   const tab = parseTab(url.searchParams.get("tab"));
+  // V50-02 "My research" dashboard: real summary counts + recent cards, or the
+  // View-all cursor list (title A-Z). V50_DISCOVERY=off (or legacy) falls back
+  // to the V50-01 tabs+list page below.
+  if (mode === "v50" && discoveryEnabled(env)) {
+    const view = url.searchParams.get("view") === "all" ? "all" : "recent";
+    const rawCursor = url.searchParams.get("cursor");
+    const [summary, page] = await Promise.all([
+      fetchWallSummary(env, request),
+      fetchWallPage(
+        env,
+        request,
+        tab,
+        view === "all"
+          ? { limit: 8, sort: "title", cursor: rawCursor !== null && rawCursor !== "" ? rawCursor : null }
+          : { limit: 4, sort: "updated" },
+      ),
+    ]);
+    if (!summary || !page) {
+      return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+    }
+    return htmlResponse(
+      renderWallDashboardPage(
+        session.owner,
+        { tab, view, summary, items: page.items, nextCursor: page.nextCursor ?? null },
+        mode,
+      ),
+      200,
+      privateHeaders(mode),
+    );
+  }
   const data = await fetchArticles(env, request, tab);
   if (!data) {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
@@ -822,10 +863,60 @@ async function handleSubmissionProxy(request: Request, env: Env): Promise<Respon
 }
 
 // ---------------------------------------------------------------------------
-// /community (+ /community/*) — V50-01 routing foundation (design §5).
+// /community (+ /community/*) — V50-01 routing foundation (design §5) plus the
+// V50-02 Discover feed (design §4.2, spec V502-R6/R8/R11).
 // v50 only: with V50_SHELL=off every /community* path falls through to the
-// final Phase 1 JSON 404 below.
+// final Phase 1 JSON 404 below; with V50_DISCOVERY=off /community serves the
+// kept V50-01 hero/live-links view (single shell-script CSP).
 // ---------------------------------------------------------------------------
+
+const FACET_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+// Control and bidi formatting characters the backend rejects in `q`
+// (design §3.1) — mirrored locally so a bad q never reaches the backend.
+const Q_UNSAFE_RE = /[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+
+interface DiscoverParams {
+  q: string | null;
+  kind: string | null;
+  facet: string | null;
+  cursor: string | null;
+}
+
+/**
+ * Local validation of /community query params (design §4.2): q trimmed, ≤ 100
+ * chars, no control/bidi characters; kind must be one of the five kinds;
+ * facet must be a slug ≤ 64 and requires kind. Mirrors the backend rules so
+ * invalid input answers 422 without a backend call. Cursor stays opaque.
+ */
+function readDiscoverParams(
+  url: URL,
+): { ok: true; params: DiscoverParams } | { ok: false } {
+  const qRaw = url.searchParams.get("q");
+  let q: string | null = null;
+  if (qRaw !== null) {
+    const trimmed = qRaw.trim();
+    if (trimmed.length > 100) return { ok: false };
+    if (Q_UNSAFE_RE.test(trimmed)) return { ok: false };
+    if (trimmed !== "") q = trimmed;
+  }
+  let kind: string | null = null;
+  const kindRaw = url.searchParams.get("kind");
+  if (kindRaw !== null && kindRaw !== "") {
+    if (!isFacetKind(kindRaw)) return { ok: false };
+    kind = kindRaw;
+  }
+  let facet: string | null = null;
+  const facetRaw = url.searchParams.get("facet");
+  if (facetRaw !== null && facetRaw !== "") {
+    if (kind === null || facetRaw.length > 64 || !FACET_SLUG_RE.test(facetRaw)) {
+      return { ok: false };
+    }
+    facet = facetRaw;
+  }
+  const cursor = url.searchParams.get("cursor") || null;
+  return { ok: true, params: { q, kind, facet, cursor } };
+}
 
 async function handleCommunity(request: Request, env: Env, wallPath: string, mode: ShellMode): Promise<Response> {
   // GET/HEAD only, otherwise 405 JSON (Phase 1 JSON shape).
@@ -836,23 +927,178 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   const segments = wallPath.split("/").filter(Boolean).slice(1); // drop "community"
   const route = resolveCommunityRoute(segments);
   if (!route || !route.available) {
-    // Unknown or declared-but-unavailable destination: shared 404 shell page.
+    // Unknown or declared-but-unavailable destination: shared 404 shell page
+    // (one inline script, single shell-hash CSP — unchanged from V50-01).
     return htmlResponse(renderCommunityNotFoundPage(wallPath), 404, privateHeaders(mode));
   }
-  // Discover: resolve the owner ONLY when a cookie was sent (no cookie = zero
-  // backend calls); any backend failure renders anonymously — never a fake
-  // person, never 503 for a public shell.
+  // Resolve the owner ONLY when a cookie was sent (no cookie = zero session
+  // calls); any backend failure renders anonymously — never a fake person.
   let owner: WallOwnerSummary | null = null;
   if (request.headers.get("cookie")) {
     const session = await checkSession(env, request);
     owner = session.kind === "ok" ? session.owner : null;
   }
-  return htmlResponse(renderCommunityPage({ owner }), 200, privateHeaders(mode));
+
+  // Rollback (V502-R11): discovery off serves the V50-01 page byte-for-byte,
+  // with no discovery calls and the single shell-script CSP.
+  if (!discoveryEnabled(env)) {
+    return htmlResponse(renderCommunityRollbackPage({ owner }), 200, privateHeaders(mode));
+  }
+
+  // The feed page always ships two inline scripts (shell + discover), so its
+  // CSP lists both hashes — success and every error page alike.
+  const feedHeaders: Record<string, string> = {
+    ...privateHeaders(mode),
+    // connect-src 'self' lets the Discover script fetch the same-origin proxy.
+    "Content-Security-Policy": v50Csp([DISCOVER_SCRIPT_HASH], { connectSelf: true }),
+  };
+
+  const url = new URL(request.url);
+  const parsed = readDiscoverParams(url);
+  if (!parsed.ok) {
+    // Local validation failure: 422 with the real input error state, no
+    // backend call, no fabricated cards.
+    const view: DiscoverView = {
+      q: null,
+      kind: null,
+      facet: null,
+      cursor: null,
+      items: [],
+      nextCursor: null,
+      themeFacets: [],
+      error: { kind: "input" },
+    };
+    return htmlResponse(renderCommunityPage({ owner, view }), 422, feedHeaders);
+  }
+
+  const { q, kind, facet, cursor } = parsed.params;
+  const [discover, themeFacets] = await Promise.all([
+    fetchDiscover(env, { q, kind, facet, cursor, limit: 12 }),
+    fetchPublicFacets(env, "THEME"),
+  ]);
+
+  let status = 200;
+  let error: DiscoverView["error"] = null;
+  let items: DiscoverItem[] = [];
+  let nextCursor: string | null = null;
+  if (discover.status === 200 && discover.data) {
+    items = discover.data.items;
+    nextCursor = discover.data.nextCursor;
+  } else if (discover.status === 400) {
+    error = { kind: "cursor" };
+    status = 400;
+  } else if (discover.status === 422) {
+    error = { kind: "input" };
+    status = 422;
+  } else {
+    // Backend failure or binding unconfigured: honest 503 error state.
+    error = { kind: "unavailable" };
+    status = 503;
+  }
+
+  const view: DiscoverView = {
+    q,
+    kind: kind === null ? null : (kind as NonNullable<DiscoverView["kind"]>),
+    facet,
+    cursor,
+    items,
+    nextCursor,
+    themeFacets: themeFacets ?? [],
+    error,
+  };
+  return htmlResponse(renderCommunityPage({ owner, view }), status, feedHeaders);
+}
+
+// ---------------------------------------------------------------------------
+// Public discovery JSON proxies (V502-R8): GET|HEAD /api/public/discover and
+// /api/public/facets, v50 + V50_DISCOVERY on only. One binding call with the
+// internal secret and allowlisted query params — no cookie, no origin, no
+// authorization, no forwarded client headers. Backend 200/400/404/422 pass
+// through; anything else (and any throw) maps to 503; unconfigured binding
+// answers 503 without calling. Off / legacy paths fall through to the Phase 1
+// JSON 404 at the bottom of handleRequest.
+// ---------------------------------------------------------------------------
+
+const DISCOVER_PROXY_HEADERS: Record<string, string> = {
+  "Cache-Control": "no-store",
+  Pragma: "no-cache",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "same-origin",
+  "X-Robots-Tag": "noindex, nofollow",
+};
+
+const DISCOVER_JSON_TYPE = "application/json; charset=utf-8";
+
+function discoverJson(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...DISCOVER_PROXY_HEADERS, "Content-Type": DISCOVER_JSON_TYPE },
+  });
+}
+
+const DISCOVER_PARAM_ALLOWLIST: Record<string, readonly string[]> = {
+  "/api/public/discover": ["q", "kind", "facet", "sort", "cursor", "limit"],
+  "/api/public/facets": ["kind"],
+};
+
+async function handleDiscoverProxy(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return discoverJson({ error: { code: "method_not_allowed", message: "Method not allowed." } }, 405);
+  }
+  if (!publicDiscoverConfigured(env) || !env.EDITORIAL_STUDIO || !env.INTERNAL_BINDING_SECRET) {
+    return discoverJson({ error: { code: "unavailable", message: "Search is temporarily unavailable." } }, 503);
+  }
+  const allowlist = DISCOVER_PARAM_ALLOWLIST[url.pathname] ?? [];
+  const params = new URLSearchParams();
+  for (const name of allowlist) {
+    const value = url.searchParams.get(name);
+    if (value === null || value === "") continue;
+    if (value.length > 1024) {
+      if (name === "cursor") {
+        return discoverJson({ error: { code: "invalid_cursor", message: "Invalid cursor." } }, 400);
+      }
+      return discoverJson({ error: { code: "invalid_input", message: "Invalid input." } }, 422);
+    }
+    params.set(name, value);
+  }
+  const qs = params.toString();
+  const path = `${url.pathname}${qs ? `?${qs}` : ""}`;
+  try {
+    // Like blog/api publicCall: internal secret + accept only; never forward
+    // the client's cookie, origin or authorization.
+    const headers = new Headers();
+    headers.set("x-internal-secret", env.INTERNAL_BINDING_SECRET);
+    headers.set("accept", "application/json");
+    const backend = await env.EDITORIAL_STUDIO.fetch(
+      new Request(`https://editorial-studio.internal${path}`, { method: "GET", headers }),
+    );
+    if (backend.status === 200 || backend.status === 400 || backend.status === 404 || backend.status === 422) {
+      const body = await backend.text();
+      // Phase 1 semantics: HEAD carries the same body as GET.
+      return new Response(body, {
+        status: backend.status,
+        headers: { ...DISCOVER_PROXY_HEADERS, "Content-Type": DISCOVER_JSON_TYPE },
+      });
+    }
+    return discoverJson({ error: { code: "unavailable", message: "Search is temporarily unavailable." } }, 503);
+  } catch {
+    return discoverJson({ error: { code: "unavailable", message: "Search is temporarily unavailable." } }, 503);
+  }
 }
 
 export async function handleRequest(request: Request, env: Env = {}): Promise<Response> {
   const url = new URL(request.url);
   const mode = shellMode(env);
+
+  // V502-R8 public discovery proxies: only in v50 mode with the discovery
+  // flag on; flag off / legacy fall through to the Phase 1 JSON 404 below.
+  if (
+    mode === "v50" &&
+    discoveryEnabled(env) &&
+    (url.pathname === "/api/public/discover" || url.pathname === "/api/public/facets")
+  ) {
+    return handleDiscoverProxy(request, env, url);
+  }
 
   if (url.pathname === "/api/research/submissions") return handleSubmissionProxy(request, env);
 

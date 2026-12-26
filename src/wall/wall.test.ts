@@ -48,8 +48,11 @@ function makeEnv(handler: Handler): { env: Env; calls: RecordedCall[] } {
 
 const OWNER: WallOwnerSummary = { authorId: "11111111-1111-4111-8111-111111111111", displayName: "Michael Sample", role: "OWNER", biography: null, hasAvatar: false };
 
+const SUMMARY = { all: 2, published: 1, private: 1, drafts: 1, pending: 0, integrityErrors: 0 };
+
 const ARTICLES = {
   tab: "all" as const,
+  nextCursor: null as string | null,
   items: [
     {
       articleId: "a1",
@@ -84,6 +87,9 @@ const ARTICLES = {
 function okSession(call: RecordedCall): Response | null {
   if (call.url.endsWith("/api/wall/me")) {
     return Response.json({ owner: OWNER }, { status: 200 });
+  }
+  if (call.url.endsWith("/api/wall/summary")) {
+    return Response.json(SUMMARY, { status: 200 });
   }
   if (call.url.includes("/api/wall/articles")) {
     return Response.json(ARTICLES, { status: 200 });
@@ -144,7 +150,11 @@ describe("wall session gate and backend binding", () => {
     });
     const res = await worker.fetch(request, env);
     expect(res.status).toBe(200);
-    expect(calls.length).toBe(2);
+    // V50-02 dashboard: session check + real summary counts + recent cards page.
+    expect(calls.length).toBe(3);
+    expect(calls.some((c) => c.url.endsWith("/api/wall/me"))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith("/api/wall/summary"))).toBe(true);
+    expect(calls.some((c) => c.url.includes("/api/wall/articles?tab=all&limit=4&sort=updated"))).toBe(true);
     for (const call of calls) {
       expect(call.headers.get("x-internal-secret")).toBe(SECRET);
       expect(call.headers.get("x-internal-secret")).not.toContain("attacker");
@@ -224,8 +234,12 @@ describe("wall session gate and backend binding", () => {
   it("renders the integrity warning and never hides an inconsistent row as public", async () => {
     const { env } = makeEnv((call) => {
       if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      if (call.url.endsWith("/api/wall/summary")) {
+        return Response.json({ all: 1, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 1 });
+      }
       return Response.json({
         tab: "all",
+        nextCursor: null,
         items: [
           {
             ...ARTICLES.items[1],
@@ -253,8 +267,12 @@ describe("wall session gate and backend binding", () => {
   it("shows the empty state per tab", async () => {
     const { env } = makeEnv((call) => {
       if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      if (call.url.endsWith("/api/wall/summary")) {
+        return Response.json({ all: 0, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 0 });
+      }
       return Response.json({
         tab: "pending",
+        nextCursor: null,
         items: [],
         counts: { all: 0, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 0 },
       });

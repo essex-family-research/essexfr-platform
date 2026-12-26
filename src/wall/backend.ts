@@ -126,6 +126,10 @@ export interface WallArticle {
   revisionNo: number | null;
   approved: boolean;
   integrityError: boolean;
+  /** V50-02 cursor list only (optional so V50-01 fixtures keep compiling). */
+  excerpt?: string | null;
+  coverMediaId?: string | null;
+  pendingRevisionNo?: number | null;
 }
 
 export interface WallArticlesData {
@@ -143,6 +147,73 @@ export async function fetchArticles(
     const response = await callBackend(env, { path: `/api/wall/articles?tab=${tab}`, request });
     if (response.status !== 200) return null;
     return (await response.json()) as WallArticlesData;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// V50-02 owner library: /api/wall/summary and the cursor page of
+// /api/wall/articles (design §3.5). Both stay owner-scoped on the backend;
+// this Worker only forwards the session cookie through the binding.
+// ---------------------------------------------------------------------------
+
+/** Real owner-scoped counts from `GET /api/wall/summary` (never fabricated). */
+export interface WallSummary {
+  all: number;
+  published: number;
+  private: number;
+  drafts: number;
+  pending: number;
+  integrityErrors: number;
+}
+
+/** One cursor page of `GET /api/wall/articles` (V50-02 contract). */
+export interface WallPageData {
+  tab: WallTab;
+  items: WallArticle[];
+  counts: WallSummary;
+  nextCursor: string | null;
+  sort?: "updated" | "title";
+}
+
+function toCount(value: unknown): number {
+  const count = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(count) ? count : 0;
+}
+
+export async function fetchWallSummary(env: Env, request: Request): Promise<WallSummary | null> {
+  try {
+    const response = await callBackend(env, { path: "/api/wall/summary", request });
+    if (response.status !== 200) return null;
+    const body = (await response.json()) as Partial<Record<keyof WallSummary, unknown>>;
+    return {
+      all: toCount(body.all),
+      published: toCount(body.published),
+      private: toCount(body.private),
+      drafts: toCount(body.drafts),
+      pending: toCount(body.pending),
+      integrityErrors: toCount(body.integrityErrors),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchWallPage(
+  env: Env,
+  request: Request,
+  tab: WallTab,
+  options: { limit: number; cursor?: string | null; sort?: "updated" | "title" },
+): Promise<WallPageData | null> {
+  try {
+    let path = `/api/wall/articles?tab=${tab}&limit=${options.limit}&sort=${options.sort ?? "updated"}`;
+    const cursor = options.cursor ?? null;
+    if (cursor) path += `&cursor=${encodeURIComponent(cursor)}`;
+    const response = await callBackend(env, { path, request });
+    if (response.status !== 200) return null;
+    const body = (await response.json()) as WallPageData;
+    return { ...body, nextCursor: body.nextCursor ?? null };
   } catch {
     return null;
   }

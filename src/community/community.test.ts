@@ -1,11 +1,18 @@
-// /community route tests (pages-contract § W4): routing foundation, mode-aware
-// headers, anonymous vs signed-in rendering, backend failure behaviour, and
-// the flag-off Phase 1 fallthrough — all through the real router.
+// /community route tests (pages-contract § W4 + V50-02 design §4.2/§4.3):
+// routing foundation, mode-aware headers, anonymous vs signed-in rendering,
+// backend failure behaviour, and the flag-off fallthrough — all through the
+// real router. Adapted from V50-01 to the V50-02 Discover feed contract:
+// no-cookie requests hit only the public discover/facets calls (never
+// /api/wall/me), backend failure renders the honest 503 error state, and the
+// feed page ships two inline scripts under a two-hash CSP. The V50-01
+// rollback view itself is covered by pages.test.ts (render) and
+// discover.test.ts (V50_DISCOVERY=off route matrix).
 
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
+import { DISCOVER_SCRIPT_HASH } from "./discover-script";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
 import type { WallOwnerSummary } from "../wall/backend";
 
@@ -61,15 +68,59 @@ const OWNER: WallOwnerSummary = {
 
 const SIGNED_IN_HEADERS = { cookie: "essexfr.session_token=s" };
 
-function anonymousEnv(): { env: Env; calls: RecordedCall[] } {
-  // Backend answers 500 for everything: /community must still render 200
-  // anonymously (never 503, never a fake person).
+const DISCOVER_RESULT = {
+  items: [
+    {
+      articleId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      slug: "synthetic-route-card",
+      title: "Synthetic route card",
+      excerpt: "Synthetic excerpt.",
+      coverMediaId: null,
+      author: { displayName: "Synthetic Owner", initials: "SO" },
+      facets: [],
+      publishedAt: "2026-12-26T00:00:00.000Z",
+      updatedAt: "2026-12-26T00:00:00.000Z",
+    },
+  ],
+  nextCursor: null,
+};
+
+const THEME_FACETS = {
+  data: { facets: [{ kind: "THEME", slug: "synthetic-theme", label: "Synthetic Theme", count: 1 }] },
+};
+
+/** Backend that answers the public discovery calls (and wall/me when asked). */
+function feedEnv(): { env: Env; calls: RecordedCall[] } {
+  return makeEnv((call) => {
+    if (call.url.includes("/api/wall/me")) {
+      return Response.json({ owner: OWNER }, { status: 200 });
+    }
+    if (call.url.includes("/api/public/discover")) {
+      return Response.json(DISCOVER_RESULT, { status: 200 });
+    }
+    if (call.url.includes("/api/public/facets")) {
+      return Response.json(THEME_FACETS, { status: 200 });
+    }
+    return new Response("nope", { status: 404 });
+  });
+}
+
+/** Backend that answers session + discovery with 500 (failure path). */
+function brokenEnv(): { env: Env; calls: RecordedCall[] } {
   return makeEnv(() => new Response("boom", { status: 500 }));
 }
 
+function sessionOnlyEnv(): { env: Env; calls: RecordedCall[] } {
+  return makeEnv((call) =>
+    call.url.endsWith("/api/wall/me")
+      ? Response.json({ owner: OWNER }, { status: 200 })
+      : new Response("nope", { status: 404 }),
+  );
+}
+
 describe("/community route (v50 default)", () => {
-  it("serves the app-context Discover shell with the private no-store headers", async () => {
-    const { env, calls } = anonymousEnv();
+  it("serves the app-context Discover feed with the private no-store headers", async () => {
+    const { env, calls } = feedEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
@@ -79,23 +130,28 @@ describe("/community route (v50 default)", () => {
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("sha256-");
     expect(csp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
 
     const html = await res.text();
     expect(html).toContain("<h1>Find research that helps yours.</h1>");
-    expect(html).toContain('class="btn btn--primary" href="/blog"'); // DSC-01
-    expect(html).toContain('href="/wall"'); // My research card
-    expect(html).toContain('href="/wall/articles/new"'); // Write / Editor card
-    expect(html).toContain("<aside"); // app context sidebar
+    expect(html).toContain('class="page-section section--tile discover-band"'); // search/filter band
+    expect(html).toContain('<input id="discover-search" name="q" type="search"');
+    expect(html).toContain('<aside'); // app context sidebar
     expect(html).toContain('class="sidebar-signin" href="/wall/login"');
-    expect(html).toContain('<a href="/wall/login">Sign in</a>'); // Sign in card (anonymous)
+    // Real card from the fake backend — no fabricated data on the platform.
+    expect(html).toContain('href="/blog/synthetic-route-card"');
+    expect(html).toContain("Synthetic route card");
     expect(html).not.toContain("Owner Example"); // never an invented person
-    expect(html).not.toContain("<input");
+    expect(html).not.toContain('class="kicker"'); // no red eyebrow on the feed
     for (const label of HIDDEN_LABELS) expect(html).not.toContain(label);
-    expect(calls).toHaveLength(0);
+    // No cookie: the owner session endpoint is never touched.
+    expect(calls.some((call) => call.url.includes("/api/wall/me"))).toBe(false);
+    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
+    expect(calls.some((call) => call.url.includes("/api/public/facets"))).toBe(true);
   });
 
   it("serves the same shell at /community/ and keeps the GET body for HEAD", async () => {
-    const { env } = anonymousEnv();
+    const { env } = feedEnv();
     const trailing = await worker.fetch(new Request(`${ORIGIN}/community/`), env);
     expect(trailing.status).toBe(200);
     expect(await trailing.text()).toContain("<h1>Find research that helps yours.</h1>");
@@ -108,29 +164,30 @@ describe("/community route (v50 default)", () => {
   });
 
   it("rejects non-GET/HEAD methods with 405 JSON", async () => {
-    const { env } = anonymousEnv();
+    const { env } = feedEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { method: "POST" }), env);
     expect(res.status).toBe(405);
     expect(res.headers.get("content-type")).toContain("application/json");
     await expect(res.json()).resolves.toEqual({ error: "method_not_allowed" });
   });
 
-  it("serves exactly one inline script whose hash matches the CSP", async () => {
-    const { env } = anonymousEnv();
+  it("serves exactly two inline scripts whose hashes match the CSP", async () => {
+    const { env } = feedEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
     const html = await res.text();
     const scripts = html.match(/<script>[\s\S]*?<\/script>/g) ?? [];
-    expect(scripts).toHaveLength(1);
-    const match = html.match(/<script>([\s\S]*?)<\/script>/);
-    expect(match).not.toBeNull();
-    const body = match === null ? "" : match[1];
-    const digest = createHash("sha256").update(body, "utf8").digest("base64");
-    expect(digest).toBe(SHELL_SCRIPT_HASH);
-    expect(res.headers.get("content-security-policy")).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+    expect(scripts).toHaveLength(2);
+    const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+    const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
+    expect(digests).toContain(SHELL_SCRIPT_HASH);
+    expect(digests).toContain(DISCOVER_SCRIPT_HASH);
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
   });
 
   it("answers 404 shell pages for unavailable and unknown /community/* paths", async () => {
-    const { env, calls } = anonymousEnv();
+    const { env, calls } = feedEnv();
     const paths = [
       "/community/partners",
       "/community/rooms",
@@ -147,53 +204,60 @@ describe("/community route (v50 default)", () => {
       expect(res.headers.get("content-type"), path).toContain("text/html");
       const csp = res.headers.get("content-security-policy") ?? "";
       expect(csp, path).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+      expect(csp, path).not.toContain(DISCOVER_SCRIPT_HASH); // 404 keeps one script
       const html = await res.text();
       expect(html, path).toContain("<h1>Page not found</h1>");
       expect(html, path).toContain('class="pill-nav"');
+      expect(html, path).toMatch(/<script>/g);
       // No link to the requested destination anywhere in the shell.
       expect(html, path).not.toContain(`href="${path}"`);
       for (const label of HIDDEN_LABELS) expect(html, path).not.toContain(label);
     }
+    // 404s are answered before any backend call.
     expect(calls).toHaveLength(0);
   });
 
   it("shows the real session owner in the profile chip and drops Sign in", async () => {
-    const { env } = makeEnv((call) =>
-      call.url.endsWith("/api/wall/me")
-        ? Response.json({ owner: OWNER }, { status: 200 })
-        : new Response("nope", { status: 404 }),
-    );
+    const { env } = feedEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('<span class="profile-monogram" aria-hidden="true">OE</span>');
     expect(html).toContain('<span class="profile-name">Owner Example</span>');
-    // No Sign in card, no sidebar Sign in link, no mobile Sign in link (the
-    // inline stylesheet also mentions .sidebar-signin, so assert on hrefs).
+    // No sidebar Sign in link and no mobile Sign in link (the inline
+    // stylesheet also mentions .sidebar-signin, so assert on hrefs).
     expect(html).not.toContain('href="/wall/login"');
     expect(html).not.toContain('class="sidebar-signin"');
   });
 
-  it("renders anonymously when the backend fails for a signed-in request", async () => {
-    const { env } = makeEnv(() => new Response("boom", { status: 500 }));
+  it("renders the honest 503 error state (anonymously) when the backend fails", async () => {
+    const { env } = brokenEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(503);
     const html = await res.text();
+    expect(html).toContain("<h1>Find research that helps yours.</h1>");
+    expect(html).toContain('<div class="discover-error" role="alert">');
+    expect(html).toContain("Search is temporarily unavailable.");
+    expect(html).toContain('<a class="btn btn--secondary" href="/community">Show Latest</a>');
     expect(html).not.toContain("Owner Example");
     expect(html).not.toContain("profile-monogram\" aria-hidden=\"true\">OE"); // no chip
     expect(html).toContain('class="sidebar-signin" href="/wall/login"');
-    expect(html).toContain('<a href="/wall/login">Sign in</a>');
+    // No fabricated cards on a failed page.
+    expect(html).not.toContain('class="discover-item"');
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
   });
 
-  it("never calls the backend when the request has no cookie", async () => {
-    const { env, calls } = makeEnv((call) =>
-      call.url.endsWith("/api/wall/me")
-        ? Response.json({ owner: OWNER }, { status: 200 })
-        : new Response("nope", { status: 404 }),
-    );
+  it("never calls /api/wall/me when the request has no cookie", async () => {
+    const { env, calls } = sessionOnlyEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
-    expect(res.status).toBe(200);
-    expect(calls).toHaveLength(0);
+    // The public discover call fails against this backend (404) -> 503 page,
+    // but the owner session endpoint must never be touched without a cookie.
+    expect(res.status).toBe(503);
+    expect(calls.filter((call) => call.url.includes("/api/wall/me"))).toHaveLength(0);
+    // Anonymous discovery still runs through the public binding.
+    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
     expect(await res.text()).not.toContain("Owner Example");
   });
 
