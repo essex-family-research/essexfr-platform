@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { SHELL_SCRIPT } from "./shell-script";
 import {
   cspHeader,
+  cspHeaderHashes,
   legacyCsp,
   LEGACY_CSP_HASH,
   SHELL_SCRIPT_HASH,
@@ -58,6 +59,28 @@ describe("script hash and CSP", () => {
     // The no-arg form is byte-identical to the single-shell-hash header.
     expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
     expect(v50Csp()).not.toContain(DISCOVER_SCRIPT_HASH);
+  });
+
+  it("add-auth-pages: imgPublicMedia widens img-src on auth pages only; defaults stay byte-identical", () => {
+    const auth = v50Csp([], { imgPublicMedia: true });
+    expect(auth).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
+        SHELL_SCRIPT_HASH +
+        "'; img-src 'self' https://public-media.essexfr.org; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    );
+    // single shell hash, no connect-src, no other change
+    expect(auth.match(/sha256-/g)).toHaveLength(1);
+    expect(auth).not.toContain("connect-src");
+    expect(auth).not.toContain("unsafe-inline' ;");
+    // the option is opt-in: every existing form is unchanged
+    expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
+    expect(v50Csp()).not.toContain("public-media.essexfr.org");
+    expect(v50Csp([], { connectSelf: true })).not.toContain("public-media.essexfr.org");
+    expect(legacyCsp()).not.toContain("public-media.essexfr.org");
+    expect(cspHeader("abc123")).toContain("; img-src 'self'; ");
+    expect(cspHeaderHashes(["abc123"], { imgPublicMedia: true })).toContain(
+      "; img-src 'self' https://public-media.essexfr.org; ",
+    );
   });
 });
 

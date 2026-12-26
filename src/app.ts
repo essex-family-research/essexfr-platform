@@ -60,16 +60,35 @@ import {
   errorCodeOf,
   fetchArticle,
   fetchArticles,
+  fetchAuthConfig,
   fetchWallPage,
   fetchWallSummary,
   parseTab,
   proxySubmission,
+  requestPasswordReset,
   researchCall,
   signIn,
   signOut,
+  signUp,
   submitOwnerSetup,
   type WallOwnerSummary,
 } from "./wall/backend";
+import {
+  EMAIL_INVALID_ERROR,
+  FORGOT_FAILED_ERROR,
+  FORGOT_FIELDS_ERROR,
+  FORGOT_RATE_LIMIT_ERROR,
+  FORGOT_SENT_NOTICE,
+  FORGOT_UNAVAILABLE_MESSAGE,
+  renderForgotPasswordPage,
+  renderSignUpPage,
+  SIGNIN_FIELDS_ERROR,
+  SIGNIN_GENERIC_ERROR,
+  SIGNIN_RATE_LIMIT_ERROR,
+  SIGNUP_CLOSED_ERROR,
+  SIGNUP_FIELDS_ERROR,
+  SIGNUP_RATE_LIMIT_ERROR,
+} from "./wall/auth-pages";
 import {
   renderArticleDetailPage,
   renderDenyPage,
@@ -124,6 +143,20 @@ function privateHeaders(mode: ShellMode): Record<string, string> {
   return {
     ...PRIVATE_HEADERS,
     "Content-Security-Policy": mode === "v50" ? v50Csp() : legacyCsp(),
+  };
+}
+
+/**
+ * Auth pages (sign-in / sign-up / forgot) in v50 mode: private headers plus a
+ * CSP that keeps the single shell-script hash and allows the existing
+ * public-media photo origin in `img-src` (add-auth-pages AUTH-R6). Legacy mode
+ * is byte-identical to privateHeaders("legacy"); every other v50 route keeps
+ * `img-src 'self'`.
+ */
+function authHeaders(mode: ShellMode): Record<string, string> {
+  return {
+    ...PRIVATE_HEADERS,
+    "Content-Security-Policy": mode === "v50" ? v50Csp([], { imgPublicMedia: true }) : legacyCsp(),
   };
 }
 
@@ -205,16 +238,16 @@ function relaySetCookies(backend: Response, target: Headers): void {
 function renderLoginFromBackendFailure(status: number, mode: ShellMode): Response {
   if (status === 429) {
     return htmlResponse(
-      renderLoginPage({ error: "Too many sign-in attempts. Wait a minute and try again." }, mode),
+      renderLoginPage({ error: SIGNIN_RATE_LIMIT_ERROR }, mode),
       429,
-      privateHeaders(mode),
+      authHeaders(mode),
     );
   }
   if (status === 401 || status === 400) {
     return htmlResponse(
-      renderLoginPage({ error: "Email or password was not accepted." }, mode),
+      renderLoginPage({ error: SIGNIN_GENERIC_ERROR }, mode),
       401,
-      privateHeaders(mode),
+      authHeaders(mode),
     );
   }
   return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
@@ -286,7 +319,7 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
       if (session.kind === "ok") return redirectResponse("/wall", 302, privateHeaders(mode));
     }
     const notice = url.searchParams.get("setup") === "ok" ? "Password saved. Sign in with your email and password." : undefined;
-    return htmlResponse(renderLoginPage({ notice }, mode), 200, privateHeaders(mode));
+    return htmlResponse(renderLoginPage({ notice }, mode), 200, authHeaders(mode));
   }
   if (request.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
@@ -299,16 +332,20 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
   }
   const { form } = await readForm(request);
   if (!form) {
-    return htmlResponse(renderLoginPage({ error: "Enter your email and password." }, mode), 400, privateHeaders(mode));
+    return htmlResponse(renderLoginPage({ error: SIGNIN_FIELDS_ERROR }, mode), 400, authHeaders(mode));
   }
   const email = (form.get("email") ?? "").trim().toLowerCase();
   const password = form.get("password") ?? "";
   if (!email || !password || email.length > 254 || password.length > 128) {
-    return htmlResponse(renderLoginPage({ error: "Enter your email and password." }, mode), 400, privateHeaders(mode));
+    return htmlResponse(renderLoginPage({ error: SIGNIN_FIELDS_ERROR }, mode), 400, authHeaders(mode));
   }
+  // "Remember me" is real: only the submitted `on` value keeps the persistent
+  // 12 h session cookie; anything else (or an omitted field) is a browser-
+  // session cookie with a 1-day server expiry (Better Auth rememberMe:false).
+  const rememberMe = form.get("rememberMe") === "on";
   let backend: Response;
   try {
-    backend = await signIn(env, request, { email, password });
+    backend = await signIn(env, request, { email, password, rememberMe });
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
   }
@@ -319,6 +356,152 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
     return new Response(null, { status: 303, headers });
   }
   return renderLoginFromBackendFailure(backend.status, mode);
+}
+
+// ---------------------------------------------------------------------------
+// Auth pages (OpenSpec add-auth-pages): /wall/signup (invite-only, closed)
+// and /wall/forgot (honest reset-email state). v50 mode only — with
+// V50_SHELL=off both fall through to the Phase 1 JSON 404 in handleRequest.
+// ---------------------------------------------------------------------------
+
+const EMAIL_SYNTAX_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method === "GET" || request.method === "HEAD") {
+    if (!backendConfigured(env)) {
+      return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+    }
+    return htmlResponse(renderSignUpPage({}), 200, authHeaders(mode));
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!isSameOriginPost(request)) {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (!backendConfigured(env)) {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(renderSignUpPage({ error: SIGNUP_FIELDS_ERROR }), 400, authHeaders(mode));
+  }
+  // Only these three fields leave the Worker; the invite code is never
+  // forwarded, logged or stored. Better Auth's normal instance always has
+  // disableSignUp: true, so sign-up/email rejects before any write and still
+  // counts against its DB rate limit (5/min per cf-connecting-ip). Every 4xx
+  // maps to the same honest invite-only answer (no email-existence signal).
+  const payload = {
+    name: (form.get("name") ?? "").trim().slice(0, 100),
+    email: (form.get("email") ?? "").trim().toLowerCase().slice(0, 254),
+    password: form.get("password") ?? "",
+  };
+  let backend: Response;
+  try {
+    backend = await signUp(env, request, payload);
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (backend.status === 429) {
+    return htmlResponse(
+      renderSignUpPage({ error: SIGNUP_RATE_LIMIT_ERROR }),
+      429,
+      authHeaders(mode),
+    );
+  }
+  if (backend.status >= 400 && backend.status < 500) {
+    return htmlResponse(renderSignUpPage({ error: SIGNUP_CLOSED_ERROR }), 403, authHeaders(mode));
+  }
+  // Fail closed: an unexpected 2xx can never be treated as success and its
+  // cookies are never relayed.
+  return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+}
+
+async function handleForgot(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  const configDeny = () => htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  if (request.method === "GET" || request.method === "HEAD") {
+    if (!backendConfigured(env)) return configDeny();
+    const config = await fetchAuthConfig(env, request);
+    if (!config) return configDeny();
+    return htmlResponse(
+      renderForgotPasswordPage({ emailAvailable: config.passwordResetEmail }),
+      200,
+      authHeaders(mode),
+    );
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!isSameOriginPost(request)) {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (!backendConfigured(env)) return configDeny();
+  const config = await fetchAuthConfig(env, request);
+  if (!config) return configDeny();
+  const emailAvailable = config.passwordResetEmail;
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      renderForgotPasswordPage({ emailAvailable, error: FORGOT_FIELDS_ERROR }),
+      400,
+      authHeaders(mode),
+    );
+  }
+  // D7: while RESEND_API_KEY / AUTH_EMAIL_FROM are absent, nothing can be
+  // sent — say so honestly and never call the reset endpoint (the studio
+  // Worker guards it too). No "email sent" claim is made.
+  if (!emailAvailable) {
+    return htmlResponse(
+      renderForgotPasswordPage({ emailAvailable: false, error: FORGOT_UNAVAILABLE_MESSAGE }),
+      503,
+      authHeaders(mode),
+    );
+  }
+  const email = (form.get("email") ?? "").trim().toLowerCase();
+  if (!email || email.length > 254 || !EMAIL_SYNTAX_RE.test(email)) {
+    return htmlResponse(
+      renderForgotPasswordPage({ emailAvailable: true, error: EMAIL_INVALID_ERROR }),
+      400,
+      authHeaders(mode),
+    );
+  }
+  const redirectTo = `${new URL(request.url).origin}/wall/reset-password`;
+  let backend: Response;
+  try {
+    backend = await requestPasswordReset(env, request, { email, redirectTo });
+  } catch {
+    return htmlResponse(
+      renderForgotPasswordPage({ emailAvailable: true, error: FORGOT_FAILED_ERROR }),
+      503,
+      authHeaders(mode),
+    );
+  }
+  if (backend.status === 200) {
+    return htmlResponse(
+      renderForgotPasswordPage({ emailAvailable: true, notice: FORGOT_SENT_NOTICE }),
+      200,
+      authHeaders(mode),
+    );
+  }
+  if (backend.status === 429) {
+    return htmlResponse(
+      renderForgotPasswordPage({ emailAvailable: true, error: FORGOT_RATE_LIMIT_ERROR }),
+      429,
+      authHeaders(mode),
+    );
+  }
+  if (backend.status === 400 || backend.status === 422) {
+    return htmlResponse(
+      renderForgotPasswordPage({ emailAvailable: true, error: EMAIL_INVALID_ERROR }),
+      400,
+      authHeaders(mode),
+    );
+  }
+  return htmlResponse(
+    renderForgotPasswordPage({ emailAvailable: true, error: FORGOT_FAILED_ERROR }),
+    503,
+    authHeaders(mode),
+  );
 }
 
 async function handleLogout(request: Request, env: Env, mode: ShellMode): Promise<Response> {
@@ -1165,6 +1348,8 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   }
   if (wallPath === "/wall") return handleWall(request, env, url, mode);
   if (wallPath === "/wall/login") return handleLogin(request, env, url, mode);
+  if (mode === "v50" && wallPath === "/wall/signup") return handleSignUp(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/forgot") return handleForgot(request, env, mode);
   if (wallPath === "/wall/logout") return handleLogout(request, env, mode);
   if (wallPath === "/wall/setup") return handleSetup(request, env, url, mode);
 

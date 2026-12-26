@@ -222,6 +222,12 @@ export async function fetchWallPage(
 export interface SignInInput {
   email: string;
   password: string;
+  /**
+   * Value of the "Remember me" checkbox. Better Auth honours it: true keeps a
+   * persistent 12 h session cookie; false issues a browser-session cookie
+   * with a 1-day server expiry. Omitted → false (conservative default).
+   */
+  rememberMe?: boolean;
 }
 
 export async function signIn(
@@ -234,8 +240,63 @@ export async function signIn(
     path: "/api/auth/sign-in/email",
     request,
     origin: new URL(request.url).origin,
-    json: { email: input.email, password: input.password },
+    json: { email: input.email, password: input.password, rememberMe: input.rememberMe !== false },
   });
+}
+
+/**
+ * Closed sign-up probe (add-auth-pages AUTH-R3): calls Better Auth's sign-up
+ * endpoint, which always has `disableSignUp: true` outside owner setup, so it
+ * rejects before any write while still counting against Better Auth's DB rate
+ * limit (5/min). The invite code is never forwarded.
+ */
+export async function signUp(
+  env: Env,
+  request: Request,
+  input: { name: string; email: string; password: string },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/auth/sign-up/email",
+    request,
+    origin: new URL(request.url).origin,
+    json: { name: input.name, email: input.email, password: input.password },
+  });
+}
+
+/**
+ * Better Auth request-password-reset through the binding (AUTH-R4). The studio
+ * Worker answers 503 `email_not_configured` before Better Auth while
+ * RESEND_API_KEY / AUTH_EMAIL_FROM are absent (D7).
+ */
+export async function requestPasswordReset(
+  env: Env,
+  request: Request,
+  input: { email: string; redirectTo: string },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/auth/request-password-reset",
+    request,
+    origin: new URL(request.url).origin,
+    json: { email: input.email, redirectTo: input.redirectTo },
+  });
+}
+
+/** Capability probe `GET /api/wall/auth-config` → `{ passwordResetEmail }` or null. */
+export async function fetchAuthConfig(
+  env: Env,
+  request: Request,
+): Promise<{ passwordResetEmail: boolean } | null> {
+  try {
+    const response = await callBackend(env, { path: "/api/wall/auth-config", request });
+    if (response.status !== 200) return null;
+    const body = (await response.json()) as { passwordResetEmail?: unknown };
+    if (typeof body.passwordResetEmail !== "boolean") return null;
+    return { passwordResetEmail: body.passwordResetEmail };
+  } catch {
+    return null;
+  }
 }
 
 export async function signOut(env: Env, request: Request): Promise<Response> {
