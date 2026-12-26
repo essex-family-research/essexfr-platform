@@ -114,7 +114,7 @@ See the integrator report for the exact blocker and what to re-run.
 - [x] **T11** Menubar: seven items with the exact absolute URLs
       (`maps`, `wills`, `learning/`, `mysteries/`, `blog`, `search`,
       `account` on `https://essexfr.org/`), visible ≥768 px.
-      Acceptance: href assertions in `nav.test.ts` pass byte-exact
+      Acceptance: href assertions in `components.test.ts` pass byte-exact
       (spec [DS-06]); desktop screenshot shows all items.
       Evidence: `evidence/editorial-design-system/t31-shots/desktop.png`
 - [x] **T12** Burger (<768 px): button toggles menu; `aria-expanded` +
