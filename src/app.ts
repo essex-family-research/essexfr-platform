@@ -15,6 +15,22 @@
 // the EDITORIAL_STUDIO Service Binding with the shared secret added here.
 
 import { renderShowcasePage } from "./design/render";
+import {
+  fetchAllPublicSummaries,
+  fetchBlogArticle,
+  fetchBlogList,
+  fetchCategories,
+  fetchPublicMedia,
+  fetchTags,
+  publicBackendConfigured,
+} from "./blog/api";
+import {
+  PREVIEW_ROBOTS_TXT,
+  renderBlogArticlePage,
+  renderBlogErrorPage,
+  renderBlogListPage,
+  renderSitemapXml,
+} from "./blog/pages";
 import type { Env } from "./env";
 import {
   backendConfigured,
@@ -297,6 +313,160 @@ async function handleSetup(request: Request, env: Env, url: URL): Promise<Respon
 }
 
 // ---------------------------------------------------------------------------
+// Public Research Blog (preview: noindex, SSR no-store — see design.md)
+//
+// Public headers are distinct from PRIVATE_HEADERS: anonymous, identical for
+// every reader, no `private`, no `Vary: Cookie`. Phase 1 serves SSR with
+// Cache-Control: no-store; edge/CDN caching is gated on a global revocation
+// proof at production cutover (Cloudflare Cache API purge is per-datacenter).
+// ---------------------------------------------------------------------------
+
+const PUBLIC_BLOG_HEADERS: Record<string, string> = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "same-origin",
+  "X-Robots-Tag": "noindex, nofollow",
+  "Content-Security-Policy":
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-LuVRGmJs5/sUJqUt/rgc0ypG8BOORAkgtJ1VCzMgi28='; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+};
+
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+function blogHtml(html: string, status = 200): Response {
+  return new Response(html, {
+    status,
+    headers: { ...PUBLIC_BLOG_HEADERS, "Content-Type": "text/html; charset=utf-8" },
+  });
+}
+
+function parsePageParam(value: string | null): number {
+  if (!value || !/^\d{1,5}$/.test(value)) return 1;
+  return Math.min(1000, Math.max(1, Number(value)));
+}
+
+async function handleBlogList(
+  request: Request,
+  env: Env,
+  url: URL,
+  active: { category?: string | null; tag?: string | null } = {},
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
+  }
+  if (!publicBackendConfigured(env)) return blogHtml(renderBlogErrorPage("unavailable"), 503);
+  const qRaw = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
+  const page = parsePageParam(url.searchParams.get("page"));
+  // Filters come from the path (/blog/category/:slug, /blog/tag/:slug) or,
+  // for compatibility with plain query links, validated query parameters.
+  const queryCategory = url.searchParams.get("category");
+  const queryTag = url.searchParams.get("tag");
+  const effectiveCategory =
+    active.category ?? (queryCategory && SLUG_RE.test(queryCategory) ? queryCategory : null);
+  const effectiveTag = active.tag ?? (queryTag && SLUG_RE.test(queryTag) ? queryTag : null);
+  const [data, categories, tags] = await Promise.all([
+    fetchBlogList(env, {
+      page,
+      limit: 12,
+      category: effectiveCategory,
+      tag: effectiveTag,
+      q: qRaw || null,
+    }),
+    fetchCategories(env),
+    effectiveTag ? fetchTags(env) : Promise.resolve([]),
+  ]);
+  if (!data || !categories) return blogHtml(renderBlogErrorPage("unavailable"), 503);
+  return blogHtml(
+    renderBlogListPage({
+      data,
+      categories,
+      activeCategory: effectiveCategory,
+      activeTag: effectiveTag,
+      tagName: effectiveTag ? (tags ?? []).find((t) => t.slug === effectiveTag)?.name ?? null : null,
+    }),
+  );
+}
+
+async function handleBlogArticle(request: Request, env: Env, slug: string): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
+  }
+  if (!publicBackendConfigured(env)) return blogHtml(renderBlogErrorPage("unavailable"), 503);
+  if (slug.length > 100 || !SLUG_RE.test(slug)) return blogHtml(renderBlogErrorPage("not_found"), 404);
+  const result = await fetchBlogArticle(env, slug);
+  if (result.status === 404) return blogHtml(renderBlogErrorPage("not_found"), 404);
+  if (result.status !== 200 || !result.data) return blogHtml(renderBlogErrorPage("unavailable"), 503);
+  return blogHtml(renderBlogArticlePage(result.data));
+}
+
+async function handleBlogSitemap(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
+  }
+  if (!publicBackendConfigured(env)) {
+    return new Response("unavailable", { status: 503, headers: { ...PUBLIC_BLOG_HEADERS, "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  const [articles, categories, tags] = await Promise.all([
+    fetchAllPublicSummaries(env),
+    fetchCategories(env),
+    fetchTags(env),
+  ]);
+  if (!articles || !categories || !tags) {
+    return new Response("unavailable", { status: 503, headers: { ...PUBLIC_BLOG_HEADERS, "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  const xml = renderSitemapXml(articles, categories, tags);
+  return new Response(request.method === "HEAD" ? null : xml, {
+    status: 200,
+    headers: { ...PUBLIC_BLOG_HEADERS, "Content-Type": "application/xml; charset=utf-8" },
+  });
+}
+
+function handleRobotsTxt(request: Request): Response {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
+  }
+  return new Response(request.method === "HEAD" ? null : PREVIEW_ROBOTS_TXT, {
+    status: 200,
+    headers: { ...PUBLIC_BLOG_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
+
+async function handlePublicMedia(request: Request, env: Env, mediaId: string): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
+  }
+  if (!UUID_RE.test(mediaId)) {
+    return jsonResponse({ error: "not_found" }, 404, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" });
+  }
+  if (!publicBackendConfigured(env)) {
+    return jsonResponse({ error: "unavailable" }, 503, { "Cache-Control": "no-store" });
+  }
+  try {
+    const backend = await fetchPublicMedia(env, mediaId);
+    if (backend.status === 200) {
+      const headers = new Headers({
+        "Cache-Control": "no-store",
+        Pragma: "no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+      });
+      for (const name of ["content-type", "content-length", "content-disposition"]) {
+        const value = backend.headers.get(name);
+        if (value) headers.set(name, value);
+      }
+      return new Response(request.method === "HEAD" ? null : backend.body, { status: 200, headers });
+    }
+    const status = backend.status === 404 ? 404 : 503;
+    return jsonResponse({ error: status === 404 ? "not_found" : "unavailable" }, status, {
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    });
+  } catch {
+    return jsonResponse({ error: "unavailable" }, 503, { "Cache-Control": "no-store" });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Publishing UI (owner review/preview/visibility) + external submission proxy
 // ---------------------------------------------------------------------------
 
@@ -518,6 +688,14 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
 
   if (url.pathname === "/api/research/submissions") return handleSubmissionProxy(request, env);
 
+  if (url.pathname === "/robots.txt") return handleRobotsTxt(request);
+  if (url.pathname === "/sitemap.xml") return handleBlogSitemap(request, env);
+  if (url.pathname.startsWith("/media/")) {
+    const mediaParts = url.pathname.split("/").filter(Boolean);
+    if (mediaParts.length === 2) return handlePublicMedia(request, env, mediaParts[1]);
+    return jsonResponse({ error: "not_found" }, 404, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" });
+  }
+
   if (url.pathname === "/health") {
     return jsonResponse({ status: "ok", service: SERVICE_NAME }, 200, BASE_SECURITY_HEADERS);
   }
@@ -530,6 +708,22 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   }
 
   const wallPath = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+  if (wallPath === "/blog") return handleBlogList(request, env, url);
+  if (wallPath.startsWith("/blog/category/")) {
+    const parts = wallPath.split("/").filter(Boolean);
+    if (parts.length !== 3 || !SLUG_RE.test(parts[2])) return blogHtml(renderBlogErrorPage("not_found"), 404);
+    return handleBlogList(request, env, url, { category: parts[2] });
+  }
+  if (wallPath.startsWith("/blog/tag/")) {
+    const parts = wallPath.split("/").filter(Boolean);
+    if (parts.length !== 3 || !SLUG_RE.test(parts[2])) return blogHtml(renderBlogErrorPage("not_found"), 404);
+    return handleBlogList(request, env, url, { tag: parts[2] });
+  }
+  if (wallPath.startsWith("/blog/")) {
+    const parts = wallPath.split("/").filter(Boolean);
+    if (parts.length !== 2) return blogHtml(renderBlogErrorPage("not_found"), 404);
+    return handleBlogArticle(request, env, parts[1]);
+  }
   if (wallPath === "/wall/articles/new") return handleNewDraft(request, env);
   if (wallPath.startsWith("/wall/articles/")) {
     const parts = wallPath.split("/").filter(Boolean); // wall, articles, ...
