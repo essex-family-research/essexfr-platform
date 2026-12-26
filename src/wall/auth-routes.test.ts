@@ -7,7 +7,14 @@ import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
 import { v50Csp, legacyCsp } from "../shell/script-hash";
+import { SIGNUP_SCRIPT_HASH } from "./signup-script";
 import {
+  SIGNUP_ADDRESS_ERROR,
+  SIGNUP_INVITE_ERROR,
+  SIGNUP_NAME_ERROR,
+  SIGNUP_PASSWORD_ERROR,
+  SIGNUP_PASSWORD_MATCH_ERROR,
+  SIGNUP_TERMS_ERROR,
   EMAIL_INVALID_ERROR,
   FORGOT_FAILED_ERROR,
   FORGOT_FIELDS_ERROR,
@@ -25,6 +32,7 @@ import {
 const ORIGIN = "https://preview.example";
 const SECRET = "platform-test-internal-secret-0123456789";
 const AUTH_CSP = v50Csp([], { imgPublicMedia: true });
+const SIGNUP_CSP = v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true });
 const WALL_CSP = v50Csp();
 
 interface RecordedCall {
@@ -92,7 +100,12 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
       }
       return new Response("unexpected", { status: 500 });
     });
-    for (const path of ["/wall/login", "/wall/login?setup=ok", "/wall/signup", "/wall/forgot"]) {
+    for (const [path, csp, scripts] of [
+      ["/wall/login", AUTH_CSP, 1],
+      ["/wall/login?setup=ok", AUTH_CSP, 1],
+      ["/wall/signup", SIGNUP_CSP, 2],
+      ["/wall/forgot", AUTH_CSP, 1],
+    ] as const) {
       const res = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
       expect(res.status, path).toBe(200);
       expect(res.headers.get("cache-control"), path).toBe("private, no-store");
@@ -100,12 +113,25 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
       expect(res.headers.get("pragma"), path).toBe("no-cache");
       expect(res.headers.get("x-robots-tag"), path).toBe("noindex, nofollow");
       expect(res.headers.get("referrer-policy"), path).toBe("same-origin");
-      expect(res.headers.get("content-security-policy"), path).toBe(AUTH_CSP);
+      expect(res.headers.get("content-security-policy"), path).toBe(csp);
       expect(res.headers.get("content-security-policy"), path).not.toBe(WALL_CSP);
       const html = await res.text();
       expect(html, path).toContain('<meta name="robots" content="noindex, nofollow">');
-      expect((html.match(/<script\b/g) ?? []).length, path).toBe(1);
+      expect((html.match(/<script\b/g) ?? []).length, path).toBe(scripts);
     }
+  });
+
+  it("signup CSP lists exactly the shell hash + signup script hash, never unsafe-inline for scripts (SIGNUP-R5)", () => {
+    expect(SIGNUP_CSP).toBe(v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true }));
+    expect(SIGNUP_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${SIGNUP_SCRIPT_HASH}'`);
+    expect(SIGNUP_CSP.match(/sha256-/g)).toHaveLength(2);
+    expect(SIGNUP_CSP.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
+    expect(SIGNUP_CSP).toContain("img-src 'self' https://public-media.essexfr.org");
+    expect(SIGNUP_CSP).not.toContain("connect-src");
+    // login/forgot keep the single shell hash byte-identical to PR #12
+    expect(AUTH_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=';`);
+    expect(AUTH_CSP.match(/sha256-/g)).toHaveLength(1);
+    expect(AUTH_CSP).not.toContain(SIGNUP_SCRIPT_HASH);
   });
 
   it("auth CSP lists the shell hash once, public-media img-src only, and leaves other routes unchanged", async () => {
@@ -239,10 +265,13 @@ describe("POST /wall/login — Remember me forwarded truthfully (AUTH-R2)", () =
 
 describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => {
   const signupFields = {
-    inviteCode: "SYNTHETIC-INVITE-CODE-0001",
     name: "Synthetic Signup Attempt",
+    address: "1 Synthetic Test Lane, Nowhere",
+    inviteCode: "SYNTHETIC-INVITE-CODE-0001",
     email: "Synthetic.Signup@Wall-Preview.Invalid",
     password: "Synthetic-Password-0001!",
+    passwordConfirm: "Synthetic-Password-0001!",
+    termsAccepted: "on",
   };
 
   it("calls sign-up/email with only name/email/password, maps 4xx to 403 invite-only, echoes nothing, relays no cookie", async () => {
@@ -255,7 +284,7 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
     );
     const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
     expect(res.status).toBe(403);
-    expect(res.headers.get("content-security-policy")).toBe(AUTH_CSP);
+    expect(res.headers.get("content-security-policy")).toBe(SIGNUP_CSP);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(calls).toHaveLength(1);
@@ -270,11 +299,16 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
     });
     expect(calls[0].body).not.toContain("SYNTHETIC-INVITE-CODE-0001");
     expect(calls[0].body).not.toContain("inviteCode");
+    expect(calls[0].body).not.toContain("1 Synthetic Test Lane");
+    expect(calls[0].body).not.toContain("address");
+    expect(calls[0].body).not.toContain("passwordConfirm");
+    expect(calls[0].body).not.toContain("termsAccepted");
     const html = await res.text();
     expect(html).toContain('class="auth-alert" role="alert"');
     expect(html).toContain(SIGNUP_CLOSED_ERROR);
     expect(html).not.toContain("Synthetic-Password-0001!");
     expect(html).not.toContain("SYNTHETIC-INVITE-CODE-0001");
+    expect(html).not.toContain("1 Synthetic Test Lane");
     expect(html).not.toContain("synthetic.signup@wall-preview.invalid");
     expect(html).not.toMatch(/account created|welcome!|check your inbox|email sent/i);
   });
@@ -300,6 +334,7 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
     const { env } = makeEnv(() => new Response("Too many requests", { status: 429 }));
     const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
     expect(res.status).toBe(429);
+    expect(res.headers.get("content-security-policy")).toBe(SIGNUP_CSP);
     const html = await res.text();
     expect(html).toContain(SIGNUP_RATE_LIMIT_ERROR);
     expect(html).toContain('role="alert"');
@@ -362,6 +397,146 @@ describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => 
     expect(calls).toHaveLength(0);
   });
 
+  it("raw-POST bypass matrix: every incomplete/inconsistent post is rejected locally (400), no backend call, no echo (SIGNUP-R4)", async () => {
+    const base = {
+      name: "Synthetic Signup Attempt",
+      address: "1 Synthetic Test Lane, Nowhere",
+      inviteCode: "SYNTHETIC-INVITE-CODE-0001",
+      email: "Synthetic.Signup@Wall-Preview.Invalid",
+      password: "Synthetic-Password-0001!",
+      passwordConfirm: "Synthetic-Password-0001!",
+      termsAccepted: "on",
+    };
+    const cases: Array<[string, Record<string, string>, string]> = [
+      ["missing terms", { ...base, termsAccepted: "" }, SIGNUP_TERMS_ERROR],
+      ["terms = yes", { ...base, termsAccepted: "yes" }, SIGNUP_TERMS_ERROR],
+      ["terms = true", { ...base, termsAccepted: "true" }, SIGNUP_TERMS_ERROR],
+      ["terms = 1", { ...base, termsAccepted: "1" }, SIGNUP_TERMS_ERROR],
+      ["terms = ON (case)", { ...base, termsAccepted: "ON" }, SIGNUP_TERMS_ERROR],
+      ["terms = on, extra space", { ...base, termsAccepted: " on" }, SIGNUP_TERMS_ERROR],
+      ["missing address", { ...base, address: "" }, SIGNUP_ADDRESS_ERROR],
+      ["whitespace address", { ...base, address: "   " }, SIGNUP_ADDRESS_ERROR],
+      ["address too long", { ...base, address: "x".repeat(201) }, SIGNUP_ADDRESS_ERROR],
+      ["missing invite code", { ...base, inviteCode: "" }, SIGNUP_INVITE_ERROR],
+      ["whitespace invite code", { ...base, inviteCode: "  " }, SIGNUP_INVITE_ERROR],
+      ["invite too long", { ...base, inviteCode: "x".repeat(65) }, SIGNUP_INVITE_ERROR],
+      ["missing name", { ...base, name: "" }, SIGNUP_NAME_ERROR],
+      ["whitespace name", { ...base, name: "\t  " }, SIGNUP_NAME_ERROR],
+      ["name too long", { ...base, name: "x".repeat(101) }, SIGNUP_NAME_ERROR],
+      ["missing email", { ...base, email: "" }, EMAIL_INVALID_ERROR],
+      ["malformed email", { ...base, email: "not-an-email" }, EMAIL_INVALID_ERROR],
+      ["email too long", { ...base, email: `${"a".repeat(250)}@b.co` }, EMAIL_INVALID_ERROR],
+      ["short password (11)", { ...base, password: "short-pass1", passwordConfirm: "short-pass1" }, SIGNUP_PASSWORD_ERROR],
+      ["empty password", { ...base, password: "", passwordConfirm: "" }, SIGNUP_PASSWORD_ERROR],
+      ["password too long", { ...base, password: "p".repeat(129), passwordConfirm: "p".repeat(129) }, SIGNUP_PASSWORD_ERROR],
+      ["mismatched re-enter", { ...base, passwordConfirm: "Synthetic-Password-0002!" }, SIGNUP_PASSWORD_MATCH_ERROR],
+      ["missing re-enter", { ...base, passwordConfirm: "" }, SIGNUP_PASSWORD_MATCH_ERROR],
+      ["re-enter only differs by case", { ...base, passwordConfirm: "synthetic-password-0001!" }, SIGNUP_PASSWORD_MATCH_ERROR],
+    ];
+    for (const [label, fields, message] of cases) {
+      const { env, calls } = makeEnv(() => new Response("unexpected", { status: 500 }));
+      const res = await worker.fetch(formPost("/wall/signup", fields), env);
+      expect(res.status, label).toBe(400);
+      expect(res.headers.get("content-security-policy"), label).toBe(SIGNUP_CSP);
+      expect(res.headers.get("cache-control"), label).toBe("private, no-store");
+      expect(calls, label).toHaveLength(0);
+      const html = await res.text();
+      const main = mainOf(html);
+      expect(main, label).toContain(message);
+      // alert is outside the steps, above the progress bar
+      const alertAt = main.indexOf('class="auth-alert" role="alert"');
+      expect(alertAt, label).toBeGreaterThanOrEqual(0);
+      expect(alertAt, label).toBeLessThan(main.indexOf('data-step="1"'));
+      expect(alertAt, label).toBeLessThan(main.indexOf('class="auth-progress"'));
+      // never echo secrets or the address
+      expect(html, label).not.toContain("Synthetic-Password-0001!");
+      expect(html, label).not.toContain("Synthetic-Password-0002!");
+      expect(html, label).not.toContain("SYNTHETIC-INVITE-CODE-0001");
+      expect(html, label).not.toContain("1 Synthetic Test Lane");
+      expect(html, label).not.toContain("synthetic.signup@wall-preview.invalid");
+      expect((html.match(/<script\b/g) ?? []).length, label).toBe(2);
+    }
+  });
+
+  it("raw-POST edge encodings: array-style names, duplicate fields, oversize body, HTML in fields", async () => {
+    const handler = () => new Response("unexpected", { status: 500 });
+
+    // Array-style field names are not recognised -> treated as missing.
+    const arrayStyle = makeEnv(handler);
+    const arrRes = await worker.fetch(
+      new Request(`${ORIGIN}/wall/signup`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
+        body: new URLSearchParams([
+          ["name[]", "Synthetic"],
+          ["address[]", "1 Lane"],
+          ["inviteCode[]", "CODE"],
+          ["email[]", "a@b.co"],
+          ["password[]", "Synthetic-Password-0001!"],
+          ["passwordConfirm[]", "Synthetic-Password-0001!"],
+          ["termsAccepted[]", "on"],
+        ]).toString(),
+      }),
+      arrayStyle.env,
+    );
+    expect(arrRes.status).toBe(400);
+    expect(await arrRes.text()).toContain(SIGNUP_NAME_ERROR);
+    expect(arrayStyle.calls).toHaveLength(0);
+
+    // Duplicate fields: URLSearchParams.get returns the first value only.
+    const dup = makeEnv(handler);
+    const dupRes = await worker.fetch(
+      new Request(`${ORIGIN}/wall/signup`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
+        body: "name=&name=Synthetic&address=1+Lane&inviteCode=CODE&email=a%40b.co&password=Synthetic-Password-0001%21&passwordConfirm=Synthetic-Password-0001%21&termsAccepted=on",
+      }),
+      dup.env,
+    );
+    expect(dupRes.status).toBe(400);
+    expect(await dupRes.text()).toContain(SIGNUP_NAME_ERROR);
+    expect(dup.calls).toHaveLength(0);
+
+    // Oversized body (> 8 KiB) is rejected before parsing.
+    const big = makeEnv(handler);
+    const bigRes = await worker.fetch(
+      formPost("/wall/signup", {
+        name: "x".repeat(9000),
+        address: "1 Lane",
+        inviteCode: "CODE",
+        email: "a@b.co",
+        password: "Synthetic-Password-0001!",
+        passwordConfirm: "Synthetic-Password-0001!",
+        termsAccepted: "on",
+      }),
+      big.env,
+    );
+    expect(bigRes.status).toBe(400);
+    expect(await bigRes.text()).toContain(SIGNUP_FIELDS_ERROR);
+    expect(big.calls).toHaveLength(0);
+
+    // HTML in a field is never reflected; validation fails on the next field.
+    const xss = makeEnv(handler);
+    const xssRes = await worker.fetch(
+      formPost("/wall/signup", {
+        name: "<img src=x onerror=alert(1)>",
+        address: "",
+        inviteCode: "CODE",
+        email: "a@b.co",
+        password: "Synthetic-Password-0001!",
+        passwordConfirm: "Synthetic-Password-0001!",
+        termsAccepted: "on",
+      }),
+      xss.env,
+    );
+    expect(xssRes.status).toBe(400);
+    const xssHtml = await xssRes.text();
+    expect(xssHtml).toContain(SIGNUP_ADDRESS_ERROR);
+    expect(xssHtml).not.toContain("<img src=x");
+    expect(xssHtml).not.toContain("onerror=alert");
+    expect(xss.calls).toHaveLength(0);
+  });
+
   it("GET works without a backend session call and fails closed when the binding is missing", async () => {
     const { env, calls } = makeEnv(() => new Response("unexpected", { status: 500 }));
     const ok = await worker.fetch(new Request(`${ORIGIN}/wall/signup`), env);
@@ -404,6 +579,7 @@ describe("/wall/forgot — honest reset-email state (AUTH-R4)", () => {
     const getMain = mainOf(await get.text());
     expect(getMain).toContain('role="status"');
     expect(getMain).toContain(FORGOT_UNAVAILABLE_MESSAGE);
+    expect(getMain.split(FORGOT_UNAVAILABLE_MESSAGE).length - 1).toBe(1);
     expect(claimsSent(getMain)).toBe(false);
 
     calls.length = 0;
@@ -413,6 +589,9 @@ describe("/wall/forgot — honest reset-email state (AUTH-R4)", () => {
     const postMain = mainOf(await post.text());
     expect(postMain).toContain('class="auth-alert" role="alert"');
     expect(postMain).toContain(FORGOT_UNAVAILABLE_MESSAGE);
+    // FORGOT-R1 / Q3: the honest unavailable message appears exactly ONCE on the POST re-render
+    expect(postMain.split(FORGOT_UNAVAILABLE_MESSAGE).length - 1).toBe(1);
+    expect(postMain).not.toContain('role="status"');
     expect(claimsSent(postMain)).toBe(false);
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("https://editorial-studio.internal/api/wall/auth-config");

@@ -10,6 +10,7 @@ import {
   FOOTER_SOURCES_TEXT,
   INTERNAL_ALLOWLIST,
   LOGIN_HREF,
+  SIGNUP_HREF,
   MEGA_PANELS,
   MENUBAR_ITEMS,
   SIDEBAR_SLOTS,
@@ -155,6 +156,19 @@ describe("mega panels", () => {
 });
 
 describe("allowlists", () => {
+  it("SHELL-R1: footer About ends with 'Join with an invitation' -> /wall/signup (no Create free account)", () => {
+    expect(SIGNUP_HREF).toBe("/wall/signup");
+    expect(FOOTER_ABOUT_LINKS).toEqual([
+      { label: "Our family story", href: "https://essexfr.org/about" },
+      { label: "Blog", href: "https://essexfr.org/blog" },
+      { label: "Contact us", href: "https://essexfr.org/contact" },
+      { label: "Join with an invitation", href: "/wall/signup" },
+    ]);
+    expect(FOOTER_ABOUT_LINKS.some((link) => link.label === "Create free account")).toBe(false);
+    expect(FOOTER_ABOUT_LINKS.some((link) => link.href === "https://essexfr.org/account")).toBe(false);
+    expect(INTERNAL_ALLOWLIST).toContain("/wall/signup");
+  });
+
   it("EXTERNAL_ALLOWLIST is exactly the 12 verified hrefs", () => {
     expect(EXTERNAL_ALLOWLIST).toEqual([
       "https://essexfr.org/",
@@ -193,6 +207,7 @@ describe("allowlists", () => {
       "/wall",
       "/wall/articles/new",
       "/wall/login",
+      "/wall/signup",
       "/wall/import",
       "/blog",
       "/",

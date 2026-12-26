@@ -85,10 +85,17 @@ import {
   SIGNIN_FIELDS_ERROR,
   SIGNIN_GENERIC_ERROR,
   SIGNIN_RATE_LIMIT_ERROR,
+  SIGNUP_ADDRESS_ERROR,
   SIGNUP_CLOSED_ERROR,
   SIGNUP_FIELDS_ERROR,
+  SIGNUP_INVITE_ERROR,
+  SIGNUP_NAME_ERROR,
+  SIGNUP_PASSWORD_ERROR,
+  SIGNUP_PASSWORD_MATCH_ERROR,
   SIGNUP_RATE_LIMIT_ERROR,
+  SIGNUP_TERMS_ERROR,
 } from "./wall/auth-pages";
+import { SIGNUP_SCRIPT_HASH } from "./wall/signup-script";
 import {
   renderArticleDetailPage,
   renderDenyPage,
@@ -157,6 +164,20 @@ function authHeaders(mode: ShellMode): Record<string, string> {
   return {
     ...PRIVATE_HEADERS,
     "Content-Security-Policy": mode === "v50" ? v50Csp([], { imgPublicMedia: true }) : legacyCsp(),
+  };
+}
+
+/**
+ * `/wall/signup` CSP (signup-three-steps SIGNUP-R5): the shell script hash plus
+ * the signup step/modal script hash, with the public-media img-src. Login and
+ * forgot keep `authHeaders` (single shell hash) and every other route keeps
+ * its existing CSP byte-identical.
+ */
+function signupHeaders(mode: ShellMode): Record<string, string> {
+  return {
+    ...PRIVATE_HEADERS,
+    "Content-Security-Policy":
+      mode === "v50" ? v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true }) : legacyCsp(),
   };
 }
 
@@ -366,12 +387,37 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
 
 const EMAIL_SYNTAX_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * First failing sign-up rule in DOM order (name, address, invite, email,
+ * password, re-enter match, terms), or null when the raw POST is valid.
+ * Depends only on the submitted values' shape — never on whether an account
+ * exists — so validation errors reveal nothing about membership.
+ */
+function signupValidationError(form: URLSearchParams): string | null {
+  const name = (form.get("name") ?? "").trim();
+  if (name === "" || name.length > 100) return SIGNUP_NAME_ERROR;
+  const address = (form.get("address") ?? "").trim();
+  if (address === "" || address.length > 200) return SIGNUP_ADDRESS_ERROR;
+  const invite = (form.get("inviteCode") ?? "").trim();
+  if (invite === "" || invite.length > 64) return SIGNUP_INVITE_ERROR;
+  const email = (form.get("email") ?? "").trim().toLowerCase();
+  if (email === "" || email.length > 254 || !EMAIL_SYNTAX_RE.test(email)) {
+    return EMAIL_INVALID_ERROR;
+  }
+  const password = form.get("password") ?? "";
+  if (password.length < 12 || password.length > 128) return SIGNUP_PASSWORD_ERROR;
+  const confirm = form.get("passwordConfirm") ?? "";
+  if (confirm !== password) return SIGNUP_PASSWORD_MATCH_ERROR;
+  if (form.get("termsAccepted") !== "on") return SIGNUP_TERMS_ERROR;
+  return null;
+}
+
 async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promise<Response> {
   if (request.method === "GET" || request.method === "HEAD") {
     if (!backendConfigured(env)) {
       return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     }
-    return htmlResponse(renderSignUpPage({}), 200, authHeaders(mode));
+    return htmlResponse(renderSignUpPage({}), 200, signupHeaders(mode));
   }
   if (request.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
@@ -384,16 +430,25 @@ async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promis
   }
   const { form } = await readForm(request);
   if (!form) {
-    return htmlResponse(renderSignUpPage({ error: SIGNUP_FIELDS_ERROR }), 400, authHeaders(mode));
+    return htmlResponse(renderSignUpPage({ error: SIGNUP_FIELDS_ERROR }), 400, signupHeaders(mode));
   }
-  // Only these three fields leave the Worker; the invite code is never
-  // forwarded, logged or stored. Better Auth's normal instance always has
-  // disableSignUp: true, so sign-up/email rejects before any write and still
-  // counts against its DB rate limit (5/min per cf-connecting-ip). Every 4xx
-  // maps to the same honest invite-only answer (no email-existence signal).
+  // Server-side validation is the control (SIGNUP-R4): every step's fields and
+  // the terms checkbox are checked here, in DOM order, before any backend call.
+  // Failures return 400 with a canonical alert (never echoing input), create
+  // nothing and make zero backend calls. Only {name, email, password} ever
+  // leave the Worker; address, invite code, re-enter password and terms flag
+  // are never forwarded, logged or stored.
+  const validationError = signupValidationError(form);
+  if (validationError !== null) {
+    return htmlResponse(renderSignUpPage({ error: validationError }), 400, signupHeaders(mode));
+  }
+  // Better Auth's normal instance always has disableSignUp: true, so
+  // sign-up/email rejects before any write and still counts against its DB
+  // rate limit (5/min per cf-connecting-ip). Every 4xx maps to the same honest
+  // invite-only answer (no email-existence signal).
   const payload = {
-    name: (form.get("name") ?? "").trim().slice(0, 100),
-    email: (form.get("email") ?? "").trim().toLowerCase().slice(0, 254),
+    name: (form.get("name") ?? "").trim(),
+    email: (form.get("email") ?? "").trim().toLowerCase(),
     password: form.get("password") ?? "",
   };
   let backend: Response;
@@ -406,11 +461,11 @@ async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promis
     return htmlResponse(
       renderSignUpPage({ error: SIGNUP_RATE_LIMIT_ERROR }),
       429,
-      authHeaders(mode),
+      signupHeaders(mode),
     );
   }
   if (backend.status >= 400 && backend.status < 500) {
-    return htmlResponse(renderSignUpPage({ error: SIGNUP_CLOSED_ERROR }), 403, authHeaders(mode));
+    return htmlResponse(renderSignUpPage({ error: SIGNUP_CLOSED_ERROR }), 403, signupHeaders(mode));
   }
   // Fail closed: an unexpected 2xx can never be treated as success and its
   // cookies are never relayed.
