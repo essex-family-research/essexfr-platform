@@ -1,18 +1,13 @@
 // Server-rendered Public Research Blog pages (listing, category/tag views,
 // article reader, sitemap). Preview-only: every page is noindex until cutover;
 // canonical and Open Graph URLs point at the production canonical origin.
-// Reuses the editorial design system (inline CSS, burgundy sole accent, no
-// borders/dividers, menubar/current Blog, footer, mobile burger).
+// Composes <main> content plus SEO head lines and BLOG_CSS, then renders
+// through the shared shell: the v50 shell by default, the frozen Phase 1
+// document (renderLegacyDocument) when mode is "legacy".
 
-import {
-  designCss,
-  escapeAttr,
-  escapeHtml,
-  renderBreadcrumb,
-  renderFooter,
-  renderMenubar,
-} from "../design/components";
-import { MENU_SCRIPT } from "../design/menu";
+import { escapeAttr, escapeHtml, renderBreadcrumb } from "../design/components";
+import { legacyDesignCss, renderLegacyDocument } from "../shell/legacy";
+import { renderShellPage, type ShellMode } from "../shell/shell";
 import { renderMarkdown } from "../research/markdown";
 import type {
   BlogArticleDetail,
@@ -123,36 +118,35 @@ ${options.updatedAt ? `<meta property="article:modified_time" content="${escapeA
 ${articleMeta}`;
 }
 
-function renderBlogShell(options: {
-  title: string;
-  description: string;
-  path: string;
-  type?: "website" | "article";
-  publishedAt?: string | null;
-  updatedAt?: string | null;
-  main: string;
-}): string {
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-${seoHead(options)}
-<style>
-${designCss()}
-${BLOG_CSS}
-</style>
-</head>
-<body>
-<a class="skip-link" href="#main">Skip to content</a>
-${renderMenubar({ current: "Blog" })}
-<main id="main">
-${options.main}
-</main>
-${renderFooter()}
-<script>${MENU_SCRIPT}</script>
-</body>
-</html>`;
+function renderBlogShell(
+  options: {
+    title: string;
+    description: string;
+    path: string;
+    type?: "website" | "article";
+    publishedAt?: string | null;
+    updatedAt?: string | null;
+    main: string;
+  },
+  mode: ShellMode = "v50",
+): string {
+  if (mode === "legacy") {
+    return renderLegacyDocument({
+      headHtml: seoHead(options),
+      css: `${legacyDesignCss()}\n${BLOG_CSS}`,
+      menubarCurrent: "Blog",
+      main: options.main,
+    });
+  }
+  return renderShellPage({
+    title: options.title,
+    headHtml: seoHead(options),
+    context: "public",
+    active: "community",
+    currentPath: options.path,
+    main: options.main,
+    extraCss: BLOG_CSS,
+  });
 }
 
 function renderCategoryLinks(
@@ -194,7 +188,7 @@ export interface BlogListPageProps {
   heading?: string;
 }
 
-export function renderBlogListPage(props: BlogListPageProps): string {
+export function renderBlogListPage(props: BlogListPageProps, mode: ShellMode = "v50"): string {
   const { data, categories } = props;
   const filters = data.filters;
   const activeCategory = props.activeCategory ?? filters.category ?? null;
@@ -268,18 +262,19 @@ export function renderBlogListPage(props: BlogListPageProps): string {
     </nav>`
       : "";
 
-  return renderBlogShell({
-    title: activeTag ? `Tag: ${props.tagName ?? activeTag}` : activeCategory ? categories.find((c) => c.slug === activeCategory)?.name ?? "Category" : "Research blog",
-    description,
-    path:
-      !q && page === 1
-        ? activeCategory
-          ? `/blog/category/${activeCategory}`
-          : activeTag
-            ? `/blog/tag/${activeTag}`
-            : "/blog"
-        : "/blog",
-    main: `<section class="page-section section--bg blog-hero">
+  return renderBlogShell(
+    {
+      title: activeTag ? `Tag: ${props.tagName ?? activeTag}` : activeCategory ? categories.find((c) => c.slug === activeCategory)?.name ?? "Category" : "Research blog",
+      description,
+      path:
+        !q && page === 1
+          ? activeCategory
+            ? `/blog/category/${activeCategory}`
+            : activeTag
+              ? `/blog/tag/${activeTag}`
+              : "/blog"
+          : "/blog",
+      main: `<section class="page-section section--bg blog-hero">
   <div class="wrap">
     <p class="kicker">Public research blog</p>
     <h1>${escapeHtml(heading)}</h1>
@@ -296,7 +291,9 @@ ${featuredSection}
     ${pagination}
   </div>
 </section>`,
-  });
+    },
+    mode,
+  );
 }
 
 /** Defense-in-depth URL check for citation links (DB CHECK + write validation also apply). */
@@ -340,7 +337,7 @@ function renderTaxonomyLinks(items: BlogTaxonomy[], kind: "category" | "tag"): s
     .join("")}</ul>`;
 }
 
-export function renderBlogArticlePage(data: BlogArticleDetail): string {
+export function renderBlogArticlePage(data: BlogArticleDetail, mode: ShellMode = "v50"): string {
   const { article, citations, categories, tags } = data;
   const minutes = readingTime(article.bodyMarkdown);
   const description = article.excerpt ?? `Research note by ${article.authorDisplayName} on Essex Family Research.`;
@@ -351,14 +348,15 @@ export function renderBlogArticlePage(data: BlogArticleDetail): string {
   if (categories[0]) crumbs.push({ label: categories[0].name, href: `/blog/category/${categories[0].slug}` });
   crumbs.push({ label: article.title });
 
-  return renderBlogShell({
-    title: article.title,
-    description,
-    path: `/blog/${article.slug}`,
-    type: "article",
-    publishedAt: article.publishedAt,
-    updatedAt: article.updatedAt,
-    main: `<article class="page-section section--bg blog-hero">
+  return renderBlogShell(
+    {
+      title: article.title,
+      description,
+      path: `/blog/${article.slug}`,
+      type: "article",
+      publishedAt: article.publishedAt,
+      updatedAt: article.updatedAt,
+      main: `<article class="page-section section--bg blog-hero">
   <div class="wrap">
     <div class="blog-article">
       ${renderBreadcrumb(crumbs)}
@@ -377,20 +375,23 @@ export function renderBlogArticlePage(data: BlogArticleDetail): string {
     </div>
   </div>
 </article>`,
-  });
+    },
+    mode,
+  );
 }
 
-export function renderBlogErrorPage(kind: "not_found" | "unavailable"): string {
+export function renderBlogErrorPage(kind: "not_found" | "unavailable", mode: ShellMode = "v50"): string {
   const title = kind === "not_found" ? "Article not found" : "Blog temporarily unavailable";
   const message =
     kind === "not_found"
       ? "That research note does not exist or is not public."
       : "The public research blog cannot be reached right now. Nothing private is shown.";
-  return renderBlogShell({
-    title,
-    description: message,
-    path: "/blog",
-    main: `<section class="page-section section--bg blog-hero">
+  return renderBlogShell(
+    {
+      title,
+      description: message,
+      path: "/blog",
+      main: `<section class="page-section section--bg blog-hero">
   <div class="wrap">
     <p class="kicker">Public research blog</p>
     <h1>${escapeHtml(title)}</h1>
@@ -398,7 +399,9 @@ export function renderBlogErrorPage(kind: "not_found" | "unavailable"): string {
     <p style="margin-top: 24px;"><a class="btn btn--secondary" href="/blog">Back to the blog</a></p>
   </div>
 </section>`,
-  });
+    },
+    mode,
+  );
 }
 
 function xmlEscape(value: string): string {

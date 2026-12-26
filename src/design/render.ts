@@ -7,17 +7,16 @@
  */
 
 import {
-  designCss,
   escapeAttr,
   escapeHtml,
   renderArticleCard,
   renderBreadcrumb,
   renderButton,
   renderCategoryChip,
-  renderFooter,
-  renderMenubar,
 } from "./components";
-import { MENU_SCRIPT } from "./menu";
+import { legacyDesignCss, renderLegacyDocument } from "../shell/legacy";
+import { renderDropdownMenu } from "../shell/overlays";
+import { renderShellPage, type ShellMode } from "../shell/shell";
 import { formatTokenValue, tokens } from "./tokens";
 
 const META_LABEL = "Sample placeholder — not a real article";
@@ -219,33 +218,77 @@ function renderStatesSection(): string {
   </section>`;
 }
 
-/** Full standalone HTML page showcasing the design system. */
-export function renderShowcasePage(): string {
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<title>Design system preview — Essex Family Research</title>
-<meta name="description" content="Sample placeholder preview of the Essex Family Research editorial design system. All copy is placeholder text; no real articles, records, people or dates.">
-<style>
-${designCss()}
-</style>
-</head>
-<body>
-<a class="skip-link" href="#main">Skip to content</a>
-${renderMenubar({ current: "Blog" })}
-<main id="main">
-${renderHeroSection()}
+/**
+ * Sample overlay components: user-triggered toasts (the shell script only
+ * reacts to clicks on these buttons; nothing fires on page load) and the
+ * generic dropdown menu with sample in-page destinations.
+ */
+function renderOverlaySamplesSection(): string {
+  return `<section class="page-section section--surface" id="overlays">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Sample toast and menu</h2>
+        <p class="section-intro">Sample placeholder overlay components. The buttons below show a sample toast in the page's live region when activated, and the menu opens sample in-page links; nothing here fires on its own and nothing targets real content.</p>
+      </div>
+      <div class="state-row">
+        <button type="button" class="btn btn--primary" data-toast-demo="success" data-toast-title="Sample toast shown" data-toast-body="Sample placeholder message. No real alert or account event.">Show sample toast</button>
+        <button type="button" class="btn btn--secondary" data-toast-demo="error" data-toast-title="Sample error toast" data-toast-body="Sample placeholder error message. Nothing failed.">Show sample error toast</button>
+      </div>
+      ${renderDropdownMenu({
+        id: "sample",
+        label: "Sample menu",
+        items: [
+          { label: "Sample section: components", href: "#components" },
+          { label: "Sample section: states", href: "#states" },
+          { label: "Sample section: tokens", href: "#tokens" },
+        ],
+      })}
+    </div>
+  </section>`;
+}
+
+/** Head lines for the byte-exact Phase 1 (legacy mode) showcase. */
+const PHASE1_HEAD_HTML =
+  '<meta name="robots" content="noindex, nofollow">\n<title>Design system preview — Essex Family Research</title>\n<meta name="description" content="Sample placeholder preview of the Essex Family Research editorial design system. All copy is placeholder text; no real articles, records, people or dates.">';
+
+/** Showcase description shared by the legacy head and the v50 shell. */
+const SHOWCASE_DESCRIPTION =
+  "Sample placeholder preview of the Essex Family Research editorial design system. All copy is placeholder text; no real articles, records, people or dates.";
+
+/** The Phase 1 <main> body: hero + breadcrumb + cards + states + tokens + typography. */
+function phase1Main(): string {
+  return `${renderHeroSection()}
 ${renderBreadcrumbSection()}
 ${renderCardsSection()}
 ${renderStatesSection()}
 ${renderTokensSection()}
-${renderTypographySection()}
-</main>
-${renderFooter()}
-<script>${MENU_SCRIPT}</script>
-</body>
-</html>`;
+${renderTypographySection()}`;
 }
+
+/** Full HTML page showcasing the design system (v50 shell; legacy = Phase 1 bytes). */
+export function renderShowcasePage(mode: ShellMode = "v50"): string {
+  if (mode === "legacy") {
+    return renderLegacyDocument({
+      headHtml: PHASE1_HEAD_HTML,
+      css: legacyDesignCss(),
+      menubarCurrent: "Blog",
+      main: phase1Main(),
+    });
+  }
+  const main = `${renderHeroSection()}
+${renderBreadcrumbSection()}
+${renderCardsSection()}
+${renderStatesSection()}
+${renderOverlaySamplesSection()}
+${renderTokensSection()}
+${renderTypographySection()}`;
+  return renderShellPage({
+    title: "Design system preview",
+    description: SHOWCASE_DESCRIPTION,
+    context: "public",
+    active: "home",
+    currentPath: "/design-system",
+    main,
+  });
+}
+
