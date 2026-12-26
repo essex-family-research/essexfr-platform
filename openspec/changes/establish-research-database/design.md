@@ -70,7 +70,8 @@ queue/webhook for in-database transactions in Phase 1).
 Sources: [Neon plans](https://neon.com/docs/introduction/plans) (page updated
 2026-12-23; crawled 2026-12-26) and
 [Connection pooling](https://neon.com/docs/connect/connection-pooling)
-(updated 2026-12-22). Re-verify before provisioning; limits change.
+(updated 2026-12-22). Re-verify before implementation and scale decisions;
+limits change.
 
 | Limit (Free, $0) | Value |
 |---|---|
@@ -156,11 +157,34 @@ compute; distinguish Neon egress from Cloudflare/R2 transfer.
 
 ## 5. Recommended architecture (Phase 1)
 
-One Neon Free project (name/region and provisioning approved by Michael at
-implementation; the name does not decide topology), one PostgreSQL database,
-schemas `identity`, `editorial`, `publishing`, `public_read`, `audit`
-(`audit` may merge into `editorial` while small). No `community`/social
-tables yet. No binary media in Postgres (R2).
+One Neon project — the one Michael created manually on 2026-12-25 after
+approving option C:
+
+| Fact | Value |
+|---|---|
+| Name | `essexfr-platform` |
+| Project ID | `late-band-72193016` |
+| Organisation ID | `org-broad-bread-41363774` |
+| Region | AWS US West 2 (Oregon) |
+| Engine | PostgreSQL 18, PostgreSQL only |
+| Plan | Free |
+| Default branch | `production` (usage 0 at screenshot time) |
+
+These IDs are identifiers Michael supplied for the record, not credentials;
+connection strings and secret values are never recorded. Guardrails: this
+change touches no Neon resource — no writes, schema changes, or
+experimental workloads. Agents must not touch the `production` branch —
+experiments use a child/dev branch or local PostgreSQL. Future
+production-branch work — the scheduled read-only backup dump and usage
+capture of §8, production benchmark/stress of §12, or anything else — is
+not authorised here and runs only with Michael's explicit approval in the
+implementation change. Do not create another project, upgrade the plan, or
+enable Neon Managed Auth or additional backend services. No MCP/API-key
+connection in this change; nothing here connects to the project.
+
+One PostgreSQL database, schemas `identity`, `editorial`, `publishing`,
+`public_read`, `audit` (`audit` may merge into `editorial` while small).
+No `community`/social tables yet. No binary media in Postgres (R2).
 
 | Data | Source of truth | Consumers / relations |
 |---|---|---|
@@ -173,9 +197,19 @@ tables yet. No binary media in Postgres (R2).
 Public API uses a role with `SELECT` only on filtered `public_read`
 views/tables — no `SELECT` on `editorial` or `identity`. The database
 boundary enforces `visibility='PUBLIC'`, `status='PUBLISHED'`, and a valid
-approved version. SEO/sitemap/search/OG read only the projection. Default
-rendering is SSR from Postgres + CDN cache with measured TTL and purge on
-edit/hide; no R2 HTML snapshot until benchmarked and revocation-proven.
+approved version. SEO/sitemap/search/OG read only the projection.
+
+Rendering (one Phase 1 model): public blog published articles and listings
+are static-first — prerendered at publish/update time (or an equivalently
+cacheable HTML output) and served through the Cloudflare CDN, targeting
+cache-hit rate and TTFB and never waking the database on a cache hit. The
+owner-only Personal Wall and all dynamic/personalized/API/search-discovery
+paths are SSR/API from Postgres as needed, with private responses
+`Cache-Control: no-store`. How static copies are stored and regenerated —
+edge cache vs snapshot/object storage — is an implementation decision gated
+by benchmark + revocation proof; no mechanism (including R2 HTML snapshots)
+is assumed here. Whichever mechanism is chosen, revocation must purge/remove
+every static copy and fail closed.
 
 Muse submissions: scoped token (`draft:create`/`review:submit` only), server
 assigns owner identity, `external_submission_id` + content hash unique, retry
@@ -190,7 +224,9 @@ webhook until a real consumer exists (external search index or a split
 project). Future consumers upsert/delete idempotently by version, reject
 stale events, retry with backoff + DLQ, and reconcile projection against
 canonical state. No request-path dual-write. `LISTEN`/`NOTIFY` is never a
-durable queue.
+durable queue. The outbox and the schema/domain boundaries are what make a
+later split possible; Phase 1 itself is a modular monolith in two
+repositories — no distributed architecture and no microservices.
 
 Revocation: Public→Private locks/checks the article and, in one transaction,
 updates visibility and removes/hides the `public_read` pointer. Gateway/API
@@ -202,8 +238,13 @@ success is reported. If purge/search invalidation fails, state stays
 "revocation pending" and the gateway blocks immediately. Media that may
 become private must go through the permission-checking gateway;
 CDN-cacheable public-assets are only for media decided permanently public,
-accepting that third-party/CDN copies cannot be recalled absolutely. This
-policy is settled before first publish.
+accepting that third-party/CDN copies cannot be recalled absolutely.
+Revocation must fully handle every derived copy: the database projection,
+the Cloudflare CDN cache, static content (rendered pages and their stored
+copies, whatever the storage/regeneration mechanism), and media access. Private content must not continue to exist or be served from
+a public copy; content whose copies cannot be reliably recalled is decided
+permanently public at publication time (caveat above). This policy is
+settled before first publish.
 
 Roles and connections: separate migration role (DDL, direct DSN, protected CI
 only), backend role (DML per schema), public read-only role (projection
@@ -237,6 +278,10 @@ protected branches, so branch discipline is procedural.
 
 ## 7. Split thresholds and procedure
 
+p95 means the 95th percentile of per-query / per-request latency, measured
+warm under normal load over the stated window, with cold starts excluded and
+reported separately.
+
 Investigation triggers (7 consecutive days; investigate, do not auto-split —
 query/cache optimisation or a paid tier may be cheaper and safer):
 
@@ -245,8 +290,13 @@ query/cache optimisation or a paid tier may be cheaper and safer):
   egress. Alarm at 85%; at 95% stop non-essential jobs and prepare
   upgrade/load-shed before 100%.
 - p95 DB query >100 ms or p95 dynamic request >500 ms under normal load,
-  after excluding cold starts and checking indexes/cache (design targets, to
-  be recalibrated from measurements).
+  after excluding cold starts and checking indexes/cache. These are
+  split-investigation triggers only — deliberately looser than the
+  performance budget targets in §11 (DB query p95 warm ≤50 ms, API p95 warm
+  ≤300 ms), which are product goals pursued through §13 steps 1–2. Missing a
+  §11 target is not by itself a split trigger; crossing these §7 thresholds
+  for the stated duration is what opens a split investigation. Both sets are
+  to be recalibrated from measurements.
 - Pool pressure: p95 pool wait/queue time rising, active connections ≥80% of
   `default_pool_size` (≈101 at 0.25 CU — a likely first bottleneck before
   CU/egress), or any `query_wait_timeout` (120 s) hits. First response is
@@ -254,13 +304,21 @@ query/cache optimisation or a paid tier may be cheaper and safer):
 - Cold-start count/TTFB, error rate, preview-branch compute, and
   GitHub Actions minutes (§8) tracked alongside.
 
-Split decision: after optimisation, public workload >50% of CU/egress and
-editorial/wall p95 misses target for two consecutive weeks; or a real
-compliance requirement to separate data/credentials; or independent teams
-with separate migration cadence; or a Michael-approved separate failure
-domain. Split the public read model first (→ D); editorial source and
-identity stay together. If 1 GB storage is the only binding limit, archiving
-or a paid tier may beat splitting.
+Split decision (distinct from the investigation triggers above — a trigger
+opens an investigation, never decides a split): after the §13 optimisation
+steps 1–3 have been tried and did not resolve the pressure, a split is
+decided when the public workload is >50% of CU-hours/egress **and**
+editorial/Personal Wall latency has crossed the looser §7 investigation
+thresholds above — DB query p95 >100 ms or dynamic/API request p95 >500 ms,
+warm, under normal load — for two consecutive weeks; or, independently of
+that pair, one of the other stated conditions: a real compliance requirement
+to separate data/credentials; independent teams with separate migration
+cadence; or a Michael-approved separate failure domain. Missing the §11
+targets (DB query p95 warm ≤50 ms, API p95 warm ≤300 ms) alone is neither a
+split investigation trigger nor a split decision. Split the public read
+model first (→ D); editorial source and identity stay together. If 1 GB
+storage is the only binding limit, archiving or a paid tier may beat
+splitting.
 
 Procedure: (1) freeze contract IDs/versions and roles; (2) create destination
 project with projection-only schema and least-privilege role; (3) backfill
@@ -282,7 +340,12 @@ protocol with stated RPO/RTO, so two sources of truth never coexist.
 Backfill/replication egress counts against the source project's allowance,
 including Neon→Neon logical replication (§3).
 
-## 8. Backup and monitoring that work on Free
+## 8. Backup, DR, and monitoring on Neon Free
+
+Everything in §8 is future implementation: its scheduled read-only
+`production`-branch access (backup dump, usage capture) requires Michael's
+explicit approval in the implementation change (§5 guardrails) and is not
+authorised by this change.
 
 Backup: daily scheduled GitHub Actions job (and before migrations) runs
 `pg_dump` custom format over a direct connection, encrypts before upload
@@ -290,8 +353,10 @@ Backup: daily scheduled GitHub Actions job (and before migrations) runs
 and key-recovery drill in acceptance), and uploads to a private R2
 bucket/prefix with a manifest (timestamp, migration version, bytes, SHA-256,
 dump version). Proposed retention: daily 14 days + weekly 8 weeks + monthly
-6 months, adjusted to data sensitivity, R2 cost, and the RPO Michael accepts
-(daily dump ⇒ RPO up to ~24 h; PITR 6 h is a complement, not a substitute).
+6 months, fitted to the storage/egress budget (§10) and adjusted to data
+sensitivity, R2 cost, and the RPO Michael accepts (daily dump ⇒ RPO up to
+~24 h; PITR 6 h is a complement, not a substitute), with Michael's approval
+gates on any change.
 Job permissions: read-only DB role, write only the backup prefix, secrets in
 a protected Actions environment, never log DSN or dump contents. GitHub
 Actions is chosen because `pg_dump` needs a binary, a direct connection, and
@@ -307,11 +372,16 @@ same Cloudflare account (account-level risk remains); consider an independent
 copy as data value grows. Database backup excludes R2 media: private-media
 needs its own inventory/versioning/backup and object-reference reconciliation.
 
-Restore drill monthly: `pg_restore` into isolated PostgreSQL, run FK/count/
-hash samples, read public/private articles with the respective roles, check
-pointers and media references, record actual restore time (RTO is measured,
-not promised). Failed backup jobs alert; a backup that has never restored is
-not a backup.
+Restore drill monthly, in an isolated environment: `pg_restore` into
+isolated PostgreSQL, then verify data, schemas, extensions, roles, and
+permissions — FK/count/hash samples, role-based public/private reads,
+pointers and media references, grants/role assignments. Record actual
+restore time. RPO and RTO are explicit decisions for Michael, not values
+this record may invent: the dump cadence implies RPO up to ~24 h and PITR
+covers ≤6 h as a complement; measured dump cadence and restore times feed
+the values Michael sets, and setting them is a decision and acceptance gate
+(§17). Failed backup jobs alert; a backup is not successful until a restore
+has verified it.
 
 Monitoring: Free has 1-day metric retention and no spending notifications, so
 usage (CU-hours, storage, egress per project) is captured at least daily into
@@ -347,7 +417,185 @@ SLA/compliance, or control needs exceed real operating cost: PostgreSQL
 backup/WAL, patching, HA, TLS, monitoring, restore, secret rotation, on-call.
 One clearly-schematised database migrates far more easily than three.
 
-## 10. Acceptance scenarios
+## 10. Resource budget (Phase 1)
+
+Planning workload: about 2,000 visitors/month. Goal: Neon $0/month if
+feasible — not at any cost (§14 puts cost last in conflicts). Nothing in
+this budget is measured yet; these are targets to operate within.
+
+| Resource | Hard target (Free cap, §3) | Operating target | Alert |
+|---|---|---|---|
+| Compute | 100 CU-hours/month | ≤70 CU-hours/month | 70/85/95% |
+| Storage | 1 GB | ≤0.7 GB | 70/85/95% |
+| Egress | 5 GB/month | ≤3.5 GB/month | 70/85/95% |
+
+Hard targets are the Neon Free ceilings and the budget ceiling; operating
+targets leave headroom for backup, migrations, maintenance, and one-off
+recovery work — all of which count toward compute and egress, not just
+application traffic. The 70% operating targets (and the $0 goal) must never
+justify reducing necessary security, integrity, or performance measures
+(§14).
+
+Levers — Phase 1 mandatory:
+
+- Minimum compute 0.25 CU; autoscaling only when a real workload needs it.
+  Scale-to-zero and connection pooling stay enabled (§3).
+- Public blog published articles/listings are static-first (prerendered at
+  publish/update time or an equivalently cacheable HTML output) and served
+  through the Cloudflare CDN — cache hits never wake the database; no
+  continuous polling, keep-alive, or health check may keep the database
+  awake (§4).
+- Muse work, outbox writes, auth, audit, and background jobs are
+  event-driven and batched — no scheduled polling loops.
+- Media in R2; PostgreSQL holds structured data and metadata only.
+- Retention policies for AI memory/embeddings, logs, and article revisions
+  are defined before those features grow storage, fitted to the 0.7 GB
+  operating target.
+- Local PostgreSQL for dev/CI/testing wherever possible; Neon is not a test
+  fixture.
+- Backup, migrations, and maintenance runs are budgeted as workload (§8),
+  not free operations.
+
+Future/gated: raising compute above 0.25 CU on measured need, a paid plan
+(§13 step 3), retention changes that trade recall for budget — each needs
+Michael's approval where it costs money or changes production.
+
+Monitoring and forecast: usage (CU-hours, storage, egress per project) is
+captured at least daily (§8) and projected to the end of the period;
+alerts fire at 70/85/95% per resource with run-rate and forecast, to the
+channel Michael chooses.
+
+## 11. Performance budget and measurement method
+
+Targets (to be validated by measurement — none measured yet):
+
+| Target | Value |
+|---|---|
+| Public blog TTFB, CDN cache hit | ≤200 ms |
+| LCP | ≤2.5 s |
+| INP | ≤200 ms |
+| CLS | ≤0.1 |
+| DB query p95, warm | ≤50 ms |
+| API request p95, warm | ≤300 ms |
+| Public content cache hit rate | ≥95% |
+| Animations/transitions | aim 60 FPS |
+
+Measurement conditions must be stated with every result: device, network,
+region, request type, and workload. Core Web Vitals are judged at p75 once
+enough real-user data exists; lab numbers are labelled as lab numbers.
+
+Engineering rules — Phase 1 mandatory:
+
+- Optimise SQL, indexes, pagination, and pooling; avoid N+1 queries; reduce
+  round trips and queries per request.
+- AI workload runs asynchronously through queues, concurrency limits, and
+  backpressure; never hold a database connection or transaction while
+  waiting for AI. This is AI job scheduling — the transactional outbox stays
+  inert in Phase 1 with no dispatcher (§5).
+- Test cold (after scale-to-zero) and warm separately; report both.
+- Run concurrent workload while Muse researches, processes, and publishes.
+- Caches must never leak private or per-user data (acceptance §16.4).
+- Report measured performance, not theory; forecasts and assumptions are
+  labelled as such.
+
+Relationship to the §7 triggers: the §7 p95 thresholds (DB >100 ms, dynamic
+request >500 ms) are split-investigation triggers, deliberately looser than
+these product targets. Missing a §11 target is a performance problem to fix
+through §13 steps 1–2; crossing a §7 trigger for its stated duration is what
+opens a scaling/split investigation, and the §7 split decision additionally
+requires the §7 decision conditions (public workload share plus sustained
+crossing of the looser §7 p95 thresholds). The two sets must not be
+conflated.
+
+## 12. Benchmark and capacity method
+
+Capacity claims need evidence. Scenarios to simulate: 2,000 visitors/month
+(Phase 1 planning load), 10,000 (growth), 50,000 (long-term); peak traffic
+and concurrent requests; Muse researching/processing/publishing while users
+browse; cold start after scale-to-zero; backup and publishing workflows.
+
+Visitors/month alone is not a workload: every run must state request rate,
+concurrency, cache hit rate, read/write ratio, query complexity, and
+database active time.
+
+Report per run: p50/p95/p99 latency, throughput, error rate, compute
+utilisation and projected CU-hours, storage growth, egress, cache hit rate,
+cold-start latency, projected infrastructure cost, and the bottlenecks
+found with the optimisations applied.
+
+Rules: prefer local/test environments; no stress test on the Neon
+`production` branch and no significant Free quota consumption without
+Michael's explicit approval in the implementation change (production
+benchmark/stress is a §5 exception, not granted here). Free-plan
+sufficiency is not claimed without suitable
+evidence. Measured results and forecasts/assumptions are reported separately
+(§4 marks which is which today — all assumptions).
+
+## 13. Scaling order and approval gates
+
+When a budget or threshold is threatened, act in this order:
+
+1. Optimise queries, indexes, caching, and application architecture.
+2. Optimise background jobs, Muse processing, and resource use.
+3. Evaluate Neon Launch cost/benefit (paid — Michael approves).
+4. Consider splitting `public_read` into a second project for workload,
+   performance, and fault isolation (→ option D via the §7 procedure).
+5. Split community/editorial only when real data proves the need (→ option A
+   as an end state, not a default).
+6. Evaluate Hetzner self-host (§9).
+
+Rules: a resource increase alone never auto-starts a split — the §7 decision
+conditions and Michael's approval still apply; conversely the §7 thresholds
+do not force a split when steps 1–3 resolve the pressure. Before any split,
+consistency, privacy revocation, synchronisation, failure recovery, and
+rollback must be resolved (§7 procedure, including the revocation-during-split
+test). Any paid upgrade, new project, or production architecture change
+needs Michael's explicit approval.
+
+## 14. Priorities and principles
+
+Conflict order (highest first): Security & Privacy > Data Integrity &
+Consistency > Reliability & Recoverability > Performance & UX >
+Maintainability & Simplicity > Cost Efficiency. Conflicts are resolved in
+this order and the decision is recorded.
+
+Core principles: Managed First; Self-hostable by Design; Modular Monolith
+First; Single Source of Truth; Event-driven Architecture; Database
+Portability; Performance by Design; Security by Design; Minimal
+Maintenance; Evidence-based Scaling.
+
+Goal: a modern, fast, safe, stable, maintainable, scalable platform at
+reasonable cost — not $0 at any price. The 70% operating targets and the $0
+goal never justify reducing necessary security, integrity, or performance.
+
+## 15. Phase 1 (mandatory) vs future (gated)
+
+| Area | Phase 1 — mandatory | Future — gated (evidence/approval first) |
+|---|---|---|
+| Neon project | The existing `essexfr-platform` project only; `production` branch untouched by agents | Second project (option D), further splits (option A) via §7/§13 |
+| Production branch | Untouched in this change: no writes, schema changes, or experimental workloads; no backup/usage/benchmark access | Scheduled read-only backup dump/usage capture, production benchmark/stress, or any other production-branch work — only with Michael's explicit approval in the implementation change (§5) |
+| Plan | Free | Neon Launch evaluation (§13 step 3) or higher, Michael approves |
+| Database | One database; schemas `identity`/`editorial`/`publishing`/`public_read`/`audit`; native FK/JOIN/ACID; least privilege per schema | Logical split at measured thresholds only |
+| Outbox | Inert rows in publish/revoke transactions | Dispatcher/consumers when a real consumer exists |
+| Rendering — public blog | Static-first published articles/listings (prerendered at publish/update time or an equivalently cacheable HTML output) served through the Cloudflare CDN; cache hits never wake the database | Static-copy storage/regeneration mechanism (edge cache vs snapshot/object storage) chosen at implementation, gated by benchmark + revocation proof |
+| Rendering — Personal Wall / dynamic | SSR/API from Postgres as needed for the owner-only Wall and dynamic/personalized/API/search-discovery paths; private responses `no-store` | — |
+| Community | None (no social/signup tables) | Community module when a real workload exists |
+| Auth | Existing-identity audit, then a chosen provider in `identity` | Provider migration is a deliberate change; no Neon Managed Auth |
+| Media | R2 public-assets vs private-media split by revocability | Independent backup copy as data value grows |
+| Dev/CI | Local PostgreSQL preferred | — |
+| AI workload | Async, batched, backpressured, retention-defined | Growth of AI memory/embedding retention, measured |
+| Self-host | Portability rules held (§9) | Hetzner evaluation (§13 step 6) |
+| Connections | No MCP/API-key wiring in this change | Wiring is separately approved implementation work |
+
+Roadmap (small): Phase 1 — this decision record plus the gated implementation
+tasks in tasks.md — delivers the research database foundation for the public
+blog and the owner-only Personal Wall with Muse drafting. Later phases
+(community features, public-read project split, self-host evaluation) start
+only from measured need and Michael's approval, in the §13 order. The two
+repositories stay as they are: `essexfr-platform` (Master OpenSpec, API
+contract, acceptance) and `editorial-studio` (schema/migrations, backend).
+
+## 16. Acceptance scenarios
 
 1. Constraints: invalid status/visibility, orphan citation, duplicate slug
    in scope, duplicate `external_submission_id` rejected; author/article/
@@ -370,9 +618,13 @@ One clearly-schematised database migrates far more easily than three.
    a revoked article; reconciliation detects drift and replay repairs it;
    Phase 1 same-database pointer+projection update is atomic. Revoke during
    a split backfill is never served from the destination (§7).
-7. Backup: manifest/checksum present, encryption-key recovery works, restore
-   drill passes data + permission tests, job failure alerts, dump
-   egress/minutes/RTO/RPO measured.
+7. Backup/DR: manifest/checksum present, encryption-key recovery works,
+   restore drill passes data, schema, extension, role, and permission tests,
+   job failure alerts, dump egress/Actions minutes measured; the job's
+   `production`-branch access is approved in its implementation change (§5);
+   RPO/RTO values set by Michael as a decision gate and informed by measured
+   dump cadence and restore time; a backup counts as successful only once
+   restore-verified.
 8. Quota/perf: simulated 70/85/95% usage and stale telemetry alert the right
    person; CU, egress, storage, cold-start TTFB, p95, and pool wait measured
    on preview; no 500/2k/10k MAU capacity claim from MAU alone.
@@ -380,17 +632,65 @@ One clearly-schematised database migrates far more easily than three.
    forward/rollback tested on synthetic DB; platform uses only supported API
    contract versions; preview branches contain no sensitive data and are not
    assumed protected on Free.
+10. Resource budget: run-rate and end-of-period forecast alerts fire to the
+    designated channel at 70/85/95% of CU-hours, storage, and egress; no
+    polling/keep-alive/health check defeats scale-to-zero; backup, migration,
+    and maintenance runs appear in the accounting; no security, integrity, or
+    performance control is weakened to hit the 70% operating target.
+11. Performance budget: a reported result states device, network, region,
+    request type, workload, and cold/warm state; concurrent Muse load is
+    included; caches leak no private or per-user data; measured results and
+    forecasts are separated.
+12. Benchmark evidence: 2k/10k/50k runs report the full §12 metric set from
+    local/test environments; any run on the Neon `production` branch or with
+    significant Free quota consumption has Michael's prior explicit approval
+    in the implementation change (§5); no Free-sufficiency claim stands
+    without evidence.
+13. Scaling order/approval: a change that proposes a split or paid upgrade
+    while earlier §13 steps are untried is rejected or reworked; a resource
+    increase alone does not trigger a split; any paid upgrade, new project,
+    or production architecture change carries Michael's explicit approval.
+14. Priority order: a conflict is resolved in the §14 order and the decision
+    is recorded (e.g. a security control is kept even when it costs budget).
+15. Approved-project guardrail: proposals to create another Neon project,
+    upgrade the plan, enable Neon Managed Auth or additional backend
+    services, or touch the `production` branch are rejected without
+    Michael's explicit approval; future production-branch work (backup dump,
+    usage capture, production benchmarks) needs his explicit approval in
+    the implementation change — this change grants no such exception;
+    experiments run on a child/dev branch or local PostgreSQL;
+    documentation records identifiers only, never connection strings or
+    secret values.
 
-## 11. Decisions for Michael / unverified
+## 17. Decisions for Michael / open items
 
-- Approve option C (one project Phase 1) or explicitly accept A/D cost and
-  consistency terms (§6); project name/region and who provisions, at
-  implementation. This change is not a provisioning order.
+Closed 2026-12-25: Michael approved option C (one project in Phase 1) and
+manually created the single Phase 1 Neon project — name `essexfr-platform`,
+Project ID `late-band-72193016`, Organisation ID
+`org-broad-bread-41363774`, AWS US West 2 (Oregon), PostgreSQL 18,
+PostgreSQL only, Free plan, default branch `production` (usage 0 at
+screenshot time). These IDs are identifiers for the record, not credentials;
+connection strings and secret values are never recorded. Agents do not touch
+the `production` branch; experiments use a child/dev branch or local
+PostgreSQL. This change authorises no production-branch work: future
+scheduled read-only backup dump/usage capture, production benchmark/stress,
+or any other production-branch work needs his explicit approval in the
+implementation change. No second project, plan upgrade, Neon Managed Auth,
+or additional backend service without his explicit approval; no MCP/API-key
+connection in this change.
+
+Still open for Michael:
+
+- Explicit RPO and RTO values — a decision and acceptance gate (§8). This
+  record does not invent them; measured dump cadence and restore times
+  inform the choice.
 - Auth provider/reuse after existing-identity audit; which articles/media are
   revocable (public-assets cannot guarantee recall of every copy).
-- RPO/RTO and encryption-key custody; retention vs egress/sensitivity.
-- Unverified: Neon usage API for alerting; logical replication workflow on
-  the actual plan; route ownership and Worker secret separation; GitHub
-  Actions included minutes on the current account plan; Cloudflare/GitHub
-  prices/quotas at implementation time. No latency/traffic/cache-hit/egress
-  measurements exist yet; every threshold above is a design trigger.
+- Encryption-key custody; retention vs egress/sensitivity (§8/§10).
+
+Unverified: Neon usage API for alerting; logical replication workflow on
+the actual plan; route ownership and Worker secret separation; GitHub
+Actions included minutes on the current account plan; Cloudflare/GitHub
+prices/quotas at implementation time. No latency/traffic/cache-hit/egress
+measurements exist yet — the §7 thresholds are design triggers, and the
+§10–§12 budgets and targets are plans to validate, not results.

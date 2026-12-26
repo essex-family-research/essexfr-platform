@@ -8,7 +8,9 @@ two repositories, R2 media, standard PostgreSQL for a later Hetzner
 Docker/Dokploy self-host exit. He asked for the proposal to be checked under
 Workflow v3: adopt it if sound; if only conditionally sound or unsound,
 replace it with the correct design, apply that to OpenSpec, and state what
-was rejected and why. No real database may be created yet.
+was rejected and why. No real database was to be created during the
+evaluation; the single Phase 1 Neon project was later created manually by
+Michael (see Decision).
 
 GPT-6 Sol evaluated independently (2026-12-25); DeepSeek V4 Pro cross-checked
 independently: **PASS WITH FIXES** (5 MEDIUM, 4 LOW, no CRITICAL/HIGH). The
@@ -29,6 +31,22 @@ identity stay together until a real need separates them. Three projects
 (option A) remain a possible end state, reached by measurement — not a
 starting topology.
 
+Michael approved option C on 2026-12-25 and manually created the single
+Phase 1 Neon project, which this change now records as the approved project:
+name `essexfr-platform`, Project ID `late-band-72193016`, Organisation ID
+`org-broad-bread-41363774`, AWS US West 2 (Oregon), PostgreSQL 18,
+PostgreSQL only, Free plan, default branch `production` (usage 0 at
+screenshot time). These IDs are identifiers for the record, not credentials;
+connection strings and secret values are never recorded. This change touches
+no Neon resource — no writes, schema changes, or experimental workloads.
+Agents must not touch the `production` branch — future experiments use a
+child/dev branch or local PostgreSQL. Any future production-branch work
+(scheduled read-only backup dump/usage capture, production
+benchmark/stress, or anything else) needs Michael's explicit approval in
+the implementation change and is not authorised by this change. No second
+project, plan upgrade, Neon Managed Auth, or additional backend service; no
+MCP/API-key connection in this change.
+
 What is rejected, and why, is listed point by point in design.md §2. In
 short: three projects are three transaction domains; Phase 1 (public blog,
 owner-only Personal Wall, Muse submitting PRIVATE DRAFT/PENDING_REVIEW) has
@@ -45,28 +63,49 @@ Free.
   sources, the schema/module boundaries, source-of-truth rules, the
   projection/outbox contract, revocation rules, role/connection discipline,
   measurable split thresholds, the Free-tier backup/monitoring plan, the
-  self-host exit conditions, and acceptance scenarios.
-- `docs/architecture.md` summarises the topology and points here; README
-  status is updated. Master OpenSpec stays in `essexfr-platform`;
-  `editorial-studio` remains the single owner of schema/migrations and is not
-  edited by this change (no second source of requirements).
-- Implementation tasks (provisioning, migrations, roles, backup job) are
-  listed in tasks.md as gated future work. This PR creates no Neon project,
-  account, bucket, secret, or paid service.
+  self-host exit conditions, and acceptance scenarios. The recorded scope
+  expands to cover the resource budget (hard/operating targets), the
+  performance budget, the benchmark/capacity method, backup/DR with an
+  RPO/RTO decision gate, the scaling order with approval gates, the priority
+  order, and a Phase 1 vs future/gated table (design.md §10–§15).
+- `docs/architecture.md` summarises the project, budgets, priorities, and
+  guardrails and points here; README status is updated. Master OpenSpec
+  stays in `essexfr-platform`; `editorial-studio` remains the single owner of
+  schema/migrations and is not edited by this change (no second source of
+  requirements).
+- Implementation tasks (migrations, roles, backup job, monitoring,
+  measurements, benchmarks) are listed in tasks.md as gated future work.
+  This documentation PR creates and connects nothing — no Neon project,
+  account, bucket, secret, MCP/API-key wiring, or paid service. Michael
+  already created the one Neon project manually (Decision); no database
+  implementation or connection exists yet.
 
 ## Non-goals
 
-- No Neon/R2 resource creation, no database code or migration in this PR.
-- No social/community tables, public signup, queue/dispatcher, webhook
-  consumer, or R2 HTML snapshot in Phase 1.
-- No production route, DNS, or paid tier. Provisioning the one Phase 1 Neon
-  project still needs Michael's explicit approval at implementation time
-  (blocker B7 from the foundation change).
+- No Neon/R2 resource creation or connection, no database code or migration
+  in this PR — documentation/OpenSpec only.
+- No social/community tables, public signup, queue/dispatcher, or webhook
+  consumer in Phase 1. No static-copy storage mechanism is assumed: edge
+  cache vs snapshot/object storage (including R2 HTML snapshots) is an
+  implementation decision gated by benchmark + revocation proof (design.md
+  §5).
+- No second Neon project, plan upgrade, Neon Managed Auth, or additional
+  managed backend service; no MCP/API-key connection in this change. The
+  existing project is used as-is: agents never touch its `production` branch
+  (experiments on a child/dev branch or local PostgreSQL), and no
+  production-branch work is authorised here — even future scheduled
+  read-only backup dump/usage capture needs Michael's explicit approval in
+  the implementation change.
+- No production route, DNS, or paid tier. Any paid upgrade or production
+  architecture change needs Michael's explicit approval.
 - No merge without Michael's approval; preview deploy runs only after he
   merges.
 
 ## Impact
 
-- Affected: `essexfr-platform` documentation/OpenSpec only.
+- Affected: `essexfr-platform` documentation/OpenSpec only (README,
+  `docs/architecture.md`, this change). No code, workflow, or package file is
+  touched.
 - `editorial-studio`, the existing site (essexfr.org), and static-page
-  preview are untouched.
+  preview are untouched; the Neon project is untouched — no implementation,
+  connection, measurement, backup, monitoring, or benchmark exists yet.
