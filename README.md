@@ -40,9 +40,14 @@ disallow) and `/media/<uuid>` (public media gateway proxy). Preview pages stay
 `noindex`; canonical/Open Graph use `https://www.essexfamilyresearch.org`.
 Phase 1 serves SSR with `Cache-Control: no-store`; CDN/static caching is gated
 on a global revocation proof at production cutover. Cards are text-only
-(no cover projection yet). Muse credential wiring, backups, monitoring/usage
-capture and benchmarks are still later Phase 1 work; Neon `production` remains
-untouched.
+(no cover projection yet). This branch also adds the **Muse research publishing integration fallback**
+(OpenSpec `integrate-muse-research-publishing`): owner manual import at
+`/wall/import` (paste contract JSON or minimal fields → PRIVATE DRAFT or
+PENDING_REVIEW, never auto-published, idempotent) and `docs/muse-integration.md`
+(capability table — live Muse E2E **BLOCKED** on capability evidence — scoped
+token lifecycle, submission contract, prompt-injection rule, RAG public
+boundary, rollback). Backups, monitoring/usage capture and benchmarks are
+still later Phase 1 work; Neon `production` remains untouched.
 
 Guardrails: this change touches no Neon resource — no writes, schema
 changes, or experimental workloads. Agents must not touch the Neon project's

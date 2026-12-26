@@ -231,3 +231,17 @@ dev branch only.
   Cloudflare's Cache API purge is per-datacenter; production cutover must prove
   a global purge or per-request revocation gate before static/CDN delivery is
   enabled (see `openspec/changes/build-public-research-blog/design.md` D5).
+
+
+## Muse research integration fallback — 2026-12-26
+
+OpenSpec change `integrate-muse-research-publishing`. Live Muse end-to-end
+integration is **BLOCKED** on capability evidence (Phase 0 B3: no proof Muse
+can call HTTPS or hold a scoped credential). Delivered: owner manual import
+(`/wall/import` → backend `POST /api/research/import`, owner session + Origin,
+issuer `owner-manual-import`, shared submission contract validation/canonical
+hash/slug, PRIVATE DRAFT or PENDING_REVIEW, idempotent, never publishes, one
+audit event, durable rate limit) and `docs/muse-integration.md` (token
+lifecycle, contract, untrusted-source rule, RAG registry public boundary,
+rollback). Scoped tokens, idempotency ledger, forced-PRIVATE submission
+ingress and audit were delivered in `establish-research-publishing-pipeline`.
