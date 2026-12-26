@@ -1,18 +1,15 @@
 // Server-rendered pages for the owner-only Personal Wall: /wall, /wall/login,
-// /wall/setup and safe deny pages. They reuse the existing design system
-// (tokens, inline CSS, menubar/footer, burger menu); burgundy #8b071c is the
-// only accent and separation is background-only (no borders/dividers). Every
-// page is noindex. No private data is ever placed in static assets.
+// /wall/setup and safe deny pages. Each page keeps its Phase 1 <main> body and
+// head strings byte-identical and composes the ONE shared shell document via
+// renderWallDocument: v50 (default) -> renderShellPage, legacy (V50_SHELL off)
+// -> the frozen renderLegacyDocument stack. Burgundy #8b071c is the only
+// accent and separation is background-only (no borders/dividers). Every page
+// is noindex. No private data is ever placed in static assets.
 
-import {
-  designCss,
-  escapeAttr,
-  escapeHtml,
-  renderFooter,
-  renderMenubar,
-} from "../design/components";
-import { MENU_SCRIPT } from "../design/menu";
+import { escapeAttr, escapeHtml } from "../design/components";
 import { renderMarkdown } from "../research/markdown";
+import { legacyDesignCss, renderLegacyDocument } from "../shell/legacy";
+import { renderShellPage, type ShellMode, type ShellOwner } from "../shell/shell";
 import { WALL_TABS, type ArticleDetail, type WallArticlesData, type WallOwnerSummary, type WallTab } from "./backend";
 
 const WALL_CSS = `
@@ -90,29 +87,55 @@ const TAB_LABELS: Record<WallTab, string> = {
   pending: "Pending Review",
 };
 
-function renderShell(title: string, main: string): string {
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<title>${escapeHtml(title)} — Essex Family Research</title>
-<style>
-${designCss()}
-${WALL_CSS}
-</style>
-</head>
-<body>
-<a class="skip-link" href="#main">Skip to content</a>
-${renderMenubar()}
-<main id="main">
-${main}
-</main>
-${renderFooter()}
-<script>${MENU_SCRIPT}</script>
-</body>
-</html>`;
+interface WallDocumentOptions {
+  title: string;
+  main: string;
+  mode: ShellMode;
+  context: "public" | "app";
+  owner?: ShellOwner | null;
+  currentPath: string;
+}
+
+/**
+ * The ONE document renderer for wall pages (pages-contract § W3):
+ * - legacy (V50_SHELL off): byte-exact Phase 1 outer template via the frozen
+ *   renderLegacyDocument (no menubarCurrent — Phase 1 wall never set one).
+ * - v50 (default): renderShellPage with the Community pill active; the sidebar
+ *   (app context) and profile chip come from the shell.
+ */
+function renderWallDocument(options: WallDocumentOptions): string {
+  if (options.mode === "legacy") {
+    return renderLegacyDocument({
+      headHtml: `<meta name="robots" content="noindex, nofollow">\n<title>${escapeHtml(
+        options.title,
+      )} — Essex Family Research</title>`,
+      css: `${legacyDesignCss()}\n${WALL_CSS}`,
+      main: options.main,
+    });
+  }
+  return renderShellPage({
+    title: options.title,
+    context: options.context,
+    active: "community",
+    currentPath: options.currentPath,
+    owner: options.owner ?? null,
+    main: options.main,
+    extraCss: WALL_CSS,
+  });
+}
+
+/** Shared `{ mode?, owner? }` context: app iff an owner is passed, else public. */
+function wallContext(context: { mode?: ShellMode; owner?: ShellOwner | null }): {
+  mode: ShellMode;
+  owner: ShellOwner | null;
+  shell: "public" | "app";
+} {
+  const owner = context.owner ?? null;
+  return {
+    mode: context.mode ?? "v50",
+    owner,
+    shell: owner !== null ? "app" : "public",
+  };
 }
 
 function formatDate(iso: string | null): string {
@@ -129,16 +152,23 @@ function initials(name: string): string {
   return `${first}${last}`.toUpperCase().slice(0, 2);
 }
 
-export function renderLoginPage(options: { error?: string; notice?: string } = {}): string {
+export function renderLoginPage(
+  options: { error?: string; notice?: string } = {},
+  mode: ShellMode = "v50",
+): string {
   const notice = options.notice
     ? `<p class="wall-alert" role="status">${escapeHtml(options.notice)}</p>`
     : "";
   const error = options.error
     ? `<p class="wall-alert" role="alert"><strong>Sign-in failed.</strong> ${escapeHtml(options.error)}</p>`
     : "";
-  return renderShell(
-    "Owner sign in",
-    `<section class="page-section section--bg wall-hero">
+  return renderWallDocument(
+    {
+      title: "Owner sign in",
+      mode,
+      context: "public",
+      currentPath: "/wall/login",
+      main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>
     <h1>Owner sign in</h1>
@@ -160,33 +190,46 @@ export function renderLoginPage(options: { error?: string; notice?: string } = {
     </form>
   </div>
 </section>`,
+    },
   );
 }
 
-export function renderSetupPage(options: {
-  token?: string;
-  error?: string;
-  invalidLink?: boolean;
-}): string {
+export function renderSetupPage(
+  options: {
+    token?: string;
+    error?: string;
+    invalidLink?: boolean;
+  },
+  mode: ShellMode = "v50",
+): string {
   const token = (options.token ?? "").trim();
   if (options.invalidLink || token.length < 20) {
-    return renderShell(
-      "Owner setup",
-      `<section class="page-section section--bg wall-hero">
+    return renderWallDocument(
+      {
+        title: "Owner setup",
+        mode,
+        context: "public",
+        currentPath: "/wall/setup",
+        main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>
     <h1>Owner setup</h1>
     <p class="wall-alert" role="alert">This setup link is missing or invalid. Ask the operator for a new one-time link.</p>
   </div>
 </section>`,
+      },
     );
   }
   const error = options.error
     ? `<p class="wall-alert" role="alert"><strong>Setup was not saved.</strong> ${escapeHtml(options.error)}</p>`
     : "";
-  return renderShell(
-    "Owner setup",
-    `<section class="page-section section--bg wall-hero">
+  return renderWallDocument(
+    {
+      title: "Owner setup",
+      mode,
+      context: "public",
+      currentPath: "/wall/setup",
+      main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>
     <h1>Set your owner password</h1>
@@ -213,10 +256,15 @@ export function renderSetupPage(options: {
     </form>
   </div>
 </section>`,
+    },
   );
 }
 
-export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData): string {
+export function renderWallPage(
+  owner: WallOwnerSummary,
+  data: WallArticlesData,
+  mode: ShellMode = "v50",
+): string {
   const tabs = WALL_TABS.map(({ key, label }) => {
     const count = data.counts[key] ?? 0;
     const current = key === data.tab ? ' aria-current="page"' : "";
@@ -264,9 +312,14 @@ export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData):
     ? `<p class="wall-profile-bio">${escapeHtml(owner.biography)}</p>`
     : `<p class="wall-profile-bio wall-placeholder-note">Biography not provided yet.</p>`;
 
-  return renderShell(
-    "Personal research wall",
-    `<section class="page-section section--bg wall-hero">
+  return renderWallDocument(
+    {
+      title: "Personal research wall",
+      mode,
+      context: "app",
+      owner,
+      currentPath: "/wall",
+      main: `<section class="page-section section--bg wall-hero">
   <div class="wrap">
     <p class="kicker">Personal research wall</p>
     <h1>Welcome back, ${escapeHtml(owner.displayName)}</h1>
@@ -300,24 +353,30 @@ export function renderWallPage(owner: WallOwnerSummary, data: WallArticlesData):
     ${items}
   </div>
 </section>`,
+    },
   );
 }
 
-export function renderDenyPage(kind: "forbidden" | "unavailable"): string {
+export function renderDenyPage(kind: "forbidden" | "unavailable", mode: ShellMode = "v50"): string {
   const title = kind === "forbidden" ? "Access denied" : "Temporarily unavailable";
   const message =
     kind === "forbidden"
       ? "This account does not have access to the personal research wall."
       : "The personal research wall cannot be reached right now. No private content is shown.";
-  return renderShell(
-    title,
-    `<section class="page-section section--bg wall-hero">
+  return renderWallDocument(
+    {
+      title,
+      mode,
+      context: "public",
+      currentPath: "/wall",
+      main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>
     <h1>${escapeHtml(title)}</h1>
     <p class="section-intro" role="status">${escapeHtml(message)}</p>
   </div>
 </section>`,
+    },
   );
 }
 
@@ -414,12 +473,21 @@ function renderProvenance(prov: ArticleDetail["provenance"][number] | undefined)
     </div>`;
 }
 
-export function renderNewDraftPage(options: { error?: string; values?: { slug?: string; title?: string; excerpt?: string; bodyMarkdown?: string } } = {}): string {
+export function renderNewDraftPage(
+  options: { error?: string; values?: { slug?: string; title?: string; excerpt?: string; bodyMarkdown?: string } } = {},
+  context: { mode?: ShellMode; owner?: ShellOwner | null } = {},
+): string {
   const v = options.values ?? {};
   const error = actionErrorMessage(options.error);
-  return renderShell(
-    "New draft",
-    `<section class="page-section section--bg wall-hero">
+  const { mode, owner, shell } = wallContext(context);
+  return renderWallDocument(
+    {
+      title: "New draft",
+      mode,
+      context: shell,
+      owner,
+      currentPath: "/wall/articles/new",
+      main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>
     <h1>New draft</h1>
@@ -451,13 +519,20 @@ export function renderNewDraftPage(options: { error?: string; values?: { slug?: 
     </form>
   </div>
 </section>`,
+    },
   );
 }
 
-export function renderNotFoundPage(): string {
-  return renderShell(
-    "Not found",
-    `<section class="page-section section--bg wall-hero">
+export function renderNotFoundPage(context: { mode?: ShellMode; owner?: ShellOwner | null } = {}): string {
+  const { mode, owner, shell } = wallContext(context);
+  return renderWallDocument(
+    {
+      title: "Not found",
+      mode,
+      context: shell,
+      owner,
+      currentPath: "/wall/articles",
+      main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>
     <h1>Not found</h1>
@@ -465,12 +540,19 @@ export function renderNotFoundPage(): string {
     <div class="wall-actions-row"><a class="btn btn--secondary" href="/wall">Back to wall</a></div>
   </div>
 </section>`,
+    },
   );
 }
 
 export function renderArticleDetailPage(
   detail: ArticleDetail,
-  options: { notice?: string | null; error?: string | null; ownerName?: string } = {},
+  options: {
+    notice?: string | null;
+    error?: string | null;
+    ownerName?: string;
+    mode?: ShellMode;
+    owner?: ShellOwner | null;
+  } = {},
 ): string {
   const { article, revisions, citations, reviews, provenance, media, taxonomy, publication } = detail;
   const latest = revisions[0];
@@ -595,15 +677,21 @@ export function renderArticleDetailPage(
     : `<p class="wall-muted">Not currently public (public version ${escapeHtml(String(article.publicVersion))}).</p>`;
 
   const taxonomyText = [...taxonomy.categories.map((c) => c.name), ...taxonomy.tags.map((t) => t.name)];
+  const { mode, owner, shell } = wallContext({ mode: options.mode, owner: options.owner });
   const reviewRows = reviews.length > 0
     ? `<ul>${reviews
         .map((r) => `<li>${escapeHtml(r.decision)} on ${escapeHtml(formatDate(r.created_at))}${r.notes ? ` — ${escapeHtml(r.notes)}` : ""}</li>`)
         .join("")}</ul>`
     : `<p class="wall-muted">No review decisions recorded yet.</p>`;
 
-  return renderShell(
-    `Article — ${latest?.title ?? article.slug}`,
-    `<section class="page-section section--bg wall-hero">
+  return renderWallDocument(
+    {
+      title: `Article — ${latest?.title ?? article.slug}`,
+      mode,
+      context: shell,
+      owner,
+      currentPath: `/wall/articles/${article.articleId}`,
+      main: `<section class="page-section section--bg wall-hero">
   <div class="wrap">
     <p class="kicker">Personal research wall · owner review</p>
     <h1>${escapeHtml(latest?.title ?? article.slug)}</h1>
@@ -658,6 +746,7 @@ export function renderArticleDetailPage(
     </div>
   </div>
 </section>`,
+    },
   );
 }
 
@@ -666,11 +755,14 @@ export function renderArticleDetailPage(
 // Owner manual import (Muse fallback; PRIVATE DRAFT / PENDING_REVIEW only)
 // ---------------------------------------------------------------------------
 
-export function renderImportPage(options: {
-  error?: string;
-  payload?: string;
-  values?: { externalSubmissionId?: string; title?: string; summary?: string; body?: string };
-} = {}): string {
+export function renderImportPage(
+  options: {
+    error?: string;
+    payload?: string;
+    values?: { externalSubmissionId?: string; title?: string; summary?: string; body?: string };
+  } = {},
+  context: { mode?: ShellMode; owner?: ShellOwner | null } = {},
+): string {
   const v = options.values ?? {};
   const errorText = actionErrorMessage(options.error);
   const example = JSON.stringify(
@@ -690,9 +782,15 @@ export function renderImportPage(options: {
     null,
     2,
   );
-  return renderShell(
-    "Import from Muse",
-    `<section class="page-section section--bg wall-hero">
+  const { mode, owner, shell } = wallContext(context);
+  return renderWallDocument(
+    {
+      title: "Import from Muse",
+      mode,
+      context: shell,
+      owner,
+      currentPath: "/wall/import",
+      main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>
     <h1>Import research from Muse</h1>
@@ -727,5 +825,6 @@ export function renderImportPage(options: {
     </form>
   </div>
 </section>`,
+    },
   );
 }
