@@ -1,0 +1,112 @@
+# Architecture — EssexFR Research Platform
+
+Master OpenSpec in this repository is the single source of requirements;
+this file is a summary that points to the owning change. Backend, schema,
+and migrations live in `editorial-studio`.
+
+## Shape (Phase 1)
+
+- `essexfr-platform`: Research Web (public blog + owner-only Personal Wall),
+  Master OpenSpec, API contract, acceptance.
+- `editorial-studio`: core backend Worker (modular monolith), Publishing
+  API, all PostgreSQL schema/migrations.
+- Media in R2, split by revocability: public-assets (CDN-cacheable,
+  permanently public only) vs private-media (authorized gateway, no public
+  URL). No binary media in Postgres.
+- Rendering (Phase 1): public blog published articles/listings are
+  static-first — prerendered at publish/update time (or an equivalently
+  cacheable HTML output) served through the Cloudflare CDN, cache hits never
+  waking the database; the owner-only Personal Wall and dynamic/personalized/
+  API/search-discovery paths are SSR/API from Postgres as needed, private
+  responses `no-store`. How static copies are stored/regenerated (edge cache
+  vs snapshot/object storage) is an implementation decision gated by
+  benchmark + revocation proof; whichever mechanism is chosen, revocation
+  must purge/remove every static copy and fail closed.
+
+## Database topology — decided 2026-12-25
+
+One Neon project in Phase 1 (not three), one PostgreSQL database, schemas
+per module: `identity`, `editorial`, `publishing`, `public_read` (projection,
+never an authority), `audit` — native FK/JOIN/ACID within one source of
+truth, least privilege by schema. Publish/revoke update the projection and an
+inert transactional outbox in the same transaction; no queue/dispatcher until
+a real consumer exists. The outbox and domain boundaries keep a future split
+possible; Phase 1 is a modular monolith — no distributed architecture or
+microservices. A module moves to its own Neon project only at measured
+thresholds and with Michael's approval — public read model first, in the
+recorded scaling order. Public→Private revocation is fail-closed and must
+fully handle the database projection, Cloudflare CDN cache, static content,
+and media access; private content must not continue from a public copy
+(permanently-public media keeps the recall caveat). Backup on Neon Free is
+automated encrypted `pg_dump` to private R2 with monthly restore drills — a
+backup counts as successful only once restore-verified (Neon Free has no
+scheduled backups); usage is captured daily with end-of-period forecast and
+70/85/95% alerts (Free has no spending notifications and 1-day monitoring
+retention). Both are future implementation: their read-only
+`production`-branch access (dump, usage capture) needs Michael's explicit
+approval in that change — not granted here. Standard PostgreSQL only, for a
+possible self-host exit to Hetzner Docker/Dokploy.
+
+## The existing Neon project (created by Michael)
+
+`essexfr-platform` — Project ID `late-band-72193016`, Organisation ID
+`org-broad-bread-41363774`, AWS US West 2 (Oregon), PostgreSQL 18,
+PostgreSQL only, Free plan, default branch `production` (usage 0 at
+screenshot time). Identifiers for the record, not credentials — connection
+strings and secret values are never recorded. Guardrails: this change
+touches no Neon resource — no writes, schema changes, or experimental
+workloads. Agents never touch the `production` branch (experiments use a
+child/dev branch or local PostgreSQL); future production-branch work —
+backup dump/usage capture, production benchmark/stress, or anything else —
+needs Michael's explicit approval in the implementation change and is not
+authorised here. No second project, plan upgrade, Neon Managed Auth, or
+additional managed backend service without Michael's explicit approval; no
+MCP/API-key connection in this change.
+
+## Budgets (targets — nothing measured yet)
+
+- Resource (planning load ≈2,000 visitors/month; goal Neon $0/month if
+  feasible, not at any cost): compute 100 CU-hours/month hard, ≤70 operating;
+  storage 1 GB hard, ≤0.7 GB; egress 5 GB/month hard, ≤3.5 GB. Minimum
+  compute 0.25 CU with autoscaling only on real need; scale-to-zero and
+  pooling preserved; no polling/keep-alive/health checks that keep the
+  database awake; background work event-driven and batched; media in R2 with
+  structured data/metadata only in PostgreSQL; retention for AI memory/
+  embeddings, logs, revisions; local PostgreSQL preferred for dev/CI;
+  backup/migrations/maintenance count toward compute and egress.
+- Performance: public blog TTFB cache hit ≤200 ms; LCP ≤2.5 s; INP ≤200 ms;
+  CLS ≤0.1; DB query p95 warm ≤50 ms; API p95 warm ≤300 ms; public content
+  cache hit ≥95%; animations aim 60 FPS. Every result states device, network,
+  region, request type, workload; cold and warm reported separately; Core
+  Web Vitals at p75 once real-user data exists. AI work is asynchronous with
+  backpressure and never holds a DB connection/transaction while waiting.
+
+## Priorities
+
+Conflict order: Security & Privacy > Data Integrity & Consistency >
+Reliability & Recoverability > Performance & UX > Maintainability &
+Simplicity > Cost Efficiency. Principles: Managed First, Self-hostable by
+Design, Modular Monolith First, Single Source of Truth, Event-driven
+Architecture, Database Portability, Performance by Design, Security by
+Design, Minimal Maintenance, Evidence-based Scaling. The 70% operating
+targets and the $0 goal never justify reducing necessary security,
+integrity, or performance.
+
+## Roadmap (small)
+
+Phase 1 (this decision plus its gated implementation tasks): the research
+database foundation for the public blog and owner-only Personal Wall with
+Muse drafting. Later phases — community features, a public-read project
+split, Hetzner self-host evaluation — start only from measured need and
+Michael's approval, following the recorded scaling order.
+
+Full decision record, rejected alternatives, verified Neon Free limits,
+budgets, benchmark method, split thresholds/procedure, backup/DR, scaling
+order, self-host exit conditions, and acceptance scenarios:
+`openspec/changes/establish-research-database/` (proposal, design, tasks,
+specs/research-database).
+
+This file and that change provision and connect nothing — documentation/
+OpenSpec only. Implementation remains gated on Michael's approvals; no
+database implementation, connection, measurement, backup, or benchmark
+exists yet.
