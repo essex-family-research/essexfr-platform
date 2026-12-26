@@ -313,6 +313,16 @@ export const SHELL_SCRIPT = `(function () {
       megaClose(false);
     });
 
+    // Escape closes from anywhere (e.g. mouse-opened panel where the browser
+    // does not focus the toggle on click) and returns focus to its toggle.
+    document.addEventListener("keydown", function (event) {
+      if (megaOpenName === null || event.defaultPrevented) return;
+      if (keyIs(event, "Escape")) {
+        megaClose(true);
+        event.preventDefault();
+      }
+    });
+
     window.addEventListener("resize", function () {
       if (megaOpenName !== null && window.innerWidth < DESKTOP_MIN_WIDTH) megaClose(false);
     });
