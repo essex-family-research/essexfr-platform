@@ -1,0 +1,551 @@
+/**
+ * Dashboard shell stylesheet (contract part A, mockup `mockup/index.css` +
+ * `mockup/App.tsx` translated to plain CSS — sizes/colours/spacing copied 1:1).
+ *
+ * Structure emitted by renderDashboardPage:
+ * - .dash-frame: desktop sidebar column (.dash-side, sticky, 260px, collapses
+ *   to 84px via .is-collapsed) + .dash-main column (min-width 0, no h-overflow).
+ * - .dash-mobilebar: sticky frosted bar, <1024px only (burger + logo + avatar).
+ * - .dash-drawer/.dash-overlay: 280px left drawer + scrim, <1024px only.
+ * - .dash-menu: 280px / radius 16 account menu (View Profile, Notifications
+ *   with a genuinely empty panel, Sign Out). No badges anywhere.
+ *
+ * The mockup is Tailwind-based, so this file also carries the preflight-style
+ * base (box-sizing, zeroed heading/paragraph margins, link/button resets) that
+ * the B/C/D panel stylesheets build on — they assume the mockup's base.
+ * Colours are the exact mockup tokens (hex literals are required by the
+ * contract here, unlike src/shell/shell-css.ts which is token-only).
+ */
+
+export const DASHBOARD_CSS = `[hidden] { display: none !important; }
+
+:root {
+  --paper: #f5f5f7;
+  --surface: #ffffff;
+  --ink: #1d1d1f;
+  --muted: #6e6e73;
+  --line: #e4e4e9;
+  --wine: #7f1028;
+  --wine-deep: #5c0a1d;
+  --wine-soft: #f7e8ec;
+  --field: #f5f5f7;
+  --green: #34c759;
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  padding-top: var(--safe-top);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+::selection { background: var(--wine); color: #fff; }
+h1, h2, h3, h4, p, figure { margin: 0; }
+a { color: inherit; text-decoration: none; }
+img, svg { display: block; }
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: inherit;
+}
+input, textarea, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--wine); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}
+
+/* ---- skip link ---- */
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+}
+.skip-link:focus {
+  left: 8px;
+  top: calc(var(--safe-top) + 8px);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 14px;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.25);
+}
+
+/* ---- frame ---- */
+
+.dash-frame {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.dash-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-content {
+  flex: 1 0 auto;
+  min-width: 0;
+  padding: 20px 16px 64px;
+}
+
+.dash-wrap {
+  margin: 0 auto;
+  width: 100%;
+  max-width: 840px;
+}
+
+@media (min-width: 640px) {
+  .dash-content { padding-left: 32px; padding-right: 32px; }
+}
+
+@media (min-width: 1024px) {
+  /* mockup lg:px-12 lg:pt-8 */
+  .dash-content { padding: 32px 48px 64px; }
+}
+
+/* ---- desktop sidebar (>=1024px) ---- */
+
+.dash-side {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .dash-side {
+    display: block;
+    position: sticky;
+    top: var(--safe-top);
+    z-index: 30;
+    align-self: flex-start;
+    width: 260px;
+    flex: 0 0 260px;
+    height: calc(100dvh - var(--safe-top));
+    transition: width 0.3s ease, flex-basis 0.3s ease;
+  }
+  .dash-side.is-collapsed {
+    width: 84px;
+    flex: 0 0 84px;
+  }
+}
+
+.dash-side-inner {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+/* logo row */
+
+.dash-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.dash-logo {
+  display: block;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.1);
+  transition: opacity 0.15s ease;
+}
+.dash-logo:hover { opacity: 0.9; }
+.dash-logo img { width: 100%; height: 100%; }
+.dash-logo--sm { width: 40px; height: 40px; }
+
+.dash-collapse-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.dash-collapse-btn:hover { background: rgba(0, 0, 0, 0.05); color: var(--ink); }
+
+.dash-side.is-collapsed .dash-brand {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+}
+/* The mockup hides this button once collapsed, but its collapse state lived
+   only in React state. The contract persists the state in localStorage, so
+   the button must stay reachable — rotated 180deg it reads as PanelLeftOpen. */
+.dash-side.is-collapsed .dash-collapse-btn svg { transform: rotate(180deg); }
+
+/* nav */
+
+.dash-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 32px;
+}
+
+.dash-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 15px;
+  color: var(--ink);
+  transition: background 0.15s ease;
+}
+.dash-nav-link:hover { background: rgba(0, 0, 0, 0.04); }
+
+.dash-nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--wine-soft);
+  color: var(--wine);
+  transition: background 0.15s ease;
+}
+
+.dash-nav-label { white-space: nowrap; }
+
+.dash-nav-link.is-active {
+  background: var(--wine-soft);
+  color: var(--wine);
+  font-weight: 600;
+}
+.dash-nav-link.is-active .dash-nav-icon {
+  background: var(--wine);
+  color: #fff;
+}
+
+.dash-side.is-collapsed .dash-nav-link {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+.dash-side.is-collapsed .dash-nav-label { display: none; }
+
+/* sidebar footer (avatar + name) */
+
+.dash-user { margin-top: auto; }
+
+.dash-user-rule {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0 4px 12px;
+}
+
+.dash-user-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dash-side.is-collapsed .dash-user-row { flex-direction: column; }
+
+.dash-menu-anchor { position: relative; }
+
+.dash-avatar-btn {
+  display: block;
+  border-radius: 50%;
+  transition: opacity 0.15s ease;
+}
+.dash-avatar-btn:hover { opacity: 0.85; }
+
+.dash-user-meta { flex: 1 1 auto; min-width: 0; }
+.dash-side.is-collapsed .dash-user-meta { display: none; }
+
+.dash-user-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.dash-user-handle {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+/* avatar (initials or photo) */
+
+.dash-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-weight: 600;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+img.dash-avatar { object-fit: cover; }
+
+/* ---- account menu ---- */
+
+.dash-menu {
+  position: absolute;
+  z-index: 50;
+  width: 280px;
+  max-width: calc(100vw - 2rem);
+  padding: 6px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 20px 45px -12px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+.dash-menu--up {
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 8px;
+}
+.dash-side.is-collapsed .dash-menu--up {
+  top: auto;
+  bottom: 0;
+  left: 100%;
+  margin: 0 0 0 12px;
+}
+.dash-menu--down {
+  top: 100%;
+  right: 0;
+  margin-top: 8px;
+}
+.dash-drawer .dash-menu { width: 248px; }
+
+.dash-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.dash-menu-meta { min-width: 0; }
+
+.dash-menu-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.dash-menu-handle {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.dash-menu-rule {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0 8px;
+}
+.dash-menu-rule--spaced { margin-top: 6px; }
+
+.dash-menu-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.dash-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 15px;
+  color: var(--ink);
+  transition: background 0.15s ease;
+}
+.dash-menu-item:hover { background: var(--field); }
+
+.dash-menu-ico {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.dash-menu-item-label { flex: 1 1 auto; min-width: 0; }
+
+.dash-menu-chev {
+  display: flex;
+  flex-shrink: 0;
+  color: #b0b0b8;
+}
+
+.dash-signout-form { margin-top: 6px; }
+.dash-menu-item.dash-signout {
+  font-weight: 500;
+  color: var(--wine);
+}
+.dash-menu-item.dash-signout:hover { background: var(--wine-soft); }
+.dash-menu-item.dash-signout .dash-menu-ico { color: var(--wine); }
+
+/* notifications: genuinely empty panel — no counts, no sample rows */
+
+.dash-notif {
+  margin-top: 6px;
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 20px 45px -12px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+@media (min-width: 1024px) {
+  .dash-menu .dash-notif {
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 6px;
+    width: 300px;
+    margin-top: 0;
+  }
+}
+
+.dash-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dash-notif-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dash-notif-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.dash-notif-empty-title {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dash-notif-empty-text {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ---- mobile top bar (<1024px) ---- */
+
+.dash-mobilebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: sticky;
+  top: var(--safe-top);
+  z-index: 30;
+  padding: 12px 16px;
+  background: rgba(245, 245, 247, 0.85);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+
+.dash-iconbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--ink);
+  transition: background 0.15s ease;
+}
+.dash-iconbtn:hover { background: rgba(0, 0, 0, 0.05); }
+
+.dash-spacer { flex: 1 1 auto; }
+
+@media (min-width: 1024px) {
+  .dash-mobilebar { display: none; }
+}
+
+/* ---- mobile drawer + overlay (<1024px) ---- */
+
+.dash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.dash-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  width: 280px;
+  overflow-y: auto;
+  background: var(--surface);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform 0.3s ease, visibility 0.3s ease;
+}
+.dash-drawer.is-open {
+  transform: translateX(0);
+  visibility: visible;
+}
+.dash-drawer .dash-side-inner {
+  height: auto;
+  min-height: 100%;
+  border-right: 0;
+  padding-top: calc(20px + var(--safe-top));
+}
+
+@media (min-width: 1024px) {
+  .dash-overlay, .dash-drawer { display: none; }
+}
+`;
