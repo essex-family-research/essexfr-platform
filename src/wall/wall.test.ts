@@ -287,12 +287,11 @@ describe("wall session gate and backend binding", () => {
 });
 
 describe("wall login, logout and setup forms", () => {
-  // Deliberate update (OpenSpec add-auth-pages, AUTH-R1/AUTH-R3, cross-check
-  // F4): v50 mode now renders the reference-design sign-in page, which links
-  // the invite-only sign-up page at /wall/signup; public registration is still
-  // never offered. The Phase 1 copy stays pinned through the legacy renderer
-  // (byte-compared to the golden fixture below).
-  it("serves the sign-in form: v50 links the invite-only sign-up page, legacy keeps Phase 1 copy", async () => {
+  // v50 mode renders the reference-design sign-in page, which links the
+  // sign-up page at /wall/signup (email-verified registration, OpenSpec
+  // add-email-verification-signup). The Phase 1 copy stays pinned through the
+  // legacy renderer (byte-compared to the golden fixture below).
+  it("serves the sign-in form: v50 links the sign-up page, legacy keeps Phase 1 copy", async () => {
     const { env } = makeEnv(() => new Response("unexpected", { status: 500 }));
     const res = await worker.fetch(new Request(`${ORIGIN}/wall/login`), env);
     expect(res.status).toBe(200);

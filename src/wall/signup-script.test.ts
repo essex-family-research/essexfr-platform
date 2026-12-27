@@ -1,36 +1,44 @@
-// SIGNUP_SCRIPT invariants: pinned CSP hash, canonical validation messages,
-// forbidden-token hygiene and progressive-enhancement markers
-// (OpenSpec signup-three-steps SIGNUP-R2, SIGNUP-R5).
+// SIGNUP_SCRIPT / VERIFY_SCRIPT invariants: pinned CSP hashes, canonical
+// validation messages, forbidden-token hygiene and progressive-enhancement
+// markers (OpenSpec add-email-verification-signup EMAILVER-R7/R7b).
 
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { SIGNUP_CLIENT_MESSAGES } from "./auth-pages";
-import { SIGNUP_SCRIPT, SIGNUP_SCRIPT_HASH } from "./signup-script";
+import { SIGNUP_CLIENT_MESSAGES, VERIFY_CLIENT_MESSAGES } from "./auth-pages";
+import {
+  SIGNUP_SCRIPT,
+  SIGNUP_SCRIPT_HASH,
+  VERIFY_SCRIPT,
+  VERIFY_SCRIPT_HASH,
+} from "./signup-script";
 
 function sha256Base64(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("base64");
 }
 
-describe("signup script hash and CSP", () => {
-  it("pins SIGNUP_SCRIPT_HASH to the base64 SHA-256 of the exact script", () => {
+describe("signup/verify script hashes and CSP", () => {
+  it("pins SIGNUP_SCRIPT_HASH and VERIFY_SCRIPT_HASH to the base64 SHA-256 of each exact script", () => {
     expect(sha256Base64(SIGNUP_SCRIPT)).toBe(SIGNUP_SCRIPT_HASH);
-    expect(SIGNUP_SCRIPT_HASH).toBe("MoTUfSFrB7+vtlxM2hkGuGItI9cXgWmjA3v+Qwp8dkI=");
+    expect(sha256Base64(VERIFY_SCRIPT)).toBe(VERIFY_SCRIPT_HASH);
+    expect(SIGNUP_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    expect(VERIFY_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    expect(SIGNUP_SCRIPT_HASH).not.toBe(VERIFY_SCRIPT_HASH);
   });
 
-  it("is served in its own hash beside the shell hash (never unsafe-inline)", async () => {
+  it("each script is served with its own hash beside the shell hash (never unsafe-inline)", async () => {
     const { v50Csp, SHELL_SCRIPT_HASH } = await import("../shell/script-hash");
-    const csp = v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true });
-    expect(csp).toContain(
-      `script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${SIGNUP_SCRIPT_HASH}'`,
-    );
-    expect(csp.match(/sha256-/g)).toHaveLength(2);
-    expect(csp).toContain("img-src 'self' https://public-media.essexfr.org");
-    expect(csp.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
-    expect(csp).not.toContain("connect-src");
+    for (const hash of [SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH]) {
+      const csp = v50Csp([hash], { imgPublicMedia: true });
+      expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${hash}'`);
+      expect(csp.match(/sha256-/g)).toHaveLength(2);
+      expect(csp).toContain("img-src 'self' https://public-media.essexfr.org");
+      expect(csp.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
+      expect(csp).not.toContain("connect-src");
+    }
   });
 });
 
-describe("signup script hygiene", () => {
+describe("signup/verify script hygiene", () => {
   const forbidden: RegExp[] = [
     /innerHTML/,
     /outerHTML/,
@@ -46,8 +54,6 @@ describe("signup script hygiene", () => {
     /XMLHttpRequest/,
     /WebSocket/,
     /sendBeacon/,
-    /setTimeout/,
-    /setInterval/,
     /requestAnimationFrame/,
     /console\./,
     /<\/script>/,
@@ -55,51 +61,110 @@ describe("signup script hygiene", () => {
     /`/,
   ];
 
-  it("contains no forbidden tokens (no HTML injection, storage, network, timers, console)", () => {
-    for (const pattern of forbidden) {
-      expect(SIGNUP_SCRIPT, `forbidden pattern ${pattern}`).not.toMatch(pattern);
+  it("both scripts contain no forbidden tokens (no HTML injection, storage, network, console)", () => {
+    for (const [name, script] of [
+      ["SIGNUP_SCRIPT", SIGNUP_SCRIPT],
+      ["VERIFY_SCRIPT", VERIFY_SCRIPT],
+    ] as const) {
+      for (const pattern of forbidden) {
+        expect(script, `${name} forbidden pattern ${pattern}`).not.toMatch(pattern);
+      }
     }
   });
 
-  it("writes the dynamic name with textContent only", () => {
-    expect(SIGNUP_SCRIPT).toContain('nameSlot.textContent =');
-    expect(SIGNUP_SCRIPT).toContain('[data-terms-name]');
-    expect(SIGNUP_SCRIPT).toContain('"your full name"');
-    expect(SIGNUP_SCRIPT).toContain("textContent");
+  it("SIGNUP_SCRIPT has no timers at all; VERIFY_SCRIPT has exactly one setInterval (the resend countdown) and no setTimeout", () => {
+    expect(SIGNUP_SCRIPT).not.toContain("setTimeout");
+    expect(SIGNUP_SCRIPT).not.toContain("setInterval");
+    expect(SIGNUP_SCRIPT).not.toContain("clearInterval");
+    expect(VERIFY_SCRIPT).not.toContain("setTimeout");
+    expect((VERIFY_SCRIPT.match(/setInterval\(/g) ?? []).length).toBe(1);
+    expect((VERIFY_SCRIPT.match(/clearInterval\(/g) ?? []).length).toBe(1);
   });
 
-  it("is plain ES5-style script (no arrow functions, let/const, classes, optional chaining)", () => {
-    expect(SIGNUP_SCRIPT).not.toMatch(/=>/);
-    expect(SIGNUP_SCRIPT).not.toMatch(/\b(const|let)\s/);
-    expect(SIGNUP_SCRIPT).not.toMatch(/\bclass\s/);
-    expect(SIGNUP_SCRIPT).not.toMatch(/\?\./);
+  it("both are plain ES5-style scripts (no arrow functions, let/const, classes, optional chaining)", () => {
+    for (const [name, script] of [
+      ["SIGNUP_SCRIPT", SIGNUP_SCRIPT],
+      ["VERIFY_SCRIPT", VERIFY_SCRIPT],
+    ] as const) {
+      expect(script, name).not.toMatch(/=>/);
+      expect(script, name).not.toMatch(/\b(const|let)\s/);
+      expect(script, name).not.toMatch(/\bclass\s/);
+      expect(script, name).not.toMatch(/\?\./);
+    }
+  });
+
+  it("writes only through textContent (never HTML strings)", () => {
+    expect(SIGNUP_SCRIPT).toContain("textContent");
+    expect(VERIFY_SCRIPT).toContain("textContent");
   });
 });
 
-describe("signup script behaviour markers", () => {
-  it("embeds the exact canonical validation messages (client/server parity)", () => {
+describe("SIGNUP_SCRIPT behaviour markers (Step 1)", () => {
+  it("embeds the exact canonical Step-1 validation messages (client/server parity)", () => {
     for (const [key, message] of Object.entries(SIGNUP_CLIENT_MESSAGES)) {
       expect(message.length, key).toBeGreaterThan(5);
       expect(SIGNUP_SCRIPT, key).toContain(JSON.stringify(message).slice(1, -1));
     }
   });
 
-  it("implements step navigation, validation, terms gating, progress and the dialog", () => {
+  it("implements inline validation before the native POST (no step navigation, no dialog, no name slot)", () => {
+    expect(SIGNUP_SCRIPT).toContain('document.querySelector("[data-signup-form]")');
     expect(SIGNUP_SCRIPT).toContain("form.noValidate = true");
     expect(SIGNUP_SCRIPT).toContain('form.setAttribute("data-enhanced", "true")');
-    expect(SIGNUP_SCRIPT).toContain('"aria-label", "Step " + stepNumber + " of 3"');
-    expect(SIGNUP_SCRIPT).toContain('"aria-valuenow", String(stepNumber)');
     expect(SIGNUP_SCRIPT).toContain('setAttribute("aria-invalid", "true")');
-    expect(SIGNUP_SCRIPT).toContain("submitButton.disabled = !termsInput.checked");
-    expect(SIGNUP_SCRIPT).toContain("showModal");
-    expect(SIGNUP_SCRIPT).toContain("dialog.close()");
-    expect(SIGNUP_SCRIPT).toContain('addEventListener("close"');
-    expect(SIGNUP_SCRIPT).toContain("triggers[0].focus()");
     expect(SIGNUP_SCRIPT).toContain("event.preventDefault()");
-    expect(SIGNUP_SCRIPT).toContain('event.target === dialog');
+    expect(SIGNUP_SCRIPT).toContain("invalid.focus()");
+    expect(SIGNUP_SCRIPT).not.toContain("showModal");
+    expect(SIGNUP_SCRIPT).not.toContain("data-step-next");
+    expect(SIGNUP_SCRIPT).not.toContain("[data-terms-name]");
   });
 
-  it("keeps the email syntax rule identical to the server", () => {
+  it("keeps the email and username syntax rules identical to the server", () => {
     expect(SIGNUP_SCRIPT).toContain("/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/");
+    expect(SIGNUP_SCRIPT).toContain("/^[A-Za-z0-9_]{3,30}$/");
+  });
+});
+
+describe("VERIFY_SCRIPT behaviour markers (Step 2 + Step 3)", () => {
+  it("embeds the exact canonical verification validation messages (client/server parity)", () => {
+    for (const [key, message] of Object.entries(VERIFY_CLIENT_MESSAGES)) {
+      expect(message.length, key).toBeGreaterThan(5);
+      expect(VERIFY_SCRIPT, key).toContain(JSON.stringify(message).slice(1, -1));
+    }
+  });
+
+  it("implements Step 2 → Step 3 navigation, validation, terms gating, progress and the dialog", () => {
+    expect(VERIFY_SCRIPT).toContain('document.querySelector("[data-verify-form]")');
+    expect(VERIFY_SCRIPT).toContain("form.noValidate = true");
+    expect(VERIFY_SCRIPT).toContain('form.setAttribute("data-enhanced", "true")');
+    expect(VERIFY_SCRIPT).toContain('"aria-label", "Step " + stepNumber + " of 3"');
+    expect(VERIFY_SCRIPT).toContain('"aria-valuenow", String(stepNumber)');
+    expect(VERIFY_SCRIPT).toContain('setAttribute("aria-invalid", "true")');
+    expect(VERIFY_SCRIPT).toContain("submitButton.disabled = !termsInput.checked");
+    expect(VERIFY_SCRIPT).toContain("showModal");
+    expect(VERIFY_SCRIPT).toContain("dialog.close()");
+    expect(VERIFY_SCRIPT).toContain('addEventListener("close"');
+    expect(VERIFY_SCRIPT).toContain("triggers[0].focus()");
+    expect(VERIFY_SCRIPT).toContain("event.preventDefault()");
+    expect(VERIFY_SCRIPT).toContain('event.target === dialog');
+    expect(VERIFY_SCRIPT).toContain("showStep(2, false)");
+    expect(VERIFY_SCRIPT).toContain("showStep(current + 1, true)");
+    expect(VERIFY_SCRIPT).toContain("showStep(current - 1, true)");
+  });
+
+  it("implements the 60 s Resend-code cooldown countdown and lets the resend POST pass through natively", () => {
+    expect(VERIFY_SCRIPT).toContain('form.getAttribute("data-resend-cooldown")');
+    expect(VERIFY_SCRIPT).toContain('resendLabel.textContent = "Resend code (" + remaining + "s)"');
+    expect(VERIFY_SCRIPT).toContain('resendLabel.textContent = "Resend code"');
+    expect(VERIFY_SCRIPT).toContain("resendButton.disabled = true");
+    expect(VERIFY_SCRIPT).toContain("resendButton.disabled = false");
+    expect(VERIFY_SCRIPT).toContain("resendClicked = true");
+    expect(VERIFY_SCRIPT).toContain("if (resendClicked)");
+  });
+
+  it("keeps the code and phone syntax rules identical to the server", () => {
+    expect(VERIFY_SCRIPT).toContain("/^[0-9]{6}$/");
+    expect(VERIFY_SCRIPT).toContain("/^[0-9+()\\-.\\s]{5,40}$/");
+    expect(VERIFY_SCRIPT).toContain("digits.length >= 5 && digits.length <= 20");
   });
 });

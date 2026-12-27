@@ -1,20 +1,33 @@
-// Route-level tests for the auth pages (OpenSpec add-auth-pages AUTH-R2…R6):
-// /wall/login (rememberMe), /wall/signup (invite-only closed state) and
-// /wall/forgot (honest reset-email state) through the Worker with a mocked
-// service binding. Golden legacy (V50_SHELL=off) bytes stay in wall.test.ts.
+// Route-level tests for the auth pages (OpenSpec add-auth-pages AUTH-R2…R6,
+// signup-three-steps, add-email-verification-signup EMAILVER-R3…R9):
+// /wall/login (rememberMe), /wall/signup (Step 1), the verification screen
+// (/wall/signup/verify, /wall/signup/resend) and /wall/forgot (honest
+// reset-email state) through the Worker with a mocked service binding. Golden
+// legacy (V50_SHELL=off) bytes stay in wall.test.ts.
 
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
 import { v50Csp, legacyCsp } from "../shell/script-hash";
-import { SIGNUP_SCRIPT_HASH } from "./signup-script";
+import { SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./signup-script";
 import {
   SIGNUP_ADDRESS_ERROR,
-  SIGNUP_INVITE_ERROR,
+  SIGNUP_CODE_ERROR,
+  SIGNUP_CODE_REJECTED_ERROR,
+  SIGNUP_EMAIL_FAILED_ERROR,
+  SIGNUP_EMAIL_UNAVAILABLE_ERROR,
+  SIGNUP_EMAIL_UNAVAILABLE_NOTICE,
   SIGNUP_NAME_ERROR,
   SIGNUP_PASSWORD_ERROR,
   SIGNUP_PASSWORD_MATCH_ERROR,
+  SIGNUP_PHONE_ERROR,
+  SIGNUP_RESEND_NOTICE,
   SIGNUP_TERMS_ERROR,
+  SIGNUP_UNAVAILABLE_ERROR,
+  SIGNUP_USERNAME_ERROR,
+  SIGNUP_USERNAME_UNAVAILABLE_ERROR,
+  SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR,
+  SIGNUP_VERIFY_FIELDS_ERROR,
   EMAIL_INVALID_ERROR,
   FORGOT_FAILED_ERROR,
   FORGOT_FIELDS_ERROR,
@@ -24,7 +37,7 @@ import {
   SIGNIN_FIELDS_ERROR,
   SIGNIN_GENERIC_ERROR,
   SIGNIN_RATE_LIMIT_ERROR,
-  SIGNUP_CLOSED_ERROR,
+  SIGNUP_CREATED_NOTICE,
   SIGNUP_FIELDS_ERROR,
   SIGNUP_RATE_LIMIT_ERROR,
 } from "./auth-pages";
@@ -33,7 +46,10 @@ const ORIGIN = "https://preview.example";
 const SECRET = "platform-test-internal-secret-0123456789";
 const AUTH_CSP = v50Csp([], { imgPublicMedia: true });
 const SIGNUP_CSP = v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true });
+const VERIFY_CSP = v50Csp([VERIFY_SCRIPT_HASH], { imgPublicMedia: true });
 const WALL_CSP = v50Csp();
+const PENDING_TOKEN = "a1b2c3d4e5f60718".repeat(4);
+const PENDING_TOKEN_B = "9f8e7d6c5b4a3021".repeat(4);
 
 interface RecordedCall {
   url: string;
@@ -96,7 +112,7 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
   it("v50 auth pages: private no-store, Vary Cookie, noindex, shell hash + public-media img-src", async () => {
     const { env } = makeEnv((call) => {
       if (call.url.endsWith("/api/wall/auth-config")) {
-        return Response.json({ passwordResetEmail: false }, { status: 200 });
+        return Response.json({ passwordResetEmail: false, signupEmail: true }, { status: 200 });
       }
       return new Response("unexpected", { status: 500 });
     });
@@ -260,302 +276,648 @@ describe("POST /wall/login — Remember me forwarded truthfully (AUTH-R2)", () =
 });
 
 // ---------------------------------------------------------------------------
-// Sign-up: invite-only closed state (AUTH-R3)
+// Sign-up: email-verified flow (add-email-verification-signup EMAILVER-R3…R8)
 // ---------------------------------------------------------------------------
 
-describe("POST /wall/signup — invite-only, closed, truthful (AUTH-R3)", () => {
-  const signupFields = {
-    name: "Synthetic Signup Attempt",
-    address: "1 Synthetic Test Lane, Nowhere",
-    inviteCode: "SYNTHETIC-INVITE-CODE-0001",
-    email: "Synthetic.Signup@Wall-Preview.Invalid",
-    password: "Synthetic-Password-0001!",
-    passwordConfirm: "Synthetic-Password-0001!",
-    termsAccepted: "on",
-  };
-
-  it("calls sign-up/email with only name/email/password, maps 4xx to 403 invite-only, echoes nothing, relays no cookie", async () => {
-    const { env, calls } = makeEnv(
-      () =>
-        new Response(JSON.stringify({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED", message: "Email and password sign up is not enabled" }), {
-          status: 400,
-          headers: { "content-type": "application/json", "set-cookie": "essexfr.session_token=must-not-relay; Path=/; HttpOnly; Secure" },
-        }),
-    );
-    const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
-    expect(res.status).toBe(403);
-    expect(res.headers.get("content-security-policy")).toBe(SIGNUP_CSP);
+describe("GET /wall/signup — Step 1 and the honest capability notice (EMAILVER-R7/R8)", () => {
+  it("probes auth-config; configured → Step 1 with no notice, signup CSP and the Step-1 script", async () => {
+    const { env, calls } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/auth-config")) {
+        return Response.json({ passwordResetEmail: false, signupEmail: true }, { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/signup`), env);
+    expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
-    expect(res.headers.get("set-cookie")).toBeNull();
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe("https://editorial-studio.internal/api/auth/sign-up/email");
-    expect(calls[0].method).toBe("POST");
-    expect(calls[0].headers.get("x-internal-secret")).toBe(SECRET);
-    expect(calls[0].headers.get("origin")).toBe(ORIGIN);
-    expect(await jsonBody(calls[0])).toEqual({
-      name: "Synthetic Signup Attempt",
-      email: "synthetic.signup@wall-preview.invalid",
-      password: "Synthetic-Password-0001!",
-    });
-    expect(calls[0].body).not.toContain("SYNTHETIC-INVITE-CODE-0001");
-    expect(calls[0].body).not.toContain("inviteCode");
-    expect(calls[0].body).not.toContain("1 Synthetic Test Lane");
-    expect(calls[0].body).not.toContain("address");
-    expect(calls[0].body).not.toContain("passwordConfirm");
-    expect(calls[0].body).not.toContain("termsAccepted");
-    const html = await res.text();
-    expect(html).toContain('class="auth-alert" role="alert"');
-    expect(html).toContain(SIGNUP_CLOSED_ERROR);
-    expect(html).not.toContain("Synthetic-Password-0001!");
-    expect(html).not.toContain("SYNTHETIC-INVITE-CODE-0001");
-    expect(html).not.toContain("1 Synthetic Test Lane");
-    expect(html).not.toContain("synthetic.signup@wall-preview.invalid");
-    expect(html).not.toMatch(/account created|welcome!|check your inbox|email sent/i);
-  });
-
-  it("answers identically for an existing-looking and a fresh email", async () => {
-    const handler = () => Response.json({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED" }, { status: 400 });
-    const a = makeEnv(handler);
-    const b = makeEnv(handler);
-    const resA = await worker.fetch(
-      formPost("/wall/signup", { ...signupFields, email: "synthetic-owner@wall-preview.invalid" }),
-      a.env,
-    );
-    const resB = await worker.fetch(
-      formPost("/wall/signup", { ...signupFields, email: "brand-new-person-0000@wall-preview.invalid" }),
-      b.env,
-    );
-    expect(resA.status).toBe(resB.status);
-    expect(resA.status).toBe(403);
-    expect(await resA.text()).toBe(await resB.text());
-  });
-
-  it("preserves the 429 rate-limit answer", async () => {
-    const { env } = makeEnv(() => new Response("Too many requests", { status: 429 }));
-    const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
-    expect(res.status).toBe(429);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(res.headers.get("content-security-policy")).toBe(SIGNUP_CSP);
     const html = await res.text();
-    expect(html).toContain(SIGNUP_RATE_LIMIT_ERROR);
-    expect(html).toContain('role="alert"');
-    expect(html).not.toContain(SIGNUP_CLOSED_ERROR);
+    const main = mainOf(html);
+    expect(main).toContain('<h1 class="auth-title">Create account</h1>');
+    expect(main).toContain('aria-label="Step 1 of 3"');
+    expect(main).toContain("Full Name");
+    expect(main).toContain("Username");
+    expect(main).toContain("Email");
+    expect(main).not.toContain(SIGNUP_EMAIL_UNAVAILABLE_NOTICE);
+    expect(main).not.toMatch(/invit/i);
+    expect(main).not.toContain('name="inviteCode"');
+    expect((html.match(/<script\b/g) ?? []).length).toBe(2);
+    expect(calls.map((c) => c.url)).toEqual(["https://editorial-studio.internal/api/wall/auth-config"]);
   });
 
-  it("fails closed on an unexpected 2xx: 503 deny page, no cookie relayed, no success claim", async () => {
-    const { env } = makeEnv(
-      () =>
-        new Response(JSON.stringify({ user: { id: "u1" }, token: "t" }), {
-          status: 200,
-          headers: { "content-type": "application/json", "set-cookie": "essexfr.session_token=evil; Path=/; HttpOnly; Secure" },
-        }),
-    );
-    const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
-    expect(res.status).toBe(503);
-    expect(res.headers.get("set-cookie")).toBeNull();
-    const html = await res.text();
-    expect(html).toContain("Temporarily unavailable");
-    expect(html).not.toContain("Create account");
-    expect(html).not.toContain(SIGNUP_CLOSED_ERROR);
-  });
-
-  it("maps backend 5xx and thrown binding errors to the 503 deny page", async () => {
-    const five = makeEnv(() => new Response("boom", { status: 500 }));
-    expect((await worker.fetch(formPost("/wall/signup", signupFields), five.env)).status).toBe(503);
-    const thrown = makeEnv(() => {
-      throw new Error("binding down");
+  it("unconfigured (no Resend secret / flag off): honest status notice, still Step 1, no sent claim", async () => {
+    const { env } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/auth-config")) {
+        return Response.json({ passwordResetEmail: false, signupEmail: false }, { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
     });
-    expect((await worker.fetch(formPost("/wall/signup", signupFields), thrown.env)).status).toBe(503);
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/signup`), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    const main = mainOf(html);
+    expect(main).toContain(SIGNUP_EMAIL_UNAVAILABLE_NOTICE);
+    expect(main).toContain('<p class="auth-notice" role="status">');
+    expect(main).not.toMatch(/code has been sent|email sent|check your inbox/i);
+    expect(main).toContain('<label for="signup-name">Full Name</label>');
   });
 
-  it("rejects cross-origin posts before any backend call", async () => {
-    const { env, calls } = makeEnv(() => new Response("unexpected", { status: 500 }));
-    const missing = await worker.fetch(
-      new Request(`${ORIGIN}/wall/signup`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: "email=a%40b.co",
-      }),
-      env,
-    );
-    expect(missing.status).toBe(403);
-    const foreign = await worker.fetch(
-      formPost("/wall/signup", signupFields, { origin: "https://evil.example" }),
-      env,
-    );
-    expect(foreign.status).toBe(403);
-    expect(calls).toHaveLength(0);
-  });
-
-  it("returns the 400 field error for a non-form body without calling the backend", async () => {
-    const { env, calls } = makeEnv(() => new Response("unexpected", { status: 500 }));
-    const res = await worker.fetch(
-      new Request(`${ORIGIN}/wall/signup`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain" }, body: "x" }),
-      env,
-    );
-    expect(res.status).toBe(400);
-    expect(await res.text()).toContain(SIGNUP_FIELDS_ERROR);
-    expect(calls).toHaveLength(0);
-  });
-
-  it("raw-POST bypass matrix: every incomplete/inconsistent post is rejected locally (400), no backend call, no echo (SIGNUP-R4)", async () => {
-    const base = {
-      name: "Synthetic Signup Attempt",
-      address: "1 Synthetic Test Lane, Nowhere",
-      inviteCode: "SYNTHETIC-INVITE-CODE-0001",
-      email: "Synthetic.Signup@Wall-Preview.Invalid",
-      password: "Synthetic-Password-0001!",
-      passwordConfirm: "Synthetic-Password-0001!",
-      termsAccepted: "on",
-    };
-    const cases: Array<[string, Record<string, string>, string]> = [
-      ["missing terms", { ...base, termsAccepted: "" }, SIGNUP_TERMS_ERROR],
-      ["terms = yes", { ...base, termsAccepted: "yes" }, SIGNUP_TERMS_ERROR],
-      ["terms = true", { ...base, termsAccepted: "true" }, SIGNUP_TERMS_ERROR],
-      ["terms = 1", { ...base, termsAccepted: "1" }, SIGNUP_TERMS_ERROR],
-      ["terms = ON (case)", { ...base, termsAccepted: "ON" }, SIGNUP_TERMS_ERROR],
-      ["terms = on, extra space", { ...base, termsAccepted: " on" }, SIGNUP_TERMS_ERROR],
-      ["missing address", { ...base, address: "" }, SIGNUP_ADDRESS_ERROR],
-      ["whitespace address", { ...base, address: "   " }, SIGNUP_ADDRESS_ERROR],
-      ["address too long", { ...base, address: "x".repeat(201) }, SIGNUP_ADDRESS_ERROR],
-      ["missing invite code", { ...base, inviteCode: "" }, SIGNUP_INVITE_ERROR],
-      ["whitespace invite code", { ...base, inviteCode: "  " }, SIGNUP_INVITE_ERROR],
-      ["invite too long", { ...base, inviteCode: "x".repeat(65) }, SIGNUP_INVITE_ERROR],
-      ["missing name", { ...base, name: "" }, SIGNUP_NAME_ERROR],
-      ["whitespace name", { ...base, name: "\t  " }, SIGNUP_NAME_ERROR],
-      ["name too long", { ...base, name: "x".repeat(101) }, SIGNUP_NAME_ERROR],
-      ["missing email", { ...base, email: "" }, EMAIL_INVALID_ERROR],
-      ["malformed email", { ...base, email: "not-an-email" }, EMAIL_INVALID_ERROR],
-      ["email too long", { ...base, email: `${"a".repeat(250)}@b.co` }, EMAIL_INVALID_ERROR],
-      ["short password (11)", { ...base, password: "short-pass1", passwordConfirm: "short-pass1" }, SIGNUP_PASSWORD_ERROR],
-      ["empty password", { ...base, password: "", passwordConfirm: "" }, SIGNUP_PASSWORD_ERROR],
-      ["password too long", { ...base, password: "p".repeat(129), passwordConfirm: "p".repeat(129) }, SIGNUP_PASSWORD_ERROR],
-      ["mismatched re-enter", { ...base, passwordConfirm: "Synthetic-Password-0002!" }, SIGNUP_PASSWORD_MATCH_ERROR],
-      ["missing re-enter", { ...base, passwordConfirm: "" }, SIGNUP_PASSWORD_MATCH_ERROR],
-      ["re-enter only differs by case", { ...base, passwordConfirm: "synthetic-password-0001!" }, SIGNUP_PASSWORD_MATCH_ERROR],
-    ];
-    for (const [label, fields, message] of cases) {
-      const { env, calls } = makeEnv(() => new Response("unexpected", { status: 500 }));
-      const res = await worker.fetch(formPost("/wall/signup", fields), env);
-      expect(res.status, label).toBe(400);
-      expect(res.headers.get("content-security-policy"), label).toBe(SIGNUP_CSP);
-      expect(res.headers.get("cache-control"), label).toBe("private, no-store");
-      expect(calls, label).toHaveLength(0);
-      const html = await res.text();
-      const main = mainOf(html);
-      expect(main, label).toContain(message);
-      // alert is outside the steps, above the progress bar
-      const alertAt = main.indexOf('class="auth-alert" role="alert"');
-      expect(alertAt, label).toBeGreaterThanOrEqual(0);
-      expect(alertAt, label).toBeLessThan(main.indexOf('data-step="1"'));
-      expect(alertAt, label).toBeLessThan(main.indexOf('class="auth-progress"'));
-      // never echo secrets or the address
-      expect(html, label).not.toContain("Synthetic-Password-0001!");
-      expect(html, label).not.toContain("Synthetic-Password-0002!");
-      expect(html, label).not.toContain("SYNTHETIC-INVITE-CODE-0001");
-      expect(html, label).not.toContain("1 Synthetic Test Lane");
-      expect(html, label).not.toContain("synthetic.signup@wall-preview.invalid");
-      expect((html.match(/<script\b/g) ?? []).length, label).toBe(2);
-    }
-  });
-
-  it("raw-POST edge encodings: array-style names, duplicate fields, oversize body, HTML in fields", async () => {
-    const handler = () => new Response("unexpected", { status: 500 });
-
-    // Array-style field names are not recognised -> treated as missing.
-    const arrayStyle = makeEnv(handler);
-    const arrRes = await worker.fetch(
-      new Request(`${ORIGIN}/wall/signup`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
-        body: new URLSearchParams([
-          ["name[]", "Synthetic"],
-          ["address[]", "1 Lane"],
-          ["inviteCode[]", "CODE"],
-          ["email[]", "a@b.co"],
-          ["password[]", "Synthetic-Password-0001!"],
-          ["passwordConfirm[]", "Synthetic-Password-0001!"],
-          ["termsAccepted[]", "on"],
-        ]).toString(),
-      }),
-      arrayStyle.env,
-    );
-    expect(arrRes.status).toBe(400);
-    expect(await arrRes.text()).toContain(SIGNUP_NAME_ERROR);
-    expect(arrayStyle.calls).toHaveLength(0);
-
-    // Duplicate fields: URLSearchParams.get returns the first value only.
-    const dup = makeEnv(handler);
-    const dupRes = await worker.fetch(
-      new Request(`${ORIGIN}/wall/signup`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
-        body: "name=&name=Synthetic&address=1+Lane&inviteCode=CODE&email=a%40b.co&password=Synthetic-Password-0001%21&passwordConfirm=Synthetic-Password-0001%21&termsAccepted=on",
-      }),
-      dup.env,
-    );
-    expect(dupRes.status).toBe(400);
-    expect(await dupRes.text()).toContain(SIGNUP_NAME_ERROR);
-    expect(dup.calls).toHaveLength(0);
-
-    // Oversized body (> 8 KiB) is rejected before parsing.
-    const big = makeEnv(handler);
-    const bigRes = await worker.fetch(
-      formPost("/wall/signup", {
-        name: "x".repeat(9000),
-        address: "1 Lane",
-        inviteCode: "CODE",
-        email: "a@b.co",
-        password: "Synthetic-Password-0001!",
-        passwordConfirm: "Synthetic-Password-0001!",
-        termsAccepted: "on",
-      }),
-      big.env,
-    );
-    expect(bigRes.status).toBe(400);
-    expect(await bigRes.text()).toContain(SIGNUP_FIELDS_ERROR);
-    expect(big.calls).toHaveLength(0);
-
-    // HTML in a field is never reflected; validation fails on the next field.
-    const xss = makeEnv(handler);
-    const xssRes = await worker.fetch(
-      formPost("/wall/signup", {
-        name: "<img src=x onerror=alert(1)>",
-        address: "",
-        inviteCode: "CODE",
-        email: "a@b.co",
-        password: "Synthetic-Password-0001!",
-        passwordConfirm: "Synthetic-Password-0001!",
-        termsAccepted: "on",
-      }),
-      xss.env,
-    );
-    expect(xssRes.status).toBe(400);
-    const xssHtml = await xssRes.text();
-    expect(xssHtml).toContain(SIGNUP_ADDRESS_ERROR);
-    expect(xssHtml).not.toContain("<img src=x");
-    expect(xssHtml).not.toContain("onerror=alert");
-    expect(xss.calls).toHaveLength(0);
-  });
-
-  it("GET works without a backend session call and fails closed when the binding is missing", async () => {
-    const { env, calls } = makeEnv(() => new Response("unexpected", { status: 500 }));
-    const ok = await worker.fetch(new Request(`${ORIGIN}/wall/signup`), env);
-    expect(ok.status).toBe(200);
-    expect(calls).toHaveLength(0);
-    const html = await ok.text();
-    expect(html).toContain("Essex Family Research is invite-only while we beta test.");
-    expect(html).toContain('href="/wall/login"');
-
+  it("fails closed (503) when auth-config fails or the binding is missing", async () => {
+    const failing = makeEnv(() => new Response("boom", { status: 500 }));
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/signup`), failing.env);
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain("Create account</h1>");
     const noBackend = await worker.fetch(new Request(`${ORIGIN}/wall/signup`), {});
     expect(noBackend.status).toBe(503);
-    const noBackendPost = await worker.fetch(formPost("/wall/signup", signupFields), {});
-    expect(noBackendPost.status).toBe(503);
+  });
+
+  it("legacy mode (V50_SHELL=off): /wall/signup is a Phase 1 JSON 404", async () => {
+    const { env } = makeEnv(() => new Response("unexpected", { status: 500 }), { V50_SHELL: "off" });
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/signup`), env);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("application/json");
   });
 
   it("rejects non-GET/POST methods with 405 JSON", async () => {
     const { env } = makeEnv(() => new Response("unexpected", { status: 500 }));
     const res = await worker.fetch(new Request(`${ORIGIN}/wall/signup`, { method: "DELETE" }), env);
     expect(res.status).toBe(405);
+  });
+});
+
+describe("POST /wall/signup — Step 1 → start → verification screen (EMAILVER-R3/R6/R7)", () => {
+  const signupFields = {
+    name: "Synthetic Signup Attempt",
+    username: "Synthetic_User",
+    email: "Synthetic.Signup@Wall-Preview.Invalid",
+    password: "Synthetic-Password-0001!",
+    passwordConfirm: "Synthetic-Password-0001!",
+  };
+  const stepOne = () =>
+    makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/signup/start")) {
+        return Response.json({ ok: true, pendingToken: PENDING_TOKEN }, { status: 202 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+
+  it("forwards exactly {name, username, email, password} to start and renders the verification screen on 202", async () => {
+    const { env, calls } = stepOne();
+    const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("content-security-policy")).toBe(VERIFY_CSP);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://editorial-studio.internal/api/wall/signup/start");
+    expect(calls[0].method).toBe("POST");
+    expect(await jsonBody(calls[0])).toEqual({
+      name: "Synthetic Signup Attempt",
+      username: "synthetic_user",
+      email: "synthetic.signup@wall-preview.invalid",
+      password: "Synthetic-Password-0001!",
+    });
+    // Re-enter password, address and checkbox never leave the platform.
+    const sent = calls[0].body ?? "";
+    expect(sent).not.toContain("passwordConfirm");
+    expect(sent).not.toContain("address");
+    expect(sent).not.toContain("termsAccepted");
+    const html = await res.text();
+    const main = mainOf(html);
+    expect(main).toContain('<h1 class="auth-title">Verify your email</h1>');
+    expect(main).toContain("Enter the 6-digit code sent to synthetic.signup@wall-preview.invalid.");
+    expect(main).toContain('aria-label="Step 2 of 3"');
+    expect(main).toContain('data-step="2"');
+    expect(main).toContain('data-step="3"');
+    expect(main).toContain('<label for="signup-code">Verification code</label>');
+    expect(main).toContain('<label for="signup-phone">Phone number</label>');
+    expect(main).toContain('<label for="signup-address">Address</label>');
+    expect(main).toContain('formaction="/wall/signup/resend"');
+    expect(main).toContain("expires 10 minutes");
+    expect(main).toContain(`<input type="hidden" name="pending" value="${PENDING_TOKEN}">`);
+    expect(main).toContain('<input type="hidden" name="name" value="Synthetic Signup Attempt">');
+    expect(main).toContain("<span data-terms-name>Synthetic Signup Attempt</span>");
+    expect(main).toContain("Use a different email");
+    // The password is never echoed into the screen.
+    expect(html).not.toContain("Synthetic-Password-0001!");
+    expect((html.match(/<script\b/g) ?? []).length).toBe(2);
+    expect(html).not.toContain(SIGNUP_SCRIPT_HASH);
+  });
+
+  it("studio 409 username_unavailable → 409 Step-1 page with ONE generic username message", async () => {
+    const { env } = makeEnv(() => Response.json({ error: "username_unavailable" }, { status: 409 }));
+    const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
+    expect(res.status).toBe(409);
+    expect(res.headers.get("content-security-policy")).toBe(SIGNUP_CSP);
+    const html = await res.text();
+    expect(html).toContain(SIGNUP_USERNAME_UNAVAILABLE_ERROR);
+    expect(html).toContain('<div class="auth-alert" role="alert">');
+    expect(html).not.toContain("Verify your email");
+    expect(html).not.toMatch(/already taken|already exists|registered by/i);
+  });
+
+  it("studio 503 email_not_configured → truthful 503 Step-1 page; nothing claimed sent, no verify screen", async () => {
+    const { env } = makeEnv(() => Response.json({ error: "email_not_configured" }, { status: 503 }));
+    const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("content-security-policy")).toBe(SIGNUP_CSP);
+    const html = await res.text();
+    const main = mainOf(html);
+    expect(main).toContain(SIGNUP_EMAIL_UNAVAILABLE_ERROR);
+    expect(main).toContain("No account was created and nothing you entered was saved.");
+    expect(main).not.toContain("Verify your email");
+    expect(main).not.toContain("signup-code");
+    expect(main).not.toMatch(/code has been sent|email sent|check your inbox/i);
+  });
+
+  it("studio 503 email_send_failed → truthful 503 Step-1 error", async () => {
+    const { env } = makeEnv(() => Response.json({ error: "email_send_failed" }, { status: 503 }));
+    const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
+    expect(res.status).toBe(503);
+    const main = mainOf(await res.text());
+    expect(main).toContain(SIGNUP_EMAIL_FAILED_ERROR);
+    expect(main).not.toContain("Verify your email");
+  });
+
+  it("studio 403 closed → 403 Step-1 page; 429 → 429; 400 → 400; 5xx/unexpected → 503 deny", async () => {
+    const cases: Array<[Handler, number, string | null]> = [
+      [() => Response.json({ error: "signup_closed" }, { status: 403 }), 403, SIGNUP_UNAVAILABLE_ERROR],
+      [() => Response.json({ error: "rate_limited" }, { status: 429 }), 429, SIGNUP_RATE_LIMIT_ERROR],
+      [() => Response.json({ error: "signup_failed" }, { status: 400 }), 400, SIGNUP_FIELDS_ERROR],
+      [() => new Response("boom", { status: 500 }), 503, null],
+      [() => new Response("not json", { status: 202 }), 503, null],
+      [() => Response.json({ ok: true }, { status: 202 }), 503, null],
+      [() => Response.json({ ok: true, pendingToken: "short" }, { status: 202 }), 503, null],
+      [() => Response.json({ ok: false, pendingToken: PENDING_TOKEN }, { status: 202 }), 503, null],
+      [
+        () => {
+          throw new Error("binding down");
+        },
+        503,
+        null,
+      ],
+    ];
+    for (const [handler, status, message] of cases) {
+      const { env } = makeEnv(handler);
+      const res = await worker.fetch(formPost("/wall/signup", signupFields), env);
+      expect(res.status, `${status} ${message}`).toBe(status);
+      const html = await res.text();
+      if (message) expect(html).toContain(message);
+      expect(html).not.toContain("Verify your email");
+      expect(html).not.toContain("Account created");
+    }
+  });
+
+  it("rejects cross-origin posts and non-form bodies before any backend call", async () => {
+    const { env, calls } = stepOne();
+    const cross = await worker.fetch(
+      formPost("/wall/signup", signupFields, { origin: "https://evil.example" }),
+      env,
+    );
+    expect(cross.status).toBe(403);
+    expect(calls).toHaveLength(0);
+    const nonForm = await worker.fetch(
+      new Request(`${ORIGIN}/wall/signup`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain" }, body: "x" }),
+      env,
+    );
+    expect(nonForm.status).toBe(400);
+    expect(mainOf(await nonForm.text())).toContain(SIGNUP_FIELDS_ERROR);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("raw-POST validation matrix: every invalid Step-1 post is rejected locally (400), no backend call, no echo", async () => {
+    const invalid: Array<[string, Record<string, string>, string]> = [
+      ["missing name", { ...signupFields, name: "   " }, SIGNUP_NAME_ERROR],
+      ["long name", { ...signupFields, name: "n".repeat(101) }, SIGNUP_NAME_ERROR],
+      ["short username", { ...signupFields, username: "ab" }, SIGNUP_USERNAME_ERROR],
+      ["long username", { ...signupFields, username: "u".repeat(31) }, SIGNUP_USERNAME_ERROR],
+      ["hyphen username", { ...signupFields, username: "has-hyphen" }, SIGNUP_USERNAME_ERROR],
+      ["space username", { ...signupFields, username: "has space" }, SIGNUP_USERNAME_ERROR],
+      ["missing username", { ...signupFields, username: "" }, SIGNUP_USERNAME_ERROR],
+      ["bad email", { ...signupFields, email: "not-an-email" }, EMAIL_INVALID_ERROR],
+      ["missing email", { ...signupFields, email: "" }, EMAIL_INVALID_ERROR],
+      ["short password", { ...signupFields, password: "short", passwordConfirm: "short" }, SIGNUP_PASSWORD_ERROR],
+      ["long password", { ...signupFields, password: "p".repeat(129), passwordConfirm: "p".repeat(129) }, SIGNUP_PASSWORD_ERROR],
+      ["mismatch", { ...signupFields, passwordConfirm: "Different-Password-0001!" }, SIGNUP_PASSWORD_MATCH_ERROR],
+      ["missing confirm", { ...signupFields, passwordConfirm: "" }, SIGNUP_PASSWORD_MATCH_ERROR],
+    ];
+    for (const [label, fields, message] of invalid) {
+      const { env, calls } = stepOne();
+      const res = await worker.fetch(formPost("/wall/signup", fields), env);
+      expect(res.status, label).toBe(400);
+      expect(mainOf(await res.text()), label).toContain(message);
+      expect(calls, label).toHaveLength(0);
+    }
+    // HTML in fields is rejected (username) or escaped when re-rendered in the verify screen.
+    const xssFields = {
+      ...signupFields,
+      name: '<img src=x onerror=alert(1)>',
+      username: "valid_user",
+      email: "xss@wall-preview.invalid",
+    };
+    const { env } = stepOne();
+    const ok = await worker.fetch(formPost("/wall/signup", xssFields), env);
+    expect(ok.status).toBe(200);
+    const okHtml = await ok.text();
+    expect(okHtml).not.toContain("<img src=x");
+    expect(okHtml).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    // The email is never reflected into an alert on a local validation error.
+    const badName = { ...signupFields, name: "<b>x</b>", username: "bad name" };
+    const bad = await worker.fetch(formPost("/wall/signup", badName), stepOne().env);
+    const badHtml = await bad.text();
+    expect(badHtml).not.toContain("<b>x</b>");
+    expect(badHtml).toContain(SIGNUP_USERNAME_ERROR);
+  });
+
+  it("fails closed without the binding (503)", async () => {
+    const res = await worker.fetch(formPost("/wall/signup", signupFields), {});
+    expect(res.status).toBe(503);
+  });
+});
+
+describe("POST /wall/signup/verify — final Step-3 submit (EMAILVER-R4/R6/R7)", () => {
+  const fields = {
+    email: "synthetic.signup@wall-preview.invalid",
+    name: "Synthetic Signup Attempt",
+    pending: PENDING_TOKEN,
+    code: "123456",
+    phone: "+1 (555) 010-0100",
+    address: "1 Synthetic Test Lane, Nowhere",
+    termsAccepted: "on",
+  };
+  const okEnv = () =>
+    makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/signup/verify")) return Response.json({ ok: true }, { status: 200 });
+      return new Response("unexpected", { status: 500 });
+    });
+
+  it("forwards exactly {email, code, termsAccepted:true, pendingToken}; phone/address/name never forwarded; 303 /wall/login?created=1", async () => {
+    const { env, calls } = okEnv();
+    const res = await worker.fetch(formPost("/wall/signup/verify", { ...fields, code: " 123 456 " }), env);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/wall/login?created=1");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://editorial-studio.internal/api/wall/signup/verify");
+    expect(await jsonBody(calls[0])).toEqual({
+      email: "synthetic.signup@wall-preview.invalid",
+      code: "123456",
+      termsAccepted: true,
+      pendingToken: PENDING_TOKEN,
+    });
+    const sent = calls[0].body ?? "";
+    expect(sent).not.toContain("555");
+    expect(sent).not.toContain("Synthetic Test Lane");
+    expect(sent).not.toContain("Synthetic Signup Attempt");
+  });
+
+  it("generic rejection: studio 403 (and 400) → 403 verify screen with the ONE generic message; nothing echoed", async () => {
+    for (const status of [403, 400]) {
+      const { env } = makeEnv(() => Response.json({ error: status === 403 ? "code_rejected" : "signup_failed" }, { status }));
+      const res = await worker.fetch(formPost("/wall/signup/verify", fields), env);
+      expect(res.status, String(status)).toBe(403);
+      expect(res.headers.get("content-security-policy")).toBe(VERIFY_CSP);
+      const html = await res.text();
+      const main = mainOf(html);
+      expect(main).toContain(SIGNUP_CODE_REJECTED_ERROR);
+      expect(main).toContain('<div class="auth-alert" role="alert">');
+      expect(main).toContain('<h1 class="auth-title">Verify your email</h1>');
+      expect(main).toContain(`<input type="hidden" name="pending" value="${PENDING_TOKEN}">`);
+      expect(main).toContain('<input type="hidden" name="name" value="Synthetic Signup Attempt">');
+      // The submitted code, phone and address are not echoed back.
+      expect(html).not.toContain("123456");
+      expect(html).not.toContain("555");
+      expect(html).not.toContain("Synthetic Test Lane");
+      expect(main).not.toMatch(/Account created|signed in/i);
+    }
+  });
+
+  it("studio 409 → 409 verify screen username message; 429 → 429; 5xx/404/throw → 503 deny", async () => {
+    const cases: Array<[Handler, number, string | null]> = [
+      [() => Response.json({ error: "username_unavailable" }, { status: 409 }), 409, SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR],
+      [() => Response.json({ error: "rate_limited" }, { status: 429 }), 429, SIGNUP_RATE_LIMIT_ERROR],
+      [() => new Response("boom", { status: 500 }), 503, null],
+      [() => Response.json({ error: "not_found" }, { status: 404 }), 503, null],
+      [() => Response.json({ ok: true }, { status: 200 }), 303, null],
+      [
+        () => {
+          throw new Error("binding down");
+        },
+        503,
+        null,
+      ],
+    ];
+    for (const [handler, status, message] of cases) {
+      const { env } = makeEnv(handler);
+      const res = await worker.fetch(formPost("/wall/signup/verify", fields), env);
+      expect(res.status, `${status} ${message}`).toBe(status);
+      if (message) {
+        const html = await res.text();
+        expect(html).toContain(message);
+      }
+    }
+    // ok:false on a 200 is not success.
+    const { env } = makeEnv(() => Response.json({ ok: false }, { status: 200 }));
+    const res = await worker.fetch(formPost("/wall/signup/verify", fields), env);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("local validation matrix: code, phone, address, terms, email and the pending token are checked before any backend call", async () => {
+    const invalid: Array<[string, Record<string, string>, number, string]> = [
+      ["short code", { ...fields, code: "12345" }, 400, SIGNUP_CODE_ERROR],
+      ["alpha code", { ...fields, code: "12a456" }, 400, SIGNUP_CODE_ERROR],
+      ["empty code", { ...fields, code: "" }, 400, SIGNUP_CODE_ERROR],
+      ["short phone", { ...fields, phone: "1234" }, 400, SIGNUP_PHONE_ERROR],
+      ["alpha phone", { ...fields, phone: "call me" }, 400, SIGNUP_PHONE_ERROR],
+      ["long phone", { ...fields, phone: "1".repeat(41) }, 400, SIGNUP_PHONE_ERROR],
+      ["empty address", { ...fields, address: "   " }, 400, SIGNUP_ADDRESS_ERROR],
+      ["long address", { ...fields, address: "a".repeat(201) }, 400, SIGNUP_ADDRESS_ERROR],
+      ["terms unticked", { ...fields, termsAccepted: "" }, 400, SIGNUP_TERMS_ERROR],
+      ["terms missing", { ...fields, termsAccepted: undefined as unknown as string }, 400, SIGNUP_TERMS_ERROR],
+      ["bad email", { ...fields, email: "not-an-email" }, 400, EMAIL_INVALID_ERROR],
+      ["missing pending token", { ...fields, pending: "" }, 403, SIGNUP_CODE_REJECTED_ERROR],
+      ["malformed pending token", { ...fields, pending: "zz" }, 403, SIGNUP_CODE_REJECTED_ERROR],
+    ];
+    for (const [label, input, status, message] of invalid) {
+      const { env, calls } = okEnv();
+      const payload: Record<string, string> = {};
+      for (const [k, v] of Object.entries(input)) {
+        if (typeof v === "string") payload[k] = v;
+      }
+      const res = await worker.fetch(formPost("/wall/signup/verify", payload), env);
+      expect(res.status, label).toBe(status);
+      expect(mainOf(await res.text()), label).toContain(message);
+      expect(calls, label).toHaveLength(0);
+    }
+  });
+
+  it("cross-origin → 403 deny without a backend call; non-form → 400 verify screen; GET → 302 /wall/signup; other methods 405; legacy 404", async () => {
+    const { env, calls } = okEnv();
+    const cross = await worker.fetch(formPost("/wall/signup/verify", fields, { origin: "https://evil.example" }), env);
+    expect(cross.status).toBe(403);
+    expect(calls).toHaveLength(0);
+    const nonForm = await worker.fetch(
+      new Request(`${ORIGIN}/wall/signup/verify`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain" }, body: "x" }),
+      env,
+    );
+    expect(nonForm.status).toBe(400);
+    expect(mainOf(await nonForm.text())).toContain(SIGNUP_VERIFY_FIELDS_ERROR);
+    expect(calls).toHaveLength(0);
+    const get = await worker.fetch(new Request(`${ORIGIN}/wall/signup/verify`), env);
+    expect(get.status).toBe(302);
+    expect(get.headers.get("location")).toBe("/wall/signup");
+    const del = await worker.fetch(new Request(`${ORIGIN}/wall/signup/verify`, { method: "DELETE" }), env);
+    expect(del.status).toBe(405);
+    const legacy = makeEnv(() => new Response("unexpected", { status: 500 }), { V50_SHELL: "off" });
+    const legacyRes = await worker.fetch(formPost("/wall/signup/verify", fields), legacy.env);
+    expect(legacyRes.status).toBe(404);
+    expect(legacy.calls).toHaveLength(0);
+  });
+});
+
+describe("POST /wall/signup/resend — generic, rate limited (EMAILVER-R5)", () => {
+  const fields = {
+    email: "synthetic.signup@wall-preview.invalid",
+    name: "Synthetic Signup Attempt",
+    pending: PENDING_TOKEN,
+  };
+  const resendEnv = (handler: Handler) =>
+    makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/signup/resend")) return handler(call);
+      return new Response("unexpected", { status: 500 });
+    });
+
+  it("forwards only {email}; 202 → verify screen with the generic resend notice (no unconditional sent claim)", async () => {
+    const { env, calls } = resendEnv(() => Response.json({ ok: true }, { status: 202 }));
+    const res = await worker.fetch(formPost("/wall/signup/resend", fields), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-security-policy")).toBe(VERIFY_CSP);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://editorial-studio.internal/api/wall/signup/resend");
+    expect(await jsonBody(calls[0])).toEqual({ email: "synthetic.signup@wall-preview.invalid" });
+    const html = await res.text();
+    const main = mainOf(html);
+    expect(main).toContain(SIGNUP_RESEND_NOTICE);
+    expect(main).toContain("If a verification code is pending for that email, a new code has been sent.");
+    expect(main).toContain('<h1 class="auth-title">Verify your email</h1>');
+    expect(main).toContain(`<input type="hidden" name="pending" value="${PENDING_TOKEN}">`);
+    expect(main).toContain('<input type="hidden" name="name" value="Synthetic Signup Attempt">');
+    expect(main).toContain('data-resend-cooldown="60"');
+  });
+
+  it("429 → 429 verify screen; 503 email_not_configured / email_send_failed → truthful 503; other → 503 deny; malformed 202 → 503", async () => {
+    const cases: Array<[Handler, number, string | null]> = [
+      [() => Response.json({ error: "rate_limited" }, { status: 429 }), 429, SIGNUP_RATE_LIMIT_ERROR],
+      [() => Response.json({ error: "email_not_configured" }, { status: 503 }), 503, SIGNUP_EMAIL_UNAVAILABLE_ERROR],
+      [() => Response.json({ error: "email_send_failed" }, { status: 503 }), 503, SIGNUP_EMAIL_FAILED_ERROR],
+      [() => new Response("boom", { status: 500 }), 503, null],
+      [() => new Response("not json", { status: 202 }), 503, null],
+      [() => Response.json({ ok: false }, { status: 202 }), 503, null],
+      [() => Response.json({ error: "signup_closed" }, { status: 403 }), 503, null],
+    ];
+    for (const [handler, status, message] of cases) {
+      const { env } = resendEnv(handler);
+      const res = await worker.fetch(formPost("/wall/signup/resend", fields), env);
+      expect(res.status, `${status} ${message}`).toBe(status);
+      const html = await res.text();
+      if (message) expect(html).toContain(message);
+      expect(html).not.toContain("Account created");
+    }
+  });
+
+  it("invalid email → 400 verify screen without a backend call; cross-origin → 403; GET → 302; DELETE → 405", async () => {
+    const { env, calls } = resendEnv(() => Response.json({ ok: true }, { status: 202 }));
+    const bad = await worker.fetch(formPost("/wall/signup/resend", { ...fields, email: "nope" }), env);
+    expect(bad.status).toBe(400);
+    expect(mainOf(await bad.text())).toContain(EMAIL_INVALID_ERROR);
+    expect(calls).toHaveLength(0);
+    const cross = await worker.fetch(formPost("/wall/signup/resend", fields, { origin: "https://evil.example" }), env);
+    expect(cross.status).toBe(403);
+    expect(calls).toHaveLength(0);
+    const get = await worker.fetch(new Request(`${ORIGIN}/wall/signup/resend`), env);
+    expect(get.status).toBe(302);
+    expect(get.headers.get("location")).toBe("/wall/signup");
+    const del = await worker.fetch(new Request(`${ORIGIN}/wall/signup/resend`, { method: "DELETE" }), env);
+    expect(del.status).toBe(405);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Member-safe landing: /wall/member and the MEMBER redirects (EMAILVER-R9)
+// ---------------------------------------------------------------------------
+
+describe("MEMBER landing — /wall/member, /wall and /wall/login redirects (EMAILVER-R9)", () => {
+  const COOKIE = { cookie: "essexfr.session_token=s" };
+  const OWNER = {
+    authorId: "11111111-1111-4111-8111-111111111111",
+    displayName: "Synthetic Owner",
+    role: "OWNER",
+    biography: null,
+    hasAvatar: false,
+  };
+
+  function memberEnv() {
+    return makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ error: "forbidden" }, { status: 403 });
+      if (call.url.endsWith("/api/wall/session")) {
+        return Response.json({ role: "MEMBER", displayName: "Synthetic Member" }, { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+  }
+
+  it("GET /wall for a MEMBER → 302 /wall/member without touching owner data endpoints", async () => {
+    const { env, calls } = memberEnv();
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall`, { headers: COOKIE }), env);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/wall/member");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("content-security-policy")).toBe(WALL_CSP);
+    const urls = calls.map((c) => c.url);
+    expect(urls).toEqual([
+      "https://editorial-studio.internal/api/wall/me",
+      "https://editorial-studio.internal/api/wall/session",
+    ]);
+    expect(urls.some((u) => u.includes("/api/wall/summary") || u.includes("/api/wall/articles"))).toBe(false);
+  });
+
+  it("GET /wall/member for a MEMBER → 200 truthful landing (no email, sign-out form, Community link, owner-wall notice)", async () => {
+    const { env, calls } = memberEnv();
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("vary")).toContain("Cookie");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("content-security-policy")).toBe(WALL_CSP);
+    const html = await res.text();
+    expect(html).toContain("Your member account is ready, Synthetic Member.");
+    expect(html).toContain("You are signed in to Essex Family Research as a member.");
+    expect(html).toContain("Member profile, settings and the partner directory are coming in a later update.");
+    expect(html).toContain("Your email address is verified.");
+    expect(html).toContain("Your phone number and address are not stored yet; they will be part of member profiles in a later update.");
+    expect(html).not.toContain("Email verification is not available yet");
+    expect(html).toContain("the personal research wall is for the site owner.");
+    expect(html).toContain('<a href="/community">Community</a>');
+    expect(html).toContain('<form class="wall-logout" method="post" action="/wall/logout">');
+    expect(html).toContain("Sign out");
+    const main = mainOf(html);
+    expect(main).not.toContain("@");
+    expect(main).not.toContain("Settings");
+    expect(calls.map((c) => c.url)).toEqual(["https://editorial-studio.internal/api/wall/session"]);
+    // single shell script only (no extra inline script)
+    expect((html.match(/<script\b/g) ?? []).length).toBe(1);
+  });
+
+  it("escapes the display name on the member landing (no HTML injection)", async () => {
+    const { env } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/session")) {
+        return Response.json({ role: "MEMBER", displayName: '<img src=x onerror=alert(1)> & "co"' }, { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain("<img src=x");
+    expect(html).not.toMatch(/<img[^>]*onerror/i);
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;co&quot;");
+  });
+
+  it("anonymous /wall/member → 302 /wall/login; OWNER /wall/member → 302 /wall", async () => {
+    const anon = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/session")) return Response.json({ error: "unauthorized" }, { status: 401 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const anonRes = await worker.fetch(new Request(`${ORIGIN}/wall/member`), anon.env);
+    expect(anonRes.status).toBe(302);
+    expect(anonRes.headers.get("location")).toBe("/wall/login");
+
+    const owner = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/session")) return Response.json({ role: "OWNER", displayName: "Synthetic Owner" }, { status: 200 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const ownerRes = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), owner.env);
+    expect(ownerRes.status).toBe(302);
+    expect(ownerRes.headers.get("location")).toBe("/wall");
+  });
+
+  it("forbidden / unavailable / non-member on /wall/member → 403 or 503 deny page, never member data", async () => {
+    const forbidden = makeEnv(() => Response.json({ error: "forbidden" }, { status: 403 }));
+    const fRes = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), forbidden.env);
+    expect(fRes.status).toBe(403);
+    expect(await fRes.text()).toContain("Access denied");
+
+    const down = makeEnv(() => new Response("boom", { status: 500 }));
+    const dRes = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), down.env);
+    expect(dRes.status).toBe(503);
+
+    const noBackend = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), {});
+    expect(noBackend.status).toBe(503);
+  });
+
+  it("a forbidden non-member on /wall keeps the 403 deny page (no session role)", async () => {
+    const { env } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ error: "forbidden" }, { status: 403 });
+      if (call.url.endsWith("/api/wall/session")) return Response.json({ error: "forbidden" }, { status: 403 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall`, { headers: COOKIE }), env);
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain("This account does not have access to the personal research wall.");
+  });
+
+  it("OWNER still gets the owner dashboard from /wall (unchanged backend calls)", async () => {
+    const { env, calls } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      if (call.url.endsWith("/api/wall/summary")) {
+        return Response.json({ all: 0, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 0 }, { status: 200 });
+      }
+      if (call.url.includes("/api/wall/articles")) {
+        return Response.json(
+          { tab: "all", items: [], counts: { all: 0, published: 0, private: 0, drafts: 0, pending: 0, integrityErrors: 0 }, nextCursor: null },
+          { status: 200 },
+        );
+      }
+      if (call.url.endsWith("/api/wall/session")) return Response.json({ role: "OWNER", displayName: "Synthetic Owner" }, { status: 200 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall`, { headers: COOKIE }), env);
+    expect(res.status).toBe(200);
+    const urls = calls.map((c) => c.url);
+    expect(urls[0]).toBe("https://editorial-studio.internal/api/wall/me");
+    expect(urls).toContain("https://editorial-studio.internal/api/wall/summary");
+    expect(urls.some((u) => u.includes("/api/wall/articles"))).toBe(true);
+    expect(urls).not.toContain("https://editorial-studio.internal/api/wall/session");
+  });
+
+  it("GET /wall/login with a signed-in MEMBER cookie → 302 /wall/member; OWNER → 302 /wall", async () => {
+    const member = memberEnv();
+    const mRes = await worker.fetch(new Request(`${ORIGIN}/wall/login`, { headers: COOKIE }), member.env);
+    expect(mRes.status).toBe(302);
+    expect(mRes.headers.get("location")).toBe("/wall/member");
+
+    const owner = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      return new Response("unexpected", { status: 500 });
+    });
+    const oRes = await worker.fetch(new Request(`${ORIGIN}/wall/login`, { headers: COOKIE }), owner.env);
+    expect(oRes.status).toBe(302);
+    expect(oRes.headers.get("location")).toBe("/wall");
+  });
+
+  it("/wall/member is v50-only (legacy JSON 404) and rejects non-GET methods with 405", async () => {
+    const { env } = makeEnv(() => new Response("unexpected", { status: 500 }));
+    const legacy = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), { ...env, V50_SHELL: "off" });
+    expect(legacy.status).toBe(404);
+    expect(legacy.headers.get("content-type")).toContain("application/json");
+    const del = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { method: "DELETE" }), env);
+    expect(del.status).toBe(405);
+    const post = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { method: "POST", body: "x" }), env);
+    expect(post.status).toBe(405);
   });
 });
 

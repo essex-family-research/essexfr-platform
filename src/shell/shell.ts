@@ -313,8 +313,8 @@ function renderHeader(options: ShellPageOptions, path: string): string {
 /* ---- footer (Phase 1 content, v50 shell) ---- */
 
 function renderFooterElement(options: ShellPageOptions): string {
-  // The invite-only sign-up link is omitted for signed-in app pages: a member
-  // who is already signed in is not invited to join. Public/signed-out pages
+  // The "Create account" link is omitted for signed-in app pages: a member
+  // who is already signed in does not need the sign-up page. Public/signed-out pages
   // keep the full About column (SHELL-R1).
   const signedIn = options.context === "app" && (options.owner ?? null) !== null;
   const aboutLinks = signedIn

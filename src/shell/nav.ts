@@ -153,7 +153,7 @@ export const FOOTER_ABOUT_LINKS: readonly NavLink[] = [
   { label: "Our family story", href: ABOUT_HREF },
   { label: "Blog", href: BLOG_HREF },
   { label: "Contact us", href: CONTACT_HREF },
-  { label: "Join with an invitation", href: SIGNUP_HREF },
+  { label: "Create account", href: SIGNUP_HREF },
 ];
 export const FOOTER_SOURCES_TEXT =
   "Parish registers, wills and land records for Essex families before 1852, researched family to family.";

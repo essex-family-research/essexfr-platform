@@ -245,23 +245,105 @@ export async function signIn(
 }
 
 /**
- * Closed sign-up probe (add-auth-pages AUTH-R3): calls Better Auth's sign-up
- * endpoint, which always has `disableSignUp: true` outside owner setup, so it
- * rejects before any write while still counting against Better Auth's DB rate
- * limit (5/min). The invite code is never forwarded.
+ * Email-verified sign-up (add-email-verification-signup EMAILVER-R3/R4/R5):
+ *   1. startSignup  — Step 1 → studio POST /api/wall/signup/start. Only
+ *      {name, username, email, password} leave the platform; the studio stores
+ *      the pending registration and sends the 6-digit code via Resend.
+ *   2. resendSignupCode — studio POST /api/wall/signup/resend ({email} only).
+ *   3. verifySignup — final Step 3 → studio POST /api/wall/signup/verify with
+ *      {email, code, termsAccepted:true, pendingToken}. Phone, address, the
+ *      re-entered password and the display name never leave the platform on
+ *      verify; nothing here is logged or echoed.
  */
-export async function signUp(
+export async function startSignup(
   env: Env,
   request: Request,
-  input: { name: string; email: string; password: string },
+  input: {
+    name: string;
+    username: string;
+    email: string;
+    password: string;
+  },
 ): Promise<Response> {
   return callBackend(env, {
     method: "POST",
-    path: "/api/auth/sign-up/email",
+    path: "/api/wall/signup/start",
     request,
     origin: new URL(request.url).origin,
-    json: { name: input.name, email: input.email, password: input.password },
+    json: {
+      name: input.name,
+      username: input.username,
+      email: input.email,
+      password: input.password,
+    },
   });
+}
+
+export async function resendSignupCode(
+  env: Env,
+  request: Request,
+  input: { email: string },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/signup/resend",
+    request,
+    origin: new URL(request.url).origin,
+    json: { email: input.email },
+  });
+}
+
+export async function verifySignup(
+  env: Env,
+  request: Request,
+  input: {
+    email: string;
+    code: string;
+    termsAccepted: true;
+    pendingToken: string;
+  },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/signup/verify",
+    request,
+    origin: new URL(request.url).origin,
+    json: {
+      email: input.email,
+      code: input.code,
+      termsAccepted: true,
+      pendingToken: input.pendingToken,
+    },
+  });
+}
+
+export type SessionAccess =
+  | { kind: "ok"; role: "OWNER" | "MEMBER"; displayName: string }
+  | { kind: "anonymous" }
+  | { kind: "forbidden" }
+  | { kind: "unavailable" };
+
+/**
+ * Role-aware session probe (`GET /api/wall/session`). Used only to pick a
+ * truthful landing: OWNER → /wall, MEMBER → /wall/member. Owner data is never
+ * returned here.
+ */
+export async function fetchSession(env: Env, request: Request): Promise<SessionAccess> {
+  if (!backendConfigured(env)) return { kind: "unavailable" };
+  try {
+    const response = await callBackend(env, { path: "/api/wall/session", request });
+    if (response.status === 401) return { kind: "anonymous" };
+    if (response.status === 403) return { kind: "forbidden" };
+    if (response.status !== 200) return { kind: "unavailable" };
+    const data = (await response.json()) as { role?: unknown; displayName?: unknown };
+    if ((data.role !== "OWNER" && data.role !== "MEMBER") || typeof data.displayName !== "string") {
+      return { kind: "unavailable" };
+    }
+    if (data.displayName.trim() === "") return { kind: "unavailable" };
+    return { kind: "ok", role: data.role, displayName: data.displayName };
+  } catch {
+    return { kind: "unavailable" };
+  }
 }
 
 /**
@@ -283,17 +365,20 @@ export async function requestPasswordReset(
   });
 }
 
-/** Capability probe `GET /api/wall/auth-config` → `{ passwordResetEmail }` or null. */
+/**
+ * Capability probe `GET /api/wall/auth-config` →
+ * `{ passwordResetEmail, signupEmail }` or null. Booleans only.
+ */
 export async function fetchAuthConfig(
   env: Env,
   request: Request,
-): Promise<{ passwordResetEmail: boolean } | null> {
+): Promise<{ passwordResetEmail: boolean; signupEmail: boolean } | null> {
   try {
     const response = await callBackend(env, { path: "/api/wall/auth-config", request });
     if (response.status !== 200) return null;
-    const body = (await response.json()) as { passwordResetEmail?: unknown };
+    const body = (await response.json()) as { passwordResetEmail?: unknown; signupEmail?: unknown };
     if (typeof body.passwordResetEmail !== "boolean") return null;
-    return { passwordResetEmail: body.passwordResetEmail };
+    return { passwordResetEmail: body.passwordResetEmail, signupEmail: body.signupEmail === true };
   } catch {
     return null;
   }

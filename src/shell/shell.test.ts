@@ -324,16 +324,17 @@ describe("link inventory", () => {
     expect(liLinkPairs(regions.footer)).toEqual(FOOTER_LINK_PAIRS);
   });
 
-  it("SHELL-R1: public footer shows 'Join with an invitation' -> /wall/signup and no account CTA", () => {
+  it("SHELL-R1: public footer shows 'Create account' -> /wall/signup and no account CTA", () => {
     const html = page({ context: "public", active: "community", currentPath: "/community" });
     const footer = region(html, "<footer", "</footer>");
-    expect(footer).toContain('<li><a href="/wall/signup">Join with an invitation</a></li>');
+    expect(footer).toContain('<li><a href="/wall/signup">Create account</a></li>');
+    expect(footer).not.toMatch(/invitation/i);
     expect(footer).not.toContain("Create free account");
     expect(footer).not.toContain("https://essexfr.org/account");
     expect(liLinkPairs(footer)).toEqual(FOOTER_LINK_PAIRS);
   });
 
-  it("SHELL-R1: signed-in app pages omit 'Join with an invitation' (signed-out app pages keep it)", () => {
+  it("SHELL-R1: signed-in app pages omit 'Create account' (signed-out app pages keep it)", () => {
     const signedIn = page({
       context: "app",
       active: "home",
@@ -341,7 +342,7 @@ describe("link inventory", () => {
       owner: { displayName: "Michael Sample" },
     });
     const signedInFooter = region(signedIn, "<footer", "</footer>");
-    expect(signedInFooter).not.toContain("Join with an invitation");
+    expect(signedInFooter).not.toContain("Create account");
     expect(signedInFooter).not.toContain('href="/wall/signup"');
     expect(liLinkPairs(signedInFooter)).toEqual(
       FOOTER_LINK_PAIRS.filter((pair) => pair.href !== "/wall/signup"),
@@ -349,7 +350,7 @@ describe("link inventory", () => {
 
     const signedOut = page({ context: "app", active: "home", currentPath: "/wall", owner: null });
     expect(region(signedOut, "<footer", "</footer>")).toContain(
-      '<li><a href="/wall/signup">Join with an invitation</a></li>',
+      '<li><a href="/wall/signup">Create account</a></li>',
     );
   });
 });

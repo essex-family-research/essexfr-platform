@@ -61,15 +61,18 @@ import {
   fetchArticle,
   fetchArticles,
   fetchAuthConfig,
+  fetchSession,
   fetchWallPage,
   fetchWallSummary,
+  resendSignupCode,
+  startSignup,
+  verifySignup,
   parseTab,
   proxySubmission,
   requestPasswordReset,
   researchCall,
   signIn,
   signOut,
-  signUp,
   submitOwnerSetup,
   type WallOwnerSummary,
 } from "./wall/backend";
@@ -82,25 +85,37 @@ import {
   FORGOT_UNAVAILABLE_MESSAGE,
   renderForgotPasswordPage,
   renderSignUpPage,
+  renderVerifyEmailPage,
   SIGNIN_FIELDS_ERROR,
   SIGNIN_GENERIC_ERROR,
   SIGNIN_RATE_LIMIT_ERROR,
   SIGNUP_ADDRESS_ERROR,
-  SIGNUP_CLOSED_ERROR,
+  SIGNUP_CODE_ERROR,
+  SIGNUP_CODE_REJECTED_ERROR,
+  SIGNUP_CREATED_NOTICE,
+  SIGNUP_EMAIL_FAILED_ERROR,
+  SIGNUP_EMAIL_UNAVAILABLE_ERROR,
   SIGNUP_FIELDS_ERROR,
-  SIGNUP_INVITE_ERROR,
   SIGNUP_NAME_ERROR,
   SIGNUP_PASSWORD_ERROR,
   SIGNUP_PASSWORD_MATCH_ERROR,
+  SIGNUP_PHONE_ERROR,
   SIGNUP_RATE_LIMIT_ERROR,
+  SIGNUP_RESEND_NOTICE,
   SIGNUP_TERMS_ERROR,
+  SIGNUP_UNAVAILABLE_ERROR,
+  SIGNUP_USERNAME_ERROR,
+  SIGNUP_USERNAME_UNAVAILABLE_ERROR,
+  SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR,
+  SIGNUP_VERIFY_FIELDS_ERROR,
 } from "./wall/auth-pages";
-import { SIGNUP_SCRIPT_HASH } from "./wall/signup-script";
+import { SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./wall/signup-script";
 import {
   renderArticleDetailPage,
   renderDenyPage,
   renderImportPage,
   renderLoginPage,
+  renderMemberHomePage,
   renderNewDraftPage,
   renderNotFoundPage,
   renderSetupPage,
@@ -178,6 +193,18 @@ function signupHeaders(mode: ShellMode): Record<string, string> {
     ...PRIVATE_HEADERS,
     "Content-Security-Policy":
       mode === "v50" ? v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true }) : legacyCsp(),
+  };
+}
+
+/**
+ * Verification screen CSP: the shell script hash plus VERIFY_SCRIPT_HASH
+ * (Step 2/3 navigation, inline validation, resend countdown, rules dialog).
+ */
+function verifyHeaders(mode: ShellMode): Record<string, string> {
+  return {
+    ...PRIVATE_HEADERS,
+    "Content-Security-Policy":
+      mode === "v50" ? v50Csp([VERIFY_SCRIPT_HASH], { imgPublicMedia: true }) : legacyCsp(),
   };
 }
 
@@ -286,6 +313,13 @@ async function handleWall(request: Request, env: Env, url: URL, mode: ShellMode)
     return redirectResponse("/wall/login", 302, privateHeaders(mode));
   }
   if (session.kind === "forbidden") {
+    // add-email-verification-signup: a signed-in MEMBER is sent to the
+    // member-safe landing instead of the owner dashboard; every other
+    // non-owner account keeps the 403 deny page. No owner data is fetched.
+    const access = await fetchSession(env, request);
+    if (access.kind === "ok" && access.role === "MEMBER") {
+      return redirectResponse("/wall/member", 302, privateHeaders(mode));
+    }
     return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
   }
   if (session.kind === "unavailable") {
@@ -334,12 +368,24 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
     if (!backendConfigured(env)) {
       return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     }
-    // If the browser already has a valid session, go straight to the wall.
+    // If the browser already has a valid session, go straight to the wall
+    // (OWNER) or to the member-safe landing (MEMBER).
     if (request.headers.get("cookie")) {
       const session = await checkSession(env, request);
       if (session.kind === "ok") return redirectResponse("/wall", 302, privateHeaders(mode));
+      if (session.kind === "forbidden") {
+        const access = await fetchSession(env, request);
+        if (access.kind === "ok" && access.role === "MEMBER") {
+          return redirectResponse("/wall/member", 302, privateHeaders(mode));
+        }
+      }
     }
-    const notice = url.searchParams.get("setup") === "ok" ? "Password saved. Sign in with your email and password." : undefined;
+    const notice =
+      url.searchParams.get("setup") === "ok"
+        ? "Password saved. Sign in with your email and password."
+        : url.searchParams.get("created") === "1"
+          ? SIGNUP_CREATED_NOTICE
+          : undefined;
     return htmlResponse(renderLoginPage({ notice }, mode), 200, authHeaders(mode));
   }
   if (request.method !== "POST") {
@@ -380,26 +426,30 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
 }
 
 // ---------------------------------------------------------------------------
-// Auth pages (OpenSpec add-auth-pages): /wall/signup (invite-only, closed)
-// and /wall/forgot (honest reset-email state). v50 mode only — with
-// V50_SHELL=off both fall through to the Phase 1 JSON 404 in handleRequest.
+// Auth pages (OpenSpec add-auth-pages + signup-three-steps + add-email-
+// verification-signup): /wall/signup (Step 1), the verification screen
+// rendered by POST /wall/signup and re-rendered by /wall/signup/verify and
+// /wall/signup/resend, and /wall/forgot (honest reset-email state). v50 mode
+// only — with V50_SHELL=off they fall through to the Phase 1 JSON 404.
 // ---------------------------------------------------------------------------
 
 const EMAIL_SYNTAX_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_FORMAT_RE = /^[A-Za-z0-9_]{3,30}$/;
+const CODE_FORMAT_RE = /^[0-9]{6}$/;
+const PHONE_FORMAT_RE = /^[0-9+()\-.\s]{5,40}$/;
+const PENDING_TOKEN_FORMAT_RE = /^[0-9a-f]{64}$/;
 
 /**
- * First failing sign-up rule in DOM order (name, address, invite, email,
- * password, re-enter match, terms), or null when the raw POST is valid.
- * Depends only on the submitted values' shape — never on whether an account
- * exists — so validation errors reveal nothing about membership.
+ * First failing Step-1 rule in DOM order (name, username, email, password,
+ * re-enter match), or null when the raw POST is valid. Depends only on the
+ * submitted values' shape — never on whether an account or username exists —
+ * so validation errors reveal nothing about membership.
  */
 function signupValidationError(form: URLSearchParams): string | null {
   const name = (form.get("name") ?? "").trim();
   if (name === "" || name.length > 100) return SIGNUP_NAME_ERROR;
-  const address = (form.get("address") ?? "").trim();
-  if (address === "" || address.length > 200) return SIGNUP_ADDRESS_ERROR;
-  const invite = (form.get("inviteCode") ?? "").trim();
-  if (invite === "" || invite.length > 64) return SIGNUP_INVITE_ERROR;
+  const username = (form.get("username") ?? "").trim();
+  if (!USERNAME_FORMAT_RE.test(username)) return SIGNUP_USERNAME_ERROR;
   const email = (form.get("email") ?? "").trim().toLowerCase();
   if (email === "" || email.length > 254 || !EMAIL_SYNTAX_RE.test(email)) {
     return EMAIL_INVALID_ERROR;
@@ -408,8 +458,29 @@ function signupValidationError(form: URLSearchParams): string | null {
   if (password.length < 12 || password.length > 128) return SIGNUP_PASSWORD_ERROR;
   const confirm = form.get("passwordConfirm") ?? "";
   if (confirm !== password) return SIGNUP_PASSWORD_MATCH_ERROR;
-  if (form.get("termsAccepted") !== "on") return SIGNUP_TERMS_ERROR;
   return null;
+}
+
+/** Read a fixed `{ error }` code from a studio JSON response (never echoed). */
+async function studioErrorCode(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: unknown };
+    return typeof body.error === "string" ? body.error : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Read `{ ok:true, pendingToken }` from a studio 202 (null when malformed). */
+async function studioPendingToken(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { ok?: unknown; pendingToken?: unknown };
+    if (body.ok !== true || typeof body.pendingToken !== "string") return null;
+    const token = body.pendingToken.trim().toLowerCase();
+    return PENDING_TOKEN_FORMAT_RE.test(token) ? token : null;
+  } catch {
+    return null;
+  }
 }
 
 async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promise<Response> {
@@ -417,7 +488,15 @@ async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promis
     if (!backendConfigured(env)) {
       return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     }
-    return htmlResponse(renderSignUpPage({}), 200, signupHeaders(mode));
+    const config = await fetchAuthConfig(env, request);
+    if (!config) {
+      return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+    }
+    return htmlResponse(
+      renderSignUpPage({ emailUnavailable: !config.signupEmail }),
+      200,
+      signupHeaders(mode),
+    );
   }
   if (request.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
@@ -432,30 +511,47 @@ async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promis
   if (!form) {
     return htmlResponse(renderSignUpPage({ error: SIGNUP_FIELDS_ERROR }), 400, signupHeaders(mode));
   }
-  // Server-side validation is the control (SIGNUP-R4): every step's fields and
-  // the terms checkbox are checked here, in DOM order, before any backend call.
-  // Failures return 400 with a canonical alert (never echoing input), create
-  // nothing and make zero backend calls. Only {name, email, password} ever
-  // leave the Worker; address, invite code, re-enter password and terms flag
-  // are never forwarded, logged or stored.
+  // Server-side validation is the control: the Step-1 fields are checked in
+  // DOM order before any backend call. Failures return 400 with a canonical
+  // alert (never echoing input), create nothing and make zero backend calls.
   const validationError = signupValidationError(form);
   if (validationError !== null) {
     return htmlResponse(renderSignUpPage({ error: validationError }), 400, signupHeaders(mode));
   }
-  // Better Auth's normal instance always has disableSignUp: true, so
-  // sign-up/email rejects before any write and still counts against its DB
-  // rate limit (5/min per cf-connecting-ip). Every 4xx maps to the same honest
-  // invite-only answer (no email-existence signal).
+  const name = (form.get("name") ?? "").trim();
+  const email = (form.get("email") ?? "").trim().toLowerCase();
+  // Step 1 → Step 2: only {name, username, email, password} leave the
+  // platform. The studio stores the pending registration and sends the
+  // 6-digit code via Resend; the response is the verification screen.
   const payload = {
-    name: (form.get("name") ?? "").trim(),
-    email: (form.get("email") ?? "").trim().toLowerCase(),
+    name,
+    username: (form.get("username") ?? "").trim().toLowerCase(),
+    email,
     password: form.get("password") ?? "",
   };
   let backend: Response;
   try {
-    backend = await signUp(env, request, payload);
+    backend = await startSignup(env, request, payload);
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (backend.status === 202) {
+    const pendingToken = await studioPendingToken(backend);
+    if (!pendingToken) {
+      return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+    }
+    return htmlResponse(
+      renderVerifyEmailPage({ email, name, pendingToken }),
+      200,
+      verifyHeaders(mode),
+    );
+  }
+  if (backend.status === 409) {
+    return htmlResponse(
+      renderSignUpPage({ error: SIGNUP_USERNAME_UNAVAILABLE_ERROR }),
+      409,
+      signupHeaders(mode),
+    );
   }
   if (backend.status === 429) {
     return htmlResponse(
@@ -464,12 +560,242 @@ async function handleSignUp(request: Request, env: Env, mode: ShellMode): Promis
       signupHeaders(mode),
     );
   }
-  if (backend.status >= 400 && backend.status < 500) {
-    return htmlResponse(renderSignUpPage({ error: SIGNUP_CLOSED_ERROR }), 403, signupHeaders(mode));
+  if (backend.status === 403) {
+    return htmlResponse(
+      renderSignUpPage({ error: SIGNUP_UNAVAILABLE_ERROR }),
+      403,
+      signupHeaders(mode),
+    );
   }
-  // Fail closed: an unexpected 2xx can never be treated as success and its
-  // cookies are never relayed.
+  if (backend.status === 503) {
+    const code = await studioErrorCode(backend);
+    if (code === "email_not_configured") {
+      return htmlResponse(
+        renderSignUpPage({ error: SIGNUP_EMAIL_UNAVAILABLE_ERROR, emailUnavailable: true }),
+        503,
+        signupHeaders(mode),
+      );
+    }
+    if (code === "email_send_failed") {
+      return htmlResponse(
+        renderSignUpPage({ error: SIGNUP_EMAIL_FAILED_ERROR }),
+        503,
+        signupHeaders(mode),
+      );
+    }
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (backend.status === 400) {
+    return htmlResponse(renderSignUpPage({ error: SIGNUP_FIELDS_ERROR }), 400, signupHeaders(mode));
+  }
+  // Fail closed on anything else: the deny page never relays cookies or
+  // claims an account was created.
   return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+}
+
+/** Shared hidden-field values carried by the verification screen forms. */
+function verifyScreenFields(form: URLSearchParams | null): {
+  email: string;
+  name: string;
+  pendingToken: string;
+} {
+  return {
+    email: (form?.get("email") ?? "").trim().toLowerCase().slice(0, 254),
+    name: (form?.get("name") ?? "").trim().slice(0, 100),
+    pendingToken: (form?.get("pending") ?? "").trim().toLowerCase(),
+  };
+}
+
+/**
+ * POST /wall/signup/verify — final Step-3 submit (code + Terms tick; Phone
+ * and Address are validated here and then discarded: they never leave the
+ * platform). GET redirects back to Step 1.
+ */
+async function handleSignupVerify(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method === "GET" || request.method === "HEAD") {
+    return redirectResponse("/wall/signup", 302, privateHeaders(mode));
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!isSameOriginPost(request)) {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (!backendConfigured(env)) {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      renderVerifyEmailPage({
+        email: "",
+        name: "",
+        pendingToken: "",
+        error: SIGNUP_VERIFY_FIELDS_ERROR,
+      }),
+      400,
+      verifyHeaders(mode),
+    );
+  }
+  const fields = verifyScreenFields(form);
+  const rerender = (status: number, error: string) =>
+    htmlResponse(
+      renderVerifyEmailPage({ ...fields, error }),
+      status,
+      verifyHeaders(mode),
+    );
+  if (fields.email === "" || !EMAIL_SYNTAX_RE.test(fields.email)) {
+    return rerender(400, EMAIL_INVALID_ERROR);
+  }
+  const code = (form.get("code") ?? "").trim().replace(/[\s-]+/g, "");
+  if (!CODE_FORMAT_RE.test(code)) return rerender(400, SIGNUP_CODE_ERROR);
+  const phone = (form.get("phone") ?? "").trim();
+  const phoneDigits = phone.replace(/[^0-9]/g, "");
+  if (!PHONE_FORMAT_RE.test(phone) || phoneDigits.length < 5 || phoneDigits.length > 20) {
+    return rerender(400, SIGNUP_PHONE_ERROR);
+  }
+  const address = (form.get("address") ?? "").trim();
+  if (address === "" || address.length > 200) return rerender(400, SIGNUP_ADDRESS_ERROR);
+  if (form.get("termsAccepted") !== "on") return rerender(400, SIGNUP_TERMS_ERROR);
+  if (!PENDING_TOKEN_FORMAT_RE.test(fields.pendingToken)) {
+    // Without the pending token issued by start, verification cannot complete:
+    // the same generic answer as a wrong code.
+    return rerender(403, SIGNUP_CODE_REJECTED_ERROR);
+  }
+  let backend: Response;
+  try {
+    backend = await verifySignup(env, request, {
+      email: fields.email,
+      code,
+      termsAccepted: true,
+      pendingToken: fields.pendingToken,
+    });
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (backend.status === 200) {
+    let ok = false;
+    try {
+      const body = (await backend.json()) as { ok?: unknown };
+      ok = body.ok === true;
+    } catch {
+      ok = false;
+    }
+    if (ok) return redirectResponse("/wall/login?created=1", 303, privateHeaders(mode));
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (backend.status === 400 || backend.status === 403) {
+    return rerender(403, SIGNUP_CODE_REJECTED_ERROR);
+  }
+  if (backend.status === 409) return rerender(409, SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR);
+  if (backend.status === 429) return rerender(429, SIGNUP_RATE_LIMIT_ERROR);
+  return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+}
+
+/**
+ * POST /wall/signup/resend — asks the studio for a fresh code. The answer is
+ * always the generic resend notice (the studio enforces the 60 s cooldown and
+ * the 3-resend cap and answers 202 for unknown, existing, cooled-down and
+ * capped emails alike).
+ */
+async function handleSignupResend(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method === "GET" || request.method === "HEAD") {
+    return redirectResponse("/wall/signup", 302, privateHeaders(mode));
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!isSameOriginPost(request)) {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (!backendConfigured(env)) {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const { form } = await readForm(request);
+  const fields = verifyScreenFields(form);
+  if (!form || fields.email === "" || !EMAIL_SYNTAX_RE.test(fields.email)) {
+    return htmlResponse(
+      renderVerifyEmailPage({ ...fields, error: EMAIL_INVALID_ERROR }),
+      400,
+      verifyHeaders(mode),
+    );
+  }
+  let backend: Response;
+  try {
+    backend = await resendSignupCode(env, request, { email: fields.email });
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (backend.status === 202) {
+    let ok = false;
+    try {
+      const body = (await backend.json()) as { ok?: unknown };
+      ok = body.ok === true;
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      return htmlResponse(
+        renderVerifyEmailPage({ ...fields, resendNotice: SIGNUP_RESEND_NOTICE }),
+        200,
+        verifyHeaders(mode),
+      );
+    }
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (backend.status === 429) {
+    return htmlResponse(
+      renderVerifyEmailPage({ ...fields, error: SIGNUP_RATE_LIMIT_ERROR }),
+      429,
+      verifyHeaders(mode),
+    );
+  }
+  if (backend.status === 503) {
+    const code = await studioErrorCode(backend);
+    if (code === "email_not_configured") {
+      return htmlResponse(
+        renderVerifyEmailPage({ ...fields, error: SIGNUP_EMAIL_UNAVAILABLE_ERROR }),
+        503,
+        verifyHeaders(mode),
+      );
+    }
+    if (code === "email_send_failed") {
+      return htmlResponse(
+        renderVerifyEmailPage({ ...fields, error: SIGNUP_EMAIL_FAILED_ERROR }),
+        503,
+        verifyHeaders(mode),
+      );
+    }
+  }
+  return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+}
+
+/**
+ * `/wall/member` (v50 only, add-email-verification-signup EMAILVER-R9): truthful
+ * member-safe landing. OWNER → /wall; anonymous → /wall/login; MEMBER → the
+ * page; anything else → 403 deny. No owner data is ever fetched here.
+ */
+async function handleMemberHome(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!backendConfigured(env)) {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const access = await fetchSession(env, request);
+  if (access.kind === "anonymous") {
+    return redirectResponse("/wall/login", 302, privateHeaders(mode));
+  }
+  if (access.kind === "unavailable") {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  if (access.kind === "forbidden") {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (access.role === "OWNER") {
+    return redirectResponse("/wall", 302, privateHeaders(mode));
+  }
+  return htmlResponse(renderMemberHomePage({ displayName: access.displayName }, mode), 200, privateHeaders(mode));
 }
 
 async function handleForgot(request: Request, env: Env, mode: ShellMode): Promise<Response> {
@@ -1403,7 +1729,10 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   }
   if (wallPath === "/wall") return handleWall(request, env, url, mode);
   if (wallPath === "/wall/login") return handleLogin(request, env, url, mode);
+  if (mode === "v50" && wallPath === "/wall/member") return handleMemberHome(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/signup") return handleSignUp(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/signup/verify") return handleSignupVerify(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/signup/resend") return handleSignupResend(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/forgot") return handleForgot(request, env, mode);
   if (wallPath === "/wall/logout") return handleLogout(request, env, mode);
   if (wallPath === "/wall/setup") return handleSetup(request, env, url, mode);

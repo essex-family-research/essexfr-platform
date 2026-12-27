@@ -608,6 +608,51 @@ export function renderWallDashboardPage(
   );
 }
 
+/**
+ * `/wall/member` — truthful member-safe landing after sign-in (OpenSpec
+ * add-email-verification-signup EMAILVER-R9; reused from the stopped invite
+ * slice). Deliberately NOT a profile/settings
+ * page (those are V50-03): it only states what works today and what does not
+ * exist yet. Shows the member's own display name, never an email, and reuses
+ * the public shell + existing wall CSS classes (no new inline script).
+ */
+export function renderMemberHomePage(member: { displayName: string }, mode: ShellMode = "v50"): string {
+  const name = escapeHtml(member.displayName);
+  const main = `<section class="page-section section--bg wall-hero">
+  <div class="wrap wall-narrow">
+    <p class="kicker">Member account</p>
+    <h1>Your member account is ready, ${name}.</h1>
+    <p class="section-intro" role="status">You are signed in to Essex Family Research as a member. No account settings are available yet.</p>
+    <div class="wall-panel">
+      <h2>Available now</h2>
+      <ul>
+        <li>Your email address is verified.</li>
+        <li>Browse public research discovery on <a href="/community">Community</a>.</li>
+        <li>Sign out at any time with the button below.</li>
+      </ul>
+      <h2>Not available yet</h2>
+      <ul>
+        <li>Member profile, settings and the partner directory are coming in a later update.</li>
+        <li>Your phone number and address are not stored yet; they will be part of member profiles in a later update.</li>
+        <li>Your own research wall is not part of a member account; the personal research wall is for the site owner.</li>
+      </ul>
+      <div class="wall-actions-row">
+        <form class="wall-logout" method="post" action="/wall/logout">
+          <button class="btn btn--secondary" type="submit">Sign out</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>`;
+  return renderWallDocument({
+    title: "Your member account",
+    mode,
+    context: "public",
+    currentPath: "/wall/member",
+    main,
+  });
+}
+
 export function renderDenyPage(kind: "forbidden" | "unavailable", mode: ShellMode = "v50"): string {
   const title = kind === "forbidden" ? "Access denied" : "Temporarily unavailable";
   const message =
