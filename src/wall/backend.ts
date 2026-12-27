@@ -4,6 +4,7 @@
 // value) and forwards only the headers the backend needs.
 
 import type { Env } from "../env";
+import { isAvatarTheme, type AvatarTheme } from "../dashboard/types";
 
 export function backendConfigured(env: Env | undefined): boolean {
   return Boolean(
@@ -539,6 +540,14 @@ export interface ProfileData {
   role: "OWNER" | "MEMBER";
   deletionRequestedAt: string | null;
   deletionDueAt: string | null;
+  /**
+   * Dashboard onboarding fields (studio migration 0021). Optional so fixtures
+   * built before 0021 keep type-checking; fetchProfile ALWAYS fills both with
+   * the contract defaults (wine / false) when the studio omits or mangles
+   * them, so consumers only ever see the keys on a fetched snapshot.
+   */
+  avatarTheme?: AvatarTheme;
+  researchNotifications?: boolean;
 }
 
 export type ProfileFetch =
@@ -576,6 +585,10 @@ export async function fetchProfile(env: Env, request: Request): Promise<ProfileF
         hasAvatar: body.hasAvatar === true,
         avatarUrl: typeof body.avatarUrl === "string" ? body.avatarUrl : null,
         discoverable: body.discoverable,
+        // Older/partial backends may omit the 0021 fields — keep rendering
+        // (wine = the database default) instead of failing the snapshot.
+        avatarTheme: isAvatarTheme(body.avatarTheme) ? body.avatarTheme : "wine",
+        researchNotifications: body.researchNotifications === true,
         role: body.role,
         deletionRequestedAt:
           typeof body.deletionRequestedAt === "string" ? body.deletionRequestedAt : null,
@@ -739,4 +752,66 @@ export async function postDeletionCancel(env: Env, request: Request): Promise<Re
     origin: new URL(request.url).origin,
     json: {},
   });
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard onboarding (brief D / studio migration 0021): initials theme,
+// research notifications and the once-only first-login claim.
+// ---------------------------------------------------------------------------
+
+/** POST /api/wall/profile/avatar-theme — {avatarTheme: wine|forest|bronze|plum}. */
+export async function postAvatarTheme(
+  env: Env,
+  request: Request,
+  avatarTheme: AvatarTheme,
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/avatar-theme",
+    request,
+    origin: new URL(request.url).origin,
+    json: { avatarTheme },
+  });
+}
+
+/** POST /api/wall/profile/notifications — {researchNotifications: boolean}. */
+export async function postResearchNotifications(
+  env: Env,
+  request: Request,
+  researchNotifications: boolean,
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/notifications",
+    request,
+    origin: new URL(request.url).origin,
+    json: { researchNotifications },
+  });
+}
+
+/**
+ * POST /api/wall/first-login/claim with the session cookie issued by a
+ * successful sign-in. The studio answers {firstLogin:true} exactly once per
+ * account (atomic dashboard_onboarded_at claim); every failure maps to
+ * `false` here so a backend hiccup can never block or loop a login
+ * (contract D: fail -> false, không kẹt login).
+ */
+export async function claimFirstLogin(
+  env: Env,
+  cookieHeader: string | null,
+): Promise<boolean> {
+  if (!backendConfigured(env)) return false;
+  try {
+    const response = await callBackend(env, {
+      method: "POST",
+      path: "/api/wall/first-login/claim",
+      cookie: cookieHeader,
+      json: {},
+    });
+    if (response.status !== 200) return false;
+    const body = (await response.json()) as { firstLogin?: unknown };
+    return body.firstLogin === true;
+  } catch {
+    return false;
+  }
 }
