@@ -562,7 +562,7 @@ describe("POST /wall/signup/verify — final Step-3 submit (EMAILVER-R4/R6/R7)",
       return new Response("unexpected", { status: 500 });
     });
 
-  it("forwards exactly {email, code, termsAccepted:true, pendingToken}; phone/address/name never forwarded; 303 /wall/login?created=1", async () => {
+  it("forwards exactly {email, code, termsAccepted:true, pendingToken, phone, address}; name never forwarded; 303 /wall/login?created=1", async () => {
     const { env, calls } = okEnv();
     const res = await worker.fetch(formPost("/wall/signup/verify", { ...fields, code: " 123 456 " }), env);
     expect(res.status).toBe(303);
@@ -576,10 +576,11 @@ describe("POST /wall/signup/verify — final Step-3 submit (EMAILVER-R4/R6/R7)",
       code: "123456",
       termsAccepted: true,
       pendingToken: PENDING_TOKEN,
+      // Step-2 contact fields are stored PRIVATELY by the studio (0020).
+      phone: "+1 (555) 010-0100",
+      address: "1 Synthetic Test Lane, Nowhere",
     });
     const sent = calls[0].body ?? "";
-    expect(sent).not.toContain("555");
-    expect(sent).not.toContain("Synthetic Test Lane");
     expect(sent).not.toContain("Synthetic Signup Attempt");
   });
 
@@ -805,9 +806,10 @@ describe("MEMBER landing — /wall/member, /wall and /wall/login redirects (EMAI
     const html = await res.text();
     expect(html).toContain("Your member account is ready, Synthetic Member.");
     expect(html).toContain("You are signed in to Essex Family Research as a member.");
-    expect(html).toContain("Member profile, settings and the partner directory are coming in a later update.");
+    expect(html).toContain("The partner directory is coming in a later update.");
     expect(html).toContain("Your email address is verified.");
-    expect(html).toContain("Your phone number and address are not stored yet; they will be part of member profiles in a later update.");
+    expect(html).toContain("Your phone number and address are stored privately and never shown publicly.");
+    expect(html).toContain('<a href="/wall/profile">Profile &amp; settings</a>');
     expect(html).not.toContain("Email verification is not available yet");
     expect(html).toContain("the personal research wall is for the site owner.");
     expect(html).toContain('<a href="/community">Community</a>');

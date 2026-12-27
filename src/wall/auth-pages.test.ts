@@ -438,8 +438,8 @@ describe("renderVerifyEmailPage — Step 2 + Step 3 verification screen (EMAILVE
     expect(step2).toContain('<p class="auth-hint" id="signup-code-hint">Enter the 6 digits from the email. The code expires 10 minutes after it is sent.</p>');
     expect(step2).toContain('id="signup-phone" name="phone" type="tel" autocomplete="tel" aria-label="Phone number" placeholder="Phone number" required maxlength="40" aria-describedby="signup-phone-error" inputmode="tel"');
     expect(step2).toContain('id="signup-address" name="address" type="text" autocomplete="street-address" aria-label="Address" placeholder="Address" required maxlength="200" aria-describedby="signup-phone-address-hint signup-address-error"');
-    expect(step2).toContain('<p class="auth-hint" id="signup-phone-address-hint">Phone number and address are not saved yet.</p>');
-    expect(SIGNUP_PHONE_ADDRESS_HINT).toContain("not saved yet");
+    expect(step2).toContain('<p class="auth-hint" id="signup-phone-address-hint">Your phone and address are saved privately with your account — never shown publicly.</p>');
+    expect(SIGNUP_PHONE_ADDRESS_HINT).toContain("saved privately");
     // Resend posts natively to /wall/signup/resend without validating the form; Continue is JS-only.
     expect(step2).toContain('<button class="auth-back auth-resend" type="submit" formaction="/wall/signup/resend" formnovalidate data-resend-button><span data-resend-label>Resend code</span></button>');
     expect(step2).toContain('data-step-next data-next-step="2"');

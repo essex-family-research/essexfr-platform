@@ -115,6 +115,26 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   padding-top: 16px;
 }
 
+/* Signed-in profile chip -> Profile & settings (the avatar menu entry). */
+a.sidebar-profile--link {
+  text-decoration: none;
+  color: inherit;
+  border-radius: var(--radius-control);
+  padding: 8px;
+  margin: 0 -8px;
+  transition: background-color var(--motion-durations-fast) var(--motion-easing-standard), transform var(--motion-durations-fast) var(--motion-easing-standard);
+}
+
+a.sidebar-profile--link:hover {
+  background: var(--colors-tile);
+  transform: translateY(-1px);
+}
+
+.profile-monogram--photo {
+  object-fit: cover;
+  background: var(--colors-tile);
+}
+
 .profile-monogram {
   flex: none;
   display: inline-flex;

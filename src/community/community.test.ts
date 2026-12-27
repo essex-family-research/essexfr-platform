@@ -27,7 +27,6 @@ const HIDDEN_LABELS = [
   "Bookmarks",
   "Notes",
   "Activity",
-  "Settings",
 ];
 
 interface RecordedCall {

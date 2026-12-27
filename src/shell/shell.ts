@@ -25,6 +25,7 @@ import {
   FOOTER_SOURCES_TEXT,
   LOGIN_HREF,
   LOGO_SRC,
+  PROFILE_HREF,
   SIGNUP_HREF,
   MENUBAR_ITEMS,
   MEGA_PANELS,
@@ -56,6 +57,12 @@ export function shellEnabled(env: Env | undefined): boolean {
 
 export interface ShellOwner {
   displayName: string;
+  /**
+   * Same-origin avatar URL (`/wall/avatar/<authorId>`) when a photo exists;
+   * null/absent keeps the monogram fallback. The sidebar profile chip links
+   * to /wall/profile — the signed-in "avatar menu" entry point.
+   */
+  avatarUrl?: string | null;
 }
 
 export interface ShellPageOptions {
@@ -174,6 +181,7 @@ function renderPillList(active: ShellPageOptions["active"], path: string): strin
 function activeSidebarId(path: string): SidebarSlotId | null {
   if (path === "/community" || path.startsWith("/community/")) return "discover";
   if (path === "/wall/articles/new") return "editor";
+  if (path === "/wall/profile") return "settings";
   if (path === "/wall" || path.startsWith("/wall/")) return "my-research";
   return null;
 }
@@ -222,11 +230,21 @@ function renderSidebar(options: ShellPageOptions, path: string): string {
           SIDEBAR_SPACE_LABEL,
         )}">${spaceLinks}</nav>`;
   const owner = options.owner ?? null;
+  const avatar =
+    owner !== null && typeof owner.avatarUrl === "string" && owner.avatarUrl !== ""
+      ? `<img class="profile-monogram profile-monogram--photo" src="${escapeAttr(
+          owner.avatarUrl,
+        )}" alt="" width="40" height="40">`
+      : owner !== null
+        ? `<span class="profile-monogram" aria-hidden="true">${escapeHtml(monogram(owner.displayName))}</span>`
+        : "";
   const profile =
     owner !== null
-      ? `<div class="sidebar-profile"><span class="profile-monogram" aria-hidden="true">${escapeHtml(
-          monogram(owner.displayName),
-        )}</span><span class="profile-name">${escapeHtml(owner.displayName)}</span></div>`
+      ? `<a class="sidebar-profile sidebar-profile--link" href="${escapeAttr(
+          PROFILE_HREF,
+        )}" title="Profile &amp; settings">${avatar}<span class="profile-name">${escapeHtml(
+          owner.displayName,
+        )}</span></a>`
       : `<div class="sidebar-profile"><a class="sidebar-signin" href="${escapeAttr(
           LOGIN_HREF,
         )}">Sign in</a></div>`;
@@ -275,9 +293,13 @@ function renderMobileMenu(options: ShellPageOptions): string {
   for (const item of MENUBAR_ITEMS) {
     if (item.kind === "link") explore.push({ label: item.label, href: item.href });
   }
+  // Every live destination (nav + profile group), matching
+  // mobileMenuDestinations() exactly — Settings (/wall/profile) is a live
+  // slot now, so it appears for everyone; anonymous visitors are sent to the
+  // sign-in page by the route itself, same as My research.
   const research: NavLink[] = [];
   for (const slot of SIDEBAR_SLOTS) {
-    if (slot.group === "nav" && slot.available && slot.href !== null) {
+    if (slot.available && slot.href !== null) {
       research.push({ label: slot.label, href: slot.href });
     }
   }

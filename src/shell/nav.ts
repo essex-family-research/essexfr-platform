@@ -59,6 +59,7 @@ export const EDITOR_HREF = "/wall/articles/new";
 export const LOGIN_HREF = "/wall/login";
 export const SIGNUP_HREF = "/wall/signup";
 export const IMPORT_HREF = "/wall/import";
+export const PROFILE_HREF = "/wall/profile";
 
 /* ---- Header pill ---- */
 export type PillItem =
@@ -189,7 +190,7 @@ export const SIDEBAR_SLOTS: readonly SidebarSlot[] = [
   { id: "bookmarks", label: "Bookmarks", href: null, icon: "bookmark", available: false, shipsIn: "V50-08/11", group: "space" },
   { id: "notes", label: "Notes", href: null, icon: "file-text", available: false, shipsIn: "V50-11", group: "space" },
   { id: "activity", label: "Activity", href: null, icon: "activity", available: false, shipsIn: "V50-11", group: "space" },
-  { id: "settings", label: "Settings", href: null, icon: "gear", available: false, shipsIn: "V50-03", group: "profile" },
+  { id: "settings", label: "Settings", href: PROFILE_HREF, icon: "gear", available: true, shipsIn: null, group: "profile" },
 ];
 export const SIDEBAR_SPACE_LABEL = "My space";
 
@@ -249,6 +250,7 @@ export const INTERNAL_ALLOWLIST: readonly string[] = [
   LOGIN_HREF,
   SIGNUP_HREF,
   IMPORT_HREF,
+  PROFILE_HREF,
   "/blog",
   "/",
 ];

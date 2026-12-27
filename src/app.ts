@@ -62,13 +62,25 @@ import {
   backendConfigured,
   callBackend,
   checkSession,
+  deleteAvatar,
   errorCodeOf,
   fetchArticle,
   fetchArticles,
   fetchAuthConfig,
+  fetchAvatar,
+  fetchProfile,
   fetchSession,
   fetchWallPage,
   fetchWallSummary,
+  postAvatar,
+  postDeletionCancel,
+  postDeletionRequest,
+  postEmailChangeResend,
+  postEmailChangeStart,
+  postEmailChangeVerify,
+  postPasswordChange,
+  postPrivacy,
+  postProfile,
   resendSignupCode,
   startSignup,
   verifySignup,
@@ -79,6 +91,7 @@ import {
   signIn,
   signOut,
   submitOwnerSetup,
+  type ProfileData,
   type WallOwnerSummary,
 } from "./wall/backend";
 import {
@@ -115,8 +128,10 @@ import {
   SIGNUP_VERIFY_FIELDS_ERROR,
 } from "./wall/auth-pages";
 import { EYE_SCRIPT_HASH, SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./wall/signup-script";
+import { PROFILE_SCRIPT_HASH, renderProfilePage } from "./wall/profile-pages";
 import {
   renderArticleDetailPage,
+  shellOwnerOf,
   renderDenyPage,
   renderImportPage,
   renderLoginPage,
@@ -212,6 +227,20 @@ function signupHeaders(mode: ShellMode): Record<string, string> {
     ...PRIVATE_HEADERS,
     "Content-Security-Policy":
       mode === "v50" ? v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true }) : legacyCsp(),
+  };
+}
+
+/**
+ * `/wall/profile` CSP (profile-settings-complete): the shell script hash plus
+ * PROFILE_SCRIPT_HASH, with `img-src 'self' data:` — the `data:` source is
+ * only ever a data URL of the member's own local photo (avatar preview), no
+ * remote image origin. Every other route keeps its CSP byte-identical.
+ */
+function profileHeaders(mode: ShellMode): Record<string, string> {
+  return {
+    ...PRIVATE_HEADERS,
+    "Content-Security-Policy":
+      mode === "v50" ? v50Csp([PROFILE_SCRIPT_HASH], { imgData: true }) : legacyCsp(),
   };
 }
 
@@ -627,8 +656,9 @@ function verifyScreenFields(form: URLSearchParams | null): {
 
 /**
  * POST /wall/signup/verify — final Step-3 submit (code + Terms tick; Phone
- * and Address are validated here and then discarded: they never leave the
- * platform). GET redirects back to Step 1.
+ * and Address are validated here and forwarded to the studio, which stores
+ * them PRIVATELY with the new account — profile-settings-complete; the name
+ * field is never forwarded).
  */
 async function handleSignupVerify(request: Request, env: Env, mode: ShellMode): Promise<Response> {
   if (request.method === "GET" || request.method === "HEAD") {
@@ -688,6 +718,8 @@ async function handleSignupVerify(request: Request, env: Env, mode: ShellMode): 
       code,
       termsAccepted: true,
       pendingToken: fields.pendingToken,
+      phone,
+      address,
     });
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
@@ -989,6 +1021,610 @@ async function handleSetup(request: Request, env: Env, url: URL, mode: ShellMode
 }
 
 // ---------------------------------------------------------------------------
+// /wall/profile — Profile & Settings (profile-settings-complete), v50 only.
+//
+// GET renders the signed-in member's OWN snapshot (session-gated, private
+// no-store). Every POST is same-origin checked, validated server-side, then
+// proxied through the binding; success answers PRG (303 + ?notice=), failure
+// re-renders with a fixed ?error= code or the typed draft (never a password).
+// Anonymous -> /wall/login; a non-member/forbidden session -> 403 deny; any
+// backend failure -> 503 fail closed. With V50_SHELL=off these paths fall
+// through to the Phase 1 JSON 404 (same rollback as the other v50 routes).
+// ---------------------------------------------------------------------------
+
+const PROFILE_AVATAR_MAX_BYTES = 600_000;
+const PROFILE_AVATAR_FORM_MAX_BYTES = 9 * 1024 * 1024;
+
+function profileRedirect(mode: ShellMode, notice: string): Response {
+  return redirectResponse(`/wall/profile?notice=${encodeURIComponent(notice)}`, 303, profileHeaders(mode));
+}
+
+function profilePage(
+  profile: ProfileData,
+  mode: ShellMode,
+  extra: Parameters<typeof renderProfilePage>[1] = { mode, owner: { displayName: profile.displayName } },
+): string {
+  return renderProfilePage(profile, {
+    ...extra,
+    mode,
+    owner: {
+      displayName: profile.displayName,
+      avatarUrl: profile.hasAvatar ? profile.avatarUrl : null,
+    },
+  });
+}
+
+async function loadProfileOrResponse(
+  request: Request,
+  env: Env,
+  mode: ShellMode,
+): Promise<{ profile: ProfileData } | { response: Response }> {
+  if (!backendConfigured(env)) {
+    return { response: htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode)) };
+  }
+  const result = await fetchProfile(env, request);
+  if (result.kind === "anonymous") {
+    return { response: redirectResponse("/wall/login", 302, profileHeaders(mode)) };
+  }
+  if (result.kind === "forbidden") {
+    return { response: htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode)) };
+  }
+  if (result.kind === "unavailable") {
+    return { response: htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode)) };
+  }
+  return { profile: result.profile };
+}
+
+function profileErrorResponse(
+  mode: ShellMode,
+  status: number,
+  errorCode: string,
+): Response {
+  if (status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+  if (status === 403) {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  }
+  return redirectResponse(
+    `/wall/profile?error=${encodeURIComponent(errorCode)}`,
+    303,
+    profileHeaders(mode),
+  );
+}
+
+/** Map a studio profile error code to the page's fixed error string. */
+function studioProfileError(code: string): string {
+  const map: Record<string, string> = {
+    username_unavailable: "username-unavailable",
+    invalid_input: "invalid-input",
+    rate_limited: "rate-limited",
+    password_invalid: "password-invalid",
+    confirm_mismatch: "confirm-mismatch",
+    invalid_media: "media-invalid",
+    payload_too_large: "too-large",
+    email_not_configured: "email-unavailable",
+    email_send_failed: "email-send-failed",
+    unauthorized: "unavailable",
+    forbidden: "unavailable",
+    unavailable: "unavailable",
+  };
+  return map[code] ?? "unavailable";
+}
+
+async function handleProfilePage(request: Request, env: Env, url: URL, mode: ShellMode): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  return htmlResponse(
+    profilePage(loaded.profile, mode, {
+      mode,
+      owner: { displayName: loaded.profile.displayName },
+      notice: profileNoticeParam(url),
+      error: url.searchParams.get("error"),
+    }),
+    200,
+    profileHeaders(mode),
+  );
+}
+
+function profileNoticeParam(url: URL): string | null {
+  return url.searchParams.get("notice");
+}
+
+async function handleProfileFieldsPost(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const profile = loaded.profile;
+  const { form, tooLarge } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: tooLarge ? "too-large" : "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+
+  const displayName = (form.get("displayName") ?? "").trim();
+  const username = (form.get("username") ?? "").trim().toLowerCase();
+  const phone = (form.get("phone") ?? "").trim();
+  const address = (form.get("address") ?? "").trim();
+  const biography = (form.get("biography") ?? "").trim();
+  const phoneDigits = phone.replace(/[^0-9]/g, "");
+  const phoneValid =
+    phone === "" || (PHONE_FORMAT_RE.test(phone) && phoneDigits.length >= 5 && phoneDigits.length <= 20);
+  const draft = { displayName, username, phone, address, biography };
+  if (
+    displayName === "" ||
+    displayName.length > 100 ||
+    !USERNAME_FORMAT_RE.test(username) ||
+    !phoneValid ||
+    address.length > 200 ||
+    biography.length > 4000
+  ) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input", draft }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+
+  try {
+    const response = await postProfile(env, request, { displayName, username, phone, address, biography });
+    if (response.status === 200) return profileRedirect(mode, "profile-saved");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    if (response.status === 409) {
+      return htmlResponse(
+        profilePage(profile, mode, {
+          mode,
+          owner: { displayName: profile.displayName },
+          error: "username-unavailable",
+          draft,
+        }),
+        409,
+        profileHeaders(mode),
+      );
+    }
+    return htmlResponse(
+      profilePage(profile, mode, {
+        mode,
+        owner: { displayName: profile.displayName },
+        error: studioProfileError(code),
+        draft,
+      }),
+      response.status === 429 ? 429 : 400,
+      profileHeaders(mode),
+    );
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+async function handleProfileAvatarUpload(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method === "GET" || request.method === "HEAD") {
+    return redirectResponse("/wall/profile#avatar", 302, profileHeaders(mode));
+  }
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const profile = loaded.profile;
+  const renderError = (errorCode: string, status: number): Response =>
+    htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: errorCode }),
+      status,
+      profileHeaders(mode),
+    );
+
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(length) && length > PROFILE_AVATAR_FORM_MAX_BYTES) {
+    return renderError("too-large", 413);
+  }
+  let file: File | null = null;
+  try {
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    if (!contentType.includes("multipart/form-data")) return renderError("media-invalid", 415);
+    const data = await request.formData();
+    const value = data.get("avatar");
+    // Duck-typed File check: the FormData entry is a File exactly when it
+    // carries a name and an arrayBuffer() reader (workers-types exposes File
+    // as a type only in this compilation mode).
+    if (value && typeof value === "object" && typeof (value as File).arrayBuffer === "function") {
+      file = value as File;
+    }
+  } catch {
+    return renderError("too-large", 413);
+  }
+  if (!file) return renderError("media-invalid", 415);
+  // The page's script converts any JPEG/PNG/WebP to a <=512 px image in the
+  // browser (which strips EXIF): WebP where the browser can encode it, PNG
+  // as the Safari/WebKit canvas fallback — both are EXIF-free by construction,
+  // so JPEG still never reaches the servers. The declared type must MATCH the
+  // magic bytes, checked here AND again on the studio side.
+  const declared = file.type;
+  if (
+    (declared !== "image/webp" && declared !== "image/png") ||
+    file.size === 0 ||
+    file.size > PROFILE_AVATAR_MAX_BYTES
+  ) {
+    return renderError(file.size > PROFILE_AVATAR_MAX_BYTES ? "too-large" : "media-invalid", file.size > PROFILE_AVATAR_MAX_BYTES ? 413 : 415);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isWebp =
+    bytes.length >= 16 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  const isPng =
+    bytes.length >= 16 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+  if ((declared === "image/webp" && !isWebp) || (declared === "image/png" && !isPng)) {
+    return renderError("media-invalid", 415);
+  }
+
+  try {
+    const response = await postAvatar(env, request, bytes, declared);
+    if (response.status === 200) return profileRedirect(mode, "avatar-saved");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    return renderError(studioProfileError(code), response.status === 429 ? 429 : 400);
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+async function handleProfileAvatarDelete(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  try {
+    const response = await deleteAvatar(env, request);
+    if (response.status === 200) return profileRedirect(mode, "avatar-removed");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    return profileErrorResponse(mode, response.status, studioProfileError(code));
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+/**
+ * GET /wall/avatar/:authorId — avatar bytes through the binding. The studio
+ * decides: own avatar always, another author's only when that author is
+ * discoverable (default OFF) — otherwise a plain 404, so a non-guessable URL
+ * is never a listing and a private photo never leaves the boundary.
+ */
+async function handleAvatarView(request: Request, env: Env, authorId: string, mode: ShellMode): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  }
+  if (!UUID_RE.test(authorId)) return jsonResponse({ error: "not_found" }, 404, PRIVATE_HEADERS);
+  if (!backendConfigured(env)) return jsonResponse({ error: "unavailable" }, 503, PRIVATE_HEADERS);
+  try {
+    const backend = await fetchAvatar(env, request, authorId);
+    if (backend.status === 404) return jsonResponse({ error: "not_found" }, 404, PRIVATE_HEADERS);
+    if (backend.status !== 200) {
+      return jsonResponse({ error: backend.status === 401 ? "not_found" : "unavailable" }, backend.status === 401 ? 404 : 503, PRIVATE_HEADERS);
+    }
+    const headers = new Headers({
+      "Cache-Control": "private, no-store",
+      Pragma: "no-cache",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "same-origin",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Content-Type": backend.headers.get("content-type") ?? "image/webp",
+    });
+    return new Response(request.method === "HEAD" ? null : backend.body, { status: 200, headers });
+  } catch {
+    return jsonResponse({ error: "unavailable" }, 503, PRIVATE_HEADERS);
+  }
+}
+
+async function handleProfilePrivacyPost(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      profilePage(loaded.profile, mode, { mode, owner: { displayName: loaded.profile.displayName }, error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  const discoverable = form.get("discoverable") === "on";
+  try {
+    const response = await postPrivacy(env, request, discoverable);
+    if (response.status === 200) return profileRedirect(mode, "privacy-saved");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    return profileErrorResponse(mode, response.status, studioProfileError(code));
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+async function handleProfilePasswordPost(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const { form } = await readForm(request);
+  const fail = (errorCode: string, status = 400): Response =>
+    profileErrorResponse(mode, status, errorCode);
+  if (!form) return fail("invalid-input");
+  const currentPassword = form.get("currentPassword") ?? "";
+  const newPassword = form.get("newPassword") ?? "";
+  const passwordConfirm = form.get("passwordConfirm") ?? "";
+  if (
+    currentPassword.length === 0 ||
+    currentPassword.length > 128 ||
+    newPassword.length < 12 ||
+    newPassword.length > 128
+  ) {
+    return fail("invalid-input");
+  }
+  if (newPassword !== passwordConfirm) return fail("password-mismatch");
+  if (newPassword === currentPassword) return fail("password-same");
+  try {
+    const response = await postPasswordChange(env, request, {
+      currentPassword,
+      newPassword,
+      revokeOtherSessions: form.get("revokeOtherSessions") === "on",
+    });
+    if (response.status === 200) return profileRedirect(mode, "password-updated");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    return fail(studioProfileError(code), response.status === 429 ? 429 : 400);
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+async function handleProfileEmailStart(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const profile = loaded.profile;
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  const emailNew = (form.get("emailNew") ?? "").trim().toLowerCase();
+  const password = form.get("password") ?? "";
+  if (emailNew.length === 0 || emailNew.length > 254 || !EMAIL_SYNTAX_RE.test(emailNew) || password.length === 0) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  try {
+    const response = await postEmailChangeStart(env, request, { password, emailNew });
+    if (response.status === 202) {
+      const pendingToken = await studioPendingToken(response);
+      if (!pendingToken) {
+        return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+      }
+      return htmlResponse(
+        profilePage(profile, mode, {
+          mode,
+          owner: { displayName: profile.displayName },
+          notice: "email-code-sent",
+          emailPending: { emailNew, pendingToken },
+        }),
+        200,
+        profileHeaders(mode),
+      );
+    }
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    // password_invalid from re-auth is a form error, not a session failure.
+    const mapped = code === "password_invalid" ? "password-invalid" : studioProfileError(code);
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: mapped }),
+      response.status === 429 ? 429 : 400,
+      profileHeaders(mode),
+    );
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+async function handleProfileEmailResend(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const profile = loaded.profile;
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  const emailNew = (form.get("emailNew") ?? "").trim().toLowerCase();
+  const password = form.get("password") ?? "";
+  const pendingToken = (form.get("pendingToken") ?? "").trim().toLowerCase();
+  const keep = { emailNew, pendingToken };
+  if (!PENDING_TOKEN_FORMAT_RE.test(pendingToken) || emailNew === "" || password.length === 0) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input", emailPending: keep }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  try {
+    const response = await postEmailChangeResend(env, request, { password, emailNew, pendingToken });
+    if (response.status === 202) {
+      return htmlResponse(
+        profilePage(profile, mode, {
+          mode,
+          owner: { displayName: profile.displayName },
+          emailPending: { ...keep, resendNotice: "If that address can receive mail, a new code is on its way (wait up to 60 seconds)." },
+        }),
+        200,
+        profileHeaders(mode),
+      );
+    }
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    const mapped = code === "password_invalid" ? "password-invalid" : studioProfileError(code);
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: mapped, emailPending: keep }),
+      response.status === 429 ? 429 : 400,
+      profileHeaders(mode),
+    );
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+async function handleProfileEmailVerify(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const profile = loaded.profile;
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  const emailNew = (form.get("emailNew") ?? "").trim().toLowerCase();
+  const pendingToken = (form.get("pendingToken") ?? "").trim().toLowerCase();
+  const code = (form.get("code") ?? "").trim().replace(/[\s-]+/g, "");
+  const keep = { emailNew, pendingToken };
+  const badForm = (): Response =>
+    htmlResponse(
+      profilePage(profile, mode, {
+        mode,
+        owner: { displayName: profile.displayName },
+        error: "email-code-rejected",
+        emailPending: keep,
+      }),
+      400,
+      profileHeaders(mode),
+    );
+  if (!CODE_FORMAT_RE.test(code) || !PENDING_TOKEN_FORMAT_RE.test(pendingToken) || emailNew === "") {
+    return badForm();
+  }
+  try {
+    const response = await postEmailChangeVerify(env, request, { emailNew, code, pendingToken });
+    if (response.status === 200) return profileRedirect(mode, "email-updated");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return badForm();
+    const err = await studioErrorCode(response);
+    if (response.status === 429) {
+      return htmlResponse(
+        profilePage(profile, mode, {
+          mode,
+          owner: { displayName: profile.displayName },
+          error: "rate-limited",
+          emailPending: keep,
+        }),
+        429,
+        profileHeaders(mode),
+      );
+    }
+    if (response.status >= 500) {
+      return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+    }
+    return htmlResponse(
+      profilePage(profile, mode, {
+        mode,
+        owner: { displayName: profile.displayName },
+        error: studioProfileError(err),
+        emailPending: keep,
+      }),
+      400,
+      profileHeaders(mode),
+    );
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+async function handleProfileDeletePost(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const profile = loaded.profile;
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  const password = form.get("password") ?? "";
+  const confirm = (form.get("confirm") ?? "").trim();
+  if (password.length === 0 || password.length > 128 || confirm.length === 0 || confirm.length > 60) {
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  try {
+    const response = await postDeletionRequest(env, request, { password, confirm });
+    if (response.status === 200) return profileRedirect(mode, "deletion-requested");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    const mapped = code === "password_invalid" ? "password-invalid" : studioProfileError(code);
+    return htmlResponse(
+      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: mapped }),
+      response.status === 429 ? 429 : 400,
+      profileHeaders(mode),
+    );
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+async function handleProfileDeleteCancel(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  try {
+    const response = await postDeletionCancel(env, request);
+    if (response.status === 200) return profileRedirect(mode, "deletion-cancelled");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    return profileErrorResponse(mode, response.status, studioProfileError(code));
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Public Research Blog (preview: noindex, SSR no-store — see design.md)
 //
 // Public headers are distinct from PRIVATE_HEADERS: anonymous, identical for
@@ -1267,7 +1903,7 @@ async function handleNewDraft(request: Request, env: Env, mode: ShellMode): Prom
   if (request.method === "GET" || request.method === "HEAD") {
     const gate = await gateSession(env, request, mode);
     if (!gate.ok) return gate.response;
-    return htmlResponse(renderNewDraftPage({}, { mode, owner: gate.owner }), 200, privateHeaders(mode));
+    return htmlResponse(renderNewDraftPage({}, { mode, owner: shellOwnerOf(gate.owner) }), 200, privateHeaders(mode));
   }
   if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
   if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
@@ -1276,7 +1912,7 @@ async function handleNewDraft(request: Request, env: Env, mode: ShellMode): Prom
   const { form, tooLarge } = await readForm(request, 262144);
   if (!form) {
     return htmlResponse(
-      renderNewDraftPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }, { mode, owner: gate.owner }),
+      renderNewDraftPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }, { mode, owner: shellOwnerOf(gate.owner) }),
       tooLarge ? 413 : 400,
       privateHeaders(mode),
     );
@@ -1296,7 +1932,7 @@ async function handleNewDraft(request: Request, env: Env, mode: ShellMode): Prom
     if (response.status === 401) return redirectResponse("/wall/login", 303, privateHeaders(mode));
     if (response.status === 503) return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     const code = await errorCodeOf(response);
-    return htmlResponse(renderNewDraftPage({ error: code, values: payload }, { mode, owner: gate.owner }), response.status === 422 || response.status === 409 ? 400 : 400, privateHeaders(mode));
+    return htmlResponse(renderNewDraftPage({ error: code, values: payload }, { mode, owner: shellOwnerOf(gate.owner) }), response.status === 422 || response.status === 409 ? 400 : 400, privateHeaders(mode));
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
   }
@@ -1306,7 +1942,7 @@ async function handleImport(request: Request, env: Env, mode: ShellMode): Promis
   if (request.method === "GET" || request.method === "HEAD") {
     const gate = await gateSession(env, request, mode);
     if (!gate.ok) return gate.response;
-    return htmlResponse(renderImportPage({}, { mode, owner: gate.owner }), 200, privateHeaders(mode));
+    return htmlResponse(renderImportPage({}, { mode, owner: shellOwnerOf(gate.owner) }), 200, privateHeaders(mode));
   }
   if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
   if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
@@ -1314,7 +1950,7 @@ async function handleImport(request: Request, env: Env, mode: ShellMode): Promis
   if (!gate.ok) return gate.response;
   const { form, tooLarge } = await readForm(request, 262144);
   if (!form) {
-    return htmlResponse(renderImportPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }, { mode, owner: gate.owner }), tooLarge ? 413 : 400, privateHeaders(mode));
+    return htmlResponse(renderImportPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }, { mode, owner: shellOwnerOf(gate.owner) }), tooLarge ? 413 : 400, privateHeaders(mode));
   }
   const payloadRaw = (form.get("payload") ?? "").trim();
   const fields = {
@@ -1329,15 +1965,15 @@ async function handleImport(request: Request, env: Env, mode: ShellMode): Promis
     try {
       parsed = JSON.parse(payloadRaw);
     } catch {
-      return htmlResponse(renderImportPage({ error: "invalid_json", payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: gate.owner }), 400, privateHeaders(mode));
+      return htmlResponse(renderImportPage({ error: "invalid_json", payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner) }), 400, privateHeaders(mode));
     }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return htmlResponse(renderImportPage({ error: "invalid_input", payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: gate.owner }), 400, privateHeaders(mode));
+      return htmlResponse(renderImportPage({ error: "invalid_input", payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner) }), 400, privateHeaders(mode));
     }
     payload = parsed;
   } else {
     if (!fields.externalSubmissionId || !fields.title || !fields.body.trim()) {
-      return htmlResponse(renderImportPage({ error: "invalid_input", values: fields }, { mode, owner: gate.owner }), 400, privateHeaders(mode));
+      return htmlResponse(renderImportPage({ error: "invalid_input", values: fields }, { mode, owner: shellOwnerOf(gate.owner) }), 400, privateHeaders(mode));
     }
     payload = {
       externalSubmissionId: fields.externalSubmissionId,
@@ -1359,7 +1995,7 @@ async function handleImport(request: Request, env: Env, mode: ShellMode): Promis
     if (response.status >= 500) return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     const code = await errorCodeOf(response);
     return htmlResponse(
-      renderImportPage({ error: code, payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: gate.owner }),
+      renderImportPage({ error: code, payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner) }),
       response.status === 409 ? 409 : 400,
       privateHeaders(mode),
     );
@@ -1377,7 +2013,7 @@ async function handleArticleDetail(request: Request, env: Env, url: URL, article
   const gate = await gateSession(env, request, mode);
   if (!gate.ok) return gate.response;
   const result = await fetchArticle(env, request, articleId);
-  if (result.status === 404) return htmlResponse(renderNotFoundPage({ mode, owner: gate.owner }), 404, privateHeaders(mode));
+  if (result.status === 404) return htmlResponse(renderNotFoundPage({ mode, owner: shellOwnerOf(gate.owner) }), 404, privateHeaders(mode));
   if (result.status === 401) return redirectResponse("/wall/login", 303, privateHeaders(mode));
   if (result.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
   if (result.status !== 200 || !result.article) {
@@ -1385,7 +2021,7 @@ async function handleArticleDetail(request: Request, env: Env, url: URL, article
   }
   const notice = url.searchParams.get("notice");
   const error = url.searchParams.get("error");
-  return htmlResponse(renderArticleDetailPage(result.article, { notice, error, mode, owner: gate.owner }), 200, privateHeaders(mode));
+  return htmlResponse(renderArticleDetailPage(result.article, { notice, error, mode, owner: shellOwnerOf(gate.owner) }), 200, privateHeaders(mode));
 }
 
 async function handleArticleAction(
@@ -1812,6 +2448,25 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     const parts = wallPath.split("/").filter(Boolean);
     if (parts.length !== 2) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
     return handleBlogArticle(request, env, parts[1], mode, url);
+  }
+  if (mode === "v50" && wallPath === "/wall/profile") {
+    return request.method === "POST"
+      ? handleProfileFieldsPost(request, env, mode)
+      : handleProfilePage(request, env, url, mode);
+  }
+  if (mode === "v50" && wallPath === "/wall/profile/avatar") return handleProfileAvatarUpload(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/avatar/delete") return handleProfileAvatarDelete(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/privacy") return handleProfilePrivacyPost(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/password") return handleProfilePasswordPost(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/email/start") return handleProfileEmailStart(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/email/resend") return handleProfileEmailResend(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/email/verify") return handleProfileEmailVerify(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/delete") return handleProfileDeletePost(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/delete/cancel") return handleProfileDeleteCancel(request, env, mode);
+  if (wallPath.startsWith("/wall/avatar/")) {
+    const parts = wallPath.split("/").filter(Boolean);
+    if (parts.length === 3) return handleAvatarView(request, env, parts[2], mode);
+    return jsonResponse({ error: "not_found" }, 404, PRIVATE_HEADERS);
   }
   if (wallPath === "/wall/import") return handleImport(request, env, mode);
   if (wallPath === "/wall/articles/new") return handleNewDraft(request, env, mode);
