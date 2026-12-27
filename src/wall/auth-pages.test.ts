@@ -8,6 +8,7 @@ import {
   AUTH_CSS,
   AUTH_MEDIA,
   AUTH_PUBLIC_MEDIA_ORIGIN,
+  AUTH_TOWER_IMAGE,
   EMAIL_INVALID_ERROR,
   FORGOT_FAILED_ERROR,
   FORGOT_RATE_LIMIT_ERROR,
@@ -53,6 +54,7 @@ import {
   VERIFY_CLIENT_MESSAGES,
 } from "./auth-pages";
 import {
+  EYE_SCRIPT,
   SIGNUP_SCRIPT,
   SIGNUP_SCRIPT_HASH,
   VERIFY_SCRIPT,
@@ -82,7 +84,7 @@ function stepOf(main: string, n: number): string {
 
 describe("shared reference-design rules across the three auth pages", () => {
   const pages: Array<[string, string, number]> = [
-    ["sign-in", renderSignInPage(), 1],
+    ["sign-in", renderSignInPage(), 2],
     ["sign-up", renderSignUpPage(), 2],
     ["forgot", renderForgotPasswordPage({ emailAvailable: false }), 1],
   ];
@@ -103,15 +105,19 @@ describe("shared reference-design rules across the three auth pages", () => {
     }
   });
 
-  it("emits only the allowed inline scripts (shell on all; signup script on /wall/signup only)", () => {
+  it("emits only the allowed inline scripts (shell + EYE script on login; signup script on /wall/signup; shell only on forgot)", () => {
     for (const [name, html, expected] of pages) {
       expect(scriptCount(html), name).toBe(expected);
     }
     const signup = renderSignUpPage();
     expect(signup).toContain(`<script>${SIGNUP_SCRIPT}</script>`);
     expect(signup.indexOf("<script>")).toBeLessThan(signup.lastIndexOf("<script>"));
-    expect(renderSignInPage()).not.toContain(SIGNUP_SCRIPT);
+    const signin = renderSignInPage();
+    expect(signin).toContain(`<script>${EYE_SCRIPT}</script>`);
+    expect(signin).not.toContain(SIGNUP_SCRIPT);
+    expect(signup).not.toContain(EYE_SCRIPT);
     expect(renderForgotPasswordPage({ emailAvailable: false })).not.toContain(SIGNUP_SCRIPT);
+    expect(renderForgotPasswordPage({ emailAvailable: false })).not.toContain(EYE_SCRIPT);
   });
 
   it("uses the approved v50 menubar, never the reference's old one", () => {
@@ -143,19 +149,27 @@ describe("shared reference-design rules across the three auth pages", () => {
       expect(main, name).toContain('<div class="auth-panel">');
       expect(main.indexOf("auth-media")).toBeLessThan(main.indexOf("auth-panel"));
       expect(main, name).toContain('<div class="auth-backdrop" aria-hidden="true">');
-      expect(main, name).toMatch(/<img class="auth-media-img" src="https:\/\/public-media\.essexfr\.org\/media\/astro-public\/home\/[a-z0-9-]+\.(?:jpg|webp)" alt="" decoding="async">/);
-      expect(main, name).toMatch(/<img class="auth-backdrop-img" src="https:\/\/public-media\.essexfr\.org\/media\/astro-public\/home\/[a-z0-9-]+\.(?:jpg|webp)" alt="">/);
+      expect(main, name).toContain(
+        '<img class="auth-media-img" src="https://public-media.essexfr.org/media/astro-public/community/strauss-western-signin-unsplash.webp" alt="" decoding="async">',
+      );
+      expect(main, name).toContain(
+        '<img class="auth-backdrop-img" src="https://public-media.essexfr.org/media/astro-public/community/strauss-western-signin-unsplash.webp" alt="">',
+      );
     }
   });
 
-  it("uses white eyebrows (never red) and the shared left-panel structure", () => {
-    const html = renderSignInPage();
-    const main = mainOf(html);
-    expect(main).toContain('<div class="auth-media-top"><p class="auth-eyebrow">Essex Family Research</p></div>');
-    expect(main).toContain('<p class="auth-eyebrow">Community</p>');
+  it("uses the mockup's ESSEX FAMILY RESEARCH pill (never red) on both sign-in and sign-up", () => {
+    for (const html of [renderSignInPage(), renderSignUpPage()]) {
+      const main = mainOf(html);
+      expect(main).toContain('<div class="auth-media-top"><p class="auth-eyebrow">Essex Family Research</p></div>');
+      expect(main).not.toContain(">Community</p>");
+      expect(main).not.toContain('<label for=');
+    }
     const css = AUTH_CSS.match(/\.auth-eyebrow \{[^}]*\}/)?.[0] ?? "";
     expect(css).toContain("color: var(--colors-on-accent)");
     expect(css).toContain("text-transform: uppercase");
+    expect(css).toContain("border-radius: var(--radius-pill)");
+    expect(css).toContain("background: color-mix(in srgb, var(--colors-title) 36%, transparent)");
     expect(AUTH_CSS).not.toContain("--colors-cream");
   });
 
@@ -172,8 +186,9 @@ describe("renderSignInPage — Welcome back (AUTH-R1, AUTH-R2 copy)", () => {
 
   it("renders the approved title, subtitle and left panel copy", () => {
     expect(html).toContain("<title>Welcome back — Essex Family Research</title>");
+    expect(html).toContain("<title>Welcome back — Essex Family Research</title>");
     expect(main).toContain('<h1 class="auth-title">Welcome back</h1>');
-    expect(main).toContain('<p class="auth-subtitle">Welcome back! Please enter your details.</p>');
+    expect(main).toContain('<p class="auth-subtitle">Sign in to your private research home.</p>');
     expect(main).toContain('<p class="auth-headline">Your research, together.</p>');
     expect(main).toContain(
       '<p class="auth-lead">Return to your documents, research partners and private rooms — exactly where you left them.</p>',
@@ -181,12 +196,18 @@ describe("renderSignInPage — Welcome back (AUTH-R1, AUTH-R2 copy)", () => {
     expect(main).toContain(AUTH_MEDIA.signIn);
   });
 
-  it("renders the labelled fields with the right autocomplete and icons", () => {
-    expect(main).toContain('<label for="login-email">Email</label>');
-    expect(main).toContain('id="login-email" name="email" type="email" autocomplete="email" placeholder="Enter your email" required maxlength="254" spellcheck="false" inputmode="email"');
-    expect(main).toContain('<label for="login-password">Password</label>');
-    expect(main).toContain('id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required maxlength="128"');
-    expect((main.match(/<span class="auth-icon" aria-hidden="true"><svg /g) ?? []).length).toBe(2);
+  it("renders placeholder-only fields (aria-label, no visible label) and the eye toggle", () => {
+    expect(main).not.toContain('<label for="login-email">');
+    expect(main).not.toContain('<label for="login-password">');
+    expect(main).not.toContain('<span class="auth-icon"');
+    expect(main).toContain('id="login-email" name="email" type="email" autocomplete="email" aria-label="Email" placeholder="Email" required maxlength="254" spellcheck="false" inputmode="email"');
+    expect(main).toContain('id="login-password" name="password" type="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required maxlength="128"');
+    // Lucide eye + eye-off both render server-side, hidden until the hashed
+    // EYE_SCRIPT wires the button (no dead button without JavaScript).
+    expect(main).toContain('<div class="auth-control auth-pw">');
+    expect(main).toContain('<button type="button" class="auth-pw-toggle" data-pw-toggle="login-password" aria-label="Show password" hidden>');
+    expect(main).toContain('<svg class="auth-eye"');
+    expect(main).toContain('<svg class="auth-eye-off"');
   });
 
   it("renders the Remember me checkbox (checked, real field) and Forgot password link", () => {
@@ -195,9 +216,10 @@ describe("renderSignInPage — Welcome back (AUTH-R1, AUTH-R2 copy)", () => {
     expect(main).toContain("Stay signed in on this device for up to 12 hours.");
   });
 
-  it("renders the centred pill Sign in button with the arrow at the right edge and the footer link", () => {
-    expect(main).toContain('<button class="auth-submit" type="submit"><span class="auth-submit-spacer" aria-hidden="true"></span><span class="auth-submit-label">Sign in</span><span class="auth-submit-arrow" aria-hidden="true"><svg ');
-    expect(main).toContain('<p class="auth-footer">Don\'t have an account? <a class="auth-link" href="/wall/signup">Sign up</a></p>');
+  it("renders the solid pill Sign in button (no arrow cells) and the mockup footer switch", () => {
+    expect(main).toContain('<button class="auth-submit" type="submit">Sign in</button>');
+    expect(main).not.toContain("auth-submit-arrow");
+    expect(main).toContain('<p class="auth-footer">New here? <a class="auth-link" href="/wall/signup">Create account</a></p>');
     expect(main).toContain('method="post" action="/wall/login"');
   });
 
@@ -226,11 +248,11 @@ describe("renderSignUpPage — Create account, Step 1 of email-verified sign-up 
   const step1 = stepOf(main, 1);
 
   it("renders the approved title, subtitle, progress bar (Step 1 of 3) and left panel copy", () => {
-    expect(html).toContain("<title>Create account — Essex Family Research</title>");
-    expect(main).toContain('<h1 class="auth-title">Create account</h1>');
+    expect(html).toContain("<title>Create new account — Essex Family Research</title>");
+    expect(main).toContain('<h1 class="auth-title">Create new account</h1>');
     expect(main).toContain('<p class="auth-subtitle">Three short steps. Private by default.</p>');
     expect(main).toContain('<div class="auth-progress" role="progressbar" aria-label="Step 1 of 3" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span><span class="auth-progress-seg"></span></div>');
-    expect(main).toContain('<p class="auth-headline">Start with one surname.</p>');
+    expect(main).toContain('<p class="auth-headline">Create new account</p>');
     expect(main).toContain(
       '<p class="auth-lead">Create a private research home, find people researching near your families, and preserve the evidence that matters.</p>',
     );
@@ -247,13 +269,13 @@ describe("renderSignUpPage — Create account, Step 1 of email-verified sign-up 
     expect(step1.slice(0, step1.indexOf(">"))).not.toContain("hidden");
   });
 
-  it("Step 1 fields in the approved order: Full Name, Username, Email, Password, Re-enter Password, Continue", () => {
+  it("Step 1 fields in the approved order: Full Name, Username, Email, Password, Re-enter Password, Continue (placeholder-only)", () => {
     const order = [
-      '<label for="signup-name">Full Name</label>',
-      '<label for="signup-username">Username</label>',
-      '<label for="signup-email">Email</label>',
-      '<label for="signup-password">Password</label>',
-      '<label for="signup-password-confirm">Re-enter Password</label>',
+      'aria-label="Full Name"',
+      'aria-label="Username"',
+      'aria-label="Email"',
+      'aria-label="Password, at least 12 characters"',
+      'aria-label="Re-enter password"',
     ];
     let previous = -1;
     for (const marker of order) {
@@ -261,22 +283,23 @@ describe("renderSignUpPage — Create account, Step 1 of email-verified sign-up 
       expect(at, marker).toBeGreaterThan(previous);
       previous = at;
     }
-    expect(step1).toContain('id="signup-name" name="name" type="text" autocomplete="name" placeholder="Enter your full name" required maxlength="100" aria-describedby="signup-name-error"');
-    expect(step1).toContain('<label for="signup-username">Username</label>');
-    expect(step1).toContain('id="signup-username" name="username" type="text" autocomplete="username" placeholder="Choose a username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" autocapitalize="none" spellcheck="false" aria-describedby="signup-username-hint signup-username-error" inputmode="text"');
-    expect(step1).toContain('<p class="auth-hint" id="signup-username-hint">3 to 30 letters, numbers or underscores.</p>');
-    expect(step1).toContain('<label for="signup-email">Email</label>');
-    expect(step1).toContain('id="signup-email" name="email" type="email" autocomplete="email" placeholder="Enter your email" required maxlength="254" spellcheck="false" aria-describedby="signup-email-error" inputmode="email"');
-    expect(step1).toContain('<label for="signup-password">Password</label>');
-    expect(step1).toContain('id="signup-password" name="password" type="password" autocomplete="new-password" placeholder="Create a password" required minlength="12" maxlength="128" aria-describedby="signup-password-hint signup-password-error"');
-    expect(step1).toContain('<p class="auth-hint" id="signup-password-hint">Use at least 12 characters. A long passphrase is easiest to remember.</p>');
-    expect(step1).toContain('<label for="signup-password-confirm">Re-enter Password</label>');
-    expect(step1).toContain('id="signup-password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required maxlength="128" aria-describedby="signup-password-confirm-error"');
+    expect(step1).not.toContain("<label for=");
+    expect(step1).not.toContain('<span class="auth-icon"');
+    expect(step1).toContain('id="signup-name" name="name" type="text" autocomplete="name" aria-label="Full Name" placeholder="Full name" required maxlength="100" aria-describedby="signup-name-error"');
+    expect(step1).toContain('id="signup-username" name="username" type="text" autocomplete="username" aria-label="Username" placeholder="Username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" autocapitalize="none" spellcheck="false" aria-describedby="signup-username-error" inputmode="text"');
+    // Minimal text (mockup): no username/password hint lines at all.
+    expect(step1).not.toContain("signup-username-hint");
+    expect(step1).not.toContain("signup-password-hint");
+    expect(step1).toContain('id="signup-email" name="email" type="email" autocomplete="email" aria-label="Email" placeholder="Email" required maxlength="254" spellcheck="false" aria-describedby="signup-email-error" inputmode="email"');
+    expect(step1).toContain('id="signup-password" name="password" type="password" autocomplete="new-password" aria-label="Password, at least 12 characters" placeholder="Password (at least 12 characters)" required minlength="12" maxlength="128" aria-describedby="signup-password-error"');
+    expect(step1).toContain('id="signup-password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" aria-label="Re-enter password" placeholder="Re-enter password" required maxlength="128" aria-describedby="signup-password-confirm-error"');
+    // Eye toggle on the password field only (as in the mockup); the Re-enter
+    // field and the whole button row stay toggle-free.
+    expect(step1).toContain('<button type="button" class="auth-pw-toggle" data-pw-toggle="signup-password" aria-label="Show password" hidden>');
+    expect((step1.match(/data-pw-toggle=/g) ?? []).length).toBe(1);
     // Native submit (no JS-only step button): works with and without JavaScript.
-    expect(step1).toContain('<button class="auth-submit" type="submit">');
-    expect(step1).toContain('<span class="auth-submit-label">Continue</span>');
+    expect(step1).toContain('<button class="auth-submit" type="submit">Continue</button>');
     expect(step1).not.toContain("data-step-next");
-    expect((step1.match(/<span class="auth-icon" aria-hidden="true"><svg /g) ?? []).length).toBe(5);
   });
 
   it("has no Invite code field and no invitation wording anywhere on the page", () => {
@@ -294,13 +317,7 @@ describe("renderSignUpPage — Create account, Step 1 of email-verified sign-up 
       "signup-password",
       "signup-password-confirm",
     ]) {
-      const described =
-        id === "signup-password"
-          ? "signup-password-hint signup-password-error"
-          : id === "signup-username"
-            ? "signup-username-hint signup-username-error"
-            : `${id}-error`;
-      expect(main, id).toContain(`aria-describedby="${described}"`);
+      expect(main, id).toContain(`aria-describedby="${id}-error"`);
       expect(main, id).toContain(`<p class="auth-error" id="${id}-error" role="alert" hidden></p>`);
     }
   });
@@ -324,7 +341,7 @@ describe("renderSignUpPage — Create account, Step 1 of email-verified sign-up 
     expect(offMain).toContain('<p class="auth-notice" role="status">');
     expect(offMain.indexOf(SIGNUP_EMAIL_UNAVAILABLE_NOTICE)).toBeLessThan(offMain.indexOf('data-step="1"'));
     // Still renders Step 1 so the user sees the same page (nothing is claimed sent).
-    expect(offMain).toContain('<label for="signup-name">Full Name</label>');
+    expect(offMain).toContain('aria-label="Full Name"');
     expect(offMain).not.toMatch(/code has been sent|email sent/i);
     expect(SIGNUP_EMAIL_UNAVAILABLE_NOTICE).toBe(
       "Email verification is not available yet. New accounts cannot be created right now, and nothing you enter will be saved.",
@@ -383,7 +400,7 @@ describe("renderVerifyEmailPage — Step 2 + Step 3 verification screen (EMAILVE
     expect(main).toContain('<h1 class="auth-title">Verify your email</h1>');
     expect(main).toContain('<p class="auth-subtitle">Enter the 6-digit code sent to alice@example.org.</p>');
     expect(main).toContain('<div class="auth-progress" role="progressbar" aria-label="Step 2 of 3" aria-valuemin="1" aria-valuemax="3" aria-valuenow="2"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span></div>');
-    expect(main).toContain('<p class="auth-headline">Start with one surname.</p>');
+    expect(main).toContain('<p class="auth-headline">Create new account</p>');
     expect(main).toContain(AUTH_MEDIA.signUp);
     expect(html).toContain("<script>" + VERIFY_SCRIPT + "</script>");
     expect(html).not.toContain(SIGNUP_SCRIPT);
@@ -415,19 +432,19 @@ describe("renderVerifyEmailPage — Step 2 + Step 3 verification screen (EMAILVE
     expect(SIGNUP_VERIFY_NOTICE).toBe(
       "If that email address can be registered, a 6-digit code has been sent to it. The code expires 10 minutes after it is sent.",
     );
-    expect(step2).toContain('<label for="signup-code">Verification code</label>');
-    expect(step2).toContain('id="signup-code" name="code" type="text" autocomplete="one-time-code" placeholder="Enter the 6-digit code" required minlength="6" maxlength="6" pattern="[0-9]{6}" autocapitalize="none" spellcheck="false" aria-describedby="signup-code-hint signup-code-error" inputmode="numeric"');
+    expect(step2).not.toContain("<label for=");
+    expect(step2).not.toContain('<span class="auth-icon"');
+    expect(step2).toContain('id="signup-code" name="code" type="text" autocomplete="one-time-code" aria-label="Verification code" placeholder="Enter the 6-digit code" required minlength="6" maxlength="6" pattern="[0-9]{6}" autocapitalize="none" spellcheck="false" aria-describedby="signup-code-hint signup-code-error" inputmode="numeric"');
     expect(step2).toContain('<p class="auth-hint" id="signup-code-hint">Enter the 6 digits from the email. The code expires 10 minutes after it is sent.</p>');
-    expect(step2).toContain('<label for="signup-phone">Phone number</label>');
-    expect(step2).toContain('id="signup-phone" name="phone" type="tel" autocomplete="tel" placeholder="Enter your phone number" required maxlength="40" aria-describedby="signup-phone-error" inputmode="tel"');
-    expect(step2).toContain('<label for="signup-address">Address</label>');
-    expect(step2).toContain('id="signup-address" name="address" type="text" autocomplete="street-address" placeholder="Enter your address" required maxlength="200" aria-describedby="signup-phone-address-hint signup-address-error"');
+    expect(step2).toContain('id="signup-phone" name="phone" type="tel" autocomplete="tel" aria-label="Phone number" placeholder="Phone number" required maxlength="40" aria-describedby="signup-phone-error" inputmode="tel"');
+    expect(step2).toContain('id="signup-address" name="address" type="text" autocomplete="street-address" aria-label="Address" placeholder="Address" required maxlength="200" aria-describedby="signup-phone-address-hint signup-address-error"');
     expect(step2).toContain('<p class="auth-hint" id="signup-phone-address-hint">Phone number and address are not saved yet.</p>');
     expect(SIGNUP_PHONE_ADDRESS_HINT).toContain("not saved yet");
     // Resend posts natively to /wall/signup/resend without validating the form; Continue is JS-only.
     expect(step2).toContain('<button class="auth-back auth-resend" type="submit" formaction="/wall/signup/resend" formnovalidate data-resend-button><span data-resend-label>Resend code</span></button>');
     expect(step2).toContain('data-step-next data-next-step="2"');
-    expect(step2).toContain('<span class="auth-submit-label">Continue</span>');
+    expect(step2).toContain('data-step-next data-next-step="2"');
+    expect(step2).not.toContain('<span class="auth-submit-label">');
     expect(step2).toContain('<p class="auth-error" id="signup-code-error" role="alert" hidden></p>');
     expect(step2).toContain('<p class="auth-error" id="signup-phone-error" role="alert" hidden></p>');
     expect(step2).toContain('<p class="auth-error" id="signup-address-error" role="alert" hidden></p>');
@@ -437,6 +454,7 @@ describe("renderVerifyEmailPage — Step 2 + Step 3 verification screen (EMAILVE
 
   it("Step 3: ONE required Terms checkbox with the EXACT sentence and the dynamic full name, Community Rules modal, Create account", () => {
     expect((step3.match(/type="checkbox"/g) ?? []).length).toBe(1);
+    expect(step3).toContain('<div class="auth-terms">');
     expect(step3).toContain('<input id="signup-terms" type="checkbox" name="termsAccepted" value="on" required aria-describedby="signup-terms-error">');
     expect(step3).toContain(`<span class="auth-terms-text">By checking this box, I, <span data-terms-name>Alice Example</span>, agree to the Terms of Service and Community Rules. I understand that Archive Materials are for my personal research only, and that I must not post pornographic material, advertising, or material copied from subscription services, books or archives. Content that breaches the Terms may be removed without prior notice.</span>`);
     const sentence = normalise(`${SIGNUP_TERMS_PREFIX}Alice Example${SIGNUP_TERMS_SUFFIX}`);
@@ -447,7 +465,7 @@ describe("renderVerifyEmailPage — Step 2 + Step 3 verification screen (EMAILVE
     expect(step3).not.toMatch(/href="[^"]*"[^>]*>Terms of Service/);
     expect(step3).toContain('<p class="auth-error" id="signup-terms-error" role="alert" hidden></p>');
     expect(step3).toContain('<button class="auth-back" type="button" data-step-prev>Back</button>');
-    expect(step3).toContain('<span class="auth-submit-label">Create account</span>');
+    expect(step3).toContain('<button class="auth-submit" type="submit" data-verify-submit>Create account</button>');
     expect(step3).toContain("data-verify-submit");
     expect(step3).toContain('<dialog class="rules-dialog" id="community-rules" aria-labelledby="community-rules-title" data-rules-dialog>');
     expect(step3).toContain('type="button" data-rules-close');
@@ -541,9 +559,9 @@ describe("renderForgotPasswordPage — honest state (AUTH-R4, FORGOT-R1)", () =>
     expect(main).not.toContain('role="alert"');
     // the only "sent" wording is the honest negative "Nothing has been sent."
     expect(main.replaceAll("Nothing has been sent.", "")).not.toMatch(/on its way|has been sent|email sent|check your inbox/i);
-    expect(main).toContain('<label for="forgot-email">Email</label>');
-    expect(main).toContain('id="forgot-email" name="email" type="email" autocomplete="email" placeholder="Enter your email" required maxlength="254" spellcheck="false" inputmode="email"');
-    expect(main).toContain('<span class="auth-submit-label">Send reset link</span>');
+    expect(main).not.toContain('<label for="forgot-email">');
+    expect(main).toContain('id="forgot-email" name="email" type="email" autocomplete="email" aria-label="Email" placeholder="Email" required maxlength="254" spellcheck="false" inputmode="email"');
+    expect(main).toContain('<button class="auth-submit" type="submit">Send reset link</button>');
     expect(main).toContain('<p class="auth-footer">Remembered your password? <a class="auth-link" href="/wall/login">Sign in</a></p>');
     expect(main).toContain('method="post" action="/wall/forgot"');
     expect(main).toContain('<p class="auth-headline">Your research, together.</p>');
@@ -638,6 +656,15 @@ const NAMED_COLOUR =
   /(?<![-\w])(?:white|black|red|blue|green|gray|grey|orange|purple|yellow|pink|brown|silver|maroon|navy|teal|olive|lime|aqua|fuchsia|crimson|gold|beige|ivory|salmon|tan|wheat|azure|lavender|indigo|violet|cyan|magenta|coral|khaki|bronze)(?![\w-])/i;
 const BORDER_DECLARATION = /(^|[;\s{])border(?:-(?:top|right|bottom|left|width|style|color))?\s*:/;
 
+/** First top-level AUTH_CSS block for `selector` (shared by the hygiene tests). */
+function rule0(selector: string): string {
+  return (
+    AUTH_CSS.match(
+      new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{[^}]*\\}`),
+    )?.[0] ?? ""
+  );
+}
+
 describe("AUTH_CSS hygiene", () => {
   it("is token-only: no colour literals, no cream, only allowed var() groups", () => {
     expect(AUTH_CSS).not.toMatch(HEX_LITERAL);
@@ -700,68 +727,112 @@ describe("AUTH_CSS hygiene", () => {
     expect((AUTH_CSS.match(/\{/g) ?? []).length).toBe((AUTH_CSS.match(/\}/g) ?? []).length);
   });
 
-  it("implements the approved card, panel, button and type treatment", () => {
+  it("implements the approved mockup card, panel, button and type treatment", () => {
     const rule = (selector: string) =>
       AUTH_CSS.match(
         new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{[^}]*\\}`),
       )?.[0] ?? "";
+    // Mobile-first stacked card; the 865px frame + split live in the 761px block.
     expect(rule(".auth-card")).toContain("grid-template-columns: minmax(0, 1fr)");
-    expect(AUTH_CSS).toContain("border-radius: 32px");
+    expect(rule(".auth-frame")).toContain("max-width: 865px");
     expect(rule(".auth-media")).toContain("background: var(--colors-title)");
+    expect(rule(".auth-media")).toContain("min-height: 72px");
     expect(rule(".auth-media-img")).toContain("object-fit: cover");
     expect(rule(".auth-media-shade")).toContain("linear-gradient");
     expect(AUTH_CSS).toContain("to bottom");
-    expect(rule(".auth-submit")).toContain("linear-gradient");
+    // Mockup: ONE solid burgundy pill, no gradient, no arrow cells.
+    expect(rule(".auth-submit")).toContain("background: var(--colors-accent)");
     expect(rule(".auth-submit")).toContain("border-radius: var(--radius-pill)");
     expect(rule(".auth-submit")).toContain("border: 0");
-    expect(rule(".auth-submit-arrow")).toContain("width: 44px");
+    expect(rule(".auth-submit")).toContain("display: flex");
+    expect(AUTH_CSS).not.toContain("auth-submit-arrow");
+    expect(AUTH_CSS).not.toContain("linear-gradient(\n    135deg");
     expect(rule(".auth-link")).toContain("min-height: 44px");
     expect(rule(".auth-check")).toContain("min-height: 44px");
     expect(rule(".auth-check input")).toContain("accent-color: var(--colors-accent)");
-    expect(rule(".auth-control input")).toContain("border-radius: 12px");
-    expect(rule(".auth-control input")).toContain("border: 1px solid color-mix(");
-    expect(rule(".auth-icon")).toContain("color: var(--colors-accent)");
-    expect(rule(".auth-progress-seg")).toContain("height: 5px");
-    expect(rule(".auth-progress-seg.is-active")).toContain("background: var(--colors-accent)");
+    expect(rule(".auth-control input")).toContain("border-radius: 14px");
+    expect(rule(".auth-control input")).toContain("border: 1.5px solid color-mix(");
+    expect(rule(".auth-pw-toggle")).toContain("min-width: 44px");
+    expect(rule(".auth-pw-toggle")).toContain("border: 0");
+    expect(rule(".auth-progress-seg")).toContain("height: 4px");
+    expect(rule(".auth-progress-seg.is-active")).toContain("background: var(--colors-ink)");
     expect(rule(".auth-backdrop-img")).toContain("filter: blur(");
-    expect(rule(".auth-alert")).toContain("color-mix(in srgb, var(--colors-accent)");
-    // larger body type for older researchers (≥ 17px inputs/labels/links base)
-    expect(rule(".auth-control input")).toContain("font-size: 1.0625rem");
-    expect(rule(".auth-field label")).toContain("font-size: 1.0625rem");
-    expect(rule(".auth-link")).toContain("font-size: 1.0625rem");
+    expect(rule(".auth-alert")).toContain("color-mix(in srgb, var(--colors-title)");
+    expect(rule(".auth-terms")).toContain("background: var(--colors-tile)");
+    // mockup type scale: 16px inputs, 14px links
+    expect(rule(".auth-control input")).toContain("font-size: 1rem");
+    expect(rule(".auth-link")).toContain("font-size: 0.875rem");
     expect(rule(".auth-back")).toContain("border: 0");
     expect(AUTH_CSS).toContain(".auth-submit:disabled,");
     expect(AUTH_CSS).toContain("opacity: 0.55");
   });
 
+  it("keeps burgundy ONLY on the primary button and the checkbox (auth-mockup-v2 colour rule)", () => {
+    const blocks: Array<[string, string]> = [];
+    const blockPattern = /([^{}]+)\{([^{}]*)\}/g;
+    let match = blockPattern.exec(AUTH_CSS);
+    while (match !== null) {
+      blocks.push([match[1].trim().replace(/\s+/g, " "), match[2]]);
+      match = blockPattern.exec(AUTH_CSS);
+    }
+    const offenders: string[] = [];
+    for (const [selector, body] of blocks) {
+      if (!body.includes("var(--colors-accent)")) continue;
+      if (/^\.auth-submit(?::[a-z-]+)?$/.test(selector) || selector === ".auth-check input") continue;
+      offenders.push(selector);
+    }
+    expect(offenders).toEqual([]);
+    expect((AUTH_CSS.match(/var\(--colors-accent\)/g) ?? []).length).toBe(3); // submit bg, hover shadow, checkbox
+  });
+
   it("keeps visible focus styles and reduced-motion reliance on designCss()", () => {
     expect(AUTH_CSS).toContain(".auth-control input:focus-visible");
-    expect(AUTH_CSS).toContain("outline: 2px solid var(--colors-accent)");
+    expect(AUTH_CSS).toContain("box-shadow: 0 0 0 4px color-mix(in srgb, var(--colors-title) 6%, transparent)");
     expect(AUTH_CSS).toContain(".auth-submit:focus-visible");
     expect(AUTH_CSS).toContain(".auth-back:focus-visible");
+    expect(AUTH_CSS).toContain(".auth-link:focus-visible");
+    expect(AUTH_CSS).toContain(".auth-pw-toggle:focus-visible");
     expect(AUTH_CSS).toContain(".rules-dialog-close:focus-visible");
-    expect(AUTH_CSS).toContain("inset 0 0 0 2px var(--colors-on-accent)");
+    // Focus rings are neutral (burgundy stays on the primary button only).
+    expect(AUTH_CSS).toContain("outline: 2px solid var(--colors-title)");
+    expect(AUTH_CSS).not.toContain("outline: 2px solid var(--colors-accent)");
   });
 
-  it("is responsive: stacked banner below 900px, two halves from 900px, no forced min-height", () => {
-    expect(AUTH_CSS).toContain("@media (min-width: 900px)");
+  it("is responsive: stacked below the mockup's 760px split, image-wider-than-form from 761px, no forced min-height", () => {
+    expect(AUTH_CSS).toContain("@media (min-width: 761px)");
     expect(AUTH_CSS).toContain("@media (min-width: 600px)");
-    const desktop = AUTH_CSS.slice(AUTH_CSS.indexOf("@media (min-width: 900px)"));
-    expect(desktop).toContain("grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr)");
+    const desktop = AUTH_CSS.slice(AUTH_CSS.indexOf("@media (min-width: 761px)"));
+    expect(desktop).toContain("grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.92fr)");
+    expect(desktop).toContain("font-size: 32px");
+    expect(desktop).toContain("max-height: calc(100dvh - 88px)");
     expect(AUTH_CSS).not.toContain("min-height: 640px");
+    expect(AUTH_CSS).not.toContain("@media (min-width: 900px)");
     const base = AUTH_CSS.slice(0, AUTH_CSS.indexOf("@media"));
     expect(base).toContain("grid-template-columns: minmax(0, 1fr)");
-    expect(base).toContain("min-height: clamp(84px, 14dvh, 220px)");
+    expect(base).toContain("min-height: 72px");
   });
 
-  it("implements the viewport-fit rules (Supplements 1 & 2): auth shell, height queries, short-mobile banner drop", () => {
+  it("implements Michael's hard rule: the card is capped to the viewport and the form scrolls INSIDE the panel", () => {
     expect(AUTH_CSS).toContain("body.auth-shell .app-main > main");
     expect(AUTH_CSS).toContain("min-height: 100dvh");
-    expect(AUTH_CSS).toContain("@media (min-width: 900px) and (max-height: 860px)");
+    // Card never taller than the viewport at any size (mockup cap).
+    expect((AUTH_CSS.match(/max-height: calc\(100dvh - \d+px\)/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(rule0(".auth-card")).toContain("max-height: calc(100dvh - 96px)");
+    expect(rule0(".auth-card")).toContain("overflow: hidden");
+    expect(rule0(".auth-panel")).toContain("overflow-y: auto");
+    expect(rule0(".auth-panel")).toContain("min-height: 0");
+    expect(rule0(".auth-media")).toContain("overflow: hidden");
+    expect(rule0(".auth-card")).toContain("max-height: calc(100dvh - 96px)");
+    expect(rule0(".auth-submit")).toContain("min-height: 52px");
+  });
+
+  it("keeps the height-aware compact queries and the short-mobile banner drop (Supplements 1 & 2)", () => {
+    expect(AUTH_CSS).toContain("@media (min-width: 761px) and (max-height: 860px)");
     expect(AUTH_CSS).toContain("@media (max-width: 599px) and (max-height: 760px)");
     const shortMobile = AUTH_CSS.slice(AUTH_CSS.indexOf("@media (max-width: 599px) and (max-height: 760px)"));
     expect(shortMobile).toContain(".auth-media {\n    display: none;");
     expect(shortMobile).toContain("min-height: 44px");
+    expect(shortMobile).toContain("max-height: calc(100dvh - 72px)");
   });
 
   it("styles the 3-step controls and the dialog: inner-only scroll, fixed header, 44px close button", () => {
@@ -787,9 +858,14 @@ describe("AUTH_CSS hygiene", () => {
     expect(AUTH_CSS).toContain("overflow-wrap: anywhere");
   });
 
-  it("points at the existing public-media origin only", () => {
+  it("points at the R2 tower image on the public-media origin only (never bundled)", () => {
     expect(AUTH_PUBLIC_MEDIA_ORIGIN).toBe("https://public-media.essexfr.org");
-    expect(AUTH_MEDIA.signIn).toBe("https://public-media.essexfr.org/media/astro-public/home/blog-card-1280.webp");
-    expect(AUTH_MEDIA.signUp).toBe("https://public-media.essexfr.org/media/astro-public/home/wills2.jpg");
+    expect(AUTH_TOWER_IMAGE).toBe(
+      "https://public-media.essexfr.org/media/astro-public/community/strauss-western-signin-unsplash.webp",
+    );
+    expect(AUTH_MEDIA.signIn).toBe(AUTH_TOWER_IMAGE);
+    expect(AUTH_MEDIA.signUp).toBe(AUTH_TOWER_IMAGE);
+    expect(AUTH_CSS).not.toContain("url(");
+    expect(mainOf(renderSignInPage())).not.toContain("data:image");
   });
 });

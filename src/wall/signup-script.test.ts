@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { SIGNUP_CLIENT_MESSAGES, VERIFY_CLIENT_MESSAGES } from "./auth-pages";
 import {
+  EYE_SCRIPT,
+  EYE_SCRIPT_HASH,
   SIGNUP_SCRIPT,
   SIGNUP_SCRIPT_HASH,
   VERIFY_SCRIPT,
@@ -17,17 +19,21 @@ function sha256Base64(value: string): string {
 }
 
 describe("signup/verify script hashes and CSP", () => {
-  it("pins SIGNUP_SCRIPT_HASH and VERIFY_SCRIPT_HASH to the base64 SHA-256 of each exact script", () => {
+  it("pins SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH and EYE_SCRIPT_HASH to the base64 SHA-256 of each exact script", () => {
     expect(sha256Base64(SIGNUP_SCRIPT)).toBe(SIGNUP_SCRIPT_HASH);
     expect(sha256Base64(VERIFY_SCRIPT)).toBe(VERIFY_SCRIPT_HASH);
+    expect(sha256Base64(EYE_SCRIPT)).toBe(EYE_SCRIPT_HASH);
     expect(SIGNUP_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
     expect(VERIFY_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    expect(EYE_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
     expect(SIGNUP_SCRIPT_HASH).not.toBe(VERIFY_SCRIPT_HASH);
+    expect(EYE_SCRIPT_HASH).not.toBe(SIGNUP_SCRIPT_HASH);
+    expect(EYE_SCRIPT_HASH).not.toBe(VERIFY_SCRIPT_HASH);
   });
 
   it("each script is served with its own hash beside the shell hash (never unsafe-inline)", async () => {
     const { v50Csp, SHELL_SCRIPT_HASH } = await import("../shell/script-hash");
-    for (const hash of [SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH]) {
+    for (const hash of [SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH, EYE_SCRIPT_HASH]) {
       const csp = v50Csp([hash], { imgPublicMedia: true });
       expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${hash}'`);
       expect(csp.match(/sha256-/g)).toHaveLength(2);
@@ -61,10 +67,11 @@ describe("signup/verify script hygiene", () => {
     /`/,
   ];
 
-  it("both scripts contain no forbidden tokens (no HTML injection, storage, network, console)", () => {
+  it("all three scripts contain no forbidden tokens (no HTML injection, storage, network, console)", () => {
     for (const [name, script] of [
       ["SIGNUP_SCRIPT", SIGNUP_SCRIPT],
       ["VERIFY_SCRIPT", VERIFY_SCRIPT],
+      ["EYE_SCRIPT", EYE_SCRIPT],
     ] as const) {
       for (const pattern of forbidden) {
         expect(script, `${name} forbidden pattern ${pattern}`).not.toMatch(pattern);
@@ -81,10 +88,11 @@ describe("signup/verify script hygiene", () => {
     expect((VERIFY_SCRIPT.match(/clearInterval\(/g) ?? []).length).toBe(1);
   });
 
-  it("both are plain ES5-style scripts (no arrow functions, let/const, classes, optional chaining)", () => {
+  it("all three are plain ES5-style scripts (no arrow functions, let/const, classes, optional chaining)", () => {
     for (const [name, script] of [
       ["SIGNUP_SCRIPT", SIGNUP_SCRIPT],
       ["VERIFY_SCRIPT", VERIFY_SCRIPT],
+      ["EYE_SCRIPT", EYE_SCRIPT],
     ] as const) {
       expect(script, name).not.toMatch(/=>/);
       expect(script, name).not.toMatch(/\b(const|let)\s/);
@@ -96,6 +104,33 @@ describe("signup/verify script hygiene", () => {
   it("writes only through textContent (never HTML strings)", () => {
     expect(SIGNUP_SCRIPT).toContain("textContent");
     expect(VERIFY_SCRIPT).toContain("textContent");
+  });
+});
+
+describe("eye toggle (auth-mockup-v2) in SIGNUP_SCRIPT and EYE_SCRIPT", () => {
+  it("both wire [data-pw-toggle]: flip type, aria-label and data-shown — no innerHTML, no timers", () => {
+    for (const [name, script] of [
+      ["SIGNUP_SCRIPT", SIGNUP_SCRIPT],
+      ["EYE_SCRIPT", EYE_SCRIPT],
+    ] as const) {
+      expect(script, name).toContain('querySelectorAll("[data-pw-toggle]")');
+      expect(script, name).toContain('button.getAttribute("data-pw-toggle")');
+      expect(script, name).toContain('input.type = show ? "text" : "password"');
+      expect(script, name).toContain('button.setAttribute("data-shown", "true")');
+      expect(script, name).toContain('button.removeAttribute("data-shown")');
+      expect(script, name).toContain('button.setAttribute("aria-label", show ? "Hide password" : "Show password")');
+      expect(script, name).toContain('button.removeAttribute("hidden")');
+      expect(script, name).not.toContain("innerHTML");
+      expect(script, name).not.toContain("setTimeout");
+      expect(script, name).not.toContain("setInterval");
+    }
+  });
+
+  it("SIGNUP_SCRIPT still targets the signup form and carries no dialog/step logic", () => {
+    expect(SIGNUP_SCRIPT).toContain('document.querySelector("[data-signup-form]")');
+    expect(SIGNUP_SCRIPT).not.toContain("showModal");
+    expect(EYE_SCRIPT).toContain('document.querySelectorAll("[data-pw-toggle]")');
+    expect(EYE_SCRIPT).not.toContain("data-signup-form");
   });
 });
 
