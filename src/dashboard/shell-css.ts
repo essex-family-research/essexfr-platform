@@ -48,6 +48,17 @@ body {
 ::selection { background: var(--wine); color: #fff; }
 h1, h2, h3, h4, p, figure { margin: 0; }
 a { color: inherit; text-decoration: none; }
+/* Signed-in CONTENT pages (src/dashboard/content.ts) inject a document-wide
+   "a { text-decoration: underline }" AFTER this stylesheet so inline links in
+   prose keep the underline axe's link-in-text-block expects. The shell chrome
+   is not prose: these class selectors outrank that bare element rule
+   regardless of injection order, so nav/menu/brand links stay clean. */
+.dash-nav-link,
+.dash-menu-item,
+.dash-logo,
+.dash-avatar-btn,
+.dash-iconbtn,
+.skip-link { text-decoration: none; }
 img, svg { display: block; }
 button {
   background: none;
@@ -540,11 +551,18 @@ img.dash-avatar { object-fit: cover; }
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   transform: translateX(-100%);
   visibility: hidden;
-  transition: transform 0.3s ease, visibility 0.3s ease;
+  /* visibility flips INSTANTLY on open (delay 0 / duration 0): the shell
+     script focuses the close button synchronously in the same tick it adds
+     .is-open, and a visibility: hidden element cannot take focus — with a
+     0.3s visibility transition that focus() landed at progress 0 (= hidden)
+     and silently failed, leaving keyboard focus on the burger behind the
+     scrim. On close the flip is DELAYED 0.3s so the slide-out still renders. */
+  transition: transform 0.3s ease, visibility 0s 0.3s;
 }
 .dash-drawer.is-open {
   transform: translateX(0);
   visibility: visible;
+  transition: transform 0.3s ease, visibility 0s 0s;
 }
 .dash-drawer .dash-side-inner {
   height: auto;

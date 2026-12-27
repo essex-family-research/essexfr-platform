@@ -89,6 +89,18 @@ function noticeBanner(message: string): string {
   )}</p></div>`;
 }
 
+/**
+ * Mockup: EVERY section panel sits in the same white card (24px radius,
+ * p-6/sm:p-8, ring-1 ring-black/5, mt-4 under the pills) — `.pf-card .pf-panel`
+ * is exactly that card. The Profile panel already renders its own wrapper, so
+ * the C/D panels (photo/email/password/privacy/delete) are wrapped HERE at the
+ * composition level — the panel renderers keep their fragment markup and there
+ * is never a card inside a card.
+ */
+function wrapPanelCard(panelHtml: string): string {
+  return `<div class="pf-card pf-panel">\n${panelHtml}\n</div>`;
+}
+
 function panelFor(
   section: DashboardSection,
   snapshot: ProfileSnapshot,
@@ -97,21 +109,24 @@ function panelFor(
   const error = opts.error ?? null;
   switch (section) {
     case "photo":
-      return renderPhotoPanel(snapshot, { error });
+      return wrapPanelCard(renderPhotoPanel(snapshot, { error }));
     case "email":
-      return renderEmailPanel(snapshot, {
-        error,
-        pendingToken: opts.emailPending?.pendingToken ?? null,
-        pendingEmail: opts.emailPending?.emailNew ?? null,
-      });
+      return wrapPanelCard(
+        renderEmailPanel(snapshot, {
+          error,
+          pendingToken: opts.emailPending?.pendingToken ?? null,
+          pendingEmail: opts.emailPending?.emailNew ?? null,
+        }),
+      );
     case "password":
-      return renderPasswordPanel({ error });
+      return wrapPanelCard(renderPasswordPanel({ error }));
     case "privacy":
-      return renderPrivacyPanel(snapshot, { error });
+      return wrapPanelCard(renderPrivacyPanel(snapshot, { error }));
     case "delete":
-      return renderDeletePanel(snapshot, { error });
+      return wrapPanelCard(renderDeletePanel(snapshot, { error }));
     case "profile":
     default:
+      // renderProfilePanel already emits `<section class="pf-card pf-panel">`.
       return renderProfilePanel(snapshot, { error });
   }
 }

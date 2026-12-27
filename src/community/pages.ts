@@ -27,6 +27,13 @@ import { renderShellPage, type ShellOwner } from "../shell/shell";
 /** Page styles for /community: token-only, no colour literals, no borders. */
 export const COMMUNITY_CSS = `
 .community-hero-inner { max-width: 46rem; }
+/* Signed-in (dashboard shell): the hero, the search band and the result cards
+   must share ONE left axis in the main region beside the sidebar. The guest
+   46rem centre cap re-centres the narrower hero box, pushing it ~(wrap-46rem)/2
+   to the RIGHT of the .wrap the search/cards use — a big dead gap left of the
+   hero. In the shell the hero box IS the shared .wrap; guest pages keep the
+   centred 46rem cap (this selector only matches inside .dash-main). */
+.dash-main .community-hero-inner { max-width: none; }
 .community-live-list {
   list-style: none;
   margin: 0;
