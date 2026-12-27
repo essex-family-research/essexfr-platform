@@ -1156,6 +1156,23 @@ body.auth-shell .app-main > main {
   .auth-submit {
     padding: 1px 4px;
   }
+  /* Keep the primary label on one line when it shares the row with the
+     Resend-code button at 360-390 px (QA Q1): a compact resend pill and a
+     narrower arrow cell leave room for "Continue" without wrapping. */
+  .auth-submit-label {
+    white-space: nowrap;
+  }
+  .auth-verify[data-enhanced="true"] .auth-actions .auth-back {
+    padding: 6px 10px;
+    font-size: 0.875rem;
+  }
+  .auth-verify[data-enhanced="true"] .auth-actions .auth-submit {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+  }
+  .auth-verify[data-enhanced="true"] .auth-actions .auth-submit-arrow {
+    width: 36px;
+    height: 36px;
+  }
   .auth-link {
     font-size: 1rem;
   }
