@@ -14,13 +14,14 @@ const feedOwner = renderCommunityPage({ owner: { displayName: "Owner Example" } 
 const notFound = renderCommunityNotFoundPage();
 
 /** UI strings for destinations that must not exist yet (hidden slots/routes). */
+// Settings is a LIVE slot now (/wall/profile, profile-settings-complete) and
+// is no longer part of the hidden-label boundary.
 const HIDDEN_SLOT_LABELS = [
   "Find partners",
   "Research rooms",
   "Bookmarks",
   "Notes",
   "Activity",
-  "Settings",
 ];
 
 /** Mockup-only words that must never appear on the V50-01 rollback surface. */

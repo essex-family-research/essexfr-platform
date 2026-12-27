@@ -20,6 +20,9 @@ export interface BackendCallOptions {
   request?: Request;
   cookie?: string | null;
   json?: unknown;
+  /** Raw (non-JSON) body — avatar upload bytes with an explicit content type. */
+  rawBody?: Uint8Array;
+  contentType?: string;
   /** Origin the browser sent; Better Auth checks it against the trusted origin. */
   origin?: string | null;
   /** Service-token bearer forwarded only for the public submission endpoint. */
@@ -54,10 +57,13 @@ export async function callBackend(
   const origin = options.origin ?? options.request?.headers.get("origin") ?? null;
   if (origin && !options.authorization) headers.set("origin", origin);
   if (options.authorization) headers.set("authorization", options.authorization);
-  let body: string | undefined;
+  let body: string | Uint8Array | undefined;
   if (options.json !== undefined) {
     headers.set("content-type", "application/json");
     body = JSON.stringify(options.json);
+  } else if (options.rawBody !== undefined) {
+    headers.set("content-type", options.contentType ?? "application/octet-stream");
+    body = options.rawBody;
   }
   return env.EDITORIAL_STUDIO.fetch(
     new Request(`https://editorial-studio.internal${options.path}`, {
@@ -301,6 +307,10 @@ export async function verifySignup(
     code: string;
     termsAccepted: true;
     pendingToken: string;
+    /** Step-2 contact fields (already validated by the platform) — the
+     *  studio stores them privately with the new account (0020). */
+    phone: string;
+    address: string;
   },
 ): Promise<Response> {
   return callBackend(env, {
@@ -313,6 +323,8 @@ export async function verifySignup(
       code: input.code,
       termsAccepted: true,
       pendingToken: input.pendingToken,
+      phone: input.phone,
+      address: input.address,
     },
   });
 }
@@ -505,5 +517,226 @@ export async function proxySubmission(
     request,
     authorization,
     json: body,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Profile / Settings API (profile-settings-complete). Every call is made with
+// the browser's session cookie through the binding; the studio answers fixed
+// codes only. The browser never talks to the backend directly.
+// ---------------------------------------------------------------------------
+
+export interface ProfileData {
+  displayName: string;
+  username: string | null;
+  email: string;
+  phone: string | null;
+  address: string | null;
+  biography: string | null;
+  hasAvatar: boolean;
+  avatarUrl: string | null;
+  discoverable: boolean;
+  role: "OWNER" | "MEMBER";
+  deletionRequestedAt: string | null;
+  deletionDueAt: string | null;
+}
+
+export type ProfileFetch =
+  | { kind: "ok"; profile: ProfileData }
+  | { kind: "anonymous" }
+  | { kind: "forbidden" }
+  | { kind: "unavailable" };
+
+/** GET /api/wall/profile — the signed-in account's own snapshot. */
+export async function fetchProfile(env: Env, request: Request): Promise<ProfileFetch> {
+  if (!backendConfigured(env)) return { kind: "unavailable" };
+  try {
+    const response = await callBackend(env, { path: "/api/wall/profile", request });
+    if (response.status === 401) return { kind: "anonymous" };
+    if (response.status === 403) return { kind: "forbidden" };
+    if (response.status !== 200) return { kind: "unavailable" };
+    const body = (await response.json()) as Partial<ProfileData>;
+    if (
+      typeof body.displayName !== "string" ||
+      typeof body.email !== "string" ||
+      typeof body.discoverable !== "boolean" ||
+      (body.role !== "OWNER" && body.role !== "MEMBER")
+    ) {
+      return { kind: "unavailable" };
+    }
+    return {
+      kind: "ok",
+      profile: {
+        displayName: body.displayName,
+        username: typeof body.username === "string" ? body.username : null,
+        email: body.email,
+        phone: typeof body.phone === "string" && body.phone !== "" ? body.phone : null,
+        address: typeof body.address === "string" && body.address !== "" ? body.address : null,
+        biography: typeof body.biography === "string" && body.biography !== "" ? body.biography : null,
+        hasAvatar: body.hasAvatar === true,
+        avatarUrl: typeof body.avatarUrl === "string" ? body.avatarUrl : null,
+        discoverable: body.discoverable,
+        role: body.role,
+        deletionRequestedAt:
+          typeof body.deletionRequestedAt === "string" ? body.deletionRequestedAt : null,
+        deletionDueAt: typeof body.deletionDueAt === "string" ? body.deletionDueAt : null,
+      },
+    };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
+export interface ProfileUpdateFields {
+  displayName: string;
+  username: string;
+  phone: string;
+  address: string;
+  biography: string;
+}
+
+export async function postProfile(
+  env: Env,
+  request: Request,
+  fields: ProfileUpdateFields,
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile",
+    request,
+    origin: new URL(request.url).origin,
+    json: fields,
+  });
+}
+
+/** POST /api/wall/profile/avatar — already-converted WebP bytes. */
+export async function postAvatar(
+  env: Env,
+  request: Request,
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/avatar",
+    request,
+    rawBody: bytes,
+    contentType,
+  });
+}
+
+export async function deleteAvatar(env: Env, request: Request): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/avatar/delete",
+    request,
+    origin: new URL(request.url).origin,
+    json: {},
+  });
+}
+
+/** GET /api/wall/profile/avatar?authorId= — bytes or a fixed failure. */
+export async function fetchAvatar(
+  env: Env,
+  request: Request,
+  authorId: string,
+): Promise<Response> {
+  return callBackend(env, {
+    path: `/api/wall/profile/avatar?authorId=${encodeURIComponent(authorId)}`,
+    request,
+  });
+}
+
+export async function postPrivacy(
+  env: Env,
+  request: Request,
+  discoverable: boolean,
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/privacy",
+    request,
+    origin: new URL(request.url).origin,
+    json: { discoverable },
+  });
+}
+
+export async function postPasswordChange(
+  env: Env,
+  request: Request,
+  input: { currentPassword: string; newPassword: string; revokeOtherSessions: boolean },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/password",
+    request,
+    origin: new URL(request.url).origin,
+    json: input,
+  });
+}
+
+export async function postEmailChangeStart(
+  env: Env,
+  request: Request,
+  input: { password: string; emailNew: string },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/email/start",
+    request,
+    origin: new URL(request.url).origin,
+    json: input,
+  });
+}
+
+export async function postEmailChangeResend(
+  env: Env,
+  request: Request,
+  input: { password: string; emailNew: string; pendingToken?: string },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/email/resend",
+    request,
+    origin: new URL(request.url).origin,
+    json: input,
+  });
+}
+
+export async function postEmailChangeVerify(
+  env: Env,
+  request: Request,
+  input: { emailNew: string; code: string; pendingToken: string },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/email/verify",
+    request,
+    origin: new URL(request.url).origin,
+    json: input,
+  });
+}
+
+export async function postDeletionRequest(
+  env: Env,
+  request: Request,
+  input: { password: string; confirm: string },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/delete",
+    request,
+    origin: new URL(request.url).origin,
+    json: input,
+  });
+}
+
+export async function postDeletionCancel(env: Env, request: Request): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/delete/cancel",
+    request,
+    origin: new URL(request.url).origin,
+    json: {},
   });
 }

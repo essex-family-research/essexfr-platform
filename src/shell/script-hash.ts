@@ -28,16 +28,20 @@ export function cspHeader(hash: string): string {
 /** Same header as cspHeader but with several script hashes in `script-src`. */
 export function cspHeaderHashes(
   hashes: string[],
-  options: { connectSelf?: boolean; imgPublicMedia?: boolean } = {},
+  options: { connectSelf?: boolean; imgPublicMedia?: boolean; imgData?: boolean } = {},
 ): string {
   const sources = hashes.map((hash) => `'sha256-${hash}'`).join(" ");
   // Auth pages (sign-in / sign-up / forgot) show left-panel photos that are
   // existing EssexFR public-media objects (custom domain public-media.essexfr.org);
+  // /wall/profile additionally allows `data:` images for the avatar preview
+  // (a data URL of the member's own local file — no remote image source);
   // every other page keeps `img-src 'self'` byte-identical to V50-01/V50-02.
   const imgSrc =
     options.imgPublicMedia === true
       ? "img-src 'self' https://public-media.essexfr.org"
-      : "img-src 'self'";
+      : options.imgData === true
+        ? "img-src 'self' data:"
+        : "img-src 'self'";
   return (
     "default-src 'none'; style-src 'unsafe-inline'; script-src " +
     sources +
@@ -56,7 +60,7 @@ export function cspHeaderHashes(
  */
 export function v50Csp(
   extraHashes: string[] = [],
-  options: { connectSelf?: boolean; imgPublicMedia?: boolean } = {},
+  options: { connectSelf?: boolean; imgPublicMedia?: boolean; imgData?: boolean } = {},
 ): string {
   return cspHeaderHashes([SHELL_SCRIPT_HASH, ...extraHashes], options);
 }

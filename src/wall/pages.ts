@@ -73,6 +73,16 @@ const WALL_CSS = `
 .wall-narrow { max-width: 640px; }
 `;
 
+/**
+ * v50-only additions to the wall profile card (Profile & settings entry +
+ * photo avatar). Kept OUT of WALL_CSS because legacy (V50_SHELL=off) output
+ * must stay byte-identical to the Phase 1 golden fixtures.
+ */
+const WALL_PROFILE_CSS = `
+.wall-profile-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.wall-avatar--photo { object-fit: cover; background: var(--colors-tile); }
+`;
+
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: "Draft",
   PENDING_REVIEW: "Pending review",
@@ -107,6 +117,36 @@ interface WallDocumentOptions {
  *   (app context) and profile chip come from the shell.
  * Existing callers pass no extraCss, so their output stays byte-identical.
  */
+/** Shell owner view: display name plus the same-origin avatar URL if any. */
+export function shellOwnerOf(owner: WallOwnerSummary): ShellOwner {
+  return {
+    displayName: owner.displayName,
+    avatarUrl: owner.hasAvatar ? `/wall/avatar/${owner.authorId}` : null,
+  };
+}
+
+/** Round avatar (photo or friendly initials fallback) for the wall profile card. */
+const LOGOUT_FORM_V50 = `<form class="wall-logout" method="post" action="/wall/logout">
+        <button class="btn btn--secondary" type="submit">Log out</button>
+      </form>`;
+
+/** v50 only: the Profile & settings entry beside Log out (legacy keeps Phase 1). */
+const PROFILE_ACTIONS_V50 = `<div class="wall-profile-actions">
+        <a class="btn btn--secondary" href="/wall/profile">Profile &amp; settings</a>
+        ${LOGOUT_FORM_V50}
+      </div>`;
+
+function wallAvatar(owner: WallOwnerSummary): string {
+  if (owner.hasAvatar) {
+    return `<img class="wall-avatar wall-avatar--photo" src="/wall/avatar/${escapeAttr(
+      owner.authorId,
+    )}" alt="" width="64" height="64">`;
+  }
+  return `<div class="wall-avatar" role="img" aria-label="Placeholder avatar for ${escapeAttr(
+    owner.displayName,
+  )}">${escapeHtml(initials(owner.displayName))}</div>`;
+}
+
 function renderWallDocument(options: WallDocumentOptions): string {
   const extraCss = options.extraCss ? `\n${options.extraCss}` : "";
   if (options.mode === "legacy") {
@@ -125,7 +165,7 @@ function renderWallDocument(options: WallDocumentOptions): string {
     currentPath: options.currentPath,
     owner: options.owner ?? null,
     main: options.main,
-    extraCss: `${WALL_CSS}${extraCss}`,
+    extraCss: `${WALL_CSS}${WALL_PROFILE_CSS}${extraCss}`,
   });
 }
 
@@ -151,9 +191,11 @@ function formatDate(iso: string | null): string {
 }
 
 function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "O";
-  const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+  // Letters only: words starting with a digit never contribute an initial
+  // (same rule as shell monogram()).
+  const words = name.trim().split(/\s+/).filter((word) => /^\p{L}/u.test(word));
+  const first = words[0]?.[0] ?? "O";
+  const last = words.length > 1 ? words[words.length - 1][0] : "";
   return `${first}${last}`.toUpperCase().slice(0, 2);
 }
 
@@ -328,23 +370,21 @@ export function renderWallPage(
       title: "Personal research wall",
       mode,
       context: "app",
-      owner,
+      owner: shellOwnerOf(owner),
       currentPath: "/wall",
       main: `<section class="page-section section--bg wall-hero">
   <div class="wrap">
     <p class="kicker">Personal research wall</p>
     <h1>Welcome back, ${escapeHtml(owner.displayName)}</h1>
     <div class="wall-profile">
-      <div class="wall-avatar" role="img" aria-label="Placeholder avatar for ${escapeAttr(owner.displayName)}">${escapeHtml(initials(owner.displayName))}</div>
+      ${wallAvatar(owner)}
       <div class="wall-profile-body">
         <p class="wall-profile-name">${escapeHtml(owner.displayName)}</p>
-        <p class="wall-profile-role">Owner · placeholder avatar</p>
+        <p class="wall-profile-role">${owner.hasAvatar ? "Owner" : "Owner · placeholder avatar"}</p>
         ${biography}
         ${owner.hasAvatar ? "" : '<p class="wall-placeholder-note">No profile photo yet.</p>'}
       </div>
-      <form class="wall-logout" method="post" action="/wall/logout">
-        <button class="btn btn--secondary" type="submit">Log out</button>
-      </form>
+      ${mode === "v50" ? PROFILE_ACTIONS_V50 : LOGOUT_FORM_V50}
     </div>
   </div>
 </section>
@@ -570,7 +610,7 @@ export function renderWallDashboardPage(
       title: "My research",
       mode,
       context: "app",
-      owner,
+      owner: shellOwnerOf(owner),
       currentPath: "/wall",
       extraCss: WALL_DASHBOARD_CSS,
       main: `<section class="page-section section--surface wall-hero">
@@ -578,16 +618,14 @@ export function renderWallDashboardPage(
     <h1>My research</h1>
     <p class="hero-sub">Welcome back, ${escapeHtml(owner.displayName)}. Manage your research, drafts and documents in one place.</p>
     <div class="wall-profile">
-      <div class="wall-avatar" role="img" aria-label="Placeholder avatar for ${escapeAttr(owner.displayName)}">${escapeHtml(initials(owner.displayName))}</div>
+      ${wallAvatar(owner)}
       <div class="wall-profile-body">
         <p class="wall-profile-name">${escapeHtml(owner.displayName)}</p>
-        <p class="wall-profile-role">Owner · placeholder avatar</p>
+        <p class="wall-profile-role">${owner.hasAvatar ? "Owner" : "Owner · placeholder avatar"}</p>
         ${biography}
         ${owner.hasAvatar ? "" : '<p class="wall-placeholder-note">No profile photo yet.</p>'}
       </div>
-      <form class="wall-logout" method="post" action="/wall/logout">
-        <button class="btn btn--secondary" type="submit">Log out</button>
-      </form>
+      ${mode === "v50" ? PROFILE_ACTIONS_V50 : LOGOUT_FORM_V50}
     </div>
   </div>
 </section>
@@ -622,21 +660,23 @@ export function renderMemberHomePage(member: { displayName: string }, mode: Shel
   <div class="wrap wall-narrow">
     <p class="kicker">Member account</p>
     <h1>Your member account is ready, ${name}.</h1>
-    <p class="section-intro" role="status">You are signed in to Essex Family Research as a member. No account settings are available yet.</p>
+    <p class="section-intro" role="status">You are signed in to Essex Family Research as a member. Your account details live in Profile &amp; settings.</p>
     <div class="wall-panel">
       <h2>Available now</h2>
       <ul>
         <li>Your email address is verified.</li>
+        <li>Update your name, username, photo, password and privacy in <a href="/wall/profile">Profile &amp; settings</a>.</li>
+        <li>Your phone number and address are stored privately and never shown publicly.</li>
         <li>Browse public research discovery on <a href="/community">Community</a>.</li>
         <li>Sign out at any time with the button below.</li>
       </ul>
       <h2>Not available yet</h2>
       <ul>
-        <li>Member profile, settings and the partner directory are coming in a later update.</li>
-        <li>Your phone number and address are not stored yet; they will be part of member profiles in a later update.</li>
+        <li>The partner directory is coming in a later update.</li>
         <li>Your own research wall is not part of a member account; the personal research wall is for the site owner.</li>
       </ul>
       <div class="wall-actions-row">
+        <a class="btn btn--primary" href="/wall/profile">Profile &amp; settings</a>
         <form class="wall-logout" method="post" action="/wall/logout">
           <button class="btn btn--secondary" type="submit">Sign out</button>
         </form>

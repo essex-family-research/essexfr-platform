@@ -210,6 +210,7 @@ describe("allowlists", () => {
       "/wall/login",
       "/wall/signup",
       "/wall/import",
+      "/wall/profile",
       "/blog",
       "/",
     ]);
@@ -231,6 +232,7 @@ describe("sidebar slots", () => {
       ["discover", "/community"],
       ["my-research", "/wall"],
       ["editor", "/wall/articles/new"],
+      ["settings", "/wall/profile"],
     ]);
   });
 
@@ -241,7 +243,6 @@ describe("sidebar slots", () => {
       bookmarks: "V50-08/11",
       notes: "V50-11",
       activity: "V50-11",
-      settings: "V50-03",
     };
     const hidden = SIDEBAR_SLOTS.filter((slot) => !slot.available);
     expect(hidden.map((slot) => slot.id).sort()).toEqual(Object.keys(expected).sort());
@@ -371,6 +372,13 @@ describe("monogram", () => {
   it("empty or blank falls back to O", () => {
     expect(monogram("")).toBe("O");
     expect(monogram("   ")).toBe("O");
+  });
+
+  it("letters only: digit words never become initials (polish round)", () => {
+    expect(monogram("Michael Bui")).toBe("MB");
+    expect(monogram("Synthetic Shot Member 40bff56f")).toBe("SM");
+    expect(monogram("Ada 42")).toBe("A");
+    expect(monogram("40bff56f")).toBe("O");
   });
 });
 

@@ -122,8 +122,10 @@ export const SIGNUP_CODE_REJECTED_ERROR =
   "That code was not accepted. Check the 6 digits or request a new code. Codes expire 10 minutes after they are sent.";
 export const SIGNUP_VERIFY_FIELDS_ERROR =
   "Enter the 6-digit code, your phone number and your address, then try again.";
-/** Truthful hint: Phone number and Address are validated only, never stored. */
-export const SIGNUP_PHONE_ADDRESS_HINT = "Phone number and address are not saved yet.";
+/** Truthful hint: Phone number and Address are stored PRIVATELY with the
+ *  account (0020 profile-settings-complete) and never shown publicly. */
+export const SIGNUP_PHONE_ADDRESS_HINT =
+  "Your phone and address are saved privately with your account — never shown publicly.";
 export const SIGNUP_PHONE_ERROR = "Enter a valid phone number.";
 export const SIGNUP_ADDRESS_ERROR = "Enter your address.";
 export const SIGNUP_TERMS_ERROR =

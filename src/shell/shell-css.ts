@@ -115,6 +115,26 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   padding-top: 16px;
 }
 
+/* Signed-in profile chip -> Profile & settings (the avatar menu entry). */
+a.sidebar-profile--link {
+  text-decoration: none;
+  color: inherit;
+  border-radius: var(--radius-control);
+  padding: 8px;
+  margin: 0 -8px;
+  transition: background-color var(--motion-durations-fast) var(--motion-easing-standard), transform var(--motion-durations-fast) var(--motion-easing-standard);
+}
+
+a.sidebar-profile--link:hover {
+  background: var(--colors-tile);
+  transform: translateY(-1px);
+}
+
+.profile-monogram--photo {
+  object-fit: cover;
+  background: var(--colors-tile);
+}
+
 .profile-monogram {
   flex: none;
   display: inline-flex;
@@ -136,7 +156,9 @@ export const SHELL_CSS = `[hidden] { display: none !important; }
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--colors-ink);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar-signin {
@@ -477,7 +499,7 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 90;
   display: flex;
   flex-direction: column;

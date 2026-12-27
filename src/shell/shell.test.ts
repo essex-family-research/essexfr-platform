@@ -172,7 +172,6 @@ describe("app page with an owner", () => {
       "Bookmarks",
       "Notes",
       "Activity",
-      "Settings",
       "My space",
     ]) {
       expect(html, `hidden label ${label}`).not.toContain(label);
