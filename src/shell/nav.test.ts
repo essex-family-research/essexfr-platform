@@ -373,6 +373,13 @@ describe("monogram", () => {
     expect(monogram("")).toBe("O");
     expect(monogram("   ")).toBe("O");
   });
+
+  it("letters only: digit words never become initials (polish round)", () => {
+    expect(monogram("Michael Bui")).toBe("MB");
+    expect(monogram("Synthetic Shot Member 40bff56f")).toBe("SM");
+    expect(monogram("Ada 42")).toBe("A");
+    expect(monogram("40bff56f")).toBe("O");
+  });
 });
 
 describe("nav data hygiene", () => {

@@ -191,9 +191,11 @@ function formatDate(iso: string | null): string {
 }
 
 function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "O";
-  const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+  // Letters only: words starting with a digit never contribute an initial
+  // (same rule as shell monogram()).
+  const words = name.trim().split(/\s+/).filter((word) => /^\p{L}/u.test(word));
+  const first = words[0]?.[0] ?? "O";
+  const last = words.length > 1 ? words[words.length - 1][0] : "";
   return `${first}${last}`.toUpperCase().slice(0, 2);
 }
 

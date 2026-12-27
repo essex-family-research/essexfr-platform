@@ -146,6 +146,17 @@ export const PROFILE_CSS = `
 .pf-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 4px; }
 .pf-actions .btn { min-height: 48px; }
 .pf-btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.pf-btn-row .btn { gap: 8px; }
+.pf-check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 1.0625rem; color: var(--colors-ink); cursor: pointer; }
+.pf-check input { flex: none; width: 22px; height: 22px; margin: 0; cursor: pointer; }
+.pf-form input[type="checkbox"] { accent-color: var(--colors-accent); }
+.pf-switch { position: relative; display: flex; gap: 12px; align-items: center; min-height: 44px; font-size: 1.0625rem; color: var(--colors-ink); cursor: pointer; }
+.pf-switch input { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 48px; height: 28px; margin: 0; opacity: 0; z-index: 1; cursor: pointer; }
+.pf-switch-track { flex: none; position: relative; width: 48px; height: 28px; border-radius: var(--radius-pill); background: var(--colors-tile); transition: background-color var(--motion-durations-fast) var(--motion-easing-standard); }
+.pf-switch-thumb { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: var(--radius-pill); background: var(--colors-surface); box-shadow: var(--shadows-card); transition: transform var(--motion-durations-fast) var(--motion-easing-standard); }
+.pf-switch input:checked + .pf-switch-track { background: var(--colors-accent); }
+.pf-switch input:checked + .pf-switch-track .pf-switch-thumb { transform: translateX(20px); }
+.pf-switch input:focus-visible + .pf-switch-track { outline: 2px solid var(--colors-accent); outline-offset: 2px; }
 .pf-input-wrap { position: relative; display: flex; align-items: center; }
 .pf-input-wrap input { padding-right: 56px; }
 .pf-eye { position: absolute; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--colors-gray); cursor: pointer; transition: color var(--motion-durations-fast) var(--motion-easing-standard); }
@@ -172,7 +183,7 @@ export const PROFILE_CSS = `
 .pf-danger { background: var(--colors-tile); border-radius: var(--radius-card); padding: clamp(20px, 4vw, 30px); scroll-margin-top: 24px; }
 .pf-danger h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: clamp(1.3rem, 2.4vw, 1.6rem); color: var(--colors-accent); }
 .pf-danger .pf-lede { margin: 0 0 18px; color: var(--colors-ink); font-size: 1.0625rem; line-height: 1.6; max-width: 66ch; }
-.pf-danger ul.pf-consequences { margin: 0 0 20px; padding-left: 22px; display: grid; gap: 8px; color: var(--colors-ink); font-size: 1.0625rem; line-height: 1.55; }
+.pf-danger ul.pf-consequences { margin: 0 0 20px; padding-left: 22px; display: grid; gap: 8px; max-width: 560px; color: var(--colors-ink); font-size: 1.0625rem; line-height: 1.55; }
 .pf-danger-card { background: var(--colors-surface); border-radius: var(--radius-control); padding: 20px; display: grid; gap: 16px; max-width: 560px; box-shadow: var(--shadows-card); }
 .pf-banner { display: flex; gap: 10px; align-items: flex-start; background: var(--colors-tile); color: var(--colors-ink); border-radius: var(--radius-control); padding: 14px 18px; margin: 0 0 22px; font-size: 1.0625rem; line-height: 1.5; }
 .pf-banner svg { flex: none; color: var(--colors-accent); margin-top: 2px; }
@@ -182,6 +193,12 @@ export const PROFILE_CSS = `
 .pf-delete-status { font-weight: 600; color: var(--colors-accent); }
 @media (min-width: 720px) {
   .pf-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+}
+/* Desktop polish: one calm centred content column (mobile/tablet keep the
+   full-width layout), and the H1 scaled down ~24% against the cards. */
+@media (min-width: 1024px) {
+  .pf-hero .wrap { max-width: 800px; }
+  .pf-hero h1 { font-size: calc(var(--type-h1) * 0.76); }
 }
 `;
 
@@ -432,7 +449,7 @@ function banner(kind: "notice" | "error", title: string, body: string): string {
   const icon = isNotice ? "" : ALERT_SVG;
   return `<div class="pf-banner" role="${isNotice ? "status" : "alert"}"${
     isNotice ? " data-notice-banner" : ""
-  }${icon}> <p style="margin:0;"><strong>${escapeHtml(title)}</strong> ${escapeHtml(body)}</p></div>`;
+  }>${icon} <p style="margin:0;"><strong>${escapeHtml(title)}</strong> ${escapeHtml(body)}</p></div>`;
 }
 
 function avatarSection(profile: ProfileData, ownerName: string): string {
@@ -574,9 +591,9 @@ export function renderProfilePage(profileIn: ProfileData, options: ProfilePageOp
         ${passwordField({ id: "pf-current-password", name: "currentPassword", label: "Current password", autocomplete: "current-password" })}
         ${passwordField({ id: "pf-new-password", name: "newPassword", label: "New password", autocomplete: "new-password", withMeter: true })}
         ${passwordField({ id: "pf-confirm-password", name: "passwordConfirm", label: "Confirm new password", autocomplete: "new-password" })}
-        <label class="pf-hint" style="display:flex; gap:10px; align-items:center; font-size:1.0625rem; color: var(--colors-ink);">
-          <input type="checkbox" name="revokeOtherSessions" value="on" checked style="width:22px; height:22px; min-height:0;">
-          Sign out this password on all other devices
+        <label class="pf-check">
+          <input type="checkbox" name="revokeOtherSessions" value="on" checked>
+          Sign out all other devices
         </label>
         <div class="pf-actions"><button class="btn btn--primary" type="submit">Change password</button></div>
       </form>
@@ -590,9 +607,10 @@ export function renderProfilePage(profileIn: ProfileData, options: ProfilePageOp
           <span aria-hidden="true">${SHIELD_SVG}</span>
           <span><strong>Make my profile discoverable</strong><br>Off (recommended): your profile stays out of public pages and search — only you can see these details. On: your name and photo may appear on public pages that introduce researchers.</span>
         </div>
-        <label class="pf-hint" style="display:flex; gap:10px; align-items:center; font-size:1.0625rem; color: var(--colors-ink);">
-          <input type="checkbox" name="discoverable" value="on" style="width:22px; height:22px; min-height:0;"${profile.discoverable ? " checked" : ""}>
-          Show my profile on public pages (discoverable)
+        <label class="pf-switch">
+          <input type="checkbox" name="discoverable" value="on"${profile.discoverable ? " checked" : ""}>
+          <span class="pf-switch-track" aria-hidden="true"><span class="pf-switch-thumb"></span></span>
+          <span>Show my profile on public pages (discoverable)</span>
         </label>
         <div class="pf-actions"><button class="btn btn--primary" type="submit">Save privacy choice</button></div>
       </form>

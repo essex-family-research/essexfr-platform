@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
-import { PROFILE_SCRIPT, PROFILE_SCRIPT_HASH } from "./profile-pages";
+import { PROFILE_CSS, PROFILE_SCRIPT, PROFILE_SCRIPT_HASH } from "./profile-pages";
 import type { ProfileData } from "./backend";
 
 const ORIGIN = "https://preview.example";
@@ -210,6 +210,37 @@ describe("GET /wall/profile — render", () => {
     expect(body).toContain('name="discoverable"');
     // discoverable default OFF: the checkbox must NOT be checked
     expect(body).not.toMatch(/name="discoverable"[^>]*checked/);
+  });
+
+  it("error banner keeps its alert icon inside the element (no stray glyph)", async () => {
+    const { env } = makeEnv(() => profileOk());
+    const response = await get(env, "/wall/profile?error=invalid-input");
+    const body = await response.text();
+    // The icon must follow the opening `>` — never sit inside the tag, where
+    // the leftover `>` rendered as a visible ">" before the title.
+    expect(body).toMatch(/<div class="pf-banner" role="alert"><svg/);
+    expect(body).not.toContain('role="alert"<svg');
+    expect(body).toContain("That didn’t work.");
+  });
+
+  it("privacy is a switch and the sign-out checkbox uses the fixed copy", async () => {
+    const { body } = await render();
+    expect(body).toContain('class="pf-switch"');
+    expect(body).toContain('class="pf-switch-track"');
+    expect(body).toContain("Sign out all other devices");
+    expect(body).not.toContain("Sign out this password on all other devices");
+  });
+
+  it("polish round CSS: centred desktop column, smaller H1, burgundy checkboxes", () => {
+    expect(PROFILE_CSS).toMatch(
+      /@media \(min-width: 1024px\)[\s\S]*?\.pf-hero \.wrap \{ max-width: 800px; \}/,
+    );
+    expect(PROFILE_CSS).toContain(".pf-hero h1 { font-size: calc(var(--type-h1) * 0.76); }");
+    expect(PROFILE_CSS).toContain('.pf-form input[type="checkbox"] { accent-color: var(--colors-accent); }');
+    expect(PROFILE_CSS).toContain(".pf-btn-row .btn { gap: 8px; }");
+    expect(PROFILE_CSS).toMatch(/ul\.pf-consequences \{[^}]*max-width: 560px/);
+    // Keep the design rules: tokens only, no divider lines.
+    expect(PROFILE_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
   it("renders the deletion pending state when a grace window is open", async () => {

@@ -156,7 +156,9 @@ a.sidebar-profile--link:hover {
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--colors-ink);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar-signin {
@@ -497,7 +499,7 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 90;
   display: flex;
   flex-direction: column;

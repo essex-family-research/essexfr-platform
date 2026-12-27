@@ -226,6 +226,18 @@ describe("SHELL_CSS required selectors", () => {
     expect(SHELL_CSS).toMatch(/\.toast-region\s*\{[^}]*z-index: 90/);
   });
 
+  it("anchors the toast at the bottom above the mobile safe area", () => {
+    expect(SHELL_CSS).toMatch(
+      /\.toast-region\s*\{[^}]*bottom: calc\(16px \+ env\(safe-area-inset-bottom, 0px\)\)/,
+    );
+  });
+
+  it("truncates the sidebar profile name to one ellipsised line (polish round)", () => {
+    expect(SHELL_CSS).toMatch(/\.profile-name\s*\{[^}]*white-space: nowrap/);
+    expect(SHELL_CSS).toMatch(/\.profile-name\s*\{[^}]*text-overflow: ellipsis/);
+    expect(SHELL_CSS).not.toMatch(/\.profile-name\s*\{[^}]*overflow-wrap: anywhere/);
+  });
+
   it("keeps the burger 44x44 with both icons toggled by aria-expanded", () => {
     expect(SHELL_CSS).toMatch(/\.burger\s*\{[^}]*width: 44px/);
     expect(SHELL_CSS).toMatch(/\.burger\s*\{[^}]*height: 44px/);

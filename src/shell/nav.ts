@@ -290,10 +290,14 @@ export function mobileMenuDestinations(): readonly NavLink[] {
   return out;
 }
 
-/** Same as wall initials(): first + last word initials, uppercase, max 2, fallback "O". */
+/**
+ * Same as wall initials(): first + last word that STARTS WITH A LETTER
+ * (digits never become initials — "Synthetic Shot Member 40bff56f" → "SM",
+ * never "S4"), uppercase, max 2, fallback "O".
+ */
 export function monogram(displayName: string): string {
-  const parts = displayName.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "O";
-  const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+  const words = displayName.trim().split(/\s+/).filter((word) => /^\p{L}/u.test(word));
+  const first = words[0]?.[0] ?? "O";
+  const last = words.length > 1 ? words[words.length - 1][0] : "";
   return `${first}${last}`.toUpperCase().slice(0, 2);
 }
