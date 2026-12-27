@@ -1,15 +1,20 @@
-// /wall/profile route wiring (profile-settings-complete): session gate,
-// same-origin POSTs, server-side validation before any backend call, PRG
-// notices, fixed error copy, avatar upload gate (WebP + magic bytes), the
-// profile CSP (shell hash + PROFILE_SCRIPT_HASH + `img-src 'self' data:`),
-// the avatar proxy, and the v50-only rollback (legacy = Phase 1 JSON 404).
+// /wall/profile route wiring (dashboard shell): session gate, same-origin
+// POSTs, server-side validation before any backend call, PRG notices carrying
+// ?section=, fixed error copy, avatar upload gate (WebP + magic bytes), the
+// profile CSP (shell hash + DASHBOARD hash + combined panel hash +
+// `img-src 'self' data:`), the avatar proxy, and the v50-only rollback
+// (legacy = Phase 1 JSON 404).
 
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
-import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
-import { PROFILE_CSS, PROFILE_SCRIPT, PROFILE_SCRIPT_HASH } from "./profile-pages";
+import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
+import {
+  PROFILE_PAGE_EXTRA_HASH,
+  PROFILE_PAGE_EXTRA_SCRIPT,
+} from "../dashboard/profile-page";
+import { PROFILE_CSS } from "./profile-pages";
 import type { ProfileData } from "./backend";
 
 const ORIGIN = "https://preview.example";
@@ -187,28 +192,34 @@ describe("GET /wall/profile — render", () => {
     return { response, body: await response.text() };
   };
 
+  const renderAt = async (path: string, overrides: Partial<ProfileData> = {}) => {
+    const { env } = makeEnv(() => profileOk(overrides));
+    const response = await get(env, path);
+    return { response, body: await response.text() };
+  };
+
   it("200 with private headers and the exact profile CSP", async () => {
     const { response, body } = await render();
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("vary")).toBe("Cookie");
     const csp = response.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain(`'sha256-${SHELL_SCRIPT_HASH}'`);
-    expect(csp).toContain(`'sha256-${PROFILE_SCRIPT_HASH}'`);
+    // The dashboard page runs the shell script + the combined panel script.
+    expect(csp).toContain(`'sha256-${DASHBOARD_SCRIPT_HASH}'`);
+    expect(csp).toContain(`'sha256-${PROFILE_PAGE_EXTRA_HASH}'`);
     expect(csp).toContain("img-src 'self' data:");
     // style-src keeps the design system's inline styles; scripts must not.
     expect(csp.split("script-src")[1] ?? "").not.toContain("unsafe-inline");
     expect(body).toContain("Profile &amp; settings");
-    expect(body).toContain('id="delete-account"');
     expect(body).toContain("never shown publicly");
   });
 
-  it("PROFILE_SCRIPT hash matches the served script byte-for-byte", () => {
-    const digest = createHash("sha256").update(PROFILE_SCRIPT, "utf8").digest("base64");
-    expect(digest).toBe(PROFILE_SCRIPT_HASH);
+  it("PROFILE_PAGE_EXTRA hash matches the served combined script byte-for-byte", () => {
+    const digest = createHash("sha256").update(PROFILE_PAGE_EXTRA_SCRIPT, "utf8").digest("base64");
+    expect(digest).toBe(PROFILE_PAGE_EXTRA_HASH);
   });
 
-  it("ships exactly two inline scripts (shell + profile)", async () => {
+  it("ships exactly two inline scripts (shell + combined panels)", async () => {
     const { body } = await render();
     expect(body.match(/<script>/g) ?? []).toHaveLength(2);
   });
@@ -219,10 +230,29 @@ describe("GET /wall/profile — render", () => {
     expect(body).toContain(`value="${PROFILE.username}"`);
     expect(body).toContain(`value="${PROFILE.phone}"`);
     expect(body).toContain(`value="${PROFILE.address}"`);
-    expect(body).toContain(PROFILE.email);
-    expect(body).toContain('name="discoverable"');
+    // The profile section never shows email/privacy — those live under their
+    // own ?section= panels, rendered only when selected.
+    const { body: privacy } = await renderAt("/wall/profile?section=privacy");
+    expect(privacy).toContain('name="discoverable"');
     // discoverable default OFF: the checkbox must NOT be checked
-    expect(body).not.toMatch(/name="discoverable"[^>]*checked/);
+    expect(privacy).not.toMatch(/name="discoverable"[^>]*checked/);
+    const { body: email } = await renderAt("/wall/profile?section=email");
+    expect(email).toContain(PROFILE.email);
+  });
+
+  it("renders only the selected section panel (server-side ?section=)", async () => {
+    const { body: profile } = await renderAt("/wall/profile?section=profile");
+    expect(profile).toContain('action="/wall/profile"');
+    expect(profile).not.toContain('action="/wall/profile/privacy"');
+    const { body: privacy } = await renderAt("/wall/profile?section=privacy");
+    expect(privacy).toContain('action="/wall/profile/privacy"');
+    expect(privacy).not.toContain('action="/wall/profile/password"');
+  });
+
+  it("an unknown ?section= falls back to the profile panel", async () => {
+    const { body } = await renderAt("/wall/profile?section=nonsense");
+    expect(body).toContain('action="/wall/profile"');
+    expect(body).toContain('aria-current="page"');
   });
 
   it("error banner keeps its alert icon inside the element (no stray glyph)", async () => {
@@ -231,17 +261,18 @@ describe("GET /wall/profile — render", () => {
     const body = await response.text();
     // The icon must follow the opening `>` — never sit inside the tag, where
     // the leftover `>` rendered as a visible ">" before the title.
-    expect(body).toMatch(/<div class="pf-banner" role="alert"><svg/);
+    expect(body).toMatch(/<p class="pf-error" role="alert"><svg/);
     expect(body).not.toContain('role="alert"<svg');
-    expect(body).toContain("That didn’t work.");
+    expect(body).toContain("Please check the highlighted fields and try again.");
   });
 
-  it("privacy is a switch and the sign-out checkbox uses the fixed copy", async () => {
-    const { body } = await render();
-    expect(body).toContain('class="pf-switch"');
-    expect(body).toContain('class="pf-switch-track"');
-    expect(body).toContain("Sign out all other devices");
-    expect(body).not.toContain("Sign out this password on all other devices");
+  it("privacy is a switch (Public profile) and defaults to OFF", async () => {
+    const { body } = await renderAt("/wall/profile?section=privacy");
+    expect(body).toContain('role="switch"');
+    expect(body).toContain('name="discoverable"');
+    expect(body).not.toMatch(/name="discoverable"[^>]*checked/);
+    // The password sign-out checkbox lives under the password section now.
+    expect(body).not.toContain("Sign out all other devices");
   });
 
   it("polish round CSS: centred desktop column, smaller H1, burgundy checkboxes", () => {
@@ -258,25 +289,20 @@ describe("GET /wall/profile — render", () => {
 
   it("renders the deletion pending state when a grace window is open", async () => {
     const dueAt = "2070-01-10T12:00:00.000Z";
-    const { body } = await render({
+    const { body } = await renderAt("/wall/profile?section=delete", {
       deletionRequestedAt: "2026-12-27T00:00:00.000Z",
       deletionDueAt: dueAt,
     });
-    // Same locale formatting the renderer uses (timezone-proof assertion).
-    const expected = new Date(dueAt).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+    // The panel renders the ISO date (YYYY-MM-DD), locale-independent.
     expect(body).toContain("Deletion scheduled");
     expect(body).toContain("Keep my account");
-    expect(body).toContain(expected);
+    expect(body).toContain("2070-01-10");
     expect(body).not.toContain('action="/wall/profile/delete">');
   });
 
   it("maps ?notice= to canonical success copy and ?error= to fixed error copy", async () => {
     const { env } = makeEnv(() => profileOk());
-    const ok = await get(env, "/wall/profile?notice=password-updated");
+    const ok = await get(env, "/wall/profile?section=password&notice=password-updated");
     expect(await ok.text()).toContain("Password changed");
     const bad = await get(env, "/wall/profile?error=username-unavailable");
     expect(await bad.text()).toContain("That username is already taken.");
@@ -287,12 +313,12 @@ describe("GET /wall/profile — render", () => {
   it("password notices are state-aware (sign-out claim only when revoked)", async () => {
     const { env } = makeEnv(() => profileOk());
     const revoked = await (
-      await get(env, "/wall/profile?notice=password-updated")
+      await get(env, "/wall/profile?section=password&notice=password-updated")
     ).text();
     expect(revoked).toContain("Password changed");
     expect(revoked).toContain("Other devices were signed out.");
     const kept = await (
-      await get(env, "/wall/profile?notice=password-updated-kept")
+      await get(env, "/wall/profile?section=password&notice=password-updated-kept")
     ).text();
     expect(kept).toContain("Password changed");
     expect(kept).toContain("Your other devices stay signed in.");
@@ -300,33 +326,42 @@ describe("GET /wall/profile — render", () => {
     expect(kept).not.toContain("Other devices were signed out.");
   });
 
-  it("password section copy makes no unconditional sign-out claim", async () => {
-    const { body } = await render();
+  it("password section makes no unconditional sign-out claim (checkbox default-on only)", async () => {
+    const { body } = await renderAt("/wall/profile?section=password");
     expect(body).not.toContain("Other signed-in devices are signed out.");
-    expect(body).toContain("only signed out if you tick the box below");
+    // The revoke option is a real, default-ticked checkbox — a claim only
+    // happens when it is submitted on (state-aware notice covered above).
+    expect(body).toMatch(/name="revokeOtherSessions"[^>]*checked/);
   });
 
-  it("shows a round photo in the sidebar chip only when a photo exists", async () => {
+  it("shows the member's photo in the dashboard shell avatar only when one exists", async () => {
     const withPhoto = await render({
       hasAvatar: true,
       avatarUrl: "/wall/avatar/11111111-1111-4111-8111-111111111111",
     });
-    expect(withPhoto.body).toContain('class="profile-monogram profile-monogram--photo"');
+    expect(withPhoto.body).toContain('class="dash-avatar"');
+    expect(withPhoto.body).toContain(
+      'src="/wall/avatar/11111111-1111-4111-8111-111111111111"',
+    );
     const without = await render();
-    expect(without.body).not.toContain('class="profile-monogram profile-monogram--photo"');
-    expect(without.body).toContain('<span class="profile-monogram"');
+    expect(without.body).not.toContain('class="dash-avatar" src=');
+    // Initials fallback (theme colours) instead of a photo.
+    expect(without.body).toContain('class="dash-avatar" aria-hidden="true"');
   });
 
   it("offers Remove photo only while a photo exists (no dead controls)", async () => {
-    const withPhoto = await render({
+    const withPhoto = await renderAt("/wall/profile?section=photo", {
       hasAvatar: true,
       avatarUrl: "/wall/avatar/11111111-1111-4111-8111-111111111111",
     });
-    expect(withPhoto.body).toContain("Remove photo");
-    expect(withPhoto.body).toContain('formaction="/wall/profile/avatar/delete"');
-    const without = await render();
-    expect(without.body).not.toContain("Remove photo");
-    expect(without.body).not.toContain("/wall/profile/avatar/delete");
+    expect(withPhoto.body).toContain(
+      'formaction="/wall/profile/avatar/delete">Remove photo',
+    );
+    const without = await renderAt("/wall/profile?section=photo");
+    expect(without.body).not.toContain(
+      'formaction="/wall/profile/avatar/delete">Remove photo',
+    );
+    expect(without.body).not.toContain('formaction="/wall/profile/avatar/delete"');
   });
 });
 
@@ -370,7 +405,7 @@ describe("POST /wall/profile — profile fields", () => {
     });
     const response = await post(env, "/wall/profile", body);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=profile-saved");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=profile&notice=profile-saved");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(forwarded).toBeDefined();
     expect(JSON.parse(forwarded?.body ?? "{}")).toEqual({
@@ -421,7 +456,7 @@ describe("POST /wall/profile — profile fields", () => {
     expect(new TextEncoder().encode(form).length).toBeGreaterThan(8192);
     const response = await post(env, "/wall/profile", form);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=profile-saved");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=profile&notice=profile-saved");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(JSON.parse(forwarded?.body ?? "{}").biography).toBe(biography);
   });
@@ -438,7 +473,7 @@ describe("POST /wall/profile — profile fields", () => {
     expect(size).toBeLessThanOrEqual(64 * 1024);
     const response = await post(env, "/wall/profile", form);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=profile-saved");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=profile&notice=profile-saved");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(JSON.parse(forwarded?.body ?? "{}").biography).toBe(biography);
   });
@@ -493,7 +528,7 @@ describe("POST /wall/profile/avatar — upload gate", () => {
     const file = new File([bytes], "avatar.webp", { type: "image/webp" });
     const { response, calls } = await upload(file);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=avatar-saved");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=photo&notice=avatar-saved");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(forwarded?.headers.get("content-type")).toBe("image/webp");
     expect(Array.from(forwarded?.bytes ?? [])).toEqual(Array.from(bytes));
@@ -505,7 +540,7 @@ describe("POST /wall/profile/avatar — upload gate", () => {
     const file = new File([png], "avatar.png", { type: "image/png" });
     const { response, calls } = await upload(file);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=avatar-saved");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=photo&notice=avatar-saved");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(forwarded?.headers.get("content-type")).toBe("image/png");
   });
@@ -530,7 +565,7 @@ describe("POST /wall/profile/avatar — upload gate", () => {
     const { env } = outcomeEnv(() => Response.json({ ok: true }, { status: 200 }));
     const response = await post(env, "/wall/profile/avatar/delete", "");
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=avatar-removed");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=photo&notice=avatar-removed");
   });
 });
 
@@ -543,7 +578,7 @@ describe("POST /wall/profile/privacy — discoverable toggle", () => {
     const { env, calls } = outcomeEnv(() => Response.json({ ok: true }, { status: 200 }));
     const response = await post(env, "/wall/profile/privacy", "discoverable=on");
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=privacy-saved");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=privacy&notice=privacy-saved");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(JSON.parse(forwarded?.body ?? "{}")).toEqual({ discoverable: true });
   });
@@ -574,7 +609,7 @@ describe("POST /wall/profile/password — re-auth change", () => {
     const body = new URLSearchParams({ ...base, passwordConfirm: "different-one-2" }).toString();
     const response = await post(env, "/wall/profile/password", body);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?error=password-mismatch");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=password&error=password-mismatch");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 
@@ -587,7 +622,7 @@ describe("POST /wall/profile/password — re-auth change", () => {
     }).toString();
     const response = await post(env, "/wall/profile/password", body);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?error=password-same");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=password&error=password-same");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 
@@ -595,7 +630,7 @@ describe("POST /wall/profile/password — re-auth change", () => {
     const { env, calls } = outcomeEnv(() => Response.json({ ok: true }, { status: 200 }));
     const response = await post(env, "/wall/profile/password", new URLSearchParams(base).toString());
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=password-updated");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=password&notice=password-updated");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(JSON.parse(forwarded?.body ?? "{}")).toEqual({
       currentPassword: "current-secret-1",
@@ -616,7 +651,7 @@ describe("POST /wall/profile/password — re-auth change", () => {
     // State-aware notice: without the tick the success copy must not claim
     // that other devices were signed out (QA verdict note 1).
     expect(response.headers.get("location")).toBe(
-      "/wall/profile?notice=password-updated-kept",
+      "/wall/profile?section=password&notice=password-updated-kept",
     );
     const forwarded = calls.find((c) => c.method === "POST");
     expect(JSON.parse(forwarded?.body ?? "{}")).toEqual({
@@ -636,8 +671,8 @@ describe("POST /wall/profile/password — re-auth change", () => {
       new URLSearchParams(base).toString(),
     );
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?error=password-invalid");
-    const page = await get(env, "/wall/profile?error=password-invalid");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=password&error=password-invalid");
+    const page = await get(env, "/wall/profile?section=password&error=password-invalid");
     expect(await page.text()).toContain("That password is not correct.");
   });
 });
@@ -724,7 +759,7 @@ describe("POST /wall/profile/email/* — change with code", () => {
     }).toString();
     const response = await post(env, "/wall/profile/email/verify", body);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=email-updated");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=email&notice=email-updated");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(JSON.parse(forwarded?.body ?? "{}")).toEqual({
       emailNew: "new-address@synthetic.invalid",
@@ -785,7 +820,7 @@ describe("POST /wall/profile/delete — 14-day grace", () => {
     }).toString();
     const response = await post(env, "/wall/profile/delete", body);
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=deletion-requested");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=delete&notice=deletion-requested");
     const forwarded = calls.find((c) => c.method === "POST");
     expect(JSON.parse(forwarded?.body ?? "{}")).toEqual({
       password: "secret-pass-123",
@@ -820,7 +855,7 @@ describe("POST /wall/profile/delete — 14-day grace", () => {
     const { env } = outcomeEnv(() => Response.json({ ok: true }, { status: 200 }));
     const response = await post(env, "/wall/profile/delete/cancel", "");
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/wall/profile?notice=deletion-cancelled");
+    expect(response.headers.get("location")).toBe("/wall/profile?section=delete&notice=deletion-cancelled");
   });
 });
 

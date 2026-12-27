@@ -12,6 +12,7 @@ import worker from "../index";
 import type { Env } from "../env";
 import type { DiscoverItem } from "../discovery/api";
 import { cspHeaderHashes, SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import { GUEST_CSS } from "./guest-css";
 import { GUEST_SCRIPT, GUEST_SCRIPT_HASH } from "./guest-script";
 import {
@@ -662,9 +663,9 @@ describe("GET /community as a guest", () => {
 
   it("keeps the signed-in member on the V50-02 feed (guest page never served with a valid session)", async () => {
     const { env } = makeEnv((call) => {
-      if (call.url.includes("/api/wall/me")) {
+      if (call.url.includes("/api/wall/session")) {
         return Response.json(
-          { owner: { authorId: "11111111-1111-4111-8111-111111111111", displayName: "Owner Example", role: "OWNER", biography: null, hasAvatar: false } },
+          { role: "OWNER", displayName: "Owner Example", authorId: "11111111-1111-4111-8111-111111111111", username: "ownerexample", hasAvatar: false, avatarTheme: "wine" },
           { status: 200 },
         );
       }
@@ -676,11 +677,11 @@ describe("GET /community as a guest", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("<h1>Find research that helps yours.</h1>");
-    expect(html).toContain('<aside class="sidebar"');
+    expect(html).toContain('<aside class="dash-side"'); // dashboard shell
     expect(html).toContain('class="discover-empty"');
     expect(html).not.toContain("<h1>Discover</h1>");
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain(SHELL_SCRIPT_HASH);
+    expect(csp).toContain(DASHBOARD_SCRIPT_HASH);
     expect(csp).not.toContain(GUEST_SCRIPT_HASH);
   });
 });

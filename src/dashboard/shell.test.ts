@@ -286,7 +286,7 @@ describe("account menu + empty notifications", () => {
     );
     expect(sidebarMenu).toContain('role="menuitem"><span class="dash-menu-ico">');
     expect(sidebarMenu).toContain("Sign Out");
-    expect(sidebarMenu).toContain("aria-label=\"Account menu for Michael Bui\"");
+    expect(sidebarMenu).toContain("aria-label=\"Account menu for Michael Bui MB\"");
     expect(sidebarMenu).toContain(">Michael Bui</p>");
     expect(sidebarMenu).toContain(">@michael123</p>");
   });
@@ -363,8 +363,10 @@ describe("escaping", () => {
     expect(html).not.toMatch(/<img src=x/);
     expect(html).toContain(escapeHtml(nastyName));
     expect(html).toContain(escapeHtml(nastyUser));
-    // menu aria-label carries the escaped name too
-    expect(html).toContain(`aria-label="Account menu for ${escapeHtml(nastyName)}"`);
+    // menu aria-label carries the escaped name + visible initials (WCAG 2.5.3)
+    expect(html).toContain(
+      `aria-label="Account menu for ${escapeHtml(nastyName)} ${escapeHtml(initialsOf(nastyName))}"`,
+    );
   });
 
   it("escapes the avatar URL attribute (no attribute breakout)", () => {

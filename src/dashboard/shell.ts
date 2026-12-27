@@ -45,6 +45,19 @@ export interface DashboardPageOptions {
   extraScript?: string;
   /** Extra class on <body>, only when non-empty. */
   bodyClass?: string;
+  /**
+   * Extra markup inserted in <head> after the inline <style> (e.g. the blog
+   * article's <script> for popovers). Omitted/empty → head unchanged.
+   */
+  headExtra?: string;
+  /**
+   * Wide content pages (Discover, My research, Write, blog article) carry their
+   * own full-bleed `.page-section` + `.wrap` (1120px) layout. `wide` drops the
+   * profile page's 840px centred column and the content-area padding so that
+   * layout renders edge-to-edge exactly as before, with only the dashboard
+   * sidebar added. Default (false) keeps the mockup's 840px column.
+   */
+  wide?: boolean;
 }
 
 /* ---- icons (Lucide-style stroke SVG; never glyph characters) ---- */
@@ -150,7 +163,12 @@ function handleHtml(user: DashboardUser, className: string): string {
 
 function accountMenuLabel(user: DashboardUser): string {
   const trimmed = user.displayName.trim();
-  return `Account menu for ${trimmed !== "" ? trimmed : "your profile"}`;
+  const name = trimmed !== "" ? trimmed : "your profile";
+  // WCAG 2.5.3 (label in name): the avatar button's VISIBLE initials must appear
+  // in its accessible name as their own token, or axe's
+  // label-content-name-mismatch fires. A space keeps them a clean word (parens
+  // would glue to the token). With a photo there is no visible text (alt="").
+  return `Account menu for ${name} ${initialsOf(user.displayName)}`;
 }
 
 /* ---- account menu (280px, radius 16; empty notifications, no badge) ---- */
@@ -293,6 +311,11 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
     opts.bodyClass !== undefined && opts.bodyClass !== ""
       ? ` class="${escapeAttr(opts.bodyClass)}"`
       : "";
+  const headExtra =
+    opts.headExtra !== undefined && opts.headExtra !== "" ? `\n${opts.headExtra}` : "";
+  const wide = opts.wide === true;
+  const contentClass = wide ? "dash-content dash-content--wide" : "dash-content";
+  const wrapClass = wide ? "dash-wrap dash-wrap--wide" : "dash-wrap";
 
   return `<!doctype html>
 <html lang="en">
@@ -302,7 +325,7 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
 ${headMeta}
 <style>
 ${DASHBOARD_CSS}${extraCss}
-</style>
+</style>${headExtra}
 </head>
 <body${bodyClass}>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -310,7 +333,7 @@ ${DASHBOARD_CSS}${extraCss}
 ${renderDesktopSidebar(opts.user, opts.activeNav)}
 <div class="dash-main">
 ${renderMobileBar(opts.user)}
-<main id="main" class="dash-content"><div class="dash-wrap">${opts.main}</div></main>
+<main id="main" class="${contentClass}"><div class="${wrapClass}">${opts.main}</div></main>
 </div>
 </div>
 <div class="dash-overlay" data-drawer-overlay hidden></div>

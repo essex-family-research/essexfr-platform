@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
 import { v50Csp, legacyCsp } from "../shell/script-hash";
+import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import { EYE_SCRIPT_HASH, SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./signup-script";
 import {
   SIGNUP_ADDRESS_ERROR,
@@ -92,7 +93,7 @@ function formPost(path: string, fields: Record<string, string>, headers: Record<
 }
 
 function mainOf(html: string): string {
-  return html.match(/<main id="main">([\s\S]*)<\/main>/)?.[1] ?? "";
+  return html.match(/<main id="main"[^>]*>([\s\S]*)<\/main>/)?.[1] ?? "";
 }
 
 /** True when the page claims a reset email was sent (the honest negative is excluded). */
@@ -802,7 +803,7 @@ describe("MEMBER landing — /wall/member, /wall and /wall/login redirects (EMAI
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("vary")).toContain("Cookie");
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    expect(res.headers.get("content-security-policy")).toBe(WALL_CSP);
+    expect(res.headers.get("content-security-policy")).toBe(v50Csp([DASHBOARD_SCRIPT_HASH]));
     const html = await res.text();
     expect(html).toContain("Your member account is ready, Synthetic Member.");
     expect(html).toContain("You are signed in to Essex Family Research as a member.");
@@ -815,11 +816,13 @@ describe("MEMBER landing — /wall/member, /wall and /wall/login redirects (EMAI
     expect(html).toContain('<a href="/community">Community</a>');
     expect(html).toContain('<form class="wall-logout" method="post" action="/wall/logout">');
     expect(html).toContain("Sign out");
+    // Dashboard shell chrome (contract §Integrator).
+    expect(html).toContain('<aside class="dash-side"');
     const main = mainOf(html);
     expect(main).not.toContain("@");
     expect(main).not.toContain("Settings");
     expect(calls.map((c) => c.url)).toEqual(["https://editorial-studio.internal/api/wall/session"]);
-    // single shell script only (no extra inline script)
+    // single dashboard shell script only (no extra inline script)
     expect((html.match(/<script\b/g) ?? []).length).toBe(1);
   });
 
@@ -905,19 +908,24 @@ describe("MEMBER landing — /wall/member, /wall and /wall/login redirects (EMAI
     expect(urls).not.toContain("https://editorial-studio.internal/api/wall/session");
   });
 
-  it("GET /wall/login with a signed-in MEMBER cookie → 302 /wall/member; OWNER → 302 /wall", async () => {
+  it("GET /wall/login with a signed-in cookie → 302 /community (MEMBER and OWNER alike)", async () => {
     const member = memberEnv();
     const mRes = await worker.fetch(new Request(`${ORIGIN}/wall/login`, { headers: COOKIE }), member.env);
     expect(mRes.status).toBe(302);
-    expect(mRes.headers.get("location")).toBe("/wall/member");
+    expect(mRes.headers.get("location")).toBe("/community");
 
     const owner = makeEnv((call) => {
-      if (call.url.endsWith("/api/wall/me")) return Response.json({ owner: OWNER }, { status: 200 });
+      if (call.url.endsWith("/api/wall/session")) {
+        return Response.json(
+          { role: "OWNER", displayName: "Synthetic Owner", authorId: "11111111-1111-4111-8111-111111111111", username: "owner", hasAvatar: false, avatarTheme: "wine" },
+          { status: 200 },
+        );
+      }
       return new Response("unexpected", { status: 500 });
     });
     const oRes = await worker.fetch(new Request(`${ORIGIN}/wall/login`, { headers: COOKIE }), owner.env);
     expect(oRes.status).toBe(302);
-    expect(oRes.headers.get("location")).toBe("/wall");
+    expect(oRes.headers.get("location")).toBe("/community");
   });
 
   it("/wall/member is v50-only (legacy JSON 404) and rejects non-GET methods with 405", async () => {

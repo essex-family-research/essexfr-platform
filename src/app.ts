@@ -72,7 +72,9 @@ import {
   fetchSession,
   fetchWallPage,
   fetchWallSummary,
+  claimFirstLogin,
   postAvatar,
+  postAvatarTheme,
   postDeletionCancel,
   postDeletionRequest,
   postEmailChangeResend,
@@ -81,6 +83,7 @@ import {
   postPasswordChange,
   postPrivacy,
   postProfile,
+  postResearchNotifications,
   resendSignupCode,
   startSignup,
   verifySignup,
@@ -128,10 +131,18 @@ import {
   SIGNUP_VERIFY_FIELDS_ERROR,
 } from "./wall/auth-pages";
 import { EYE_SCRIPT_HASH, SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./wall/signup-script";
-import { PROFILE_SCRIPT_HASH, renderProfilePage } from "./wall/profile-pages";
+import { PROFILE_ERRORS, PROFILE_NOTICES, renderProfilePage } from "./wall/profile-pages";
+import {
+  parseDashboardSection,
+  profilePageScriptHashes,
+  renderDashboardProfilePage,
+} from "./dashboard/profile-page";
+import { isAvatarTheme, type DashboardSection, type DashboardUser, type ProfileSnapshot } from "./dashboard/types";
+import { DASHBOARD_SCRIPT_HASH } from "./dashboard/shell";
 import {
   renderArticleDetailPage,
   shellOwnerOf,
+  dashboardUserOfOwner,
   renderDenyPage,
   renderImportPage,
   renderLoginPage,
@@ -189,6 +200,20 @@ function privateHeaders(mode: ShellMode): Record<string, string> {
 }
 
 /**
+ * Headers for a v50 page rendered inside the DASHBOARD shell (contract
+ * §Integrator): private + a CSP that also allows the dashboard script's hash.
+ * The public shell hash stays listed too, so deny/error pages rendered by the
+ * same handler (public shell) remain covered. Legacy is byte-identical.
+ */
+function dashboardHeaders(mode: ShellMode): Record<string, string> {
+  return {
+    ...PRIVATE_HEADERS,
+    "Content-Security-Policy":
+      mode === "v50" ? v50Csp([DASHBOARD_SCRIPT_HASH]) : legacyCsp(),
+  };
+}
+
+/**
  * Auth pages (sign-in / sign-up / forgot) in v50 mode: private headers plus a
  * CSP that keeps the shell-script hash and allows the existing public-media
  * photo origin in `img-src` (add-auth-pages AUTH-R6). Used by /wall/forgot
@@ -231,16 +256,19 @@ function signupHeaders(mode: ShellMode): Record<string, string> {
 }
 
 /**
- * `/wall/profile` CSP (profile-settings-complete): the shell script hash plus
- * PROFILE_SCRIPT_HASH, with `img-src 'self' data:` — the `data:` source is
- * only ever a data URL of the member's own local photo (avatar preview), no
- * remote image origin. Every other route keeps its CSP byte-identical.
+ * `/wall/profile` CSP (dashboard shell): the shell script hash plus the
+ * combined panel-script hash (PROFILE_PAGE_EXTRA_HASH), with `img-src 'self'
+ * data:` — the `data:` source is only ever a data URL of the member's own
+ * local photo (avatar preview), no remote image origin. Every other route
+ * keeps its CSP byte-identical.
  */
 function profileHeaders(mode: ShellMode): Record<string, string> {
   return {
     ...PRIVATE_HEADERS,
     "Content-Security-Policy":
-      mode === "v50" ? v50Csp([PROFILE_SCRIPT_HASH], { imgData: true }) : legacyCsp(),
+      mode === "v50"
+        ? v50Csp(profilePageScriptHashes(), { imgData: true })
+        : legacyCsp(),
   };
 }
 
@@ -410,16 +438,17 @@ async function handleWall(request: Request, env: Env, url: URL, mode: ShellMode)
         session.owner,
         { tab, view, summary, items: page.items, nextCursor: page.nextCursor ?? null },
         mode,
+        dashboardUserOfOwner(session.owner),
       ),
       200,
-      privateHeaders(mode),
+      dashboardHeaders(mode),
     );
   }
   const data = await fetchArticles(env, request, tab);
   if (!data) {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
   }
-  return htmlResponse(renderWallPage(session.owner, data, mode), 200, privateHeaders(mode));
+  return htmlResponse(renderWallPage(session.owner, data, mode, dashboardUserOfOwner(session.owner)), 200, dashboardHeaders(mode));
 }
 
 async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode): Promise<Response> {
@@ -427,17 +456,11 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
     if (!backendConfigured(env)) {
       return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     }
-    // If the browser already has a valid session, go straight to the wall
-    // (OWNER) or to the member-safe landing (MEMBER).
+    // If the browser already has a valid session, go straight to Discover
+    // (contract: GET /wall/login with a session -> /community).
     if (request.headers.get("cookie")) {
-      const session = await checkSession(env, request);
-      if (session.kind === "ok") return redirectResponse("/wall", 302, privateHeaders(mode));
-      if (session.kind === "forbidden") {
-        const access = await fetchSession(env, request);
-        if (access.kind === "ok" && access.role === "MEMBER") {
-          return redirectResponse("/wall/member", 302, privateHeaders(mode));
-        }
-      }
+      const access = await fetchSession(env, request);
+      if (access.kind === "ok") return redirectResponse("/community", 302, privateHeaders(mode));
     }
     const notice =
       url.searchParams.get("setup") === "ok"
@@ -478,10 +501,36 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
   if (backend.status === 200) {
     const headers = new Headers(privateHeaders(mode));
     relaySetCookies(backend, headers);
-    headers.set("Location", "/wall");
+    // First login lands on Profile & settings; every later login goes to
+    // Discover (contract). The claim uses the NEW session cookie issued by
+    // this sign-in, and any backend hiccup maps to false so login never blocks.
+    const newCookie = cookieHeaderFromSetCookie(backend);
+    const firstLogin = await claimFirstLogin(env, newCookie);
+    headers.set("Location", firstLogin ? "/wall/profile" : "/community");
     return new Response(null, { status: 303, headers });
   }
   return renderLoginFromBackendFailure(backend.status, mode);
+}
+
+/**
+ * Build a `Cookie` request header from a backend response's Set-Cookie headers
+ * (name=value pairs only), so a follow-up binding call (first-login claim) is
+ * made as the just-signed-in session. Returns null when no cookie was set.
+ */
+function cookieHeaderFromSetCookie(response: Response): string | null {
+  const anyHeaders = response.headers as Headers & { getSetCookie?: () => string[] };
+  const list =
+    typeof anyHeaders.getSetCookie === "function"
+      ? anyHeaders.getSetCookie()
+      : response.headers.get("set-cookie")
+        ? [response.headers.get("set-cookie") as string]
+        : [];
+  const pairs: string[] = [];
+  for (const cookie of list) {
+    const first = cookie.split(";", 1)[0] ?? "";
+    if (first.includes("=")) pairs.push(first.trim());
+  }
+  return pairs.length > 0 ? pairs.join("; ") : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -857,7 +906,7 @@ async function handleMemberHome(request: Request, env: Env, mode: ShellMode): Pr
   if (access.role === "OWNER") {
     return redirectResponse("/wall", 302, privateHeaders(mode));
   }
-  return htmlResponse(renderMemberHomePage({ displayName: access.displayName }, mode), 200, privateHeaders(mode));
+  return htmlResponse(renderMemberHomePage({ displayName: access.displayName }, mode, dashboardUserFromSession(access)), 200, dashboardHeaders(mode));
 }
 
 async function handleForgot(request: Request, env: Env, mode: ShellMode): Promise<Response> {
@@ -1046,22 +1095,72 @@ async function handleSetup(request: Request, env: Env, url: URL, mode: ShellMode
 const PROFILE_AVATAR_MAX_BYTES = 600_000;
 const PROFILE_AVATAR_FORM_MAX_BYTES = 9 * 1024 * 1024;
 
-function profileRedirect(mode: ShellMode, notice: string): Response {
-  return redirectResponse(`/wall/profile?notice=${encodeURIComponent(notice)}`, 303, profileHeaders(mode));
+/** Build the ProfileSnapshot the dashboard panels render from a fetch result. */
+function toSnapshot(p: ProfileData): ProfileSnapshot {
+  return {
+    displayName: p.displayName,
+    username: p.username,
+    email: p.email,
+    avatarUrl: p.hasAvatar ? p.avatarUrl : null,
+    avatarTheme: p.avatarTheme ?? "wine",
+    role: p.role,
+    phone: p.phone,
+    address: p.address,
+    biography: p.biography,
+    discoverable: p.discoverable,
+    researchNotifications: p.researchNotifications === true,
+    deletionRequestedAt: p.deletionRequestedAt,
+    deletionDueAt: p.deletionDueAt,
+  };
 }
 
-function profilePage(
-  profile: ProfileData,
-  mode: ShellMode,
-  extra: Parameters<typeof renderProfilePage>[1] = { mode, owner: { displayName: profile.displayName } },
-): string {
-  return renderProfilePage(profile, {
-    ...extra,
-    mode,
-    owner: {
-      displayName: profile.displayName,
-      avatarUrl: profile.hasAvatar ? profile.avatarUrl : null,
-    },
+/** Resolve a `?notice=` code to the mockup banner sentence (null if unknown). */
+function noticeMessage(code: string | null): string | null {
+  if (!code) return null;
+  const entry = PROFILE_NOTICES[code];
+  return entry ? `${entry.title}. ${entry.body}` : null;
+}
+
+/** Resolve a `?error=` code to its fixed display copy (never echoes input). */
+function errorMessage(code: string | null): string | null {
+  if (!code) return null;
+  return PROFILE_ERRORS[code] ?? PROFILE_ERRORS.unavailable;
+}
+
+function profileRedirect(mode: ShellMode, notice: string, section: DashboardSection): Response {
+  return redirectResponse(
+    `/wall/profile?section=${encodeURIComponent(section)}&notice=${encodeURIComponent(notice)}`,
+    303,
+    profileHeaders(mode),
+  );
+}
+
+interface ProfilePageExtra {
+  section?: DashboardSection;
+  /** `?notice=` code (mapped to banner copy). */
+  notice?: string | null;
+  /** `?error=` code (mapped to fixed copy). */
+  error?: string | null;
+  /** Rendered on the email section after a 202 /email/start. */
+  emailPending?: { emailNew: string; pendingToken: string; resendNotice?: string | null } | null;
+  /** Values just typed, replayed after a failed POST (never passwords). */
+  draft?: Partial<ProfileData>;
+  /** Legacy call sites pass these; tolerated, ignored by the dashboard page. */
+  mode?: ShellMode;
+  owner?: { displayName: string; avatarUrl?: string | null };
+}
+
+function profilePage(profile: ProfileData, mode: ShellMode, extra: ProfilePageExtra = {}): string {
+  const merged: ProfileData = { ...profile, ...(extra.draft ?? {}) };
+  const section = extra.section ?? "profile";
+  // A resend hint rides the banner when no canonical ?notice= is present.
+  const notice =
+    noticeMessage(extra.notice ?? null) ?? extra.emailPending?.resendNotice ?? null;
+  return renderDashboardProfilePage(toSnapshot(merged), {
+    section,
+    notice,
+    error: errorMessage(extra.error ?? null),
+    emailPending: extra.emailPending ?? null,
   });
 }
 
@@ -1090,13 +1189,14 @@ function profileErrorResponse(
   mode: ShellMode,
   status: number,
   errorCode: string,
+  section: DashboardSection,
 ): Response {
   if (status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
   if (status === 403) {
     return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
   }
   return redirectResponse(
-    `/wall/profile?error=${encodeURIComponent(errorCode)}`,
+    `/wall/profile?section=${encodeURIComponent(section)}&error=${encodeURIComponent(errorCode)}`,
     303,
     profileHeaders(mode),
   );
@@ -1121,6 +1221,30 @@ function studioProfileError(code: string): string {
   return map[code] ?? "unavailable";
 }
 
+/**
+ * Build the dashboard-shell user from a role-aware session probe. The shell
+ * renders displayName/username/avatar only (email is never shown in the chrome),
+ * so `email` is a placeholder here — pages that need the real address use
+ * fetchProfile. avatarUrl is the same-origin photo route when a photo exists.
+ */
+function dashboardUserFromSession(access: {
+  role: "OWNER" | "MEMBER";
+  displayName: string;
+  authorId: string;
+  username: string | null;
+  hasAvatar: boolean;
+  avatarTheme: DashboardUser["avatarTheme"];
+}): DashboardUser {
+  return {
+    displayName: access.displayName,
+    username: access.username,
+    email: "",
+    avatarUrl: access.hasAvatar && access.authorId ? `/wall/avatar/${access.authorId}` : null,
+    avatarTheme: isAvatarTheme(access.avatarTheme) ? access.avatarTheme : "wine",
+    role: access.role,
+  };
+}
+
 async function handleProfilePage(request: Request, env: Env, url: URL, mode: ShellMode): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
@@ -1129,8 +1253,7 @@ async function handleProfilePage(request: Request, env: Env, url: URL, mode: She
   if ("response" in loaded) return loaded.response;
   return htmlResponse(
     profilePage(loaded.profile, mode, {
-      mode,
-      owner: { displayName: loaded.profile.displayName },
+      section: parseDashboardSection(url.searchParams.get("section")),
       notice: profileNoticeParam(url),
       error: url.searchParams.get("error"),
     }),
@@ -1152,7 +1275,7 @@ async function handleProfileFieldsPost(request: Request, env: Env, mode: ShellMo
   const { form, tooLarge } = await readForm(request);
   if (!form) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: tooLarge ? "too-large" : "invalid-input" }),
+      profilePage(profile, mode, { section: "profile", mode, owner: { displayName: profile.displayName }, error: tooLarge ? "too-large" : "invalid-input" }),
       400,
       profileHeaders(mode),
     );
@@ -1176,7 +1299,7 @@ async function handleProfileFieldsPost(request: Request, env: Env, mode: ShellMo
     biography.length > 4000
   ) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input", draft }),
+      profilePage(profile, mode, { section: "profile", mode, owner: { displayName: profile.displayName }, error: "invalid-input", draft }),
       400,
       profileHeaders(mode),
     );
@@ -1184,13 +1307,13 @@ async function handleProfileFieldsPost(request: Request, env: Env, mode: ShellMo
 
   try {
     const response = await postProfile(env, request, { displayName, username, phone, address, biography });
-    if (response.status === 200) return profileRedirect(mode, "profile-saved");
+    if (response.status === 200) return profileRedirect(mode, "profile-saved", "profile");
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
     if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
     const code = await studioErrorCode(response);
     if (response.status === 409) {
       return htmlResponse(
-        profilePage(profile, mode, {
+        profilePage(profile, mode, { section: "profile",
           mode,
           owner: { displayName: profile.displayName },
           error: "username-unavailable",
@@ -1201,7 +1324,7 @@ async function handleProfileFieldsPost(request: Request, env: Env, mode: ShellMo
       );
     }
     return htmlResponse(
-      profilePage(profile, mode, {
+      profilePage(profile, mode, { section: "profile",
         mode,
         owner: { displayName: profile.displayName },
         error: studioProfileError(code),
@@ -1226,7 +1349,7 @@ async function handleProfileAvatarUpload(request: Request, env: Env, mode: Shell
   const profile = loaded.profile;
   const renderError = (errorCode: string, status: number): Response =>
     htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: errorCode }),
+      profilePage(profile, mode, { section: "photo", mode, owner: { displayName: profile.displayName }, error: errorCode }),
       status,
       profileHeaders(mode),
     );
@@ -1279,7 +1402,7 @@ async function handleProfileAvatarUpload(request: Request, env: Env, mode: Shell
 
   try {
     const response = await postAvatar(env, request, bytes, declared);
-    if (response.status === 200) return profileRedirect(mode, "avatar-saved");
+    if (response.status === 200) return profileRedirect(mode, "avatar-saved", "photo");
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
     if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
     const code = await studioErrorCode(response);
@@ -1296,11 +1419,11 @@ async function handleProfileAvatarDelete(request: Request, env: Env, mode: Shell
   if ("response" in loaded) return loaded.response;
   try {
     const response = await deleteAvatar(env, request);
-    if (response.status === 200) return profileRedirect(mode, "avatar-removed");
+    if (response.status === 200) return profileRedirect(mode, "avatar-removed", "photo");
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
     if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
     const code = await studioErrorCode(response);
-    return profileErrorResponse(mode, response.status, studioProfileError(code));
+    return profileErrorResponse(mode, response.status, studioProfileError(code), "photo");
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
   }
@@ -1346,7 +1469,7 @@ async function handleProfilePrivacyPost(request: Request, env: Env, mode: ShellM
   const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(
-      profilePage(loaded.profile, mode, { mode, owner: { displayName: loaded.profile.displayName }, error: "invalid-input" }),
+      profilePage(loaded.profile, mode, { section: "privacy", mode, owner: { displayName: loaded.profile.displayName }, error: "invalid-input" }),
       400,
       profileHeaders(mode),
     );
@@ -1354,11 +1477,76 @@ async function handleProfilePrivacyPost(request: Request, env: Env, mode: ShellM
   const discoverable = form.get("discoverable") === "on";
   try {
     const response = await postPrivacy(env, request, discoverable);
-    if (response.status === 200) return profileRedirect(mode, "privacy-saved");
+    if (response.status === 200) return profileRedirect(mode, "privacy-saved", "privacy");
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
     if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
     const code = await studioErrorCode(response);
-    return profileErrorResponse(mode, response.status, studioProfileError(code));
+    return profileErrorResponse(mode, response.status, studioProfileError(code), "privacy");
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+// POST /wall/profile/avatar-theme — save the chosen initials colour (0021).
+// Same-origin + session gate like every profile route; validates the theme
+// server-side (fixed code) and PRGs back to the photo section.
+async function handleProfileAvatarThemePost(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      profilePage(loaded.profile, mode, { section: "photo", error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  const theme = form.get("avatarTheme") ?? "";
+  if (!isAvatarTheme(theme)) {
+    return htmlResponse(
+      profilePage(loaded.profile, mode, { section: "photo", error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  try {
+    const response = await postAvatarTheme(env, request, theme);
+    if (response.status === 200) return profileRedirect(mode, "avatar-theme-saved", "photo");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    return profileErrorResponse(mode, response.status, studioProfileError(code), "photo");
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
+  }
+}
+
+// POST /wall/profile/notifications — research-notifications toggle (0021).
+// The checkbox posts when the switch is flipped (JS) or via the fallback save
+// button (no JS); absent field = off. PRGs back to the email section.
+async function handleProfileNotificationsPost(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+  const loaded = await loadProfileOrResponse(request, env, mode);
+  if ("response" in loaded) return loaded.response;
+  const { form } = await readForm(request);
+  if (!form) {
+    return htmlResponse(
+      profilePage(loaded.profile, mode, { section: "email", error: "invalid-input" }),
+      400,
+      profileHeaders(mode),
+    );
+  }
+  const researchNotifications = form.get("researchNotifications") === "on";
+  try {
+    const response = await postResearchNotifications(env, request, researchNotifications);
+    if (response.status === 200) return profileRedirect(mode, "notifications-saved", "email");
+    if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
+    if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
+    const code = await studioErrorCode(response);
+    return profileErrorResponse(mode, response.status, studioProfileError(code), "email");
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
   }
@@ -1371,7 +1559,7 @@ async function handleProfilePasswordPost(request: Request, env: Env, mode: Shell
   if ("response" in loaded) return loaded.response;
   const { form } = await readForm(request);
   const fail = (errorCode: string, status = 400): Response =>
-    profileErrorResponse(mode, status, errorCode);
+    profileErrorResponse(mode, status, errorCode, "password");
   if (!form) return fail("invalid-input");
   const currentPassword = form.get("currentPassword") ?? "";
   const newPassword = form.get("newPassword") ?? "";
@@ -1399,6 +1587,7 @@ async function handleProfilePasswordPost(request: Request, env: Env, mode: Shell
       return profileRedirect(
         mode,
         revokeOtherSessions ? "password-updated" : "password-updated-kept",
+        "password",
       );
     }
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
@@ -1419,7 +1608,7 @@ async function handleProfileEmailStart(request: Request, env: Env, mode: ShellMo
   const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      profilePage(profile, mode, { section: "email", mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
       400,
       profileHeaders(mode),
     );
@@ -1428,7 +1617,7 @@ async function handleProfileEmailStart(request: Request, env: Env, mode: ShellMo
   const password = form.get("password") ?? "";
   if (emailNew.length === 0 || emailNew.length > 254 || !EMAIL_SYNTAX_RE.test(emailNew) || password.length === 0) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      profilePage(profile, mode, { section: "email", mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
       400,
       profileHeaders(mode),
     );
@@ -1441,7 +1630,7 @@ async function handleProfileEmailStart(request: Request, env: Env, mode: ShellMo
         return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
       }
       return htmlResponse(
-        profilePage(profile, mode, {
+        profilePage(profile, mode, { section: "email",
           mode,
           owner: { displayName: profile.displayName },
           notice: "email-code-sent",
@@ -1457,7 +1646,7 @@ async function handleProfileEmailStart(request: Request, env: Env, mode: ShellMo
     // password_invalid from re-auth is a form error, not a session failure.
     const mapped = code === "password_invalid" ? "password-invalid" : studioProfileError(code);
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: mapped }),
+      profilePage(profile, mode, { section: "email", mode, owner: { displayName: profile.displayName }, error: mapped }),
       response.status === 429 ? 429 : 400,
       profileHeaders(mode),
     );
@@ -1475,7 +1664,7 @@ async function handleProfileEmailResend(request: Request, env: Env, mode: ShellM
   const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      profilePage(profile, mode, { section: "email", mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
       400,
       profileHeaders(mode),
     );
@@ -1486,7 +1675,7 @@ async function handleProfileEmailResend(request: Request, env: Env, mode: ShellM
   const keep = { emailNew, pendingToken };
   if (!PENDING_TOKEN_FORMAT_RE.test(pendingToken) || emailNew === "" || password.length === 0) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input", emailPending: keep }),
+      profilePage(profile, mode, { section: "email", mode, owner: { displayName: profile.displayName }, error: "invalid-input", emailPending: keep }),
       400,
       profileHeaders(mode),
     );
@@ -1495,7 +1684,7 @@ async function handleProfileEmailResend(request: Request, env: Env, mode: ShellM
     const response = await postEmailChangeResend(env, request, { password, emailNew, pendingToken });
     if (response.status === 202) {
       return htmlResponse(
-        profilePage(profile, mode, {
+        profilePage(profile, mode, { section: "email",
           mode,
           owner: { displayName: profile.displayName },
           emailPending: { ...keep, resendNotice: "If that address can receive mail, a new code is on its way (wait up to 60 seconds)." },
@@ -1509,7 +1698,7 @@ async function handleProfileEmailResend(request: Request, env: Env, mode: ShellM
     const code = await studioErrorCode(response);
     const mapped = code === "password_invalid" ? "password-invalid" : studioProfileError(code);
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: mapped, emailPending: keep }),
+      profilePage(profile, mode, { section: "email", mode, owner: { displayName: profile.displayName }, error: mapped, emailPending: keep }),
       response.status === 429 ? 429 : 400,
       profileHeaders(mode),
     );
@@ -1527,7 +1716,7 @@ async function handleProfileEmailVerify(request: Request, env: Env, mode: ShellM
   const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      profilePage(profile, mode, { section: "email", mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
       400,
       profileHeaders(mode),
     );
@@ -1538,7 +1727,7 @@ async function handleProfileEmailVerify(request: Request, env: Env, mode: ShellM
   const keep = { emailNew, pendingToken };
   const badForm = (): Response =>
     htmlResponse(
-      profilePage(profile, mode, {
+      profilePage(profile, mode, { section: "email",
         mode,
         owner: { displayName: profile.displayName },
         error: "email-code-rejected",
@@ -1552,13 +1741,13 @@ async function handleProfileEmailVerify(request: Request, env: Env, mode: ShellM
   }
   try {
     const response = await postEmailChangeVerify(env, request, { emailNew, code, pendingToken });
-    if (response.status === 200) return profileRedirect(mode, "email-updated");
+    if (response.status === 200) return profileRedirect(mode, "email-updated", "email");
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
     if (response.status === 403) return badForm();
     const err = await studioErrorCode(response);
     if (response.status === 429) {
       return htmlResponse(
-        profilePage(profile, mode, {
+        profilePage(profile, mode, { section: "email",
           mode,
           owner: { displayName: profile.displayName },
           error: "rate-limited",
@@ -1572,7 +1761,7 @@ async function handleProfileEmailVerify(request: Request, env: Env, mode: ShellM
       return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
     }
     return htmlResponse(
-      profilePage(profile, mode, {
+      profilePage(profile, mode, { section: "email",
         mode,
         owner: { displayName: profile.displayName },
         error: studioProfileError(err),
@@ -1595,7 +1784,7 @@ async function handleProfileDeletePost(request: Request, env: Env, mode: ShellMo
   const { form } = await readForm(request);
   if (!form) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      profilePage(profile, mode, { section: "delete", mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
       400,
       profileHeaders(mode),
     );
@@ -1604,20 +1793,20 @@ async function handleProfileDeletePost(request: Request, env: Env, mode: ShellMo
   const confirm = (form.get("confirm") ?? "").trim();
   if (password.length === 0 || password.length > 128 || confirm.length === 0 || confirm.length > 60) {
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
+      profilePage(profile, mode, { section: "delete", mode, owner: { displayName: profile.displayName }, error: "invalid-input" }),
       400,
       profileHeaders(mode),
     );
   }
   try {
     const response = await postDeletionRequest(env, request, { password, confirm });
-    if (response.status === 200) return profileRedirect(mode, "deletion-requested");
+    if (response.status === 200) return profileRedirect(mode, "deletion-requested", "delete");
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
     if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
     const code = await studioErrorCode(response);
     const mapped = code === "password_invalid" ? "password-invalid" : studioProfileError(code);
     return htmlResponse(
-      profilePage(profile, mode, { mode, owner: { displayName: profile.displayName }, error: mapped }),
+      profilePage(profile, mode, { section: "delete", mode, owner: { displayName: profile.displayName }, error: mapped }),
       response.status === 429 ? 429 : 400,
       profileHeaders(mode),
     );
@@ -1633,11 +1822,11 @@ async function handleProfileDeleteCancel(request: Request, env: Env, mode: Shell
   if ("response" in loaded) return loaded.response;
   try {
     const response = await postDeletionCancel(env, request);
-    if (response.status === 200) return profileRedirect(mode, "deletion-cancelled");
+    if (response.status === 200) return profileRedirect(mode, "deletion-cancelled", "delete");
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
     if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
     const code = await studioErrorCode(response);
-    return profileErrorResponse(mode, response.status, studioProfileError(code));
+    return profileErrorResponse(mode, response.status, studioProfileError(code), "delete");
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, profileHeaders(mode));
   }
@@ -1771,8 +1960,17 @@ async function handleBlogArticle(
   const related: RelatedArticle[] = (list?.articles ?? [])
     .filter((a) => a.slug !== slug)
     .map((a) => ({ slug: a.slug, title: a.title, coverMediaId: covers.get(a.slug) ?? null }));
-  const html = renderBlogArticlePage(result.data, { mode, origin: url.origin, related });
-  return blogHtml(html, mode, 200, mode === "v50" ? [BLOG_SCRIPT_HASH] : []);
+  // Signed-in reader → dashboard shell wrapping the SAME article (SEO/JSON-LD
+  // unchanged); guest keeps the public shell. Session probe only when a cookie
+  // was sent (zero calls for anonymous readers/crawlers).
+  let dashboard: DashboardUser | null = null;
+  if (request.headers.get("cookie")) {
+    const access = await fetchSession(env, request);
+    if (access.kind === "ok") dashboard = dashboardUserFromSession(access);
+  }
+  const html = renderBlogArticlePage(result.data, { mode, origin: url.origin, related, dashboard });
+  const hashes = mode === "v50" ? (dashboard ? [DASHBOARD_SCRIPT_HASH, BLOG_SCRIPT_HASH] : [BLOG_SCRIPT_HASH]) : [];
+  return blogHtml(html, mode, 200, hashes);
 }
 
 async function handleBlogSitemap(request: Request, env: Env): Promise<Response> {
@@ -1913,7 +2111,18 @@ async function gateSession(
   }
   const session = await checkSession(env, request);
   if (session.kind === "anonymous") return { ok: false, response: redirectResponse("/wall/login", 303, privateHeaders(mode)) };
-  if (session.kind === "forbidden") return { ok: false, response: htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode)) };
+  if (session.kind === "forbidden") {
+    // Contract: a signed-in MEMBER who opens Write/Editor, Import or an article
+    // is sent to the truthful member landing (now in the dashboard shell), NOT
+    // a bare 403. Every other non-owner account keeps the 403 deny page. This
+    // role probe runs only on the forbidden path (rare), so owner pages stay at
+    // one session call.
+    const access = await fetchSession(env, request);
+    if (access.kind === "ok" && access.role === "MEMBER") {
+      return { ok: false, response: redirectResponse("/wall/member", 303, privateHeaders(mode)) };
+    }
+    return { ok: false, response: htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode)) };
+  }
   if (session.kind === "unavailable") return { ok: false, response: htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode)) };
   return { ok: true, owner: session.owner };
 }
@@ -1922,7 +2131,7 @@ async function handleNewDraft(request: Request, env: Env, mode: ShellMode): Prom
   if (request.method === "GET" || request.method === "HEAD") {
     const gate = await gateSession(env, request, mode);
     if (!gate.ok) return gate.response;
-    return htmlResponse(renderNewDraftPage({}, { mode, owner: shellOwnerOf(gate.owner) }), 200, privateHeaders(mode));
+    return htmlResponse(renderNewDraftPage({}, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }), 200, dashboardHeaders(mode));
   }
   if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
   if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
@@ -1931,7 +2140,7 @@ async function handleNewDraft(request: Request, env: Env, mode: ShellMode): Prom
   const { form, tooLarge } = await readForm(request, 262144);
   if (!form) {
     return htmlResponse(
-      renderNewDraftPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }, { mode, owner: shellOwnerOf(gate.owner) }),
+      renderNewDraftPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }),
       tooLarge ? 413 : 400,
       privateHeaders(mode),
     );
@@ -1951,7 +2160,7 @@ async function handleNewDraft(request: Request, env: Env, mode: ShellMode): Prom
     if (response.status === 401) return redirectResponse("/wall/login", 303, privateHeaders(mode));
     if (response.status === 503) return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     const code = await errorCodeOf(response);
-    return htmlResponse(renderNewDraftPage({ error: code, values: payload }, { mode, owner: shellOwnerOf(gate.owner) }), response.status === 422 || response.status === 409 ? 400 : 400, privateHeaders(mode));
+    return htmlResponse(renderNewDraftPage({ error: code, values: payload }, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }), response.status === 422 || response.status === 409 ? 400 : 400, dashboardHeaders(mode));
   } catch {
     return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
   }
@@ -1961,7 +2170,7 @@ async function handleImport(request: Request, env: Env, mode: ShellMode): Promis
   if (request.method === "GET" || request.method === "HEAD") {
     const gate = await gateSession(env, request, mode);
     if (!gate.ok) return gate.response;
-    return htmlResponse(renderImportPage({}, { mode, owner: shellOwnerOf(gate.owner) }), 200, privateHeaders(mode));
+    return htmlResponse(renderImportPage({}, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }), 200, dashboardHeaders(mode));
   }
   if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
   if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
@@ -1969,7 +2178,7 @@ async function handleImport(request: Request, env: Env, mode: ShellMode): Promis
   if (!gate.ok) return gate.response;
   const { form, tooLarge } = await readForm(request, 262144);
   if (!form) {
-    return htmlResponse(renderImportPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }, { mode, owner: shellOwnerOf(gate.owner) }), tooLarge ? 413 : 400, privateHeaders(mode));
+    return htmlResponse(renderImportPage({ error: tooLarge ? "payload_too_large" : "invalid_input" }, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }), tooLarge ? 413 : 400, dashboardHeaders(mode));
   }
   const payloadRaw = (form.get("payload") ?? "").trim();
   const fields = {
@@ -1984,15 +2193,15 @@ async function handleImport(request: Request, env: Env, mode: ShellMode): Promis
     try {
       parsed = JSON.parse(payloadRaw);
     } catch {
-      return htmlResponse(renderImportPage({ error: "invalid_json", payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner) }), 400, privateHeaders(mode));
+      return htmlResponse(renderImportPage({ error: "invalid_json", payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }), 400, dashboardHeaders(mode));
     }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return htmlResponse(renderImportPage({ error: "invalid_input", payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner) }), 400, privateHeaders(mode));
+      return htmlResponse(renderImportPage({ error: "invalid_input", payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }), 400, dashboardHeaders(mode));
     }
     payload = parsed;
   } else {
     if (!fields.externalSubmissionId || !fields.title || !fields.body.trim()) {
-      return htmlResponse(renderImportPage({ error: "invalid_input", values: fields }, { mode, owner: shellOwnerOf(gate.owner) }), 400, privateHeaders(mode));
+      return htmlResponse(renderImportPage({ error: "invalid_input", values: fields }, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }), 400, dashboardHeaders(mode));
     }
     payload = {
       externalSubmissionId: fields.externalSubmissionId,
@@ -2014,7 +2223,7 @@ async function handleImport(request: Request, env: Env, mode: ShellMode): Promis
     if (response.status >= 500) return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     const code = await errorCodeOf(response);
     return htmlResponse(
-      renderImportPage({ error: code, payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner) }),
+      renderImportPage({ error: code, payload: payloadRaw.slice(0, 8000), values: fields }, { mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }),
       response.status === 409 ? 409 : 400,
       privateHeaders(mode),
     );
@@ -2040,7 +2249,7 @@ async function handleArticleDetail(request: Request, env: Env, url: URL, article
   }
   const notice = url.searchParams.get("notice");
   const error = url.searchParams.get("error");
-  return htmlResponse(renderArticleDetailPage(result.article, { notice, error, mode, owner: shellOwnerOf(gate.owner) }), 200, privateHeaders(mode));
+  return htmlResponse(renderArticleDetailPage(result.article, { notice, error, mode, owner: shellOwnerOf(gate.owner), dashboard: dashboardUserOfOwner(gate.owner) }), 200, dashboardHeaders(mode));
 }
 
 async function handleArticleAction(
@@ -2245,17 +2454,26 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
     // (one inline script, single shell-hash CSP — unchanged from V50-01).
     return htmlResponse(renderCommunityNotFoundPage(wallPath), 404, privateHeaders(mode));
   }
-  // Resolve the owner ONLY when a cookie was sent (no cookie = zero session
-  // calls); any backend failure renders anonymously — never a fake person.
-  let owner: WallOwnerSummary | null = null;
-  if (request.headers.get("cookie")) {
-    const session = await checkSession(env, request);
-    owner = session.kind === "ok" ? session.owner : null;
+  // Resolve the signed-in user ONLY when a cookie was sent (no cookie = zero
+  // session calls); any backend failure renders anonymously — never a fake
+  // person. fetchSession is role-aware (OWNER + MEMBER) and yields every field
+  // the dashboard shell needs in this ONE call (contract: least backend calls).
+  let dashboardUser: DashboardUser | null = null;
+  const hasCookie = request.headers.get("cookie") !== null;
+  if (hasCookie) {
+    const access = await fetchSession(env, request);
+    if (access.kind === "ok") dashboardUser = dashboardUserFromSession(access);
   }
 
   // Rollback (V502-R11): discovery off serves the V50-01 page byte-for-byte,
-  // with no discovery calls and the single shell-script CSP.
+  // with no discovery calls and the single shell-script CSP. That page shows an
+  // owner profile chip, so it resolves owner data here — only on this path.
   if (!discoveryEnabled(env)) {
+    let owner: WallOwnerSummary | null = null;
+    if (hasCookie) {
+      const session = await checkSession(env, request);
+      owner = session.kind === "ok" ? session.owner : null;
+    }
     return htmlResponse(renderCommunityRollbackPage({ owner }), 200, privateHeaders(mode));
   }
 
@@ -2263,8 +2481,8 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   // standalone document (no app sidebar) that ships ONE inline script
   // (GUEST_SCRIPT in <head>), so its CSP lists only the guest hash plus
   // connect-src 'self' for the same-origin public discovery fetch.
-  // Signed-in members keep the V50-02 shell + Discover feed (two hashes).
-  const guest = owner === null;
+  // Signed-in members/owners get the DASHBOARD shell + Discover feed.
+  const guest = dashboardUser === null;
   const feedHeaders: Record<string, string> = guest
     ? {
         ...privateHeaders(mode),
@@ -2272,12 +2490,18 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
       }
     : {
         ...privateHeaders(mode),
-        // connect-src 'self' lets the Discover script fetch the same-origin proxy.
-        "Content-Security-Policy": v50Csp([DISCOVER_SCRIPT_HASH], { connectSelf: true }),
+        // connect-src 'self' lets the Discover script fetch the same-origin
+        // proxy; hashes cover the dashboard shell script + the Discover client.
+        "Content-Security-Policy": cspHeaderHashes(
+          [DASHBOARD_SCRIPT_HASH, DISCOVER_SCRIPT_HASH],
+          { connectSelf: true },
+        ),
       };
   const url = new URL(request.url);
   const renderFeed = (view: DiscoverView): string =>
-    guest ? renderGuestCommunityPage({ view, origin: url.origin }) : renderCommunityPage({ owner, view });
+    guest
+      ? renderGuestCommunityPage({ view, origin: url.origin })
+      : renderCommunityPage({ view, dashboard: dashboardUser });
   const parsed = readDiscoverParams(url);
   if (!parsed.ok) {
     // Local validation failure: 422 with the real input error state, no
@@ -2476,6 +2700,8 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   if (mode === "v50" && wallPath === "/wall/profile/avatar") return handleProfileAvatarUpload(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/profile/avatar/delete") return handleProfileAvatarDelete(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/profile/privacy") return handleProfilePrivacyPost(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/avatar-theme") return handleProfileAvatarThemePost(request, env, mode);
+  if (mode === "v50" && wallPath === "/wall/profile/notifications") return handleProfileNotificationsPost(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/profile/password") return handleProfilePasswordPost(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/profile/email/start") return handleProfileEmailStart(request, env, mode);
   if (mode === "v50" && wallPath === "/wall/profile/email/resend") return handleProfileEmailResend(request, env, mode);

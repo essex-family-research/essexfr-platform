@@ -14,6 +14,7 @@ import worker from "../index";
 import type { Env } from "../env";
 import { DISCOVER_SCRIPT_HASH } from "./discover-script";
 import { GUEST_SCRIPT_HASH } from "./guest-script";
+import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
 import type { WallOwnerSummary } from "../wall/backend";
 
@@ -64,6 +65,8 @@ const OWNER: WallOwnerSummary = {
   role: "OWNER",
   biography: null,
   hasAvatar: false,
+  username: "ownerexample",
+  avatarTheme: "wine",
 };
 
 const SIGNED_IN_HEADERS = { cookie: "essexfr.session_token=s" };
@@ -89,9 +92,22 @@ const THEME_FACETS = {
   data: { facets: [{ kind: "THEME", slug: "synthetic-theme", label: "Synthetic Theme", count: 1 }] },
 };
 
-/** Backend that answers the public discovery calls (and wall/me when asked). */
+/** Backend that answers the public discovery calls (and the session probe). */
 function feedEnv(): { env: Env; calls: RecordedCall[] } {
   return makeEnv((call) => {
+    if (call.url.includes("/api/wall/session")) {
+      return Response.json(
+        {
+          role: "OWNER",
+          displayName: "Owner Example",
+          authorId: OWNER.authorId,
+          username: OWNER.username,
+          hasAvatar: false,
+          avatarTheme: "wine",
+        },
+        { status: 200 },
+      );
+    }
     if (call.url.includes("/api/wall/me")) {
       return Response.json({ owner: OWNER }, { status: 200 });
     }
@@ -112,14 +128,19 @@ function brokenEnv(): { env: Env; calls: RecordedCall[] } {
 
 function sessionOnlyEnv(): { env: Env; calls: RecordedCall[] } {
   return makeEnv((call) =>
-    call.url.endsWith("/api/wall/me")
-      ? Response.json({ owner: OWNER }, { status: 200 })
+    call.url.endsWith("/api/wall/session") || call.url.endsWith("/api/wall/me")
+      ? Response.json(
+          call.url.endsWith("/api/wall/session")
+            ? { role: "OWNER", displayName: "Owner Example", authorId: OWNER.authorId, username: OWNER.username, hasAvatar: false, avatarTheme: "wine" }
+            : { owner: OWNER },
+          { status: 200 },
+        )
       : new Response("nope", { status: 404 }),
   );
 }
 
 describe("/community route (v50 default)", () => {
-  it("serves the signed-in app-context Discover feed with the private no-store headers", async () => {
+  it("serves the signed-in dashboard-shell Discover feed with the private no-store headers", async () => {
     const { env, calls } = feedEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(200);
@@ -129,22 +150,22 @@ describe("/community route (v50 default)", () => {
     expect(res.headers.get("x-robots-tag")).toContain("noindex");
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("sha256-");
-    expect(csp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${DASHBOARD_SCRIPT_HASH}`);
     expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
 
     const html = await res.text();
     expect(html).toContain("<h1>Find research that helps yours.</h1>");
     expect(html).toContain('class="page-section section--tile discover-band"'); // search/filter band
     expect(html).toContain('<input id="discover-search" name="q" type="search"');
-    expect(html).toContain('<aside'); // app context sidebar
-    expect(html).toContain('<span class="profile-name">Owner Example</span>'); // real session owner
+    expect(html).toContain('<aside class="dash-side"'); // dashboard sidebar
+    expect(html).toContain("Owner Example"); // real session owner in the shell
     // Real card from the fake backend — no fabricated data on the platform.
     expect(html).toContain('href="/blog/synthetic-route-card"');
     expect(html).toContain("Synthetic route card");
     expect(html).not.toContain('class="kicker"'); // no red eyebrow on the feed
     for (const label of HIDDEN_LABELS) expect(html).not.toContain(label);
-    // With a cookie the owner session endpoint is consulted once.
-    expect(calls.some((call) => call.url.includes("/api/wall/me"))).toBe(true);
+    // With a cookie the role-aware session endpoint is consulted.
+    expect(calls.some((call) => call.url.includes("/api/wall/session"))).toBe(true);
     expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
     expect(calls.some((call) => call.url.includes("/api/public/facets"))).toBe(true);
   });
@@ -178,10 +199,10 @@ describe("/community route (v50 default)", () => {
     expect(scripts).toHaveLength(2);
     const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
     const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
-    expect(digests).toContain(SHELL_SCRIPT_HASH);
+    expect(digests).toContain(DASHBOARD_SCRIPT_HASH);
     expect(digests).toContain(DISCOVER_SCRIPT_HASH);
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${DASHBOARD_SCRIPT_HASH}`);
     expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
   });
 
@@ -216,15 +237,15 @@ describe("/community route (v50 default)", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("shows the real session owner in the profile chip and drops Sign in", async () => {
+  it("shows the real session owner in the dashboard shell avatar and drops Sign in", async () => {
     const { env } = feedEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<span class="profile-monogram" aria-hidden="true">OE</span>');
-    expect(html).toContain('<span class="profile-name">Owner Example</span>');
-    // No sidebar Sign in link and no mobile Sign in link (the inline
-    // stylesheet also mentions .sidebar-signin, so assert on hrefs).
+    // Dashboard shell renders the member's name + initials avatar in the sidebar.
+    expect(html).toContain("Owner Example");
+    expect(html).toContain('class="dash-avatar"');
+    // No sidebar Sign in link and no mobile Sign in link.
     expect(html).not.toContain('href="/wall/login"');
     expect(html).not.toContain('class="sidebar-signin"');
   });

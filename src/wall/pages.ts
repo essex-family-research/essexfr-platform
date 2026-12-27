@@ -7,6 +7,8 @@
 // is noindex. No private data is ever placed in static assets.
 
 import { escapeAttr, escapeHtml } from "../design/components";
+import { renderDashboardContent } from "../dashboard/content";
+import { isAvatarTheme, type DashboardNav, type DashboardUser } from "../dashboard/types";
 import { renderMarkdown } from "../research/markdown";
 import { legacyDesignCss, renderLegacyDocument } from "../shell/legacy";
 import { renderShellPage, type ShellMode, type ShellOwner } from "../shell/shell";
@@ -107,12 +109,27 @@ interface WallDocumentOptions {
   currentPath: string;
   /** Optional page-specific stylesheet appended after WALL_CSS. */
   extraCss?: string;
+  /**
+   * Signed-in dashboard user (contract §Integrator). When present (and mode is
+   * v50) the page renders inside the DASHBOARD shell instead of the public v50
+   * shell — same `main`, only the chrome differs. activeNav is derived from
+   * currentPath (My research / Write).
+   */
+  dashboard?: DashboardUser | null;
+}
+
+/** Sidebar item for a wall path: /wall → research; editor/import → write. */
+function wallActiveNav(path: string): DashboardNav {
+  if (path.startsWith("/wall/articles") || path.startsWith("/wall/import")) return "write";
+  return "research";
 }
 
 /**
  * The ONE document renderer for wall pages (pages-contract § W3):
  * - legacy (V50_SHELL off): byte-exact Phase 1 outer template via the frozen
  *   renderLegacyDocument (no menubarCurrent — Phase 1 wall never set one).
+ * - v50 + signed-in `dashboard`: the DASHBOARD shell (contract §Integrator),
+ *   activeNav derived from the path; content/CSS unchanged.
  * - v50 (default): renderShellPage with the Community pill active; the sidebar
  *   (app context) and profile chip come from the shell.
  * Existing callers pass no extraCss, so their output stays byte-identical.
@@ -122,6 +139,18 @@ export function shellOwnerOf(owner: WallOwnerSummary): ShellOwner {
   return {
     displayName: owner.displayName,
     avatarUrl: owner.hasAvatar ? `/wall/avatar/${owner.authorId}` : null,
+  };
+}
+
+/** Build the dashboard-shell user from an owner summary (owner-only pages). */
+export function dashboardUserOfOwner(owner: WallOwnerSummary): DashboardUser {
+  return {
+    displayName: owner.displayName,
+    username: owner.username,
+    email: "",
+    avatarUrl: owner.hasAvatar ? `/wall/avatar/${owner.authorId}` : null,
+    avatarTheme: isAvatarTheme(owner.avatarTheme) ? owner.avatarTheme : "wine",
+    role: "OWNER",
   };
 }
 
@@ -156,6 +185,15 @@ function renderWallDocument(options: WallDocumentOptions): string {
       )} — Essex Family Research</title>`,
       css: `${legacyDesignCss()}\n${WALL_CSS}${extraCss}`,
       main: options.main,
+    });
+  }
+  if (options.dashboard) {
+    return renderDashboardContent({
+      title: options.title,
+      user: options.dashboard,
+      activeNav: wallActiveNav(options.currentPath),
+      main: options.main,
+      contentCss: `${WALL_CSS}${WALL_PROFILE_CSS}${extraCss}`,
     });
   }
   return renderShellPage({
@@ -317,6 +355,7 @@ export function renderWallPage(
   owner: WallOwnerSummary,
   data: WallArticlesData,
   mode: ShellMode = "v50",
+  dashboard?: DashboardUser | null,
 ): string {
   const tabs = WALL_TABS.map(({ key, label }) => {
     const count = data.counts[key] ?? 0;
@@ -372,6 +411,7 @@ export function renderWallPage(
       context: "app",
       owner: shellOwnerOf(owner),
       currentPath: "/wall",
+      dashboard,
       main: `<section class="page-section section--bg wall-hero">
   <div class="wrap">
     <p class="kicker">Personal research wall</p>
@@ -554,6 +594,7 @@ export function renderWallDashboardPage(
   owner: WallOwnerSummary,
   data: WallDashboardData,
   mode: ShellMode = "v50",
+  dashboard?: DashboardUser | null,
 ): string {
   const tabs = WALL_TABS.map(({ key, label }) => {
     const count = data.summary[key] ?? 0;
@@ -613,6 +654,7 @@ export function renderWallDashboardPage(
       owner: shellOwnerOf(owner),
       currentPath: "/wall",
       extraCss: WALL_DASHBOARD_CSS,
+      dashboard,
       main: `<section class="page-section section--surface wall-hero">
   <div class="wrap">
     <h1>My research</h1>
@@ -654,7 +696,11 @@ export function renderWallDashboardPage(
  * exist yet. Shows the member's own display name, never an email, and reuses
  * the public shell + existing wall CSS classes (no new inline script).
  */
-export function renderMemberHomePage(member: { displayName: string }, mode: ShellMode = "v50"): string {
+export function renderMemberHomePage(
+  member: { displayName: string },
+  mode: ShellMode = "v50",
+  dashboard?: DashboardUser | null,
+): string {
   const name = escapeHtml(member.displayName);
   const main = `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
@@ -689,6 +735,7 @@ export function renderMemberHomePage(member: { displayName: string }, mode: Shel
     mode,
     context: "public",
     currentPath: "/wall/member",
+    dashboard,
     main,
   });
 }
@@ -811,7 +858,7 @@ function renderProvenance(prov: ArticleDetail["provenance"][number] | undefined)
 
 export function renderNewDraftPage(
   options: { error?: string; values?: { slug?: string; title?: string; excerpt?: string; bodyMarkdown?: string } } = {},
-  context: { mode?: ShellMode; owner?: ShellOwner | null } = {},
+  context: { mode?: ShellMode; owner?: ShellOwner | null; dashboard?: DashboardUser | null } = {},
 ): string {
   const v = options.values ?? {};
   const error = actionErrorMessage(options.error);
@@ -823,6 +870,7 @@ export function renderNewDraftPage(
       context: shell,
       owner,
       currentPath: "/wall/articles/new",
+      dashboard: context.dashboard,
       main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>
@@ -888,6 +936,7 @@ export function renderArticleDetailPage(
     ownerName?: string;
     mode?: ShellMode;
     owner?: ShellOwner | null;
+    dashboard?: DashboardUser | null;
   } = {},
 ): string {
   const { article, revisions, citations, reviews, provenance, media, taxonomy, publication } = detail;
@@ -1031,6 +1080,7 @@ export function renderArticleDetailPage(
       context: shell,
       owner,
       currentPath: `/wall/articles/${article.articleId}`,
+      dashboard: options.dashboard,
       main: `<section class="page-section section--bg wall-hero">
   <div class="wrap">
     <p class="kicker">Personal research wall · owner review</p>
@@ -1101,7 +1151,7 @@ export function renderImportPage(
     payload?: string;
     values?: { externalSubmissionId?: string; title?: string; summary?: string; body?: string };
   } = {},
-  context: { mode?: ShellMode; owner?: ShellOwner | null } = {},
+  context: { mode?: ShellMode; owner?: ShellOwner | null; dashboard?: DashboardUser | null } = {},
 ): string {
   const v = options.values ?? {};
   const errorText = actionErrorMessage(options.error);
@@ -1130,6 +1180,7 @@ export function renderImportPage(
       context: shell,
       owner,
       currentPath: "/wall/import",
+      dashboard: context.dashboard,
       main: `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Personal research wall</p>

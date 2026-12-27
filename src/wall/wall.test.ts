@@ -46,7 +46,7 @@ function makeEnv(handler: Handler): { env: Env; calls: RecordedCall[] } {
   return { env: { EDITORIAL_STUDIO: fetcher as unknown as Fetcher, INTERNAL_BINDING_SECRET: SECRET }, calls };
 }
 
-const OWNER: WallOwnerSummary = { authorId: "11111111-1111-4111-8111-111111111111", displayName: "Michael Sample", role: "OWNER", biography: null, hasAvatar: false };
+const OWNER: WallOwnerSummary = { authorId: "11111111-1111-4111-8111-111111111111", displayName: "Michael Sample", role: "OWNER", biography: null, hasAvatar: false, username: "michaelsample", avatarTheme: "wine" };
 
 const SUMMARY = { all: 2, published: 1, private: 1, drafts: 1, pending: 0, integrityErrors: 0 };
 
@@ -196,18 +196,19 @@ describe("wall session gate and backend binding", () => {
     expect(html).toContain("Private");
     expect(html).toContain("Draft");
     expect(html).toContain('action="/wall/logout"');
-    expect(html).toContain('class="pill-nav"');
-    expect(html).toContain('class="site-footer"');
-    expect(html).toContain("data-menu-button");
-    expect(html).toContain('aria-controls="mobile-menu"');
+    expect(html).toContain('<aside class="dash-side"'); // dashboard shell
+    expect(html).toContain('data-drawer-open');
+    expect(html).toContain('aria-controls="dash-drawer"');
     expect(html).not.toContain('class="menubar"');
-    expect(html).not.toContain("<hr");
+    // No divider <hr> in the page content (the dashboard account menu's rule
+    // is shell chrome, scoped out via the <main> landmark).
+    expect(html.slice(html.indexOf("<main"), html.indexOf("</main>"))).not.toContain("<hr");
     // No insecure http:// links anywhere in the page (the inline shell script's
     // SVG namespace URI is not a fetched resource and is exempt by shape).
     expect(html).not.toMatch(/(?:href|src)="http:\/\//);
   });
 
-  it("renders the v50 app-context shell on /wall and the public shell on /wall/login", async () => {
+  it("renders the dashboard shell on /wall and the public shell on /wall/login", async () => {
     const { env } = makeEnv((call) => okSession(call) ?? new Response("nope", { status: 404 }));
     const wall = await worker.fetch(
       new Request(`${ORIGIN}/wall?tab=all`, { headers: { cookie: "essexfr.session_token=s" } }),
@@ -215,11 +216,10 @@ describe("wall session gate and backend binding", () => {
     );
     expect(wall.status).toBe(200);
     const html = await wall.text();
-    // App context: sidebar with the real session owner and the active slot.
-    expect(html).toContain("<aside");
-    expect(html).toContain('class="sidebar-link is-active" href="/wall" aria-current="page"');
+    // Dashboard shell: sidebar with the active My research item + real owner.
+    expect(html).toContain('<aside class="dash-side"');
+    expect(html).toContain('class="dash-nav-link is-active"');
     expect(html).toContain("My research");
-    expect(html).toContain('class="profile-name">Michael Sample</span>');
     expect(html).toContain("Michael Sample");
 
     const loginEnv = makeEnv(() => new Response("unexpected", { status: 500 }));
@@ -227,7 +227,7 @@ describe("wall session gate and backend binding", () => {
     expect(login.status).toBe(200);
     const loginHtml = await login.text();
     // Public context: no sidebar on the sign-in page.
-    expect(loginHtml).not.toContain("<aside");
+    expect(loginHtml).not.toContain('<aside class="dash-side"');
     expect(loginHtml).not.toContain("Michael Sample");
   });
 
@@ -329,18 +329,25 @@ describe("wall login, logout and setup forms", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("signs in server-side, relays the host-only cookie and redirects to /wall", async () => {
-    const { env, calls } = makeEnv(
-      () =>
-        new Response(JSON.stringify({ token: "must-not-reach-browser", user: { email: "owner@example.invalid" } }), {
+  it("signs in server-side, relays the host-only cookie and redirects per the first-login claim", async () => {
+    // The sign-in call returns the session cookie; the follow-up first-login
+    // claim answers {firstLogin:false} (a returning account) → /community.
+    const { env, calls } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/first-login/claim")) {
+        return Response.json({ firstLogin: false }, { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({ token: "must-not-reach-browser", user: { email: "owner@example.invalid" } }),
+        {
           status: 200,
           headers: {
             "content-type": "application/json",
             "set-cookie":
               "essexfr.session_token=abc123; Max-Age=43200; Path=/; HttpOnly; Secure; SameSite=Lax; Domain=evil.example",
           },
-        }),
-    );
+        },
+      );
+    });
     const res = await worker.fetch(
       new Request(`${ORIGIN}/wall/login`, {
         method: "POST",
@@ -354,7 +361,7 @@ describe("wall login, logout and setup forms", () => {
       env,
     );
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("/wall");
+    expect(res.headers.get("location")).toBe("/community");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     const cookie = res.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("essexfr.session_token=abc123");
@@ -364,11 +371,64 @@ describe("wall login, logout and setup forms", () => {
     expect(cookie).not.toContain("Domain=");
     const body = await res.text();
     expect(body).toBe("");
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     expect(calls[0].url).toContain("/api/auth/sign-in/email");
     expect(calls[0].headers.get("x-internal-secret")).toBe(SECRET);
     expect(calls[0].headers.get("origin")).toBe(ORIGIN);
     expect(calls[0].body).toContain("owner@example.invalid");
+    // The claim is made with the NEW session cookie issued by this sign-in.
+    expect(calls[1].url).toContain("/api/wall/first-login/claim");
+    expect(calls[1].headers.get("cookie")).toContain("essexfr.session_token=abc123");
+  });
+
+  it("first login (claim true) redirects to /wall/profile", async () => {
+    const { env } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/first-login/claim")) {
+        return Response.json({ firstLogin: true }, { status: 200 });
+      }
+      return new Response(JSON.stringify({ token: "t", user: { email: "o@example.invalid" } }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "set-cookie": "essexfr.session_token=abc123; Path=/; HttpOnly; Secure; SameSite=Lax",
+        },
+      });
+    });
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/wall/login`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
+        body: "email=owner%40example.invalid&password=synthetic-password-123",
+      }),
+      env,
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/wall/profile");
+  });
+
+  it("a failed first-login claim still signs in (redirects /community, never blocks)", async () => {
+    const { env } = makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/first-login/claim")) {
+        return new Response("boom", { status: 500 });
+      }
+      return new Response(JSON.stringify({ token: "t", user: { email: "o@example.invalid" } }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "set-cookie": "essexfr.session_token=abc123; Path=/; HttpOnly; Secure; SameSite=Lax",
+        },
+      });
+    });
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/wall/login`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
+        body: "email=owner%40example.invalid&password=synthetic-password-123",
+      }),
+      env,
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/community");
   });
 
   it("relays every Set-Cookie header without joining or dropping any", async () => {

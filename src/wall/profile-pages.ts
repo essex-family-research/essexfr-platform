@@ -51,6 +51,14 @@ export const PROFILE_NOTICES: Record<string, { title: string; body: string }> = 
     body: "Check the new email address for a 6-digit code.",
   },
   "privacy-saved": { title: "Privacy updated", body: "Your discoverability setting is saved." },
+  "avatar-theme-saved": {
+    title: "Colour saved",
+    body: "Your initials now use the colour you picked.",
+  },
+  "notifications-saved": {
+    title: "Notification setting saved",
+    body: "Your research notification preference is up to date.",
+  },
   "deletion-requested": {
     title: "Deletion scheduled",
     body: "You can cancel any time by signing in during the grace period.",

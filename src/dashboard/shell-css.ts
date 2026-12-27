@@ -118,6 +118,14 @@ input, textarea, select { font: inherit; color: inherit; }
   .dash-content { padding: 32px 48px 64px; }
 }
 
+/* Wide content pages (Discover / My research / Write / blog article): drop the
+   840px column and the content padding so the page's own full-bleed
+   .page-section + .wrap (1120px) layout renders edge-to-edge exactly as it did
+   in the public shell — only the dashboard sidebar is added. Declared AFTER the
+   padding media queries so it wins at equal specificity. */
+.dash-content--wide { padding: 0; }
+.dash-wrap--wide { max-width: none; }
+
 /* ---- desktop sidebar (>=1024px) ---- */
 
 .dash-side {

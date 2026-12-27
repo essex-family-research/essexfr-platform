@@ -13,6 +13,7 @@ import { DISCOVER_SCRIPT_HASH } from "./discover-script";
 import { renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./pages";
 import type { DiscoverItem } from "../discovery/api";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import type { WallOwnerSummary } from "../wall/backend";
 
 const ORIGIN = "https://preview.example";
@@ -25,6 +26,8 @@ const OWNER: WallOwnerSummary = {
   role: "OWNER",
   biography: null,
   hasAvatar: false,
+  username: "ownerexample",
+  avatarTheme: "wine",
 };
 
 const SIGNED_IN_HEADERS = { cookie: "essexfr.session_token=s" };
@@ -413,13 +416,27 @@ const BACKEND_ITEMS = [
   }),
 ];
 
-function okEnv(overrides: { discover?: Handler; facets?: Handler; me?: Handler } = {}) {
+function okEnv(overrides: { discover?: Handler; facets?: Handler; me?: Handler; session?: Handler } = {}) {
   return makeEnv((call) => {
+    // Role-aware session probe: the ONE call that yields the signed-in
+    // dashboard-shell user (username/avatar/theme) when a cookie is present.
+    if (call.url.includes("/api/wall/session")) {
+      if (overrides.session) return overrides.session(call);
+      return Response.json(
+        {
+          role: "OWNER",
+          displayName: "Owner Example",
+          authorId: OWNER.authorId,
+          username: OWNER.username,
+          hasAvatar: false,
+          avatarTheme: "wine",
+        },
+        { status: 200 },
+      );
+    }
     if (call.url.includes("/api/wall/me")) {
       if (overrides.me) return overrides.me(call);
-      // Signed-in member by default: /api/wall/me is only called when the
-      // request carried a cookie. Anonymous requests never reach it and
-      // render the guest Discover page (covered in guest.test.ts).
+      // Owner data is only fetched on the rollback path (V50_DISCOVERY=off).
       return Response.json({ owner: OWNER }, { status: 200 });
     }
     if (call.url.includes("/api/public/discover")) {
@@ -482,23 +499,23 @@ describe("/community feed route", () => {
     expect(new URL(facets?.url ?? "").searchParams.get("kind")).toBe("THEME");
   });
 
-  it("resolves the owner only when a cookie is present", async () => {
+  it("resolves the signed-in user only when a cookie is present", async () => {
     const anonymous = okEnv();
     await worker.fetch(new Request(`${ORIGIN}/community`), anonymous.env);
+    expect(anonymous.calls.some((call) => call.url.includes("/api/wall/session"))).toBe(false);
     expect(anonymous.calls.some((call) => call.url.includes("/api/wall/me"))).toBe(false);
 
-    const signedIn = okEnv({
-      me: () => Response.json({ owner: OWNER }, { status: 200 }),
-    });
+    const signedIn = okEnv();
     const res = await worker.fetch(
       new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }),
       signedIn.env,
     );
     expect(res.status).toBe(200);
-    expect(signedIn.calls.some((call) => call.url.includes("/api/wall/me"))).toBe(true);
+    expect(signedIn.calls.some((call) => call.url.includes("/api/wall/session"))).toBe(true);
     expect(signedIn.calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
     const html = await res.text();
-    expect(html).toContain('<span class="profile-name">Owner Example</span>');
+    expect(html).toContain("Owner Example");
+    expect(html).toContain('class="dash-avatar"');
   });
 
   it("answers 503 with the honest error state and no cards when the backend fails", async () => {
@@ -553,7 +570,7 @@ describe("/community feed route", () => {
       expect(html, query).toContain("Check the filters and try again.");
       expect(html, query).not.toContain('class="discover-item"');
       // No discovery call at all (the only call is the signed-in session check).
-      expect(calls.filter((call) => !call.url.includes("/api/wall/me")), query).toHaveLength(0);
+      expect(calls.filter((call) => !call.url.includes("/api/wall/session")), query).toHaveLength(0);
       expect(calls.filter((call) => call.url.includes("/api/public/")), query).toHaveLength(0);
     }
     // Bidi control in q: rejected locally too.
@@ -575,10 +592,10 @@ describe("/community feed route", () => {
     const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
     const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
     expect(digests).toEqual(
-      expect.arrayContaining([SHELL_SCRIPT_HASH, DISCOVER_SCRIPT_HASH]),
+      expect.arrayContaining([DASHBOARD_SCRIPT_HASH, DISCOVER_SCRIPT_HASH]),
     );
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${DISCOVER_SCRIPT_HASH}'`);
+    expect(csp).toContain(`'sha256-${DASHBOARD_SCRIPT_HASH}' 'sha256-${DISCOVER_SCRIPT_HASH}'`);
     // The inline Discover script fetches the same-origin JSON proxy, so ONLY
     // the Discover page allows connect-src 'self' (default-src stays 'none').
     expect(csp).toContain("connect-src 'self'");

@@ -9,6 +9,8 @@ import { escapeAttr, escapeHtml, renderBreadcrumb } from "../design/components";
 import { legacyDesignCss, renderLegacyDocument } from "../shell/legacy";
 import { HOME_HREF } from "../shell/nav";
 import { renderShellPage, type ShellMode } from "../shell/shell";
+import { renderDashboardContent } from "../dashboard/content";
+import type { DashboardUser } from "../dashboard/types";
 import { renderMarkdown } from "../research/markdown";
 import { BLOG_SCRIPT } from "./article-script";
 import { seoForSlug } from "./article-seo";
@@ -316,6 +318,8 @@ function renderBlogShell(
     tags?: readonly string[];
     jsonLd?: readonly object[];
     main: string;
+    /** Signed-in dashboard user → wrap in the dashboard shell (§Integrator). */
+    dashboard?: DashboardUser | null;
   },
   mode: ShellMode = "v50",
 ): string {
@@ -331,6 +335,20 @@ function renderBlogShell(
       main: options.main,
     });
   }
+  const articleScript = options.type === "article" ? `<script>${BLOG_SCRIPT}</script>` : "";
+  if (options.dashboard) {
+    // Signed-in reader: the dashboard shell wraps the SAME article (SEO head,
+    // JSON-LD and the article script are unchanged).
+    return renderDashboardContent({
+      title: options.title,
+      headHtml,
+      user: options.dashboard,
+      activeNav: "discover",
+      main: options.main,
+      contentCss: BLOG_CSS,
+      headExtra: articleScript,
+    });
+  }
   return renderShellPage({
     title: options.title,
     headHtml,
@@ -341,7 +359,7 @@ function renderBlogShell(
     extraCss: BLOG_CSS,
     // Popovers / related rotation script — allowed by v50Csp([BLOG_SCRIPT_HASH])
     // on the article route only (app.ts blogHtml).
-    headExtra: options.type === "article" ? `<script>${BLOG_SCRIPT}</script>` : "",
+    headExtra: articleScript,
   });
 }
 
@@ -557,6 +575,8 @@ export interface BlogArticlePageOptions {
   origin?: string;
   /** Other published articles (any order) for the Related Articles block. */
   related?: readonly RelatedArticle[];
+  /** Signed-in dashboard user → dashboard shell (contract §Integrator). */
+  dashboard?: DashboardUser | null;
 }
 
 function renderRelatedSection(related: readonly RelatedArticle[]): string {
@@ -740,6 +760,7 @@ export function renderBlogArticlePage(
       image,
       tags: legacy ? undefined : [...categories, ...tags].map((t) => t.name),
       jsonLd,
+      dashboard: opts.dashboard ?? null,
       main: `<article class="page-section section--bg blog-hero">
   <div class="wrap">
     <div class="blog-article">

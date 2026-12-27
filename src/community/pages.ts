@@ -13,6 +13,8 @@
 
 import { escapeAttr, escapeHtml } from "../design/components";
 import type { DiscoverItem, FacetKind, PublicFacet } from "../discovery/api";
+import { renderDashboardContent } from "../dashboard/content";
+import type { DashboardUser } from "../dashboard/types";
 import { communityImageSrc } from "../media/community-webp";
 import { DISCOVER_SCRIPT } from "./discover-script";
 import { renderShellPage, type ShellOwner } from "../shell/shell";
@@ -652,18 +654,38 @@ ${resultsSection(view)}`;
 }
 
 /**
- * GET /community (v50 + V50_DISCOVERY on): the public Discover feed in the
- * app-context shell. `owner` is the real session owner when the request
- * carried a valid cookie, otherwise null — never an invented person. Without
- * `view` the feed renders as a real empty result set (used by no-mock tests).
- * Emits the shell script plus the Discover client script; the route serves
- * CSP `v50Csp([DISCOVER_SCRIPT_HASH])` covering both.
+ * GET /community (v50 + V55 DISCOVERY on): the public Discover feed.
+ * `owner` is the real session owner when the request carried a valid cookie,
+ * otherwise null — never an invented person. Without `view` the feed renders as
+ * a real empty result set (used by no-mock tests).
+ *
+ * Signed-in (a `dashboard` user is passed by the route): rendered inside the
+ * DASHBOARD shell (contract §Integrator, activeNav discover) with the same
+ * `discoverMain` fragment — slideshow/search/cards unchanged. Guest keeps the
+ * standalone page below. Emits the shell script plus the Discover client
+ * script; the route serves CSP covering both hashes.
  */
 export function renderCommunityPage(
-  options: { owner?: ShellOwner | null; view?: DiscoverView } = {},
+  options: {
+    owner?: ShellOwner | null;
+    view?: DiscoverView;
+    /** Signed-in dashboard user → wrap in the dashboard shell (activeNav discover). */
+    dashboard?: DashboardUser | null;
+  } = {},
 ): string {
   const owner = options.owner ?? null;
   const view = options.view ?? EMPTY_VIEW;
+  const dashboard = options.dashboard ?? null;
+  if (dashboard !== null) {
+    return renderDashboardContent({
+      title: "Community",
+      user: dashboard,
+      activeNav: "discover",
+      main: discoverMain(view),
+      contentCss: COMMUNITY_CSS,
+      extraScript: DISCOVER_SCRIPT,
+    });
+  }
   return renderShellPage({
     title: "Community",
     description: "Public research discovery for Essex Family Research.",

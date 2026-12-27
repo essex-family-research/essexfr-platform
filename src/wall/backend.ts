@@ -82,6 +82,9 @@ export interface WallOwnerSummary {
   role: "OWNER";
   biography: string | null;
   hasAvatar: boolean;
+  /** Dashboard shell fields (studio 0021): handle + initials theme. */
+  username: string | null;
+  avatarTheme: AvatarTheme;
 }
 
 export type SessionCheck =
@@ -97,9 +100,22 @@ export async function checkSession(env: Env, request: Request): Promise<SessionC
     if (response.status === 401) return { kind: "anonymous" };
     if (response.status === 403) return { kind: "forbidden" };
     if (response.status !== 200) return { kind: "unavailable" };
-    const data = (await response.json()) as { owner?: WallOwnerSummary };
+    const data = (await response.json()) as {
+      owner?: Partial<WallOwnerSummary> & { avatarTheme?: unknown; username?: unknown };
+    };
     if (!data.owner?.authorId || data.owner.role !== "OWNER") return { kind: "unavailable" };
-    return { kind: "ok", owner: data.owner };
+    return {
+      kind: "ok",
+      owner: {
+        authorId: data.owner.authorId,
+        displayName: data.owner.displayName ?? "",
+        role: "OWNER",
+        biography: typeof data.owner.biography === "string" ? data.owner.biography : null,
+        hasAvatar: data.owner.hasAvatar === true,
+        username: typeof data.owner.username === "string" ? data.owner.username : null,
+        avatarTheme: isAvatarTheme(data.owner.avatarTheme) ? data.owner.avatarTheme : "wine",
+      },
+    };
   } catch {
     return { kind: "unavailable" };
   }
@@ -331,15 +347,26 @@ export async function verifySignup(
 }
 
 export type SessionAccess =
-  | { kind: "ok"; role: "OWNER" | "MEMBER"; displayName: string }
+  | {
+      kind: "ok";
+      role: "OWNER" | "MEMBER";
+      displayName: string;
+      /** Dashboard shell fields (studio 0021): handle + photo + theme. */
+      authorId: string;
+      username: string | null;
+      hasAvatar: boolean;
+      avatarTheme: AvatarTheme;
+    }
   | { kind: "anonymous" }
   | { kind: "forbidden" }
   | { kind: "unavailable" };
 
 /**
- * Role-aware session probe (`GET /api/wall/session`). Used only to pick a
- * truthful landing: OWNER → /wall, MEMBER → /wall/member. Owner data is never
- * returned here.
+ * Role-aware session probe (`GET /api/wall/session`). Used to pick a
+ * truthful landing (OWNER → /wall, MEMBER → /wall/member) AND — since studio
+ * 0021 — as the ONE session call that also yields the dashboard shell's user
+ * fields (username/avatarUrl/avatarTheme), so signed-in pages make no extra
+ * backend round-trip. Owner-only data is never returned here.
  */
 export async function fetchSession(env: Env, request: Request): Promise<SessionAccess> {
   if (!backendConfigured(env)) return { kind: "unavailable" };
@@ -348,12 +375,27 @@ export async function fetchSession(env: Env, request: Request): Promise<SessionA
     if (response.status === 401) return { kind: "anonymous" };
     if (response.status === 403) return { kind: "forbidden" };
     if (response.status !== 200) return { kind: "unavailable" };
-    const data = (await response.json()) as { role?: unknown; displayName?: unknown };
+    const data = (await response.json()) as {
+      role?: unknown;
+      displayName?: unknown;
+      authorId?: unknown;
+      username?: unknown;
+      hasAvatar?: unknown;
+      avatarTheme?: unknown;
+    };
     if ((data.role !== "OWNER" && data.role !== "MEMBER") || typeof data.displayName !== "string") {
       return { kind: "unavailable" };
     }
     if (data.displayName.trim() === "") return { kind: "unavailable" };
-    return { kind: "ok", role: data.role, displayName: data.displayName };
+    return {
+      kind: "ok",
+      role: data.role,
+      displayName: data.displayName,
+      authorId: typeof data.authorId === "string" ? data.authorId : "",
+      username: typeof data.username === "string" ? data.username : null,
+      hasAvatar: data.hasAvatar === true,
+      avatarTheme: isAvatarTheme(data.avatarTheme) ? data.avatarTheme : "wine",
+    };
   } catch {
     return { kind: "unavailable" };
   }
