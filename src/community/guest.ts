@@ -1,0 +1,352 @@
+/**
+ * Guest (signed-out) Discover page at /community — the approved mockup
+ * (`mockup-community.html`, 2026-12-26) implemented in the platform.
+ *
+ * Layout, in the mockup's order: thin frosted menubar (Home / Collections ▾
+ * Maps, Wills / Learning / Mysteries ▾ Core Parishes, Ring Project, All
+ * Mysteries / Community) + Sign in / Create account; compact hero on the
+ * white-washed Thorndon image with the parish-names serif italic line;
+ * rounded search bar + facet chips (Latest / Surnames / Parishes / Documents /
+ * Themes) above the fold; the #f5f5f7 band "Latest public research" with
+ * image-led cards (first card Featured, 2-column span; a crossfade slideshow
+ * with dot indicators when the article has 2+ public images; strong bottom
+ * scrim; frosted tag chip; serif title; one-line author · reading-time meta);
+ * CTA "Your research belongs here too." + Create account; footer.
+ *
+ * Data rules: every card comes from the real public discovery API through
+ * the same DiscoverView the signed-in feed uses — never a sample article,
+ * author or count. The hero image is the site's own Thorndon Hall photograph
+ * (/hero-thorndon.webp, same origin). With no public articles the band shows
+ * an honest, designed empty state. Author names are plain text (never links,
+ * V50-03). No comment/appreciation counts (D9). Burgundy #8b071c is used ONLY
+ * on Create account buttons (see GUEST_CSS).
+ *
+ * The guest page is a standalone document (no app sidebar, no pill shell).
+ * Signed-in members keep the V50-02 shell + Discover feed (`renderCommunityPage`).
+ */
+
+import { escapeAttr, escapeHtml } from "../design/components";
+import type { DiscoverItem, FacetKind, PublicFacet } from "../discovery/api";
+import {
+  COMMUNITY_HREF,
+  HOME_HREF,
+  LEARNING_HREF,
+  LOGIN_HREF,
+  LOGO_SRC,
+  MAPS_HREF,
+  MYSTERIES_CORE_HREF,
+  MYSTERIES_HREF,
+  MYSTERIES_RING_HREF,
+  SIGNUP_HREF,
+  SITE_NAME,
+  WILLS_HREF,
+} from "../shell/nav";
+import { GUEST_CSS } from "./guest-css";
+import { GUEST_SCRIPT } from "./guest-script";
+import { communityHref, type DiscoverView } from "./pages";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_CARD_IMAGES = 4;
+
+const GUEST_TITLE = "Discover — Essex Family Research";
+const GUEST_DESCRIPTION =
+  "Public research from Essex researchers — browse by surname, parish, record type and historical theme.";
+const PARISH_LINE = "Thorndon · Ingrave · Hutton · Mountnessing · Shenfield · Buttsbury";
+
+const CHEVRON_SVG =
+  '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>';
+const BURGER_SVG =
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>';
+const SEARCH_SVG =
+  '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>';
+
+/* -------------------------------------------------------------------------
+ * Menubar (desktop nav + mobile burger)
+ * ---------------------------------------------------------------------- */
+
+function dropMenu(id: "collections" | "mysteries", label: string, links: ReadonlyArray<{ label: string; href: string }>): string {
+  const items = links
+    .map((link) => `<a href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`)
+    .join("");
+  return `<details class="g-drop" data-menu="${escapeAttr(id)}"><summary>${escapeHtml(label)} ${CHEVRON_SVG}</summary><div class="g-drop-panel">${items}</div></details>`;
+}
+
+const COLLECTION_LINKS = [
+  { label: "Maps", href: MAPS_HREF },
+  { label: "Wills", href: WILLS_HREF },
+] as const;
+
+const MYSTERY_LINKS = [
+  { label: "Core Parishes", href: MYSTERIES_CORE_HREF },
+  { label: "Ring Project", href: MYSTERIES_RING_HREF },
+  { label: "All Mysteries", href: MYSTERIES_HREF },
+] as const;
+
+function guestHeader(): string {
+  const mnav = [
+    `<a href="${escapeAttr(HOME_HREF)}">Home</a>`,
+    '<p class="mnav-label">Collections</p>',
+    ...COLLECTION_LINKS.map((link) => `<a class="mnav-sub" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`),
+    `<a href="${escapeAttr(LEARNING_HREF)}">Learning</a>`,
+    '<p class="mnav-label">Mysteries</p>',
+    ...MYSTERY_LINKS.map((link) => `<a class="mnav-sub" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`),
+    `<a class="on" href="${escapeAttr(COMMUNITY_HREF)}" aria-current="page">Community</a>`,
+    "<hr>",
+    `<a href="${escapeAttr(LOGIN_HREF)}">Sign in</a>`,
+    `<a class="btn" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>`,
+  ].join("");
+  return `<header class="bar"><div class="bar-in">
+ <a class="brand" href="${escapeAttr(COMMUNITY_HREF)}"><img src="${escapeAttr(LOGO_SRC)}" width="30" height="30" alt="">${escapeHtml(
+   SITE_NAME,
+ )}</a>
+ <nav class="g-nav" aria-label="Primary"><a href="${escapeAttr(HOME_HREF)}">Home</a>${dropMenu(
+   "collections",
+   "Collections",
+   COLLECTION_LINKS,
+ )}<a href="${escapeAttr(LEARNING_HREF)}">Learning</a>${dropMenu(
+   "mysteries",
+   "Mysteries",
+   MYSTERY_LINKS,
+ )}<a class="on" href="${escapeAttr(COMMUNITY_HREF)}" aria-current="page">Community</a></nav>
+ <div class="actions"><a class="signin" href="${escapeAttr(LOGIN_HREF)}">Sign in</a><a class="btn" href="${escapeAttr(
+   SIGNUP_HREF,
+ )}">Create account</a></div>
+ <details class="burger"><summary aria-label="Menu">${BURGER_SVG}</summary><div class="mnav">${mnav}</div></details>
+</div></header>`;
+}
+
+/* -------------------------------------------------------------------------
+ * Hero: title, sub, search bar, chips, parish line
+ * ---------------------------------------------------------------------- */
+
+function guestSearchForm(view: DiscoverView): string {
+  const hiddenKind = view.kind ? `<input type="hidden" name="kind" value="${escapeAttr(view.kind)}">` : "";
+  const hiddenFacet =
+    view.kind && view.facet ? `<input type="hidden" name="facet" value="${escapeAttr(view.facet)}">` : "";
+  return `<form class="search" method="get" action="/community" role="search" data-discover-form>
+ ${SEARCH_SVG}
+ <input id="discover-search" name="q" type="search" maxlength="100" placeholder="Surname or parish" autocomplete="off" aria-label="Search public research" value="${escapeAttr(
+   view.q ?? "",
+ )}">
+ <button type="submit">Search</button>${hiddenKind}${hiddenFacet}
+</form>`;
+}
+
+function guestChip(label: string, kind: FacetKind | null, view: DiscoverView): string {
+  const href = communityHref({ q: view.q, kind });
+  const active = kind === null ? view.kind === null : view.kind === kind;
+  const classes = active ? "chip on" : "chip";
+  const current = active ? ' aria-current="true"' : "";
+  return `<a class="${classes}" href="${escapeAttr(href)}"${current}>${escapeHtml(label)}</a>`;
+}
+
+function guestThemes(view: DiscoverView): string {
+  if (view.themeFacets.length === 0) {
+    // No real THEME facets exist: a plain, visibly disabled chip — never a
+    // dead control and never fabricated theme names.
+    return '<span class="chip chip--off" aria-disabled="true">Themes</span>';
+  }
+  const active = view.kind === "THEME";
+  const classes = active ? "chip on" : "chip";
+  const allThemes = `<a href="${escapeAttr(communityHref({ q: view.q, kind: "THEME" }))}">All themes</a>`;
+  const items = view.themeFacets
+    .map(
+      (facet: PublicFacet) =>
+        `<a href="${escapeAttr(communityHref({ q: view.q, kind: "THEME", facet: facet.slug }))}">${escapeHtml(facet.label)}</a>`,
+    )
+    .join("");
+  return `<details class="g-themes"><summary class="${classes}">Themes ${CHEVRON_SVG}</summary><div class="g-themes-menu">${allThemes}${items}</div></details>`;
+}
+
+function guestHero(view: DiscoverView): string {
+  return `<section class="wrap hero">
+ <h1>Discover</h1>
+ <p class="sub">${escapeHtml(GUEST_DESCRIPTION)}</p>
+ ${guestSearchForm(view)}
+ <nav class="chips" aria-label="Filter by facet">${guestChip("Latest", null, view)}${guestChip(
+   "Surnames",
+   "SURNAME",
+   view,
+ )}${guestChip("Parishes", "PARISH", view)}${guestChip("Documents", "RECORD_TYPE", view)}${guestThemes(view)}</nav>
+ <p class="parishes">${escapeHtml(PARISH_LINE)}</p>
+</section>`;
+}
+
+/* -------------------------------------------------------------------------
+ * Band: "Latest public research" + cards / empty / error / load more
+ * ---------------------------------------------------------------------- */
+
+/** Ordered public image ids for a card: real mediaIds (cover first), else the cover, else none. */
+export function guestCardImages(item: DiscoverItem): string[] {
+  const out: string[] = [];
+  const list = Array.isArray(item.mediaIds) ? item.mediaIds : [];
+  for (const id of list) {
+    if (typeof id === "string" && UUID_RE.test(id) && !out.includes(id) && out.length < MAX_CARD_IMAGES) {
+      out.push(id);
+    }
+  }
+  if (out.length === 0 && typeof item.coverMediaId === "string" && UUID_RE.test(item.coverMediaId)) {
+    out.push(item.coverMediaId);
+  }
+  return out;
+}
+
+/** Tag chip text: first real facet label; the first card is marked Featured. */
+export function guestCardTag(item: DiscoverItem, featured: boolean): string {
+  const label = item.facets.length > 0 && item.facets[0].label ? item.facets[0].label : "";
+  if (featured) return label ? `${label} · Featured` : "Featured";
+  return label;
+}
+
+/** Whole reading minutes from the API (> 0), or null when the API did not provide one. */
+export function guestReadingMinutes(item: DiscoverItem): number | null {
+  const value: unknown = (item as unknown as { readingMinutes?: unknown }).readingMinutes;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 1) return null;
+  return Math.round(value);
+}
+
+function guestCard(item: DiscoverItem, index: number): string {
+  const featured = index === 0;
+  const images = guestCardImages(item);
+  const slide = images.length > 1;
+  const classes = ["card", featured ? "feat" : "", slide ? "slide" : "", "rv"].filter(Boolean).join(" ");
+  const href = escapeAttr(`/blog/${item.slug}`);
+  const imgs = images
+    .map((id, i) => {
+      const cls = slide && i === 0 ? ' class="on"' : "";
+      const loading = i === 0 ? "" : ' loading="lazy"';
+      return `<img${cls} src="${escapeAttr(`/media/${id}`)}" alt=""${loading} decoding="async">`;
+    })
+    .join("");
+  const tag = guestCardTag(item, featured);
+  const tagHtml = tag ? `<span class="tag">${escapeHtml(tag)}</span>` : "";
+  const dots = slide
+    ? `<span class="dots" aria-hidden="true">${images.map((_, i) => `<i${i === 0 ? ' class="on"' : ""}></i>`).join("")}</span>`
+    : "";
+  const excerpt =
+    item.excerpt !== null && item.excerpt !== "" ? `<p>${escapeHtml(item.excerpt)}</p>` : "";
+  const minutes = guestReadingMinutes(item);
+  const reading = minutes !== null ? `<span>· ${minutes} min read</span>` : "";
+  return `<article class="${classes}">${imgs}<div class="scrim"></div>${tagHtml}${dots}<div class="bd"><h3><a href="${href}">${escapeHtml(
+    item.title,
+  )}</a></h3>${excerpt}<div class="meta"><span class="av" aria-hidden="true">${escapeHtml(
+    item.author.initials,
+  )}</span><b>${escapeHtml(item.author.displayName)}</b>${reading}</div></div></article>`;
+}
+
+const GUEST_EMPTY_SITE = `<div class="g-empty"><h3>Public research is just getting started.</h3><p>No research notes have been published publicly yet. When Essex researchers share their work, it will appear here.</p><a class="btn" href="${escapeAttr(
+  SIGNUP_HREF,
+)}">Create account</a></div>`;
+
+const GUEST_EMPTY_FILTERED = `<div class="g-empty"><h3>No published research matches these filters.</h3><p>Try a different word or choose Latest to see all published research.</p><a class="btn btn--dark" href="${escapeAttr(
+  COMMUNITY_HREF,
+)}">Show Latest</a></div>`;
+
+function guestError(kind: "cursor" | "input" | "unavailable"): string {
+  const copy =
+    kind === "cursor"
+      ? { title: "This page link has expired.", body: "Start again from Latest to see current research." }
+      : kind === "input"
+        ? { title: "That search could not be run.", body: "Check the filters and try again." }
+        : {
+            title: "Search is temporarily unavailable.",
+            body: "Published research could not be loaded just now. Please try again.",
+          };
+  return `<div class="g-error" role="alert"><h3>${escapeHtml(copy.title)}</h3><p>${escapeHtml(
+    copy.body,
+  )}</p><a class="btn btn--dark" href="${escapeAttr(COMMUNITY_HREF)}">Show Latest</a></div>`;
+}
+
+function guestResults(view: DiscoverView): string {
+  const cards = view.items.map((item, index) => guestCard(item, index)).join("");
+  let state = "";
+  if (view.error !== null) {
+    state = guestError(view.error.kind);
+  } else if (view.items.length === 0) {
+    const isFiltered = (view.q !== null && view.q !== "") || view.kind !== null;
+    state = isFiltered ? GUEST_EMPTY_FILTERED : GUEST_EMPTY_SITE;
+  }
+  let more = "";
+  if (view.error === null && view.nextCursor) {
+    const href = communityHref({
+      q: view.q,
+      kind: view.kind,
+      facet: view.facet,
+      cursor: view.nextCursor,
+    });
+    more = `<p class="g-more"><a class="btn btn--dark" data-discover-more href="${escapeAttr(href)}">Load more research</a></p>`;
+  }
+  return `<div class="g-results" id="discover-results" data-discover-results data-kind="${escapeAttr(
+    view.kind ?? "",
+  )}" data-facet="${escapeAttr(view.facet ?? "")}" aria-busy="false">
+ <p class="g-status" data-discover-status role="status" aria-live="polite"></p>
+ <div class="grid" data-discover-items>${cards}</div>
+ ${state}${more}
+</div>`;
+}
+
+function guestBand(view: DiscoverView): string {
+  return `<section class="band"><div class="wrap">
+ <div class="sec-head rv"><h2>Latest public research</h2><div class="sort">Sorted by <b>Newest</b></div></div>
+ ${guestResults(view)}
+</div></section>`;
+}
+
+/* -------------------------------------------------------------------------
+ * CTA + footer
+ * ---------------------------------------------------------------------- */
+
+const GUEST_CTA = `<section class="wrap cta rv">
+ <h2>Your research belongs here too.</h2>
+ <p>Keep a private research home, find people working near your families, and publish when you are ready.</p>
+ <a class="btn" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>
+</section>`;
+
+const GUEST_FOOTER = `<footer><div class="f-in">
+ <div class="rv"><b>${escapeHtml(SITE_NAME)}</b><br>Parish maps, wills and stories from centuries of Essex life.</div>
+ <div class="rv">Parish maps · Historic wills · Learning guides · Unsolved mysteries</div>
+ <div class="rv">© ${escapeHtml(SITE_NAME)}</div>
+</div></footer>`;
+
+const EMPTY_GUEST_VIEW: DiscoverView = {
+  q: null,
+  kind: null,
+  facet: null,
+  cursor: null,
+  items: [],
+  nextCursor: null,
+  themeFacets: [],
+  error: null,
+};
+
+/**
+ * Complete HTML document for the guest (signed-out) /community Discover
+ * page. `view` is the real server-side Discover result (same shape as the
+ * signed-in feed); omitted → the honest empty state, never sample cards.
+ * Exactly one inline <script> (GUEST_SCRIPT in <head>); the route serves CSP
+ * `cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true })`.
+ */
+export function renderGuestCommunityPage(options: { view?: DiscoverView } = {}): string {
+  const view = options.view ?? EMPTY_GUEST_VIEW;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="${escapeAttr(GUEST_DESCRIPTION)}">
+<title>${escapeHtml(GUEST_TITLE)}</title>
+<script>${GUEST_SCRIPT}</script><style>${GUEST_CSS}</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+${guestHeader()}
+<main id="main">
+${guestHero(view)}
+${guestBand(view)}
+${GUEST_CTA}
+</main>
+${GUEST_FOOTER}
+</body>
+</html>`;
+}

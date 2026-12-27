@@ -417,7 +417,10 @@ function okEnv(overrides: { discover?: Handler; facets?: Handler; me?: Handler }
   return makeEnv((call) => {
     if (call.url.includes("/api/wall/me")) {
       if (overrides.me) return overrides.me(call);
-      return new Response("anonymous", { status: 401 });
+      // Signed-in member by default: /api/wall/me is only called when the
+      // request carried a cookie. Anonymous requests never reach it and
+      // render the guest Discover page (covered in guest.test.ts).
+      return Response.json({ owner: OWNER }, { status: 200 });
     }
     if (call.url.includes("/api/public/discover")) {
       if (overrides.discover) return overrides.discover(call);
@@ -434,7 +437,7 @@ function okEnv(overrides: { discover?: Handler; facets?: Handler; me?: Handler }
 describe("/community feed route", () => {
   it("renders the backend's real cards (cover card + fallback card + Load more)", async () => {
     const { env } = okEnv();
-    const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain(`<img src="/media/${COVER_ID}" alt="" loading="lazy" decoding="async">`);
@@ -451,7 +454,9 @@ describe("/community feed route", () => {
   it("forwards q/kind/facet/cursor to /api/public/discover with sort=newest and limit=12", async () => {
     const { env, calls } = okEnv();
     const res = await worker.fetch(
-      new Request(`${ORIGIN}/community?q=wood&kind=SURNAME&facet=wood&cursor=opaque-cursor&junk=1`),
+      new Request(`${ORIGIN}/community?q=wood&kind=SURNAME&facet=wood&cursor=opaque-cursor&junk=1`, {
+        headers: SIGNED_IN_HEADERS,
+      }),
       env,
     );
     expect(res.status).toBe(200);
@@ -500,7 +505,7 @@ describe("/community feed route", () => {
     const { env, calls } = okEnv({
       discover: () => new Response("boom", { status: 500 }),
     });
-    const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(503);
     const html = await res.text();
     expect(html).toContain('<div class="discover-error" role="alert">');
@@ -520,7 +525,7 @@ describe("/community feed route", () => {
           { status: 400 },
         ),
     });
-    const res = await worker.fetch(new Request(`${ORIGIN}/community?cursor=stale`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community?cursor=stale`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(400);
     const html = await res.text();
     expect(html).toContain('<div class="discover-error" role="alert">');
@@ -541,19 +546,21 @@ describe("/community feed route", () => {
     ];
     for (const query of badQueries.slice(0, 5)) {
       const { env, calls } = okEnv();
-      const res = await worker.fetch(new Request(`${ORIGIN}/community${query}`), env);
+      const res = await worker.fetch(new Request(`${ORIGIN}/community${query}`, { headers: SIGNED_IN_HEADERS }), env);
       expect(res.status, query).toBe(422);
       const html = await res.text();
       expect(html, query).toContain("<h2>That search could not be run.</h2>");
       expect(html, query).toContain("Check the filters and try again.");
       expect(html, query).not.toContain('class="discover-item"');
-      expect(calls, query).toHaveLength(0);
+      // No discovery call at all (the only call is the signed-in session check).
+      expect(calls.filter((call) => !call.url.includes("/api/wall/me")), query).toHaveLength(0);
+      expect(calls.filter((call) => call.url.includes("/api/public/")), query).toHaveLength(0);
     }
     // Bidi control in q: rejected locally too.
     const { env, calls } = okEnv();
-    const res = await worker.fetch(new Request(`${ORIGIN}/community?q=wood%E2%80%AEevil`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community?q=wood%E2%80%AEevil`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(422);
-    expect(calls).toHaveLength(0);
+    expect(calls.filter((call) => call.url.includes("/api/public/"))).toHaveLength(0);
     // Whitespace-only / newline q: \n and U+00A0 are trimmed/kept — \n is a
     // control char after trim? " wood\n" trims to "wood"; a bare "\n" trims to
     // "". Neither reaches 101 chars, so they pass local validation to backend.
@@ -561,7 +568,7 @@ describe("/community feed route", () => {
 
   it("serves the two-hash CSP with exactly two script blocks matching it", async () => {
     const { env } = okEnv();
-    const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     const html = await res.text();
     const scripts = html.match(/<script>[\s\S]*?<\/script>/g) ?? [];
     expect(scripts).toHaveLength(2);

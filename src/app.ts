@@ -42,6 +42,8 @@ import {
 } from "./blog/pages";
 import { renderCommunityNotFoundPage, renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./community/pages";
 import { DISCOVER_SCRIPT_HASH } from "./community/discover-script";
+import { renderGuestCommunityPage } from "./community/guest";
+import { GUEST_SCRIPT_HASH } from "./community/guest-script";
 import {
   fetchDiscover,
   fetchPublicFacets,
@@ -51,7 +53,7 @@ import {
 } from "./discovery/api";
 import { discoveryEnabled, type Env } from "./env";
 import { resolveCommunityRoute } from "./shell/nav";
-import { legacyCsp, v50Csp } from "./shell/script-hash";
+import { cspHeaderHashes, legacyCsp, v50Csp } from "./shell/script-hash";
 import { shellEnabled, type ShellMode } from "./shell/shell";
 import {
   backendConfigured,
@@ -1509,13 +1511,24 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
     return htmlResponse(renderCommunityRollbackPage({ owner }), 200, privateHeaders(mode));
   }
 
-  // The feed page always ships two inline scripts (shell + discover), so its
-  // CSP lists both hashes — success and every error page alike.
-  const feedHeaders: Record<string, string> = {
-    ...privateHeaders(mode),
-    // connect-src 'self' lets the Discover script fetch the same-origin proxy.
-    "Content-Security-Policy": v50Csp([DISCOVER_SCRIPT_HASH], { connectSelf: true }),
-  };
+  // Guests (no valid session) get the approved guest Discover page: a
+  // standalone document (no app sidebar) that ships ONE inline script
+  // (GUEST_SCRIPT in <head>), so its CSP lists only the guest hash plus
+  // connect-src 'self' for the same-origin public discovery fetch.
+  // Signed-in members keep the V50-02 shell + Discover feed (two hashes).
+  const guest = owner === null;
+  const feedHeaders: Record<string, string> = guest
+    ? {
+        ...privateHeaders(mode),
+        "Content-Security-Policy": cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true }),
+      }
+    : {
+        ...privateHeaders(mode),
+        // connect-src 'self' lets the Discover script fetch the same-origin proxy.
+        "Content-Security-Policy": v50Csp([DISCOVER_SCRIPT_HASH], { connectSelf: true }),
+      };
+  const renderFeed = (view: DiscoverView): string =>
+    guest ? renderGuestCommunityPage({ view }) : renderCommunityPage({ owner, view });
 
   const url = new URL(request.url);
   const parsed = readDiscoverParams(url);
@@ -1532,7 +1545,7 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
       themeFacets: [],
       error: { kind: "input" },
     };
-    return htmlResponse(renderCommunityPage({ owner, view }), 422, feedHeaders);
+    return htmlResponse(renderFeed(view), 422, feedHeaders);
   }
 
   const { q, kind, facet, cursor } = parsed.params;
@@ -1570,7 +1583,7 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
     themeFacets: themeFacets ?? [],
     error,
   };
-  return htmlResponse(renderCommunityPage({ owner, view }), status, feedHeaders);
+  return htmlResponse(renderFeed(view), status, feedHeaders);
 }
 
 // ---------------------------------------------------------------------------

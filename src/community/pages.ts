@@ -460,7 +460,7 @@ const EMPTY_VIEW: DiscoverView = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** /community href from the current filter state (omits empty params). */
-function communityHref(parts: {
+export function communityHref(parts: {
   q?: string | null;
   kind?: string | null;
   facet?: string | null;
