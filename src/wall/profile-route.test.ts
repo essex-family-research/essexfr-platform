@@ -116,6 +116,19 @@ function fields(overrides: Record<string, string> = {}): string {
   }).toString();
 }
 
+/**
+ * Vietnamese-diacritic biography sample (QA verdict note 2). Tone-marked
+ * letters beyond Latin-1 are 3-byte UTF-8 → 9 percent-encoded bytes per
+ * char in a form body, so ~2 000 chars clear the old 8 KB transport cap
+ * (QA measured this repro class at ~9 053 bytes for 1 000 characters; a
+ * natural-prose biography of 2 000 chars would sit under the cap).
+ */
+function vietBio(chars: number): string {
+  const unit =
+    "Tôi nghiên cứu chứng tích hộ tịch số hiệu điền thổ ở Huế, Vũng Tàuứớợỡẻẽốồổỗớờởứựỹỵỷọẹẽếềểễữữợợứớợỡẻẽốồổỗớờởứựỹỵỷọẹẽếềểễữữợợ";
+  return unit.repeat(Math.ceil(chars / unit.length)).slice(0, chars);
+}
+
 // ---------------------------------------------------------------------------
 // GET — session gate
 // ---------------------------------------------------------------------------
@@ -271,6 +284,28 @@ describe("GET /wall/profile — render", () => {
     expect(await unknown.text()).toContain("Something went wrong on our side.");
   });
 
+  it("password notices are state-aware (sign-out claim only when revoked)", async () => {
+    const { env } = makeEnv(() => profileOk());
+    const revoked = await (
+      await get(env, "/wall/profile?notice=password-updated")
+    ).text();
+    expect(revoked).toContain("Password changed");
+    expect(revoked).toContain("Other devices were signed out.");
+    const kept = await (
+      await get(env, "/wall/profile?notice=password-updated-kept")
+    ).text();
+    expect(kept).toContain("Password changed");
+    expect(kept).toContain("Your other devices stay signed in.");
+    // The unticked path must never claim a sign-out that did not happen.
+    expect(kept).not.toContain("Other devices were signed out.");
+  });
+
+  it("password section copy makes no unconditional sign-out claim", async () => {
+    const { body } = await render();
+    expect(body).not.toContain("Other signed-in devices are signed out.");
+    expect(body).toContain("only signed out if you tick the box below");
+  });
+
   it("shows a round photo in the sidebar chip only when a photo exists", async () => {
     const withPhoto = await render({
       hasAvatar: true,
@@ -373,6 +408,39 @@ describe("POST /wall/profile — profile fields", () => {
     const response = await post(env, "/wall/profile", fields());
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("/wall/login");
+  });
+
+  it("saves a ~2000-char Vietnamese-diacritic biography (body over the old 8KB cap)", async () => {
+    const { env, calls } = outcomeEnv(() => profileOk());
+    const biography = vietBio(2000);
+    expect(biography).toHaveLength(2000);
+    const form = fields({ biography });
+    // Regression (QA verdict note 2): percent-encoded 3-byte UTF-8 — this
+    // body is rejected as too-large by the old 8 KB transport cap even
+    // though the textarea and validators allow the biography.
+    expect(new TextEncoder().encode(form).length).toBeGreaterThan(8192);
+    const response = await post(env, "/wall/profile", form);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/wall/profile?notice=profile-saved");
+    const forwarded = calls.find((c) => c.method === "POST");
+    expect(JSON.parse(forwarded?.body ?? "{}").biography).toBe(biography);
+  });
+
+  it("saves a full 4000-char worst-case (all 3-byte) biography inside the 64KB cap", async () => {
+    const { env, calls } = outcomeEnv(() => profileOk());
+    // True worst case for the documented limit: every char 3-byte UTF-8 →
+    // 9 percent-encoded bytes per char. QA measured ~36 010 bytes for this
+    // class; the 64KB cap must accept it (readForm's worst-case comment).
+    const biography = "ế".repeat(4000);
+    const form = fields({ biography });
+    const size = new TextEncoder().encode(form).length;
+    expect(size).toBeGreaterThan(36000);
+    expect(size).toBeLessThanOrEqual(64 * 1024);
+    const response = await post(env, "/wall/profile", form);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/wall/profile?notice=profile-saved");
+    const forwarded = calls.find((c) => c.method === "POST");
+    expect(JSON.parse(forwarded?.body ?? "{}").biography).toBe(biography);
   });
 });
 
@@ -533,6 +601,28 @@ describe("POST /wall/profile/password — re-auth change", () => {
       currentPassword: "current-secret-1",
       newPassword: "brand-new-secret-2",
       revokeOtherSessions: true,
+    });
+  });
+
+  it("unticked sign-out box forwards revokeOtherSessions:false + the kept-sessions notice", async () => {
+    const { env, calls } = outcomeEnv(() => Response.json({ ok: true }, { status: 200 }));
+    const body = new URLSearchParams({
+      currentPassword: base.currentPassword,
+      newPassword: base.newPassword,
+      passwordConfirm: base.passwordConfirm,
+    }).toString();
+    const response = await post(env, "/wall/profile/password", body);
+    expect(response.status).toBe(303);
+    // State-aware notice: without the tick the success copy must not claim
+    // that other devices were signed out (QA verdict note 1).
+    expect(response.headers.get("location")).toBe(
+      "/wall/profile?notice=password-updated-kept",
+    );
+    const forwarded = calls.find((c) => c.method === "POST");
+    expect(JSON.parse(forwarded?.body ?? "{}")).toEqual({
+      currentPassword: "current-secret-1",
+      newPassword: "brand-new-secret-2",
+      revokeOtherSessions: false,
     });
   });
 

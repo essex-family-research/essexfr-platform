@@ -305,9 +305,20 @@ function isSameOriginPost(request: Request): boolean {
   }
 }
 
+// Transport cap for urlencoded form bodies (the default for every /wall
+// form route). Browsers percent-encode UTF-8 — 3 ASCII chars per byte — so
+// the largest documented form worst-cases as: biography 4000 × 3 bytes × 3
+// = 36 000, displayName 100 × 9 = 900, address 200 × 9 = 1 800, phone
+// 40 × 9 = 360, username 30 × 9 = 270, field names/separators ≈ 100 →
+// ≈ 39 430 bytes. 64 KB bounds that with room to spare; the old 8 KB cap
+// rejected a 4 000-char Vietnamese-diacritic biography (~36 010 bytes)
+// inside the documented 4000-char limit (QA verdict note 2). Avatar
+// multipart bodies never go through here — their caps are unchanged.
+const FORM_BODY_MAX_BYTES = 64 * 1024;
+
 async function readForm(
   request: Request,
-  maxBytes = 8192,
+  maxBytes = FORM_BODY_MAX_BYTES,
 ): Promise<{ form: URLSearchParams | null; tooLarge: boolean }> {
   const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
   if (!contentType.includes("application/x-www-form-urlencoded")) return { form: null, tooLarge: false };
@@ -1375,13 +1386,21 @@ async function handleProfilePasswordPost(request: Request, env: Env, mode: Shell
   }
   if (newPassword !== passwordConfirm) return fail("password-mismatch");
   if (newPassword === currentPassword) return fail("password-same");
+  const revokeOtherSessions = form.get("revokeOtherSessions") === "on";
   try {
     const response = await postPasswordChange(env, request, {
       currentPassword,
       newPassword,
-      revokeOtherSessions: form.get("revokeOtherSessions") === "on",
+      revokeOtherSessions,
     });
-    if (response.status === 200) return profileRedirect(mode, "password-updated");
+    // State-aware notice: the success copy may only claim a sign-out when
+    // the member actually asked for one (QA verdict note 1).
+    if (response.status === 200) {
+      return profileRedirect(
+        mode,
+        revokeOtherSessions ? "password-updated" : "password-updated-kept",
+      );
+    }
     if (response.status === 401) return redirectResponse("/wall/login", 302, profileHeaders(mode));
     if (response.status === 403) return htmlResponse(renderDenyPage("forbidden", mode), 403, profileHeaders(mode));
     const code = await studioErrorCode(response);

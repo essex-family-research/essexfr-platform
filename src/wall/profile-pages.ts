@@ -34,6 +34,14 @@ export const PROFILE_NOTICES: Record<string, { title: string; body: string }> = 
     title: "Password changed",
     body: "Other devices were signed out.",
   },
+  // State-aware twin of the notice above: only truthful when the member left
+  // "Sign out all other devices" ticked — the unticked path deliberately
+  // keeps sibling sessions (revokeOtherSessions:false), so it gets its own
+  // honest copy (QA verdict note 1).
+  "password-updated-kept": {
+    title: "Password changed",
+    body: "Your other devices stay signed in.",
+  },
   "email-updated": {
     title: "Email updated",
     body: "Sign in with your new email address from now on.",
@@ -586,7 +594,7 @@ export function renderProfilePage(profileIn: ProfileData, options: ProfilePageOp
 
   const passwordCard = `<section class="pf-card" id="password" aria-labelledby="pf-password-heading">
       <h2 id="pf-password-heading">${KEY_SVG} Password</h2>
-      <p class="pf-lede">Confirm your current password, then choose a new one of at least 12 characters. Other signed-in devices are signed out.</p>
+      <p class="pf-lede">Confirm your current password, then choose a new one of at least 12 characters. Other signed-in devices are only signed out if you tick the box below.</p>
       <form class="pf-form" method="post" action="/wall/profile/password">
         ${passwordField({ id: "pf-current-password", name: "currentPassword", label: "Current password", autocomplete: "current-password" })}
         ${passwordField({ id: "pf-new-password", name: "newPassword", label: "New password", autocomplete: "new-password", withMeter: true })}
