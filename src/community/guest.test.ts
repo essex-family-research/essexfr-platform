@@ -278,7 +278,7 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
     });
     const slideCard = cardOf(slides, 0);
     expect(slideCard).toContain('<article class="card feat slide rv">');
-    expect(slideCard).toContain(`<img class="on" src="/media/${COVER_ID}" alt="" decoding="async"><img src="/media/${SECOND_ID}" alt="" loading="lazy" decoding="async">`);
+    expect(slideCard).toContain(`<img class="on" src="/media/${COVER_ID}" alt="" decoding="async"><img src="/media/${SECOND_ID}" alt="" loading="eager" decoding="async">`);
     expect(slideCard).toContain('<span class="dots" aria-hidden="true"><i class="on"></i><i></i></span>');
     // Single-image card: no slide class, no dots, no "on" class.
     const single = cardOf(slides, 1);
@@ -445,8 +445,8 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
     expect(GUEST_CSS).toContain(".card.feat{grid-column:span 2;aspect-ratio:auto;min-height:340px}");
     expect(GUEST_CSS).toContain(".card:hover{transform:translateY(-6px);box-shadow:0 24px 48px rgba(0,0,0,.22)}");
     expect(GUEST_CSS).toContain(".card:hover img{transform:scale(1.06)}");
-    expect(GUEST_CSS).toContain("rgba(10,6,7,.94))}");
-    expect(GUEST_CSS).toContain(".card .bd{position:absolute;left:0;right:0;bottom:0;padding:26px 22px 22px;background:linear-gradient(180deg,transparent,rgba(10,6,7,.55) 26%,rgba(10,6,7,.78));color:#fff;display:flex;flex-direction:column;gap:8px}");
+    expect(GUEST_CSS).toContain("rgba(10,6,7,.97))}"); // deeper scrim: white titles over bright photos
+    expect(GUEST_CSS).toContain(".card .bd{position:absolute;left:0;right:0;bottom:0;padding:26px 22px 22px;background:linear-gradient(180deg,transparent,rgba(10,6,7,.66) 24%,rgba(10,6,7,.88));color:#fff;display:flex;flex-direction:column;gap:8px}");
     expect(GUEST_CSS).toContain('.card h3{font-family:Georgia,"Times New Roman",serif;font-size:23px;');
     expect(GUEST_CSS).toContain(".band{background:#f5f5f7;margin-top:26px;padding:36px 0 52px}");
     expect(GUEST_CSS).toContain("h1{font-size:42px;line-height:1.07;font-weight:700;letter-spacing:-.022em}");
@@ -464,6 +464,16 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
     // Above-fold hero content rises on load (rise keyframes with delays).
     expect(GUEST_CSS).toContain("@keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}");
     expect(GUEST_CSS).toContain(".hero .sub{animation-delay:.08s}.hero .search{animation-delay:.16s}.hero .chips{animation-delay:.24s}.hero .parishes{animation-delay:.32s}");
+  });
+
+  it("QA round 2: mobile dots smaller/dimmer top-right; featured title clamps to 3 lines, excerpt 2", () => {
+    expect(GUEST_CSS).toContain(".dots{top:12px;right:12px;gap:5px}");
+    expect(GUEST_CSS).toContain(".dots i{width:6px;height:6px;background:rgba(255,255,255,.42);");
+    expect(GUEST_CSS).toContain(".dots i.on{background:rgba(255,255,255,.82);transform:scale(1.15);");
+    expect(GUEST_CSS).toContain(
+      ".card.feat h3{font-size:21px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}",
+    );
+    expect(GUEST_CSS).toContain(".card.feat p{-webkit-line-clamp:2}");
   });
 
   it("keeps the mobile rules: burger + menu, horizontal chips with right-edge fade, no overflow", () => {
@@ -562,7 +572,7 @@ describe("GET /community as a guest", () => {
     const html = await res.text();
     expect(html).toContain("<h1>Discover</h1>");
     expect(html).toContain('<article class="card feat slide rv">');
-    expect(html).toContain(`<img class="on" src="/media/${COVER_ID}" alt="" decoding="async"><img src="/media/${SECOND_ID}" alt="" loading="lazy" decoding="async">`);
+    expect(html).toContain(`<img class="on" src="/media/${COVER_ID}" alt="" decoding="async"><img src="/media/${SECOND_ID}" alt="" loading="eager" decoding="async">`);
     expect(html).toContain("· 9 min read");
     expect(html).toContain("Synthetic Theme One");
     expect(html).toContain('data-discover-more href="/community?cursor=next-cursor"');
@@ -672,5 +682,29 @@ describe("GET /community as a guest", () => {
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain(SHELL_SCRIPT_HASH);
     expect(csp).not.toContain(GUEST_SCRIPT_HASH);
+  });
+});
+
+describe("guest Discover social share meta (brief §6)", () => {
+  it("emits its own OG/Twitter card with the real hero image dimensions", () => {
+    const html = renderGuestCommunityPage({ origin: "https://preview.example" });
+    expect(html).toContain('property="og:type" content="website"');
+    expect(html).toContain('property="og:title" content="Discover — Essex Family Research"');
+    expect(html).toContain('property="og:url" content="https://preview.example/community"');
+    expect(html).toContain('property="og:image" content="https://preview.example/hero-thorndon.webp"');
+    expect(html).toContain('property="og:image:width" content="960"');
+    expect(html).toContain('property="og:image:height" content="720"');
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
+    expect(html).toContain('name="twitter:image" content="https://preview.example/hero-thorndon.webp"');
+    // Preview guardrail stays: noindex + description + canonical.
+    expect(html).toContain('name="robots" content="noindex, nofollow"');
+    expect(html).toContain('rel="canonical" href="https://preview.example/community"');
+    expect(html).toContain('name="description" content=');
+  });
+
+  it("falls back to the canonical origin when no request origin is given", () => {
+    const html = renderGuestCommunityPage();
+    expect(html).toContain('property="og:url" content="https://www.essexfamilyresearch.org/community"');
+    expect(html).toContain('property="og:image" content="https://www.essexfamilyresearch.org/hero-thorndon.webp"');
   });
 });

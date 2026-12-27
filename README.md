@@ -2,6 +2,13 @@
 
 Public Research Blog and Personal Wall for Essex Family Research.
 
+Writing, integrating or publishing a blog article? Follow
+**[`docs/blog-article-checklist.md`](docs/blog-article-checklist.md)** —
+inventory → Muse Spark research/images → MiMo Flash write/integrate/test →
+layout + Discover slideshow + SEO/social acceptance → DeepSeek QA → Muse
+Spark polish → exact-SHA sign-off. The regression tests listed there are the
+machine check that every article meets the standard.
+
 ## Status
 
 Foundation merged (OpenSpec change `initialize-research-platform-foundation`).

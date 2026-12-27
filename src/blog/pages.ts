@@ -7,8 +7,12 @@
 
 import { escapeAttr, escapeHtml, renderBreadcrumb } from "../design/components";
 import { legacyDesignCss, renderLegacyDocument } from "../shell/legacy";
+import { HOME_HREF } from "../shell/nav";
 import { renderShellPage, type ShellMode } from "../shell/shell";
 import { renderMarkdown } from "../research/markdown";
+import { BLOG_SCRIPT } from "./article-script";
+import { IMAGE_DIMS, seoForSlug } from "./article-seo";
+import { termsForSlug } from "./article-terms";
 import type {
   BlogArticleDetail,
   BlogArticleSummary,
@@ -22,6 +26,154 @@ import type {
 export const CANONICAL_ORIGIN = "https://www.essexfamilyresearch.org";
 
 const BLOG_CSS = `
+.blog-hero { padding-top: clamp(40px, 6vw, 72px); }
+.blog-hero h1 { max-width: 18ch; }
+.blog-search { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 28px 0 0; max-width: 620px; }
+.blog-search .wall-field { flex: 1 1 260px; }
+.blog-search input { min-height: 48px; width: 100%; padding: 12px 14px; border: 0; border-radius: var(--radius-control); background: var(--colors-tile); color: var(--colors-ink); font: inherit; }
+.blog-search input:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 2px; background: var(--colors-surface); }
+.blog-search label { display: block; font-weight: 600; color: var(--colors-title); margin-bottom: 6px; }
+.blog-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
+.blog-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: var(--radius-pill); background: var(--colors-tile); color: var(--colors-ink); text-decoration: none; font-weight: 600; font-size: var(--type-small); }
+.blog-chip:hover { background: var(--colors-cream); color: var(--colors-accent); }
+.blog-chip[aria-current="page"] { background: var(--colors-accent); color: var(--colors-on-accent); }
+.blog-chip[aria-current="page"]:focus-visible { box-shadow: inset 0 0 0 2px var(--colors-on-accent); }
+.blog-count { font-weight: 500; margin-left: 6px; }
+.blog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+@media (max-width: 767px) { .blog-grid { grid-template-columns: 1fr; } }
+.blog-card { background: var(--colors-surface); border-radius: var(--radius-card); padding: 24px; box-shadow: var(--shadows-card); display: flex; flex-direction: column; gap: 10px; }
+.blog-card-featured { background: var(--colors-cream); }
+.blog-card-title { margin: 0; font-size: clamp(20px, 2.4vw, 28px); line-height: 1.2; }
+.blog-card-title a { color: var(--colors-title); text-decoration: none; }
+.blog-card-title a:hover { color: var(--colors-accent); }
+.blog-card-excerpt { margin: 0; color: var(--colors-ink); }
+.blog-card-meta { margin: 0; color: var(--colors-gray); font-size: var(--type-small); }
+.blog-featured-hero { margin-bottom: 40px; }
+.blog-featured-hero .blog-card { padding: 28px; }
+.blog-featured-hero .blog-card-title { font-size: clamp(24px, 3.4vw, 40px); }
+.blog-pagination { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 32px; }
+.blog-pagination-links { display: flex; gap: 10px; flex-wrap: wrap; }
+.blog-empty { background: var(--colors-tile); border-radius: var(--radius-card); padding: 28px; }
+.blog-article { max-width: 760px; }
+/* QA round 2: H1 clamped (max ~52px desktop, ~34px mobile), tight leading. */
+.blog-article h1 { font-size: clamp(34px, 4.2vw, 52px); line-height: 1.08; letter-spacing: -0.015em; max-width: 24ch; }
+.blog-article-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--colors-gray); font-size: var(--type-small); margin: 0 0 14px; }
+/* Standfirst: the article's own summary under the meta, ~5-second orienting read. */
+.standfirst { margin: 0 0 22px; max-width: 62ch; font-size: clamp(18px, 2vw, 20px); line-height: 1.5; color: #3f3f44; }
+/* QA round 2: breadcrumb on phones — article title truncates to one line. */
+@media (max-width: 767px) {
+  .breadcrumb { flex-wrap: nowrap; min-width: 0; }
+  .breadcrumb-item, .breadcrumb-sep { flex: none; }
+  .breadcrumb-item:last-child { flex: 0 1 auto; min-width: 0; }
+  .breadcrumb-item:last-child [aria-current="page"] { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+}
+.blog-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+/* Body measure + readable type for older readers (brief §4): ~70ch, ≥18px
+   desktop, line-height ≥1.65, no horizontal overflow (anywhere-wrapping). */
+.blog-body { font-size: clamp(18px, 1.6vw, 19px); line-height: 1.68; max-width: 70ch; }
+/* QA round 2: headings clear the alternating figure float — full-width H2,
+   the figure then floats beside the paragraphs that follow the heading. */
+.blog-body h2 { font-size: clamp(24px, 4vw, 38px); margin: 32px 0 12px; clear: both; }
+.blog-body h3 { font-size: clamp(20px, 2.6vw, 28px); margin: 28px 0 10px; }
+.blog-body h4 { font-size: 1.15rem; margin: 22px 0 8px; }
+.blog-body blockquote { margin: 18px 0; padding: 12px 20px; background: var(--colors-tile); border-radius: var(--radius-control); }
+.blog-body pre { background: var(--colors-tile); padding: 14px 16px; border-radius: var(--radius-control); overflow-x: auto; }
+.blog-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+.blog-body img { border-radius: var(--radius-fig); max-width: 100%; height: auto; }
+.blog-body a { overflow-wrap: anywhere; }
+.blog-body li { overflow-wrap: anywhere; }
+/* Reference markers [n] in burgundy — the page's only accent colour. */
+.blog-body sup.refn { color: var(--colors-accent); font-size: 0.72em; font-weight: 700; letter-spacing: 0.02em; }
+.blog-body ol li::marker { color: var(--colors-accent); font-weight: 600; }
+/* End matter stays left-aligned and compact (no divider lines by design). */
+.blog-body h2:last-of-type + ol, .blog-body h2 + ol { margin-top: 4px; }
+/* Clear floats before the sections that follow the article body. */
+.blog-body::after { content: ""; display: table; clear: both; }
+
+/* --- Figure component (2026-12-27 polish): image alternates left/right,
+   text wraps around it; overlay shows ONLY the image title near the bottom;
+   the white IMAGE DETAILS popover opens BELOW the image (12px gap). --- */
+.blog-body .fig { margin: 18px 0 20px; }
+/* QA round 2: figure ≈ 40–44% of the text measure so prose keeps a comfortable
+   column beside it (43% of the 760px article measure ≈ 327px). */
+.blog-body .fig--left { float: left; width: min(43%, 330px); margin: 8px 26px 16px 0; }
+.blog-body .fig--right { float: right; width: min(43%, 330px); margin: 8px 0 16px 26px; }
+.blog-body .fig-btn { display: block; position: relative; width: 100%; padding: 0; border: 0; margin: 0; background: none; cursor: pointer; border-radius: var(--radius-fig); font: inherit; color: inherit; overflow: hidden; }
+.blog-body .fig-btn img { display: block; width: 100%; height: auto; border-radius: var(--radius-fig); }
+.blog-body .fig-btn:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 3px; }
+.blog-body .fig-title { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 12px 10px; text-align: center; font-family: var(--fonts-serif); font-size: 14px; line-height: 1.35; color: #fff; background: linear-gradient(180deg, transparent, rgba(10, 6, 7, 0.52)); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
+.blog-body .fig-pop { display: block; margin-top: 12px; background: var(--colors-surface); border: 1px solid #ececf0; border-radius: 16px; padding: 15px 17px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12); }
+.blog-body .fig-pop[hidden] { display: none; }
+/* No client script → the credit block stays visible (attribution never lost). */
+html:not(.js) .blog-body .fig-pop[hidden] { display: block; }
+.blog-body .fig-kicker { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--colors-accent); }
+.blog-body .fig-h { display: block; font-family: var(--fonts-serif); font-size: 18px; font-weight: 600; margin-top: 4px; color: var(--colors-title); }
+.blog-body .fig-d { display: block; margin-top: 6px; font-size: 15.5px; line-height: 1.5; color: var(--colors-ink); }
+.blog-body .fig-src { display: block; margin-top: 9px; font-size: 13.5px; color: var(--colors-gray); }
+.blog-body .fig-src a { color: var(--colors-accent); text-decoration: underline; text-underline-offset: 2px; }
+
+/* --- Term popovers: dotted burgundy trigger on first body occurrence. --- */
+.tm { position: relative; display: inline-block; }
+.tm-btn { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: help; text-decoration: underline; text-decoration-style: dotted; text-decoration-color: var(--colors-accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.tm-btn:hover { color: var(--colors-accent); }
+.tm-btn:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 2px; border-radius: 4px; }
+/* QA round 2: popover max-width 340px, soft modern shadow; the thumbnail is a
+   small image on the RIGHT of the explanation (grid), not a full-width block. */
+.tm-pop { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; position: absolute; left: 0; top: calc(100% + 8px); z-index: 25; width: min(340px, calc(100vw - 48px)); background: var(--colors-surface); border: 1px solid #ececf0; border-radius: 18px; padding: 15px 17px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.05); text-align: left; font-family: var(--fonts-sans); }
+.tm-pop[hidden] { display: none; }
+.tm-kicker { grid-column: 1 / -1; display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--colors-accent); }
+.tm-h { grid-column: 1 / -1; display: block; font-family: var(--fonts-serif); font-size: 17px; font-weight: 600; margin-top: 3px; color: var(--colors-title); }
+.tm-d { grid-column: 1; display: block; font-size: 14.5px; line-height: 1.5; margin-top: 6px; color: var(--colors-ink); }
+.tm-thumb { grid-column: 2; grid-row: 3; display: block; width: 104px; margin-top: 6px; }
+.tm-thumb img { display: block; width: 104px; height: 78px; object-fit: cover; border-radius: 12px; background: var(--colors-tile); }
+.tm-credit { display: block; font-size: 11px; line-height: 1.35; margin-top: 4px; color: var(--colors-gray); }
+.tm-more { grid-column: 1 / -1; }
+.tm-more { display: inline-block; margin-top: 10px; font-style: italic; font-weight: 600; color: var(--colors-accent); text-decoration: none; }
+.tm-more:hover { text-decoration: underline; }
+
+.blog-citations { padding-left: 1.4em; }
+.blog-citations li { margin-bottom: 10px; overflow-wrap: anywhere; }
+/* QA round 2 — references end matter: compact serif heading with a burgundy
+   letterspaced kicker above it, tight spacing; long URLs wrap cleanly in
+   burgundy with no resting underline (underline appears on hover/focus). */
+.blog-body .ref-kicker { display: block; clear: both; margin: 30px 0 2px; font-size: 12px; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; color: var(--colors-accent); }
+.blog-body .ref-h { font-family: var(--fonts-serif); font-size: clamp(20px, 2.2vw, 22px); font-weight: 600; line-height: 1.25; letter-spacing: 0; margin: 0 0 6px; }
+.blog-body .ref-h + ol { margin-top: 2px; }
+.blog-body .ref-h + ol a { color: var(--colors-accent); text-decoration: none; overflow-wrap: anywhere; }
+.blog-body .ref-h + ol a:hover, .blog-body .ref-h + ol a:focus-visible { text-decoration: underline; text-underline-offset: 2px; }
+.blog-section-card { background: var(--colors-surface); border-radius: var(--radius-card); padding: 24px; box-shadow: var(--shadows-card); margin-top: 32px; }
+.blog-section-card h2 { font-size: var(--type-h3); margin-bottom: 12px; }
+.blog-back { display: inline-flex; min-height: 44px; align-items: center; }
+
+/* --- Related articles: 3 at a time rotating over the other 9; round
+   thumbnails + 2-line title; modern card feel with a light hover lift;
+   horizontal scroll row on mobile. --- */
+.rel-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.rel-item[hidden] { display: none; }
+.rel-item a { display: flex; align-items: center; gap: 13px; min-height: 44px; padding: 10px 12px; border-radius: 16px; text-decoration: none; color: inherit; transition: transform 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease; }
+.rel-item a:hover { transform: translateY(-2px); background: var(--colors-tile); }
+.rel-item a:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 2px; }
+.rel-thumb { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: none; background: var(--colors-tile); }
+.rel-title { font-weight: 600; font-size: 15.5px; line-height: 1.35; color: var(--colors-title); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rel-item a:hover .rel-title { color: var(--colors-accent); }
+@media (max-width: 767px) {
+  .rel-list { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x proximity; padding-bottom: 6px; }
+  .rel-item { flex: 0 0 auto; width: min(260px, 72vw); scroll-snap-align: start; }
+  .rel-item a { background: var(--colors-tile); }
+}
+
+/* --- Figures stack full-width on phones (no dead whitespace, no overflow). --- */
+@media (max-width: 640px) {
+  .blog-body .fig--left, .blog-body .fig--right { float: none; width: 100%; margin: 18px 0; }
+}
+`;
+
+/**
+ * FROZEN Phase 1 stylesheet for V50_SHELL=off (spec V501-R8: legacy routes
+ * must render byte-exactly as main 313f043 — pinned by rollback.test.ts).
+ * The v50 shell uses BLOG_CSS above; never edit this string.
+ */
+const LEGACY_BLOG_CSS = `
 .blog-hero { padding-top: clamp(40px, 6vw, 72px); }
 .blog-hero h1 { max-width: 18ch; }
 .blog-search { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 28px 0 0; max-width: 620px; }
@@ -88,6 +240,14 @@ export function readingTime(markdown: string): number {
   return Math.max(1, Math.ceil(words / 200));
 }
 
+/** Social card image: absolute, publicly fetchable URL + real dimensions. */
+export interface SeoImage {
+  url: string;
+  width?: number;
+  height?: number;
+  alt?: string;
+}
+
 function seoHead(options: {
   title: string;
   description: string;
@@ -95,14 +255,39 @@ function seoHead(options: {
   type?: "website" | "article";
   publishedAt?: string | null;
   updatedAt?: string | null;
+  image?: SeoImage | null;
+  tags?: readonly string[];
+  jsonLd?: readonly object[];
 }): string {
   const canonical = `${CANONICAL_ORIGIN}${options.path}`;
   const type = options.type ?? "website";
   const articleMeta =
     type === "article"
       ? `<meta property="article:published_time" content="${escapeAttr(options.publishedAt ?? "")}">
-${options.updatedAt ? `<meta property="article:modified_time" content="${escapeAttr(options.updatedAt)}">\n` : ""}`
+${options.updatedAt ? `<meta property="article:modified_time" content="${escapeAttr(options.updatedAt)}">\n` : ""}${
+          (options.tags ?? [])
+            .map((tag) => `<meta property="article:tag" content="${escapeAttr(tag)}">\n`)
+            .join("")
+        }`
       : "";
+  const image = options.image ?? null;
+  const ogImage = image
+    ? `<meta property="og:image" content="${escapeAttr(image.url)}">
+${image.width ? `<meta property="og:image:width" content="${escapeAttr(String(image.width))}">\n` : ""}${
+      image.height ? `<meta property="og:image:height" content="${escapeAttr(String(image.height))}">\n` : ""
+    }${image.alt ? `<meta property="og:image:alt" content="${escapeAttr(image.alt)}">\n` : ""}`
+    : "";
+  const twitterCard = image ? "summary_large_image" : "summary";
+  const twitterImage = image
+    ? `<meta name="twitter:image" content="${escapeAttr(image.url)}">
+${image.alt ? `<meta name="twitter:image:alt" content="${escapeAttr(image.alt)}">\n` : ""}`
+    : "";
+  const jsonLd = (options.jsonLd ?? [])
+    .map(
+      (block) =>
+        `<script type="application/ld+json">${JSON.stringify(block).replace(/</g, "\\u003c")}</script>`,
+    )
+    .join("\n");
   return `<title>${escapeHtml(options.title)} — Essex Family Research</title>
 <meta name="description" content="${escapeAttr(options.description)}">
 <meta name="robots" content="noindex, nofollow">
@@ -112,10 +297,10 @@ ${options.updatedAt ? `<meta property="article:modified_time" content="${escapeA
 <meta property="og:description" content="${escapeAttr(options.description)}">
 <meta property="og:type" content="${escapeAttr(type)}">
 <meta property="og:url" content="${escapeAttr(canonical)}">
-<meta name="twitter:card" content="summary">
+${ogImage}<meta name="twitter:card" content="${twitterCard}">
 <meta name="twitter:title" content="${escapeAttr(options.title)}">
 <meta name="twitter:description" content="${escapeAttr(options.description)}">
-${articleMeta}`;
+${twitterImage}${articleMeta}${jsonLd ? `${jsonLd}\n` : ""}`;
 }
 
 function renderBlogShell(
@@ -126,26 +311,36 @@ function renderBlogShell(
     type?: "website" | "article";
     publishedAt?: string | null;
     updatedAt?: string | null;
+    image?: SeoImage | null;
+    tags?: readonly string[];
+    jsonLd?: readonly object[];
     main: string;
   },
   mode: ShellMode = "v50",
 ): string {
+  const headHtml = seoHead(options);
   if (mode === "legacy") {
+    // Legacy keeps the frozen Phase 1 CSP (single script hash), so the
+    // article script cannot run there: figure credits fall back to their
+    // static visible form via html:not(.js) — no hidden attribution.
     return renderLegacyDocument({
-      headHtml: seoHead(options),
-      css: `${legacyDesignCss()}\n${BLOG_CSS}`,
+      headHtml,
+      css: `${legacyDesignCss()}\n${LEGACY_BLOG_CSS}`,
       menubarCurrent: "Blog",
       main: options.main,
     });
   }
   return renderShellPage({
     title: options.title,
-    headHtml: seoHead(options),
+    headHtml,
     context: "public",
     active: "community",
     currentPath: options.path,
     main: options.main,
     extraCss: BLOG_CSS,
+    // Popovers / related rotation script — allowed by v50Csp([BLOG_SCRIPT_HASH])
+    // on the article route only (app.ts blogHtml).
+    headExtra: options.type === "article" ? `<script>${BLOG_SCRIPT}</script>` : "",
   });
 }
 
@@ -337,40 +532,211 @@ function renderTaxonomyLinks(items: BlogTaxonomy[], kind: "category" | "tag"): s
     .join("")}</ul>`;
 }
 
-export function renderBlogArticlePage(data: BlogArticleDetail, mode: ShellMode = "v50"): string {
+/** First /media/<uuid> image in the body: the article's social card image. */
+function firstBodyImage(bodyMarkdown: string): { src: string; alt: string } | null {
+  const match = /!\[([^\]]*)\]\((\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/.exec(
+    bodyMarkdown,
+  );
+  if (!match) return null;
+  return { src: match[2], alt: match[1] };
+}
+
+export interface RelatedArticle {
+  slug: string;
+  title: string;
+  coverMediaId?: string | null;
+}
+
+export interface BlogArticlePageOptions {
+  mode?: ShellMode;
+  /**
+   * Absolute origin for og:image URLs — the REQUEST origin, so crawlers can
+   * fetch the image right now (preview origin pre-cutover, canonical after).
+   */
+  origin?: string;
+  /** Other published articles (any order) for the Related Articles block. */
+  related?: readonly RelatedArticle[];
+}
+
+function renderRelatedSection(related: readonly RelatedArticle[]): string {
+  if (related.length === 0) return "";
+  const items = related
+    .map((item, index) => {
+      const hidden = index >= 3 ? " hidden" : "";
+      const thumb =
+        typeof item.coverMediaId === "string" && item.coverMediaId.length > 0
+          ? `<img class="rel-thumb" src="/media/${escapeAttr(item.coverMediaId)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+          : "";
+      return `<li class="rel-item" data-related-item${hidden}><a href="/blog/${escapeAttr(
+        item.slug,
+      )}">${thumb}<span class="rel-title">${escapeHtml(item.title)}</span></a></li>`;
+    })
+    .join("");
+  return `<section class="blog-section-card" data-related aria-labelledby="related-heading">
+    <h2 id="related-heading">Related articles</h2>
+    <ul class="rel-list">${items}</ul>
+  </section>`;
+}
+
+function articleJsonLd(options: {
+  canonical: string;
+  title: string;
+  description: string;
+  image: SeoImage | null;
+  publishedAt: string;
+  updatedAt: string;
+  authorName: string;
+  categoryNames: readonly string[];
+  categoryName: string | null;
+  categorySlug: string | null;
+  path: string;
+}): object[] {
+  const crumbs: Array<{ "@type": string; position: number; name: string; item?: string }> = [
+    { "@type": "ListItem", position: 1, name: "Home", item: HOME_HREF },
+    { "@type": "ListItem", position: 2, name: "Blog", item: `${CANONICAL_ORIGIN}/blog` },
+  ];
+  if (options.categoryName !== null && options.categorySlug !== null) {
+    crumbs.push({
+      "@type": "ListItem",
+      position: 3,
+      name: options.categoryName,
+      item: `${CANONICAL_ORIGIN}/blog/category/${options.categorySlug}`,
+    });
+  }
+  crumbs.push({
+    "@type": "ListItem",
+    position: crumbs.length + 1,
+    name: options.title,
+    item: options.canonical,
+  });
+  const breadcrumb = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs,
+  };
+  const post: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "@id": options.canonical,
+    mainEntityOfPage: { "@type": "WebPage", "@id": options.canonical },
+    headline: options.title,
+    description: options.description,
+    inLanguage: "en-GB",
+    datePublished: options.publishedAt,
+    dateModified: options.updatedAt,
+    author: { "@type": "Person", name: options.authorName },
+    publisher: {
+      "@type": "Organization",
+      name: "Essex Family Research",
+      logo: { "@type": "ImageObject", url: `${CANONICAL_ORIGIN}/logo-wood.svg` },
+    },
+  };
+  if (options.image) post.image = [options.image.url];
+  if (options.categoryNames.length > 0) post.articleSection = [...options.categoryNames];
+  return [post, breadcrumb];
+}
+
+export function renderBlogArticlePage(
+  data: BlogArticleDetail,
+  options: BlogArticlePageOptions | ShellMode = {},
+): string {
+  const opts: BlogArticlePageOptions = typeof options === "string" ? { mode: options } : options;
+  const mode = opts.mode ?? "v50";
+  // V501-R8: legacy (V50_SHELL=off) must stay byte-identical to main
+  // 313f043 (rollback.test.ts golden) — all polish applies to v50 only.
+  const legacy = mode === "legacy";
+  const origin = opts.origin ?? CANONICAL_ORIGIN;
   const { article, citations, categories, tags } = data;
   const minutes = readingTime(article.bodyMarkdown);
-  const description = article.excerpt ?? `Research note by ${article.authorDisplayName} on Essex Family Research.`;
+  const fallbackDescription = `Research note by ${article.authorDisplayName} on Essex Family Research.`;
+  const description = legacy
+    ? article.excerpt ?? fallbackDescription
+    : seoForSlug(article.slug)?.description ?? article.excerpt ?? fallbackDescription;
   const published = formatDate(article.publishedAt);
   const updated = formatDate(article.updatedAt);
-  const bodyHtml = renderMarkdown(article.bodyMarkdown);
-  const crumbs: Array<{ label: string; href?: string }> = [{ label: "Blog", href: "/blog" }];
+  // v50 blog mode: image+caption pairs → figure components; curated first-
+  // occurrence term popovers; live reference links; normalised headings
+  // (brief §2/§3/§4/§6). Legacy renders the plain Phase 1 body.
+  const bodyHtml = legacy
+    ? renderMarkdown(article.bodyMarkdown)
+    : renderMarkdown(article.bodyMarkdown, {
+        figures: true,
+        terms: termsForSlug(article.slug),
+        autolink: true,
+        normalizeHeadings: true,
+        endMatterStyle: true,
+        figureDimensions: IMAGE_DIMS,
+      });
+
+  const firstImage = legacy ? null : firstBodyImage(article.bodyMarkdown);
+  const seoDimensions = seoForSlug(article.slug)?.ogImage;
+  const image: SeoImage | null =
+    firstImage !== null
+      ? {
+          url: `${origin}${firstImage.src}`,
+          width: seoDimensions?.width,
+          height: seoDimensions?.height,
+          alt: firstImage.alt || undefined,
+        }
+      : null;
+
+  const path = `/blog/${article.slug}`;
+  const canonical = `${CANONICAL_ORIGIN}${path}`;
+
+  // Breadcrumb (v50): Home › Blog › (category) › title — chevron, gray, no
+  // eyebrow repeat. Legacy keeps the Phase 1 crumb list byte-exactly.
+  const crumbs: Array<{ label: string; href?: string }> = legacy
+    ? [{ label: "Blog", href: "/blog" }]
+    : [
+        { label: "Home", href: HOME_HREF },
+        { label: "Blog", href: "/blog" },
+      ];
   if (categories[0]) crumbs.push({ label: categories[0].name, href: `/blog/category/${categories[0].slug}` });
   crumbs.push({ label: article.title });
+
+  const relatedHtml = legacy ? "" : renderRelatedSection(opts.related ?? []);
+  const jsonLd = legacy
+    ? undefined
+    : articleJsonLd({
+        canonical,
+        title: article.title,
+        description,
+        image,
+        publishedAt: article.publishedAt,
+        updatedAt: article.updatedAt,
+        authorName: article.authorDisplayName,
+        categoryNames: categories.map((c) => c.name),
+        categoryName: categories[0]?.name ?? null,
+        categorySlug: categories[0]?.slug ?? null,
+        path,
+      });
 
   return renderBlogShell(
     {
       title: article.title,
       description,
-      path: `/blog/${article.slug}`,
+      path,
       type: "article",
       publishedAt: article.publishedAt,
       updatedAt: article.updatedAt,
+      image,
+      tags: legacy ? undefined : [...categories, ...tags].map((t) => t.name),
+      jsonLd,
       main: `<article class="page-section section--bg blog-hero">
   <div class="wrap">
     <div class="blog-article">
       ${renderBreadcrumb(crumbs)}
-      <p class="kicker">Research note</p>
-      <h1>${escapeHtml(article.title)}</h1>
+      ${legacy ? `<p class="kicker">Research note</p>\n      ` : ""}<h1>${escapeHtml(article.title)}</h1>
       <p class="blog-article-meta">
         <span>${escapeHtml(article.authorDisplayName)}</span>
         <span>Published <time datetime="${escapeAttr(article.publishedAt)}">${escapeHtml(published)}</time></span>
         ${updated && updated !== published ? `<span>Updated <time datetime="${escapeAttr(article.updatedAt)}">${escapeHtml(updated)}</time></span>` : ""}
         <span>${escapeHtml(String(minutes))} min read</span>
       </p>
-      ${renderTaxonomyLinks([...categories, ...tags], "category")}
+      ${legacy ? "" : `<p class="standfirst">${escapeHtml(description)}</p>\n      `}${renderTaxonomyLinks([...categories, ...tags], "category")}
       <div class="blog-body">${bodyHtml}</div>
-      ${renderCitations(citations)}
+      ${renderCitations(citations)}${relatedHtml === "" ? "" : `
+      ${relatedHtml}`}
       <p style="margin-top: 28px;"><a class="blog-back" href="/blog">← Back to all research</a></p>
     </div>
   </div>

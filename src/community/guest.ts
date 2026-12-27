@@ -41,6 +41,7 @@ import {
   SITE_NAME,
   WILLS_HREF,
 } from "../shell/nav";
+import { CANONICAL_ORIGIN } from "../blog/pages";
 import { GUEST_CSS } from "./guest-css";
 import { GUEST_SCRIPT } from "./guest-script";
 import { communityHref, type DiscoverView } from "./pages";
@@ -214,7 +215,9 @@ function guestCard(item: DiscoverItem, index: number): string {
   const imgs = images
     .map((id, i) => {
       const cls = slide && i === 0 ? ' class="on"' : "";
-      const loading = i === 0 ? "" : ' loading="lazy"';
+      // Slide 2 loads eagerly: with loading="lazy" the first 3.6 s crossfade
+      // waited on an image the browser had not started fetching (iPhone).
+      const loading = i === 0 ? "" : i === 1 ? ' loading="eager"' : ' loading="lazy"';
       return `<img${cls} src="${escapeAttr(`/media/${id}`)}" alt=""${loading} decoding="async">`;
     })
     .join("");
@@ -325,9 +328,31 @@ const EMPTY_GUEST_VIEW: DiscoverView = {
  * signed-in feed); omitted → the honest empty state, never sample cards.
  * Exactly one inline <script> (GUEST_SCRIPT in <head>); the route serves CSP
  * `cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true })`.
+ * `origin` (the request origin) builds the absolute Open Graph / Twitter
+ * card URLs so shared links show thumbnail + title + summary + link
+ * (brief §6); without it the canonical origin is used.
  */
-export function renderGuestCommunityPage(options: { view?: DiscoverView } = {}): string {
+export function renderGuestCommunityPage(options: { view?: DiscoverView; origin?: string } = {}): string {
   const view = options.view ?? EMPTY_GUEST_VIEW;
+  const origin = options.origin ?? CANONICAL_ORIGIN;
+  const pageUrl = `${origin}${COMMUNITY_HREF}`;
+  const imageUrl = `${origin}/hero-thorndon.webp`;
+  // Real dimensions of public/hero-thorndon.webp (960×720, measured).
+  const og = `<meta property="og:site_name" content="Essex Family Research">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${escapeAttr(GUEST_TITLE)}">
+<meta property="og:description" content="${escapeAttr(GUEST_DESCRIPTION)}">
+<meta property="og:url" content="${escapeAttr(pageUrl)}">
+<meta property="og:image" content="${escapeAttr(imageUrl)}">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="720">
+<meta property="og:image:alt" content="Thorndon Hall, Essex">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${escapeAttr(GUEST_TITLE)}">
+<meta name="twitter:description" content="${escapeAttr(GUEST_DESCRIPTION)}">
+<meta name="twitter:image" content="${escapeAttr(imageUrl)}">
+<meta name="twitter:image:alt" content="Thorndon Hall, Essex">
+<link rel="canonical" href="${escapeAttr(pageUrl)}">`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -336,6 +361,7 @@ export function renderGuestCommunityPage(options: { view?: DiscoverView } = {}):
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="${escapeAttr(GUEST_DESCRIPTION)}">
 <title>${escapeHtml(GUEST_TITLE)}</title>
+${og}
 <script>${GUEST_SCRIPT}</script><style>${GUEST_CSS}</style>
 </head>
 <body>
