@@ -13,6 +13,7 @@
 
 import { escapeAttr, escapeHtml } from "../design/components";
 import type { DiscoverItem, FacetKind, PublicFacet } from "../discovery/api";
+import { communityImageSrc } from "../media/community-webp";
 import { DISCOVER_SCRIPT } from "./discover-script";
 import { renderShellPage, type ShellOwner } from "../shell/shell";
 
@@ -544,8 +545,10 @@ function toolsRow(): string {
 function coverMarkup(item: DiscoverItem): string {
   const href = escapeAttr(`/blog/${item.slug}`);
   if (item.coverMediaId && UUID_RE.test(item.coverMediaId)) {
+    // Community WebP: mapped ids serve the approved 1600-class WebP over the
+    // same-origin /media/community/ route; anything else keeps /media/<uuid>.
     return `<a class="discover-cover" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escapeAttr(
-      `/media/${item.coverMediaId}`,
+      communityImageSrc(item.coverMediaId),
     )}" alt="" loading="lazy" decoding="async"></a>`;
   }
   // Design-system fallback tile — no stock photo, no data URL, no external URL.

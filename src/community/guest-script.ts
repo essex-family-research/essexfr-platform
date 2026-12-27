@@ -50,6 +50,37 @@ export const GUEST_SCRIPT = `(function () {
     "Record — “tithe map”"
   ];
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  // Approved community WebP images (R2 essex-media/media/astro-public/community/):
+  // public /media/<uuid> id -> file. Mapped ids are served SAME-ORIGIN through
+  // the fixed 20-file allowlist route /media/community/<file> (CSP img-src
+  // stays self); every other id keeps the /media/<uuid> gateway. Mirrors
+  // src/media/community-webp.ts — community-webp.test.ts fails if they drift.
+  var WEBP_FILE = {
+    "14a60ecb-8d1a-4dd6-a16f-0844cd030917": "essex-wills-probate-before-1858-1-1600.webp",
+    "0fd0cc6a-b92e-4d70-9919-1da79383a491": "essex-wills-probate-before-1858-2-1600.webp",
+    "28265c86-f621-414a-8b07-d699a5272505": "essex-manorial-records-copyhold-1-1600.webp",
+    "3e7614f1-c146-45e3-b080-e928d3314865": "essex-manorial-records-copyhold-2-1600.webp",
+    "42f0ea03-2658-46a6-882e-4660904a65e2": "essex-settlement-papers-bastardy-1-1600.webp",
+    "d409ede7-34d3-4447-81d2-01bc90953394": "essex-settlement-papers-bastardy-2-1600.webp",
+    "8a8fdea2-42dd-41ac-9386-4e56ff1eee47": "essex-electoral-registers-poll-books-1-1600.webp",
+    "a3d5537f-d407-4627-95b8-67420de4a737": "essex-electoral-registers-poll-books-2-1600.webp",
+    "bf283344-e7d5-4583-a063-62e092d0ccaf": "essex-railway-workers-great-eastern-1-1600.webp",
+    "574b45b5-f4aa-4e38-b034-2c9e2457c4d7": "essex-railway-workers-great-eastern-2-1600.webp",
+    "4540b33e-6db5-4cc3-89ee-30045ea4991e": "essex-merchant-seamen-royal-navy-1-1600.webp",
+    "0988b6d0-6f6d-45bc-b543-f10756c08a3b": "essex-merchant-seamen-royal-navy-2-1600.webp",
+    "6009800a-9921-4fcf-af11-879cecc261fd": "essex-oaths-protestation-returns-1-1600.webp",
+    "559e4e22-0416-4911-9d3d-f6c0689155ce": "essex-oaths-protestation-returns-2-1600.webp",
+    "e9d2562f-0558-4240-8f63-97aa704e41a5": "essex-convicts-transportation-1-1600.webp",
+    "4be3036e-c305-4039-b538-b97325637398": "essex-convicts-transportation-2-1600.webp",
+    "9edeb3a8-4b42-403d-80e9-6f29d0d8b338": "essex-valuation-office-survey-1910-1-1600.webp",
+    "a496b276-423c-4e76-a304-077032a4ec95": "essex-valuation-office-survey-1910-2-1600.webp",
+    "d5e97eed-da5d-40ad-a4b6-0c2493f45e03": "london-gazette-essex-family-history-1-1600.webp",
+    "e1daf8de-549e-4d3a-82ac-23e6ca2a89db": "london-gazette-essex-family-history-2-1600.webp"
+  };
+  function mediaSrc(id) {
+    var file = WEBP_FILE[id];
+    return file ? "/media/community/" + file : "/media/" + id;
+  }
   var MAX_IMAGES = 4;
   var reducedMotion = false;
   var revealObserver = null;
@@ -588,7 +619,7 @@ export const GUEST_SCRIPT = `(function () {
       var card = el("article", "card rv" + (featured ? " feat" : "") + (slide ? " slide" : ""), null);
       for (var i = 0; i < images.length; i += 1) {
         var img = document.createElement("img");
-        img.setAttribute("src", "/media/" + images[i]);
+        img.setAttribute("src", mediaSrc(images[i]));
         img.setAttribute("alt", "");
         img.setAttribute("decoding", "async");
         if (i === 1) {
@@ -822,4 +853,4 @@ export const GUEST_SCRIPT = `(function () {
 })();
 `;
 
-export const GUEST_SCRIPT_HASH = "k4f7g6yrn44iFeKA5FesdzO4hbIYUrx+boDLBtzH5A0=";
+export const GUEST_SCRIPT_HASH = "tKDsHhqUMK4s47CQPPaBFeodstOGnuLMwZYX/LrKGpc=";

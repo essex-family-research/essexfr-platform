@@ -42,6 +42,7 @@ import {
   WILLS_HREF,
 } from "../shell/nav";
 import { CANONICAL_ORIGIN } from "../blog/pages";
+import { communityImageSrc } from "../media/community-webp";
 import { GUEST_CSS } from "./guest-css";
 import { GUEST_SCRIPT } from "./guest-script";
 import { communityHref, type DiscoverView } from "./pages";
@@ -218,7 +219,9 @@ function guestCard(item: DiscoverItem, index: number): string {
       // Slide 2 loads eagerly: with loading="lazy" the first 3.6 s crossfade
       // waited on an image the browser had not started fetching (iPhone).
       const loading = i === 0 ? "" : i === 1 ? ' loading="eager"' : ' loading="lazy"';
-      return `<img${cls} src="${escapeAttr(`/media/${id}`)}" alt=""${loading} decoding="async">`;
+      // Community WebP: mapped ids serve the approved WebP same-origin; the
+      // rest keep /media/<uuid> (behaviour and markup otherwise unchanged).
+      return `<img${cls} src="${escapeAttr(communityImageSrc(id))}" alt=""${loading} decoding="async">`;
     })
     .join("");
   const tag = guestCardTag(item, featured);

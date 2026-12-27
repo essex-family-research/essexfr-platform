@@ -11,7 +11,8 @@ import { HOME_HREF } from "../shell/nav";
 import { renderShellPage, type ShellMode } from "../shell/shell";
 import { renderMarkdown } from "../research/markdown";
 import { BLOG_SCRIPT } from "./article-script";
-import { IMAGE_DIMS, seoForSlug } from "./article-seo";
+import { seoForSlug } from "./article-seo";
+import { FIGURE_DIMS_BY_MEDIA_ID, MEDIA_SRC_BY_ID, ogWebpUrl } from "../media/community-webp";
 import { termsForSlug } from "./article-terms";
 import type {
   BlogArticleDetail,
@@ -665,20 +666,37 @@ export function renderBlogArticlePage(
         autolink: true,
         normalizeHeadings: true,
         endMatterStyle: true,
-        figureDimensions: IMAGE_DIMS,
+        // Community WebP cutover: figures (and term-popover thumbs) serve the
+        // approved 1600-class WebP over the same-origin /media/community/
+        // allowlisted route; dims are the MEASURED WebP dims. CSP unchanged.
+        figureDimensions: FIGURE_DIMS_BY_MEDIA_ID,
+        imageSrcMap: MEDIA_SRC_BY_ID,
       });
 
   const firstImage = legacy ? null : firstBodyImage(article.bodyMarkdown);
   const seoDimensions = seoForSlug(article.slug)?.ogImage;
+  // Social card: the approved `<slug>-og-1200x630.webp` on public-media as an
+  // ABSOLUTE URL (crawlers fetch off-origin; page CSP governs only in-page
+  // images) with its real 1200x630 dims; og:image:alt stays the first body
+  // image's alt. Slugs without an approved card (and legacy mode) keep the
+  // original behaviour: first body image on the request origin.
+  const ogUrl = legacy ? null : ogWebpUrl(article.slug);
   const image: SeoImage | null =
-    firstImage !== null
+    ogUrl !== null && seoDimensions !== undefined && seoDimensions !== null
       ? {
-          url: `${origin}${firstImage.src}`,
-          width: seoDimensions?.width,
-          height: seoDimensions?.height,
-          alt: firstImage.alt || undefined,
+          url: ogUrl,
+          width: seoDimensions.width,
+          height: seoDimensions.height,
+          alt: firstImage?.alt || undefined,
         }
-      : null;
+      : firstImage !== null
+        ? {
+            url: `${origin}${firstImage.src}`,
+            width: seoDimensions?.width,
+            height: seoDimensions?.height,
+            alt: firstImage.alt || undefined,
+          }
+        : null;
 
   const path = `/blog/${article.slug}`;
   const canonical = `${CANONICAL_ORIGIN}${path}`;

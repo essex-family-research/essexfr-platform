@@ -54,6 +54,7 @@ import {
   type DiscoverItem,
 } from "./discovery/api";
 import { discoveryEnabled, type Env } from "./env";
+import { COMMUNITY_WEBP_ALLOWLIST, communityWebpObjectUrl } from "./media/community-webp";
 import { resolveCommunityRoute } from "./shell/nav";
 import { cspHeaderHashes, legacyCsp, v50Csp } from "./shell/script-hash";
 import { shellEnabled, type ShellMode } from "./shell/shell";
@@ -1151,6 +1152,52 @@ function handleRobotsTxt(request: Request): Response {
   });
 }
 
+/**
+ * Same-origin proxy for the 20 approved community WebP images:
+ * `/media/community/<file>` → `https://public-media.essexfr.org/media/
+ * astro-public/community/<file>` (bucket `essex-media`).
+ *
+ * The file name is checked against the fixed 20-file allowlist BEFORE any
+ * upstream request is made (no user-controlled upstream path, no open proxy,
+ * og cards intentionally not proxied), the upstream response must be 200 +
+ * `image/webp`, and the response carries the same hardening headers as
+ * handlePublicMedia. Serving these same-origin is what lets the page CSP keep
+ * `img-src 'self'` byte-for-byte — no CSP relaxation anywhere.
+ */
+async function handleCommunityWebp(request: Request, file: string): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
+  }
+  const notFound = () =>
+    jsonResponse({ error: "not_found" }, 404, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" });
+  if (!COMMUNITY_WEBP_ALLOWLIST.has(file)) return notFound();
+  try {
+    const upstream = await fetch(communityWebpObjectUrl(file), {
+      method: "GET",
+      headers: { accept: "image/webp,*/*;q=0.8" },
+    });
+    const contentType = (upstream.headers.get("content-type") ?? "").toLowerCase();
+    if (upstream.status === 200 && contentType.startsWith("image/webp")) {
+      const headers = new Headers({
+        "Cache-Control": "no-store",
+        Pragma: "no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+      });
+      for (const name of ["content-type", "content-length"]) {
+        const value = upstream.headers.get(name);
+        if (value) headers.set(name, value);
+      }
+      return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
+    }
+    if (upstream.status === 404) return notFound();
+    return jsonResponse({ error: "unavailable" }, 503, { "Cache-Control": "no-store" });
+  } catch {
+    return jsonResponse({ error: "unavailable" }, 503, { "Cache-Control": "no-store" });
+  }
+}
+
 async function handlePublicMedia(request: Request, env: Env, mediaId: string): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
@@ -1729,6 +1776,10 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   if (url.pathname.startsWith("/media/")) {
     const mediaParts = url.pathname.split("/").filter(Boolean);
     if (mediaParts.length === 2) return handlePublicMedia(request, env, mediaParts[1]);
+    // Allowlisted community WebP images (20 exact file names — never a glob).
+    if (mediaParts.length === 3 && mediaParts[1] === "community") {
+      return handleCommunityWebp(request, mediaParts[2]);
+    }
     return jsonResponse({ error: "not_found" }, 404, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" });
   }
 
