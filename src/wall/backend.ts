@@ -541,9 +541,10 @@ export interface ProfileData {
   deletionRequestedAt: string | null;
   deletionDueAt: string | null;
   /**
-   * Dashboard onboarding fields (studio migration 0021). Optional so older
-   * backend payloads keep parsing: fetchProfile fills them with the contract
-   * defaults (wine / false) whenever the studio omits or mangles them.
+   * Dashboard onboarding fields (studio migration 0021). Optional so fixtures
+   * built before 0021 keep type-checking; fetchProfile ALWAYS fills both with
+   * the contract defaults (wine / false) when the studio omits or mangles
+   * them, so consumers only ever see the keys on a fetched snapshot.
    */
   avatarTheme?: AvatarTheme;
   researchNotifications?: boolean;
@@ -584,12 +585,14 @@ export async function fetchProfile(env: Env, request: Request): Promise<ProfileF
         hasAvatar: body.hasAvatar === true,
         avatarUrl: typeof body.avatarUrl === "string" ? body.avatarUrl : null,
         discoverable: body.discoverable,
+        // Older/partial backends may omit the 0021 fields — keep rendering
+        // (wine = the database default) instead of failing the snapshot.
+        avatarTheme: isAvatarTheme(body.avatarTheme) ? body.avatarTheme : "wine",
+        researchNotifications: body.researchNotifications === true,
         role: body.role,
         deletionRequestedAt:
           typeof body.deletionRequestedAt === "string" ? body.deletionRequestedAt : null,
         deletionDueAt: typeof body.deletionDueAt === "string" ? body.deletionDueAt : null,
-        avatarTheme: isAvatarTheme(body.avatarTheme) ? body.avatarTheme : "wine",
-        researchNotifications: body.researchNotifications === true,
       },
     };
   } catch {

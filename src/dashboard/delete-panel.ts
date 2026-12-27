@@ -1,173 +1,116 @@
-// Delete account section of the dashboard Profile & settings page (brief D,
-// mockup section === "delete", 2026-12-27).
+// Panel D-2 — Delete account (dashboard-shell-profile, brief D). Server-
+// rendered HTML for the `?section=delete` card, translated from Michael's
+// mockup (mockup/App.tsx `section === "delete"`) onto the REAL flows already
+// wired in src/app.ts:
+//   POST /wall/profile/delete          (password + confirm = username)
+//   POST /wall/profile/delete/cancel   (inside the 14-day grace window)
 //
-// Truthful copy, per contract: 14-day grace period, signing in again during
-// the window cancels the deletion, published articles stay online credited to
-// "Deleted researcher". The flow mirrors the mockup's two steps (type the
-// username -> "Are you sure?") with two contract additions: the current
-// password is required, and the form posts password + confirm(=username) to
-// /wall/profile/delete (the studio re-validates both).
-//
-// No-JavaScript: both steps render visible and every visible control works
-// (the wizard buttons are server-rendered hidden and only revealed by
-// PANELS_D_SCRIPT, so there is never a dead button). Inside the grace window
-// the panel switches to the pending state with the due date and a cancel
-// form posting to /wall/profile/delete/cancel.
+// Truthful consequences only (contract): 14-day grace, signing back in and
+// cancelling restores everything, published articles stay online credited to
+// "Deleted researcher", drafts/private notes go with the account. With JS the
+// member types their username to enable the next button, then gets the mockup's
+// "Are you sure?" card with the current-password field; without JS the confirm
+// card is already visible and submits username + password in one request — no
+// dead buttons either way. While a deletion is pending
+// (p.deletionRequestedAt) the panel shows the scheduled state + due date and a
+// real cancel form instead of the request form.
 
-import type { ProfileSnapshot } from "./types";
 import { escapeAttr, escapeHtml } from "../design/components";
+import type { ProfileSnapshot } from "./types";
 
-/**
- * Progressive-enhancement script for the D panels (CSP sha256 hash below,
- * recomputed by panels-d.test.ts):
- *   * delete gate — reveal the wizard "next" button, keep it disabled until
- *     the typed text exactly matches the account username, then step 0 -> 1
- *     (focus the password) and "Keep my account" back to 0;
- *   * privacy — keep the public/private status line in sync with the toggle
- *     while the form still saves only on submit (works without JS).
- */
-export const PANELS_D_SCRIPT = `(function () {
-  var panel = document.querySelector("[data-delete-panel]");
-  if (panel) {
-    var username = panel.getAttribute("data-username") || "";
-    var step0 = panel.querySelector('[data-d-step="0"]');
-    var step1 = panel.querySelector('[data-d-step="1"]');
-    var input = panel.querySelector("[data-delete-input]");
-    var next = panel.querySelector("[data-delete-next]");
-    var back = panel.querySelector("[data-delete-back]");
-    if (step0 && step1 && input && next) {
-      next.hidden = false;
-      if (back) back.hidden = false;
-      step1.hidden = true;
-      var sync = function () {
-        next.disabled = username === "" || input.value.trim() !== username;
-      };
-      input.addEventListener("input", sync);
-      sync();
-      next.addEventListener("click", function () {
-        if (next.disabled) return;
-        step0.hidden = true;
-        step1.hidden = false;
-        var pw = step1.querySelector('input[name="password"]');
-        if (pw) pw.focus();
-      });
-      if (back) {
-        back.addEventListener("click", function () {
-          step1.hidden = true;
-          step0.hidden = false;
-          input.focus();
-        });
-      }
-    }
-  }
-  var toggle = document.querySelector("[data-privacy-toggle]");
-  var status = document.querySelector("[data-privacy-status]");
-  if (toggle && status) {
-    var syncStatus = function () {
-      status.textContent = toggle.checked
-        ? "Your profile is public to the Essex Family Research community."
-        : "Your profile is private \\u2014 only you can see it.";
-    };
-    toggle.addEventListener("change", syncStatus);
-    syncStatus();
-  }
-})();
-`;
+// The shared styles/script/hash for the D panels live in privacy-panel.ts;
+// re-exported here so the integrator can import from either D module.
+export { PANELS_D_CSS, PANELS_D_SCRIPT, PANELS_D_SCRIPT_HASH } from "./privacy-panel";
 
-/** sha256(base64) of PANELS_D_SCRIPT — test recomputes it (script-hash.ts pattern). */
-export const PANELS_D_SCRIPT_HASH = "x7CRbebJ3r6Xl4y8APFdVDIpN3Ivpbu7kMx4X4vtj2I=";
+function svg(path: string, size = 16): string {
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${path}</svg>`;
+}
 
-const TRIANGLE_SVG =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-  'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>' +
-  '<path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+const ALERT_SVG = svg(
+  '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+);
 
-/** Grace-window due date, e.g. "2 January 2027" (UTC — the ISO value is exact). */
-function formatDueDate(iso: string | null): string {
+export interface DeletePanelOptions {
+  error?: string | null;
+}
+
+/** `2027-01-10` from an ISO timestamp — stable, locale-independent. */
+function dueDateText(iso: string | null): string {
   if (!iso) return "";
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  try {
-    return date.toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    });
-  } catch {
-    return iso;
-  }
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  return date.toISOString().slice(0, 10);
 }
 
-/**
- * Delete panel. Pending deletion (deletionRequestedAt) shows the scheduled
- * state + cancel form; otherwise the two-step mockup flow with the password
- * re-auth the studio requires.
- */
-export function renderDeletePanel(
-  p: ProfileSnapshot,
-  opts?: { error?: string | null },
-): string {
+export function renderDeletePanel(p: ProfileSnapshot, opts?: DeletePanelOptions): string {
   const error = opts?.error ?? null;
-  const errorHtml = error
-    ? `<p class="pd-error" role="alert">${escapeHtml(error)}</p>`
+  const errorBanner = error
+    ? `<p class="pd-error" role="alert">${ALERT_SVG} <span>${escapeHtml(error)}</span></p>`
     : "";
-  const username = (p.username ?? "").trim();
-  // The studio accepts the typed username (or the literal DELETE when the
-  // account has none) — the gate mirrors exactly what the server will accept.
-  const gateName = username !== "" ? username : "DELETE";
+  const heading = `<h2 class="pd-h2 pd-h2--danger">Delete account</h2>`;
+  const lede = `<p class="pd-lede">Deleting your account is deliberate and explained plainly: you get 14 days to change your mind, signing back in cancels it, and published articles stay online credited to &ldquo;Deleted researcher&rdquo;. Drafts and private notes are removed with your account.</p>`;
 
-  if (p.deletionRequestedAt) {
-    const due = formatDueDate(p.deletionDueAt ?? p.deletionRequestedAt);
-    return `<div class="pd-panel" data-delete-panel-pending>
-  <h2 class="pd-h2 pd-h2--danger">Delete account</h2>
-  <p class="pd-lede">Your profile, saved research and drafts will be permanently deleted after a 14-day grace period. Signing in again during those 14 days cancels the deletion. Published articles stay online, credited to &ldquo;Deleted researcher&rdquo;.</p>
-  ${errorHtml}
-  <div class="pd-pending" role="status">
-    <p class="pd-confirm-title">${TRIANGLE_SVG} Deletion scheduled</p>
-    <p class="pd-confirm-lede">Your account is scheduled for deletion on <strong class="pd-meta">${escapeHtml(due)}</strong>. Until then everything works as usual and nothing has been removed yet.</p>
-    <ul class="pd-facts">
-      <li>Sign back in before that date and cancel &mdash; your account is restored exactly as it was.</li>
-      <li>After the grace period your email, phone number, address, photo and biography are permanently removed and you are signed out everywhere.</li>
-      <li>Published articles stay online, credited to &ldquo;Deleted researcher&rdquo;.</li>
-    </ul>
-    <form class="pd-form pd-form--flush" method="post" action="/wall/profile/delete/cancel">
-      <div class="pd-actions pd-actions--flush">
-        <button class="pd-btn pd-btn--primary" type="submit">Keep my account</button>
+  if (p.deletionRequestedAt !== null) {
+    const dueText = dueDateText(p.deletionDueAt);
+    return `<div>
+      ${heading}
+      <p class="pd-lede">Your account is scheduled for deletion. Nothing has been removed yet — everything keeps working until the date below.</p>
+      ${errorBanner}
+      <div class="pd-pending" role="status">
+        <p class="pd-pending-flag">${ALERT_SVG} Deletion scheduled — you have 14 days to change your mind.</p>
+        <p class="pd-pending-body">Scheduled for deletion on <strong>${escapeHtml(dueText)}</strong>. Sign back in any time before that date and cancel — your account is restored exactly as it was. After the grace period your email, phone number, address, photo and biography are permanently removed and your account is signed out everywhere; published articles stay online, credited to &ldquo;Deleted researcher&rdquo;.</p>
+        <form method="post" action="/wall/profile/delete/cancel">
+          <div class="pd-actions">
+            <button class="pd-btn pd-btn--primary" type="submit">Keep my account</button>
+          </div>
+        </form>
       </div>
-    </form>
-  </div>
-</div>`;
+    </div>`;
   }
 
-  return `<div class="pd-panel" data-delete-panel data-username="${escapeAttr(gateName)}">
-  <h2 class="pd-h2 pd-h2--danger">Delete account</h2>
-  <p class="pd-lede">Your profile, saved research and drafts will be permanently deleted after a 14-day grace period. Signing in again during those 14 days cancels the deletion. Published articles stay online, credited to &ldquo;Deleted researcher&rdquo;.</p>
-  ${errorHtml}
-  <form class="pd-form" method="post" action="/wall/profile/delete" data-delete-form>
-    <div class="pd-gate pd-step" data-d-step="0">
-      <label class="pd-field-label" for="pd-delete-confirm">Type <span class="pd-username">${escapeHtml(gateName)}</span> to confirm</label>
-      <input class="pd-input" id="pd-delete-confirm" name="confirm" type="text" value="" placeholder="${escapeAttr(gateName)}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" data-delete-input>
-      <div class="pd-actions pd-actions--tight">
-        <button class="pd-btn pd-btn--primary" type="button" data-delete-next hidden disabled>Delete my account</button>
-      </div>
-    </div>
-    <div class="pd-confirm-card pd-step" data-d-step="1">
-      <p class="pd-confirm-title">${TRIANGLE_SVG} Are you sure?</p>
-      <p class="pd-confirm-lede">Account <span class="pd-username">@${escapeHtml(gateName)}</span> will be scheduled for permanent deletion &mdash; 14 days to change your mind, then it cannot be undone.</p>
-      <div class="pd-pw-row">
-        <label class="pd-field-label" for="pd-delete-password">Current password</label>
-        <input class="pd-input" id="pd-delete-password" name="password" type="password" value="" autocomplete="current-password" required>
-      </div>
-      <div class="pd-confirm-actions">
-        <button class="pd-btn pd-btn--primary" type="submit">Yes, delete my account</button>
-        <button class="pd-btn pd-btn--ghost" type="button" data-delete-back hidden>Keep my account</button>
-      </div>
-    </div>
-  </form>
-</div>`;
-}
+  // Accounts without a username (pre-donation OWNER rows) can only confirm
+  // with the literal "DELETE", which identity.request_account_deletion also
+  // accepts — the gate must offer exactly what the server will take, so the
+  // JS wizard can never dead-end on an empty expected value.
+  const username = (p.username ?? "").trim();
+  const usernameLabel = username !== "" ? username : "DELETE";
+  const confirmField = `<div class="pd-field">
+            <label class="pd-label" for="pd-delete-confirm">Type <span class="pd-username">${escapeHtml(
+              usernameLabel,
+            )}</span> to confirm</label>
+            <input class="pd-input" id="pd-delete-confirm" name="confirm" type="text" value="" placeholder="${escapeAttr(
+              usernameLabel,
+            )}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" required>
+          </div>`;
 
-// Re-exported so the integrator can pull every D export from either file.
-export { PANELS_D_CSS } from "./privacy-panel";
+  // One <form> wraps both steps: without JS the username field (step0) and
+  // the password card (step1) are both visible and post username + password
+  // together; with JS the script hides step1 until the username matches.
+  return `<div data-pd-delete-form data-pd-username="${escapeAttr(usernameLabel)}">
+      ${heading}
+      ${lede}
+      ${errorBanner}
+      <form class="pd-form pd-delete-form" method="post" action="/wall/profile/delete">
+        <div data-pd-step0>
+          ${confirmField}
+          <div class="pd-actions">
+            <button class="pd-btn pd-btn--primary" type="button" data-pd-next hidden>Delete my account</button>
+          </div>
+        </div>
+        <div class="pd-confirm" data-pd-step1>
+          <p class="pd-confirm-title">${ALERT_SVG} Are you sure?</p>
+          <p class="pd-confirm-lede">Account <strong>${escapeHtml(
+            usernameLabel,
+          )}</strong> will be scheduled for permanent deletion after the 14-day grace period. Enter your current password to confirm — this is the last step.</p>
+          <div class="pd-field" style="margin-top:16px;">
+            <label class="pd-label" for="pd-delete-password">Current password</label>
+            <input class="pd-input" id="pd-delete-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+          </div>
+          <div class="pd-actions">
+            <button class="pd-btn pd-btn--primary" type="submit">Yes, delete my account</button>
+            <a class="pd-btn pd-btn--secondary" href="/wall/profile?section=delete">Keep my account</a>
+          </div>
+        </div>
+      </form>
+    </div>`;
+}
