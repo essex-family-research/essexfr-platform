@@ -610,7 +610,8 @@ export function renderWallDashboardPage(
 
 /**
  * `/wall/member` — truthful member-safe landing after sign-in (OpenSpec
- * add-invite-code-signup INVITE-R5). Deliberately NOT a profile/settings
+ * add-email-verification-signup EMAILVER-R9; reused from the stopped invite
+ * slice). Deliberately NOT a profile/settings
  * page (those are V50-03): it only states what works today and what does not
  * exist yet. Shows the member's own display name, never an email, and reuses
  * the public shell + existing wall CSS classes (no new inline script).
@@ -625,13 +626,14 @@ export function renderMemberHomePage(member: { displayName: string }, mode: Shel
     <div class="wall-panel">
       <h2>Available now</h2>
       <ul>
+        <li>Your email address is verified.</li>
         <li>Browse public research discovery on <a href="/community">Community</a>.</li>
         <li>Sign out at any time with the button below.</li>
       </ul>
       <h2>Not available yet</h2>
       <ul>
         <li>Member profile, settings and the partner directory are coming in a later update.</li>
-        <li>Email verification is not available yet, so your email address is not verified.</li>
+        <li>Your phone number and address are not stored yet; they will be part of member profiles in a later update.</li>
         <li>Your own research wall is not part of a member account; the personal research wall is for the site owner.</li>
       </ul>
       <div class="wall-actions-row">

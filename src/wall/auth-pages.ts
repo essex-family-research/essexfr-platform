@@ -1,10 +1,17 @@
 // Auth pages in the approved reference design (v50 mode only):
 //   /wall/login   — Welcome back (sign-in)
-//   /wall/signup  — Create account (real 3-step flow, invite-only, closed state)
+//   /wall/signup  — Create account, Step 1 (Full Name, Username, Email, Password,
+//                   Re-enter Password); submitting it sends the 6-digit code
+//                   and renders the verification screen
+//   verification  — rendered by POST /wall/signup (and re-rendered by
+//                   /wall/signup/verify and /wall/signup/resend): Step 2
+//                   (code, Phone number, Address, Resend code) + Step 3
+//                   (Terms + Community Rules, Create account)
 //   /wall/forgot  — Forgot password (honest email-unavailable state)
 //
-// OpenSpec changes `add-auth-pages` (AUTH-R1…R7) and `signup-three-steps`
-// (SIGNUP-R1…R6, AUTHFIT-R1, FORGOT-R1). Every page composes the ONE shared
+// OpenSpec changes `add-auth-pages` (AUTH-R1…R7), `signup-three-steps`
+// (AUTHFIT-R1, FORGOT-R1) and `add-email-verification-signup`
+// (EMAILVER-R7/R7b/R8; supersedes the invite-era Step 2). Every page composes the ONE shared
 // v50 shell through renderShellPage (public context: menubar + burger +
 // footer, no sidebar). `/wall/signup` adds the progressive-enhancement script
 // `SIGNUP_SCRIPT` (served with its own CSP hash) plus the Community Rules
@@ -22,7 +29,7 @@ import {
   COMMUNITY_RULES_TITLE,
   renderCommunityRulesDialog,
 } from "./community-rules";
-import { SIGNUP_SCRIPT } from "./signup-script";
+import { SIGNUP_SCRIPT, VERIFY_SCRIPT } from "./signup-script";
 
 /** Existing public-media custom domain (R2 bucket `essex-media`, read-only reference). */
 export const AUTH_PUBLIC_MEDIA_ORIGIN = "https://public-media.essexfr.org";
@@ -46,29 +53,56 @@ export const SIGNIN_RATE_LIMIT_ERROR =
   "Sign-in failed. Too many sign-in attempts. Wait a minute and try again.";
 export const SIGNIN_FIELDS_ERROR = "Sign-in failed. Enter your email and password.";
 
-export const SIGNUP_INVITE_NOTICE =
-  "Essex Family Research is invite-only while we beta test. If you have an invitation, enter your invite code.";
-/**
- * ONE generic rejection (add-invite-code-signup SIGNUP-R5): wrong, expired,
- * used, revoked and email-mismatched invite codes and a duplicate email all
- * produce this identical message — never which part failed or whether the
- * email exists.
- */
-export const SIGNUP_REJECTED_ERROR =
-  "Account not created. The invite code or email could not be accepted. No account was created and nothing you entered was saved.";
-/** `GET /wall/login?created=1` after a successful sign-up (no auto sign-in). */
+/** `GET /wall/signup` notice while RESEND_API_KEY / AUTH_EMAIL_FROM are absent. */
+export const SIGNUP_EMAIL_UNAVAILABLE_NOTICE =
+  "Email verification is not available yet. New accounts cannot be created right now, and nothing you enter will be saved.";
+/** POST /wall/signup when the studio answers 503 email_not_configured. */
+export const SIGNUP_EMAIL_UNAVAILABLE_ERROR =
+  "Email verification is not available yet. No account was created and nothing you entered was saved. Please try again later.";
+/** POST /wall/signup or /wall/signup/resend when Resend could not send. */
+export const SIGNUP_EMAIL_FAILED_ERROR =
+  "The verification email could not be sent right now. No account was created and nothing you entered was saved. Please try again later.";
+/** POST /wall/signup when sign-up is closed (403) — no claim of success. */
+export const SIGNUP_UNAVAILABLE_ERROR =
+  "Account creation is not available right now. No account was created and nothing you entered was saved.";
+/** `GET /wall/login?created=1` after a successful verification (no auto sign-in). */
 export const SIGNUP_CREATED_NOTICE =
   "Account created. Sign in with your email and password.";
 export const SIGNUP_RATE_LIMIT_ERROR = "Too many attempts. Wait a minute and try again.";
 export const SIGNUP_FIELDS_ERROR =
-  "Enter your full name, address, invite code, email and password, then try again.";
+  "Enter your full name, username, email and password, then try again.";
 export const SIGNUP_NAME_ERROR = "Enter your full name.";
-export const SIGNUP_ADDRESS_ERROR = "Enter your address.";
-export const SIGNUP_INVITE_ERROR = "Enter your invite code.";
+export const SIGNUP_USERNAME_ERROR =
+  "Enter a username of 3 to 30 letters, numbers or underscores.";
+/** ONE generic wording for every taken username (pending, activated or raced). */
+export const SIGNUP_USERNAME_UNAVAILABLE_ERROR =
+  "That username is not available. Try a different one.";
+export const SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR =
+  "That username is not available now. Start again to choose a different username.";
 export const SIGNUP_PASSWORD_ERROR = "Use a password of at least 12 characters.";
 export const SIGNUP_PASSWORD_MATCH_ERROR = "The two passwords do not match.";
+
+/** Step-2 notice on the verification screen (generic for every email). */
+export const SIGNUP_VERIFY_NOTICE =
+  "If that email address can be registered, a 6-digit code has been sent to it. The code expires 10 minutes after it is sent.";
+export const SIGNUP_CODE_HINT =
+  "Enter the 6 digits from the email. The code expires 10 minutes after it is sent.";
+export const SIGNUP_CODE_ERROR = "Enter the 6 digits from the email.";
+/** ONE generic rejection for wrong, expired, exhausted, unknown or reused codes. */
+export const SIGNUP_CODE_REJECTED_ERROR =
+  "That code was not accepted. Check the 6 digits or request a new code. Codes expire 10 minutes after they are sent.";
+export const SIGNUP_VERIFY_FIELDS_ERROR =
+  "Enter the 6-digit code, your phone number and your address, then try again.";
+/** Truthful hint: Phone number and Address are validated only, never stored. */
+export const SIGNUP_PHONE_ADDRESS_HINT = "Phone number and address are not saved yet.";
+export const SIGNUP_PHONE_ERROR = "Enter a valid phone number.";
+export const SIGNUP_ADDRESS_ERROR = "Enter your address.";
 export const SIGNUP_TERMS_ERROR =
   "Select the box to agree to the Terms of Service and Community Rules.";
+export const SIGNUP_RESEND_NOTICE =
+  "If a verification code is pending for that email, a new code has been sent. Codes can be sent at most once every 60 seconds, up to 3 times.";
+export const SIGNUP_RESEND_LABEL = "Resend code";
+export const SIGNUP_RESEND_COOLDOWN_SECONDS = 60;
 
 /** Exact Step 3 agreement sentence around the dynamic `{User full name}` slot. */
 export const SIGNUP_TERMS_PREFIX = "By checking this box, I, ";
@@ -85,14 +119,20 @@ export const FORGOT_FAILED_ERROR =
 export const EMAIL_INVALID_ERROR = "Enter a valid email address.";
 export const FORGOT_FIELDS_ERROR = "Enter your email address.";
 
-/** Client script validation messages (must match signup-script.ts exactly). */
+/** Step-1 client script validation messages (must match SIGNUP_SCRIPT exactly). */
 export const SIGNUP_CLIENT_MESSAGES = {
   name: SIGNUP_NAME_ERROR,
-  address: SIGNUP_ADDRESS_ERROR,
-  invite: SIGNUP_INVITE_ERROR,
+  username: SIGNUP_USERNAME_ERROR,
   email: EMAIL_INVALID_ERROR,
   password: SIGNUP_PASSWORD_ERROR,
   confirm: SIGNUP_PASSWORD_MATCH_ERROR,
+} as const;
+
+/** Verification-screen client validation messages (must match VERIFY_SCRIPT). */
+export const VERIFY_CLIENT_MESSAGES = {
+  code: SIGNUP_CODE_ERROR,
+  phone: SIGNUP_PHONE_ERROR,
+  address: SIGNUP_ADDRESS_ERROR,
   terms: SIGNUP_TERMS_ERROR,
 } as const;
 
@@ -151,8 +191,14 @@ const ICON = {
   mapPin: svg(
     '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
   ),
-  ticket: svg(
-    '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+  atSign: svg(
+    '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+  ),
+  key: svg(
+    '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
+  ),
+  phone: svg(
+    '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
   ),
   arrowRight: svg('<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>', 22),
   alert: svg(
@@ -535,6 +581,11 @@ body.auth-shell .app-main > main {
   outline: 2px solid var(--colors-accent);
   outline-offset: 3px;
 }
+.auth-back:disabled,
+.auth-back:disabled:hover {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .auth-submit {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
@@ -592,6 +643,10 @@ body.auth-shell .app-main > main {
   height: 44px;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--colors-on-accent) 16%, transparent);
+}
+.auth-link-row {
+  margin: 8px 0 0;
+  text-align: center;
 }
 .auth-footer {
   margin: 12px 0 0;
@@ -977,6 +1032,58 @@ body.auth-shell .app-main > main {
   }
 }
 
+/* Tablet portrait (e.g. 768x1024): a tighter vertical rhythm (smaller labels,
+   46px inputs, 48px buttons, 3px field gaps) so the 5-field Step 1 and the
+   Step-2/3 verification screens keep the whole card inside the viewport. */
+@media (min-width: 600px) and (max-width: 899px) and (max-height: 1100px) {
+  .auth-page {
+    padding: 10px 14px 14px;
+  }
+  .auth-panel {
+    padding: 16px 24px 16px;
+  }
+  .auth-title {
+    font-size: 1.75rem;
+    margin-bottom: 4px;
+  }
+  .auth-subtitle {
+    font-size: 0.9375rem;
+    margin-bottom: 8px;
+  }
+  .auth-form,
+  .auth-step {
+    gap: 8px;
+  }
+  .auth-field {
+    gap: 3px;
+  }
+  .auth-field label {
+    font-size: 0.9375rem;
+  }
+  .auth-control input {
+    min-height: 46px;
+    padding: 8px 12px 8px 44px;
+  }
+  .auth-hint {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+  }
+  .auth-submit,
+  .auth-back {
+    min-height: 48px;
+    font-size: 1rem;
+  }
+  .auth-submit {
+    padding: 1px 6px;
+  }
+  .auth-link-row {
+    margin-top: 4px;
+  }
+  .auth-footer {
+    margin-top: 8px;
+  }
+}
+
 /* Short mobile (390x700, 360x640): drop the stacked photo panel (the same
    photo stays as the blurred page backdrop); the card is the form only. */
 @media (max-width: 599px) and (max-height: 760px) {
@@ -984,42 +1091,45 @@ body.auth-shell .app-main > main {
     display: none;
   }
   .auth-page {
-    padding: 6px 10px 10px;
+    padding: 4px 10px 6px;
   }
   .auth-card {
     border-radius: 22px;
   }
   .auth-panel {
-    padding: 10px 12px 10px;
+    padding: 8px 12px 8px;
   }
   .auth-title {
-    font-size: 1.3rem;
+    font-size: 1.2rem;
     margin-bottom: 1px;
   }
   .auth-subtitle {
-    font-size: 0.9375rem;
-    line-height: 1.35;
-    margin-bottom: 4px;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    margin-bottom: 3px;
   }
   .auth-alert,
   .auth-notice {
     font-size: 0.8125rem;
     line-height: 1.35;
-    padding: 6px 10px;
-    margin-bottom: 6px;
+    padding: 5px 8px;
+    margin-bottom: 4px;
     border-radius: 11px;
   }
   .auth-progress {
     margin-bottom: 0;
   }
   .auth-form {
-    gap: 5px;
+    gap: 4px;
   }
   .auth-step {
-    gap: 5px;
+    gap: 4px;
   }
   .auth-field {
     gap: 2px;
+  }
+  .auth-field label {
+    font-size: 0.9375rem;
   }
   .auth-control input {
     min-height: 44px;
@@ -1031,12 +1141,16 @@ body.auth-shell .app-main > main {
   }
   .auth-hint,
   .auth-error {
-    font-size: 0.8125rem;
-    line-height: 1.3;
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
+  .auth-check {
+    font-size: 0.9375rem;
+    line-height: 1.35;
   }
   .auth-submit,
   .auth-back {
-    min-height: 46px;
+    min-height: 44px;
     font-size: 1rem;
   }
   .auth-submit {
@@ -1045,11 +1159,14 @@ body.auth-shell .app-main > main {
   .auth-link {
     font-size: 1rem;
   }
+  .auth-link-row {
+    margin-top: 4px;
+  }
   .auth-terms-rules {
-    margin-top: 2px;
+    margin-top: 0;
   }
   .auth-footer {
-    margin-top: 6px;
+    margin-top: 4px;
     font-size: 0.875rem;
   }
   .auth-signup[data-enhanced="true"] .auth-actions {
@@ -1102,11 +1219,20 @@ function backButton(): string {
   return `<button class="auth-back" type="button" data-step-prev>Back</button>`;
 }
 
+/**
+ * Resend-code control: a submit button targeting /wall/signup/resend with
+ * formnovalidate, so it works without JavaScript; VERIFY_SCRIPT disables it
+ * for the 60 s cooldown and shows the countdown in the label.
+ */
+function resendButton(): string {
+  return `<button class="auth-back auth-resend" type="submit" formaction="/wall/signup/resend" formnovalidate data-resend-button><span data-resend-label>${escapeHtml(SIGNUP_RESEND_LABEL)}</span></button>`;
+}
+
 function field(options: {
   id: string;
   name: string;
   label: string;
-  type: "text" | "email" | "password";
+  type: "text" | "email" | "password" | "tel";
   autocomplete: string;
   placeholder: string;
   icon: keyof typeof ICON;
@@ -1117,10 +1243,15 @@ function field(options: {
   describedBy?: string;
   errorSlot?: boolean;
   hint?: { id: string; text: string };
+  inputmode?: "text" | "email" | "numeric" | "tel";
+  pattern?: string;
+  autocapitalize?: "none";
 }): string {
   const required = options.required === false ? "" : " required";
   const minlength = options.minlength !== undefined ? ` minlength="${options.minlength}"` : "";
   const spellcheck = options.spellcheck === false ? ' spellcheck="false"' : "";
+  const pattern = options.pattern !== undefined ? ` pattern="${escapeAttr(options.pattern)}"` : "";
+  const autocapitalize = options.autocapitalize === "none" ? ' autocapitalize="none"' : "";
   const errorId = `${options.id}-error`;
   const described = [
     options.hint ? options.hint.id : options.describedBy ?? "",
@@ -1129,7 +1260,9 @@ function field(options: {
     .filter((value) => value !== "")
     .join(" ");
   const describedBy = described !== "" ? ` aria-describedby="${escapeAttr(described)}"` : "";
-  const inputmode = options.type === "email" ? ' inputmode="email"' : "";
+  const inputmodeValue =
+    options.inputmode ?? (options.type === "email" ? "email" : options.type === "tel" ? "tel" : undefined);
+  const inputmode = inputmodeValue !== undefined ? ` inputmode="${inputmodeValue}"` : "";
   const hint =
     options.hint !== undefined
       ? `\n          <p class="auth-hint" id="${escapeAttr(options.hint.id)}">${escapeHtml(options.hint.text)}</p>`
@@ -1144,7 +1277,7 @@ function field(options: {
           <span class="auth-icon" aria-hidden="true">${ICON[options.icon]}</span>
           <input id="${escapeAttr(options.id)}" name="${escapeAttr(options.name)}" type="${options.type}" autocomplete="${escapeAttr(
             options.autocomplete,
-          )}" placeholder="${escapeAttr(options.placeholder)}"${required}${minlength} maxlength="${options.maxlength}"${spellcheck}${describedBy}${inputmode}>
+          )}" placeholder="${escapeAttr(options.placeholder)}"${required}${minlength} maxlength="${options.maxlength}"${pattern}${autocapitalize}${spellcheck}${describedBy}${inputmode}>
         </div>${hint}${error}
       </div>`;
 }
@@ -1250,11 +1383,10 @@ export function renderSignInPage(
   });
 }
 
-/** `/wall/signup` — Create account (real 3-step flow, invite-only closed state). */
-export function renderSignUpPage(options: { error?: string } = {}): string {
+/** `/wall/signup` — Create account, Step 1 of the email-verified flow. */
+export function renderSignUpPage(options: { error?: string; emailUnavailable?: boolean } = {}): string {
+  const notice = options.emailUnavailable === true ? statusBox(SIGNUP_EMAIL_UNAVAILABLE_NOTICE) : "";
   const error = options.error ? alertBox(options.error) : "";
-  const terms = `<p class="auth-sr-only" aria-live="polite" data-step-status></p>`;
-  const rulesDialog = renderCommunityRulesDialog();
   const step1 = `<section class="auth-step is-active" data-step="1">
         ${field({
           id: "signup-name",
@@ -1268,31 +1400,21 @@ export function renderSignUpPage(options: { error?: string } = {}): string {
           errorSlot: true,
         })}
         ${field({
-          id: "signup-address",
-          name: "address",
-          label: "Address",
+          id: "signup-username",
+          name: "username",
+          label: "Username",
           type: "text",
-          autocomplete: "street-address",
-          placeholder: "Enter your address",
-          icon: "mapPin",
-          maxlength: 200,
-          errorSlot: true,
-        })}
-        <div class="auth-actions auth-actions--single">${nextButton("Continue", 1)}</div>
-      </section>`;
-  const step2 = `<section class="auth-step" data-step="2">
-        ${noticeBlock(SIGNUP_INVITE_NOTICE)}
-        ${field({
-          id: "signup-invite",
-          name: "inviteCode",
-          label: "Invite code",
-          type: "text",
-          autocomplete: "off",
-          placeholder: "Enter your invite code",
-          icon: "ticket",
-          maxlength: 64,
+          autocomplete: "username",
+          placeholder: "Choose a username",
+          icon: "atSign",
+          maxlength: 30,
+          minlength: 3,
           spellcheck: false,
+          autocapitalize: "none",
+          inputmode: "text",
+          pattern: "[A-Za-z0-9_]{3,30}",
           errorSlot: true,
+          hint: { id: "signup-username-hint", text: "3 to 30 letters, numbers or underscores." },
         })}
         ${field({
           id: "signup-email",
@@ -1333,24 +1455,11 @@ export function renderSignUpPage(options: { error?: string } = {}): string {
           maxlength: 128,
           errorSlot: true,
         })}
-        <div class="auth-actions">${backButton()}${nextButton("Continue", 2)}</div>
+        <div class="auth-actions auth-actions--single">${submitButton("Continue")}</div>
       </section>`;
-  const step3 = `<section class="auth-step" data-step="3">
-        <label class="auth-check auth-terms-check" for="signup-terms">
-          <input id="signup-terms" type="checkbox" name="termsAccepted" value="on" required aria-describedby="signup-terms-error">
-          <span class="auth-terms-text">${escapeHtml(SIGNUP_TERMS_PREFIX)}<span data-terms-name>${escapeHtml(SIGNUP_TERMS_FALLBACK_NAME)}</span>${escapeHtml(SIGNUP_TERMS_SUFFIX)}</span>
-        </label>
-        <p class="auth-error" id="signup-terms-error" role="alert" hidden></p>
-        <p class="auth-terms-rules"><a class="auth-link auth-rules-trigger" href="#community-rules" data-rules-open aria-haspopup="dialog" aria-controls="community-rules">${escapeHtml(COMMUNITY_RULES_TITLE)}</a></p>
-        ${rulesDialog}
-        <div class="auth-actions">${backButton()}${submitButton("Create account", ' data-signup-submit')}</div>
-      </section>`;
-  const body = `<form class="auth-form auth-signup" method="post" action="/wall/signup" autocomplete="on" data-signup-steps>
+  const body = `<form class="auth-form auth-signup" method="post" action="/wall/signup" autocomplete="on" data-signup-form>
         <div class="auth-progress" role="progressbar" aria-label="Step 1 of 3" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span><span class="auth-progress-seg"></span></div>
-        ${terms}
         ${step1}
-        ${step2}
-        ${step3}
       </form>
       <p class="auth-footer">Already have an account? <a class="auth-link" href="/wall/login">Sign in</a></p>`;
   return renderAuthDocument({
@@ -1360,9 +1469,109 @@ export function renderSignUpPage(options: { error?: string } = {}): string {
     media: AUTH_MEDIA.signUp,
     headline: SIGNUP_HEADLINE,
     lead: SIGNUP_LEAD,
-    alerts: error,
+    alerts: `${notice}${error}`,
     body,
     extraScript: SIGNUP_SCRIPT,
+  });
+}
+
+/**
+ * Verification screen — Step 2 (verification code, Phone number, Address,
+ * Resend code) + Step 3 (Terms of Service checkbox with the exact sentence
+ * and the dynamic full name, Community Rules modal, Create account). Rendered
+ * as the response of POST /wall/signup and re-rendered by
+ * POST /wall/signup/verify and /wall/signup/resend.
+ *
+ * `email`, `name` and `pendingToken` are the values the user's own start
+ * returned (the token is a per-registration secret or a random dummy); they
+ * are written escaped into hidden inputs only — never into prose.
+ */
+export function renderVerifyEmailPage(options: {
+  email: string;
+  name: string;
+  pendingToken: string;
+  notice?: string;
+  resendNotice?: string;
+  error?: string;
+}): string {
+  const displayName = options.name.trim() === "" ? SIGNUP_TERMS_FALLBACK_NAME : options.name.trim();
+  const alerts = `${options.notice ? statusBox(options.notice) : ""}${options.resendNotice ? statusBox(options.resendNotice) : ""}${options.error ? alertBox(options.error) : ""}`;
+  const rulesDialog = renderCommunityRulesDialog();
+  const step2 = `<section class="auth-step is-active" data-step="2">
+        ${noticeBlock(SIGNUP_VERIFY_NOTICE)}
+        ${field({
+          id: "signup-code",
+          name: "code",
+          label: "Verification code",
+          type: "text",
+          autocomplete: "one-time-code",
+          placeholder: "Enter the 6-digit code",
+          icon: "key",
+          maxlength: 6,
+          minlength: 6,
+          spellcheck: false,
+          autocapitalize: "none",
+          inputmode: "numeric",
+          pattern: "[0-9]{6}",
+          errorSlot: true,
+          hint: { id: "signup-code-hint", text: SIGNUP_CODE_HINT },
+        })}
+        ${field({
+          id: "signup-phone",
+          name: "phone",
+          label: "Phone number",
+          type: "tel",
+          autocomplete: "tel",
+          placeholder: "Enter your phone number",
+          icon: "phone",
+          maxlength: 40,
+          errorSlot: true,
+        })}
+        ${field({
+          id: "signup-address",
+          name: "address",
+          label: "Address",
+          type: "text",
+          autocomplete: "street-address",
+          placeholder: "Enter your address",
+          icon: "mapPin",
+          maxlength: 200,
+          errorSlot: true,
+          hint: { id: "signup-phone-address-hint", text: SIGNUP_PHONE_ADDRESS_HINT },
+        })}
+        <div class="auth-actions">${resendButton()}${nextButton("Continue", 2)}</div>
+      </section>`;
+  const step3 = `<section class="auth-step" data-step="3">
+        <label class="auth-check auth-terms-check" for="signup-terms">
+          <input id="signup-terms" type="checkbox" name="termsAccepted" value="on" required aria-describedby="signup-terms-error">
+          <span class="auth-terms-text">${escapeHtml(SIGNUP_TERMS_PREFIX)}<span data-terms-name>${escapeHtml(displayName)}</span>${escapeHtml(SIGNUP_TERMS_SUFFIX)}</span>
+        </label>
+        <p class="auth-error" id="signup-terms-error" role="alert" hidden></p>
+        <p class="auth-terms-rules"><a class="auth-link auth-rules-trigger" href="#community-rules" data-rules-open aria-haspopup="dialog" aria-controls="community-rules">${escapeHtml(COMMUNITY_RULES_TITLE)}</a></p>
+        ${rulesDialog}
+        <div class="auth-actions">${backButton()}${submitButton("Create account", ' data-verify-submit')}</div>
+      </section>`;
+  const body = `<form class="auth-form auth-signup auth-verify" method="post" action="/wall/signup/verify" autocomplete="on" data-verify-form data-resend-cooldown="${SIGNUP_RESEND_COOLDOWN_SECONDS}">
+        <div class="auth-progress" role="progressbar" aria-label="Step 2 of 3" aria-valuemin="1" aria-valuemax="3" aria-valuenow="2"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span></div>
+        <p class="auth-sr-only" aria-live="polite" data-step-status></p>
+        <input type="hidden" name="email" value="${escapeAttr(options.email)}">
+        <input type="hidden" name="name" value="${escapeAttr(options.name)}">
+        <input type="hidden" name="pending" value="${escapeAttr(options.pendingToken)}">
+        ${step2}
+        ${step3}
+      </form>
+      <p class="auth-link-row"><a class="auth-link" href="/wall/signup">Use a different email</a></p>
+      <p class="auth-footer">Already have an account? <a class="auth-link" href="/wall/login">Sign in</a></p>`;
+  return renderAuthDocument({
+    title: "Verify your email",
+    subtitle: `Enter the 6-digit code sent to ${options.email}.`,
+    currentPath: "/wall/signup",
+    media: AUTH_MEDIA.signUp,
+    headline: SIGNUP_HEADLINE,
+    lead: SIGNUP_LEAD,
+    alerts,
+    body,
+    extraScript: VERIFY_SCRIPT,
     headExtra: SIGNUP_NOSCRIPT_CSS,
   });
 }

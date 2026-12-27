@@ -1,7 +1,7 @@
 // Render, copy, CSP and CSS-hygiene tests for the v50 auth pages
-// (OpenSpec add-auth-pages AUTH-R1…R7 and signup-three-steps SIGNUP-R1…R6,
-// AUTHFIT-R1, FORGOT-R1). Legacy (V50_SHELL=off) rendering lives in
-// wall.test.ts golden fixtures.
+// (OpenSpec add-auth-pages AUTH-R1…R7, signup-three-steps AUTHFIT-R1/FORGOT-R1
+// and add-email-verification-signup EMAILVER-R7/R7b/R8). Legacy (V50_SHELL=off)
+// rendering lives in wall.test.ts golden fixtures.
 
 import { describe, expect, it } from "vitest";
 import {
@@ -16,27 +16,48 @@ import {
   renderForgotPasswordPage,
   renderSignInPage,
   renderSignUpPage,
+  renderVerifyEmailPage,
   SIGNIN_FIELDS_ERROR,
   SIGNIN_GENERIC_ERROR,
   SIGNIN_RATE_LIMIT_ERROR,
   SIGNUP_ADDRESS_ERROR,
   SIGNUP_CLIENT_MESSAGES,
+  SIGNUP_CODE_ERROR,
+  SIGNUP_CODE_HINT,
+  SIGNUP_CODE_REJECTED_ERROR,
   SIGNUP_CREATED_NOTICE,
+  SIGNUP_EMAIL_FAILED_ERROR,
+  SIGNUP_EMAIL_UNAVAILABLE_ERROR,
+  SIGNUP_EMAIL_UNAVAILABLE_NOTICE,
   SIGNUP_FIELDS_ERROR,
-  SIGNUP_INVITE_ERROR,
-  SIGNUP_INVITE_NOTICE,
   SIGNUP_NAME_ERROR,
+  SIGNUP_NOSCRIPT_CSS,
   SIGNUP_PASSWORD_ERROR,
   SIGNUP_PASSWORD_MATCH_ERROR,
+  SIGNUP_PHONE_ADDRESS_HINT,
+  SIGNUP_PHONE_ERROR,
   SIGNUP_RATE_LIMIT_ERROR,
-  SIGNUP_REJECTED_ERROR,
+  SIGNUP_RESEND_COOLDOWN_SECONDS,
+  SIGNUP_RESEND_LABEL,
+  SIGNUP_RESEND_NOTICE,
   SIGNUP_TERMS_ERROR,
   SIGNUP_TERMS_FALLBACK_NAME,
-  SIGNUP_NOSCRIPT_CSS,
   SIGNUP_TERMS_PREFIX,
   SIGNUP_TERMS_SUFFIX,
+  SIGNUP_UNAVAILABLE_ERROR,
+  SIGNUP_USERNAME_ERROR,
+  SIGNUP_USERNAME_UNAVAILABLE_ERROR,
+  SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR,
+  SIGNUP_VERIFY_FIELDS_ERROR,
+  SIGNUP_VERIFY_NOTICE,
+  VERIFY_CLIENT_MESSAGES,
 } from "./auth-pages";
-import { SIGNUP_SCRIPT, SIGNUP_SCRIPT_HASH } from "./signup-script";
+import {
+  SIGNUP_SCRIPT,
+  SIGNUP_SCRIPT_HASH,
+  VERIFY_SCRIPT,
+  VERIFY_SCRIPT_HASH,
+} from "./signup-script";
 
 function mainOf(html: string): string {
   return html.match(/<main id="main">([\s\S]*)<\/main>/)?.[1] ?? "";
@@ -199,14 +220,12 @@ describe("renderSignInPage — Welcome back (AUTH-R1, AUTH-R2 copy)", () => {
   });
 });
 
-describe("renderSignUpPage — Create account, real 3-step flow (SIGNUP-R1…R3)", () => {
+describe("renderSignUpPage — Create account, Step 1 of email-verified sign-up (EMAILVER-R7)", () => {
   const html = renderSignUpPage();
   const main = mainOf(html);
   const step1 = stepOf(main, 1);
-  const step2 = stepOf(main, 2);
-  const step3 = stepOf(main, 3);
 
-  it("renders the approved title, subtitle, progress bar and left panel copy", () => {
+  it("renders the approved title, subtitle, progress bar (Step 1 of 3) and left panel copy", () => {
     expect(html).toContain("<title>Create account — Essex Family Research</title>");
     expect(main).toContain('<h1 class="auth-title">Create account</h1>');
     expect(main).toContain('<p class="auth-subtitle">Three short steps. Private by default.</p>');
@@ -218,162 +237,291 @@ describe("renderSignUpPage — Create account, real 3-step flow (SIGNUP-R1…R3)
     expect(main).toContain(AUTH_MEDIA.signUp);
   });
 
-  it("has ONE form with three ordered step sections; steps are visible without JS (no hidden attr server-side)", () => {
+  it("has ONE form posting natively to /wall/signup with the Step-1 section only", () => {
     expect((main.match(/<form\b/g) ?? []).length).toBe(1);
-    expect(main).toContain('<form class="auth-form auth-signup" method="post" action="/wall/signup" autocomplete="on" data-signup-steps>');
-    expect((main.match(/<section class="auth-step/g) ?? []).length).toBe(3);
-    expect(main.indexOf('data-step="1"')).toBeLessThan(main.indexOf('data-step="2"'));
-    expect(main.indexOf('data-step="2"')).toBeLessThan(main.indexOf('data-step="3"'));
+    expect(main).toContain('<form class="auth-form auth-signup" method="post" action="/wall/signup" autocomplete="on" data-signup-form>');
+    expect((main.match(/<section class="auth-step/g) ?? []).length).toBe(1);
     expect(main).toContain('<section class="auth-step is-active" data-step="1">');
-    for (const step of [step1, step2, step3]) {
-      const openTag = step.slice(0, step.indexOf(">"));
-      expect(openTag).not.toContain("hidden");
-    }
-    expect(main).toContain('<p class="auth-sr-only" aria-live="polite" data-step-status></p>');
+    expect(main).not.toContain('data-step="2"');
+    expect(main).not.toContain('data-step="3"');
+    expect(step1.slice(0, step1.indexOf(">"))).not.toContain("hidden");
   });
 
-  it("Step 1: Full Name + Address (required, correct autocomplete) + Continue", () => {
-    expect(step1).toContain('<label for="signup-name">Full Name</label>');
+  it("Step 1 fields in the approved order: Full Name, Username, Email, Password, Re-enter Password, Continue", () => {
+    const order = [
+      '<label for="signup-name">Full Name</label>',
+      '<label for="signup-username">Username</label>',
+      '<label for="signup-email">Email</label>',
+      '<label for="signup-password">Password</label>',
+      '<label for="signup-password-confirm">Re-enter Password</label>',
+    ];
+    let previous = -1;
+    for (const marker of order) {
+      const at = step1.indexOf(marker);
+      expect(at, marker).toBeGreaterThan(previous);
+      previous = at;
+    }
     expect(step1).toContain('id="signup-name" name="name" type="text" autocomplete="name" placeholder="Enter your full name" required maxlength="100" aria-describedby="signup-name-error"');
-    expect(step1).toContain('<label for="signup-address">Address</label>');
-    expect(step1).toContain('id="signup-address" name="address" type="text" autocomplete="street-address" placeholder="Enter your address" required maxlength="200" aria-describedby="signup-address-error"');
-    expect(step1).toContain('<p class="auth-error" id="signup-name-error" role="alert" hidden></p>');
-    expect(step1).toContain('<p class="auth-error" id="signup-address-error" role="alert" hidden></p>');
-    expect(step1).toContain('<button class="auth-submit" type="button" data-step-next data-next-step="1">');
+    expect(step1).toContain('<label for="signup-username">Username</label>');
+    expect(step1).toContain('id="signup-username" name="username" type="text" autocomplete="username" placeholder="Choose a username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" autocapitalize="none" spellcheck="false" aria-describedby="signup-username-hint signup-username-error" inputmode="text"');
+    expect(step1).toContain('<p class="auth-hint" id="signup-username-hint">3 to 30 letters, numbers or underscores.</p>');
+    expect(step1).toContain('<label for="signup-email">Email</label>');
+    expect(step1).toContain('id="signup-email" name="email" type="email" autocomplete="email" placeholder="Enter your email" required maxlength="254" spellcheck="false" aria-describedby="signup-email-error" inputmode="email"');
+    expect(step1).toContain('<label for="signup-password">Password</label>');
+    expect(step1).toContain('id="signup-password" name="password" type="password" autocomplete="new-password" placeholder="Create a password" required minlength="12" maxlength="128" aria-describedby="signup-password-hint signup-password-error"');
+    expect(step1).toContain('<p class="auth-hint" id="signup-password-hint">Use at least 12 characters. A long passphrase is easiest to remember.</p>');
+    expect(step1).toContain('<label for="signup-password-confirm">Re-enter Password</label>');
+    expect(step1).toContain('id="signup-password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required maxlength="128" aria-describedby="signup-password-confirm-error"');
+    // Native submit (no JS-only step button): works with and without JavaScript.
+    expect(step1).toContain('<button class="auth-submit" type="submit">');
     expect(step1).toContain('<span class="auth-submit-label">Continue</span>');
-    expect(step1).not.toContain('type="submit"');
+    expect(step1).not.toContain("data-step-next");
+    expect((step1.match(/<span class="auth-icon" aria-hidden="true"><svg /g) ?? []).length).toBe(5);
   });
 
-  it("Step 2: invite notice, Invite code, Email, Password + hint, Re-enter Password, Back + Continue", () => {
-    expect(step2).toContain(SIGNUP_INVITE_NOTICE);
-    expect(SIGNUP_INVITE_NOTICE).toBe(
-      "Essex Family Research is invite-only while we beta test. If you have an invitation, enter your invite code.",
-    );
-    expect(step2).toContain('<label for="signup-invite">Invite code</label>');
-    expect(step2).toContain('id="signup-invite" name="inviteCode" type="text" autocomplete="off" placeholder="Enter your invite code" required maxlength="64" spellcheck="false" aria-describedby="signup-invite-error"');
-    expect(step2).toContain('<label for="signup-email">Email</label>');
-    expect(step2).toContain('id="signup-email" name="email" type="email" autocomplete="email" placeholder="Enter your email" required maxlength="254" spellcheck="false" aria-describedby="signup-email-error" inputmode="email"');
-    expect(step2).toContain('<label for="signup-password">Password</label>');
-    expect(step2).toContain('id="signup-password" name="password" type="password" autocomplete="new-password" placeholder="Create a password" required minlength="12" maxlength="128" aria-describedby="signup-password-hint signup-password-error"');
-    expect(step2).toContain('<p class="auth-hint" id="signup-password-hint">Use at least 12 characters. A long passphrase is easiest to remember.</p>');
-    expect(step2).toContain('<label for="signup-password-confirm">Re-enter Password</label>');
-    expect(step2).toContain('id="signup-password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required maxlength="128" aria-describedby="signup-password-confirm-error"');
-    expect(step2).toContain('<button class="auth-back" type="button" data-step-prev>Back</button>');
-    expect(step2).toContain('data-step-next data-next-step="2"');
-    expect(step2).not.toContain('type="submit"');
-    expect((step2.match(/<span class="auth-icon" aria-hidden="true"><svg /g) ?? []).length).toBe(4);
+  it("has no Invite code field and no invitation wording anywhere on the page", () => {
+    expect(html).not.toMatch(/invit/i);
+    expect(html).not.toContain('name="inviteCode"');
+    expect(html).not.toContain("signup-invite");
+    expect(html).not.toContain("Terms of Service</a>");
   });
 
-  it("Step 3: ONE required checkbox with the EXACT sentence and a Community Rules trigger", () => {
-    expect((step3.match(/type="checkbox"/g) ?? []).length).toBe(1);
-    expect(step3).toContain('<input id="signup-terms" type="checkbox" name="termsAccepted" value="on" required aria-describedby="signup-terms-error">');
-    expect(step3).toContain(`<span class="auth-terms-text">By checking this box, I, <span data-terms-name>your full name</span>, agree to the Terms of Service and Community Rules. I understand that Archive Materials are for my personal research only, and that I must not post pornographic material, advertising, or material copied from subscription services, books or archives. Content that breaches the Terms may be removed without prior notice.</span>`);
-    // Exact sentence after whitespace normalisation, with the fallback name.
-    const sentence = normalise(`${SIGNUP_TERMS_PREFIX}${SIGNUP_TERMS_FALLBACK_NAME}${SIGNUP_TERMS_SUFFIX}`);
-    expect(sentence).toBe(
-      "By checking this box, I, your full name, agree to the Terms of Service and Community Rules. I understand that Archive Materials are for my personal research only, and that I must not post pornographic material, advertising, or material copied from subscription services, books or archives. Content that breaches the Terms may be removed without prior notice.",
-    );
-    // Only Community Rules is a link/button trigger in the sentence area; no Terms link invented.
-    expect(step3).toContain('<a class="auth-link auth-rules-trigger" href="#community-rules" data-rules-open aria-haspopup="dialog" aria-controls="community-rules">Community Rules</a>');
-    expect(step3).not.toMatch(/href="[^"]*"[^>]*>Terms of Service/);
-    expect(step3).not.toContain("auth-terms-link");
-    expect(step3).toContain('<p class="auth-error" id="signup-terms-error" role="alert" hidden></p>');
-    expect(step3).toContain('<span class="auth-submit-label">Create account</span>');
-    expect(step3).toContain('data-signup-submit');
-    expect(step3).toContain('<button class="auth-back" type="button" data-step-prev>Back</button>');
-  });
-
-  it("Step 3 embeds the full verbatim Community Rules in a native dialog with a close button", () => {
-    expect(step3).toContain('<dialog class="rules-dialog" id="community-rules" aria-labelledby="community-rules-title" data-rules-dialog>');
-    expect(step3).toContain('<h2 class="rules-dialog-title" id="community-rules-title">Community Rules</h2>');
-    expect(step3).toContain('data-rules-close aria-label="Close Community Rules"');
-    expect(step3).toContain('type="button" data-rules-close');
-    expect(step3).toContain('<div class="rules-dialog-body" tabindex="0" data-rules-body>');
-    for (let n = 1; n <= 11; n += 1) {
-      expect(step3, `section ${n}`).toContain(`${n}. `);
-    }
-    expect(step3).toContain("Last updated: Dec 26, 2026");
-    expect(step3).toContain("If you believe material on the platform infringes your rights");
-  });
-
-  it("every input on Steps 1–2 has an inline role=alert error slot referenced by aria-describedby", () => {
+  it("every Step-1 input has an inline role=alert error slot referenced by aria-describedby", () => {
     for (const id of [
       "signup-name",
-      "signup-address",
-      "signup-invite",
+      "signup-username",
       "signup-email",
       "signup-password",
       "signup-password-confirm",
     ]) {
-      expect(main, id).toContain(`aria-describedby="${id === "signup-password" ? "signup-password-hint " : ""}${id}-error"`);
+      const described =
+        id === "signup-password"
+          ? "signup-password-hint signup-password-error"
+          : id === "signup-username"
+            ? "signup-username-hint signup-username-error"
+            : `${id}-error`;
+      expect(main, id).toContain(`aria-describedby="${described}"`);
       expect(main, id).toContain(`<p class="auth-error" id="${id}-error" role="alert" hidden></p>`);
     }
   });
 
-  it("ships the no-JS fallback styles inside <noscript> in <head> (signup only)", () => {
-    expect(SIGNUP_NOSCRIPT_CSS.startsWith("<noscript><style>")).toBe(true);
-    expect(SIGNUP_NOSCRIPT_CSS.endsWith("</style></noscript>")).toBe(true);
-    expect(html).toContain(SIGNUP_NOSCRIPT_CSS);
-    expect(html.indexOf(SIGNUP_NOSCRIPT_CSS)).toBeLessThan(html.indexOf("</head>"));
-    expect(SIGNUP_NOSCRIPT_CSS).toContain(".auth-signup .rules-dialog {");
-    expect(SIGNUP_NOSCRIPT_CSS).toContain("display: block;");
-    expect(SIGNUP_NOSCRIPT_CSS).toContain(".auth-signup .rules-dialog-close { display: none; }");
-    expect(renderSignInPage()).not.toContain(SIGNUP_NOSCRIPT_CSS);
-    expect(renderForgotPasswordPage({ emailAvailable: false })).not.toContain(SIGNUP_NOSCRIPT_CSS);
-  });
-
-  it("renders the Sign in footer link and the signup script", () => {
+  it("renders the Sign in footer link and the Step-1 signup script (no dialog or timers on this page)", () => {
     expect(main).toContain('<p class="auth-footer">Already have an account? <a class="auth-link" href="/wall/login">Sign in</a></p>');
     expect(html).toContain('<script>' + SIGNUP_SCRIPT + '</script>');
+    expect(html).not.toContain(VERIFY_SCRIPT);
     expect(SIGNUP_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    // No Community Rules dialog on the Step-1 page (the noscript in-flow CSS is
+    // only attached to the verification screen, which hosts the dialog).
+    expect(main).not.toContain("rules-dialog");
+    expect(main).not.toContain("<dialog");
+    expect(html).not.toContain(SIGNUP_NOSCRIPT_CSS);
   });
 
-  it("renders the generic invite rejection as an alert outside the steps, never as success", () => {
-    // add-invite-code-signup: ONE generic rejection message for wrong/expired/
-    // used/revoked/email-mismatched codes and duplicate email (no enumeration).
-    const rejected = renderSignUpPage({ error: SIGNUP_REJECTED_ERROR });
-    const rejectedMain = mainOf(rejected);
-    const alertAt = rejectedMain.indexOf('<div class="auth-alert" role="alert">');
-    expect(alertAt).toBeGreaterThanOrEqual(0);
-    expect(alertAt).toBeLessThan(rejectedMain.indexOf('data-step="1"'));
-    expect(rejected).toContain("Account not created.");
-    expect(rejected).toContain("No account was created and nothing you entered was saved.");
-    expect(rejected).not.toMatch(/welcome|account created!|email sent|already registered|expired|revoked/i);
-    expect(SIGNUP_REJECTED_ERROR).toBe(
-      "Account not created. The invite code or email could not be accepted. No account was created and nothing you entered was saved.",
+  it("shows the honest unavailable notice on GET when email verification is not configured (EMAILVER-R8)", () => {
+    const off = renderSignUpPage({ emailUnavailable: true });
+    const offMain = mainOf(off);
+    expect(offMain).toContain(SIGNUP_EMAIL_UNAVAILABLE_NOTICE);
+    expect(offMain).toContain('<p class="auth-notice" role="status">');
+    expect(offMain.indexOf(SIGNUP_EMAIL_UNAVAILABLE_NOTICE)).toBeLessThan(offMain.indexOf('data-step="1"'));
+    // Still renders Step 1 so the user sees the same page (nothing is claimed sent).
+    expect(offMain).toContain('<label for="signup-name">Full Name</label>');
+    expect(offMain).not.toMatch(/code has been sent|email sent/i);
+    expect(SIGNUP_EMAIL_UNAVAILABLE_NOTICE).toBe(
+      "Email verification is not available yet. New accounts cannot be created right now, and nothing you enter will be saved.",
     );
+    expect(html).not.toContain(SIGNUP_EMAIL_UNAVAILABLE_NOTICE);
+  });
+
+  it("renders truthful errors as an alert outside the form and pins the canonical messages", () => {
+    const failed = renderSignUpPage({ error: SIGNUP_USERNAME_UNAVAILABLE_ERROR });
+    const failedMain = mainOf(failed);
+    const alertAt = failedMain.indexOf('<div class="auth-alert" role="alert">');
+    expect(alertAt).toBeGreaterThanOrEqual(0);
+    expect(alertAt).toBeLessThan(failedMain.indexOf("data-signup-form"));
+    expect(failedMain).toContain(SIGNUP_USERNAME_UNAVAILABLE_ERROR);
+    expect(SIGNUP_USERNAME_UNAVAILABLE_ERROR).toBe("That username is not available. Try a different one.");
+    expect(SIGNUP_EMAIL_UNAVAILABLE_ERROR).toBe(
+      "Email verification is not available yet. No account was created and nothing you entered was saved. Please try again later.",
+    );
+    expect(SIGNUP_EMAIL_FAILED_ERROR).toContain("No account was created and nothing you entered was saved.");
+    expect(SIGNUP_UNAVAILABLE_ERROR).toContain("No account was created and nothing you entered was saved.");
     expect(SIGNUP_RATE_LIMIT_ERROR).toContain("Wait a minute");
     expect(SIGNUP_CREATED_NOTICE).toBe("Account created. Sign in with your email and password.");
-  });
-
-  it("pins the canonical validation messages and client/server parity", () => {
     expect(SIGNUP_NAME_ERROR).toBe("Enter your full name.");
-    expect(SIGNUP_ADDRESS_ERROR).toBe("Enter your address.");
-    expect(SIGNUP_INVITE_ERROR).toBe("Enter your invite code.");
+    expect(SIGNUP_USERNAME_ERROR).toBe("Enter a username of 3 to 30 letters, numbers or underscores.");
     expect(SIGNUP_PASSWORD_ERROR).toBe("Use a password of at least 12 characters.");
     expect(SIGNUP_PASSWORD_MATCH_ERROR).toBe("The two passwords do not match.");
-    expect(SIGNUP_TERMS_ERROR).toBe("Select the box to agree to the Terms of Service and Community Rules.");
     expect(EMAIL_INVALID_ERROR).toBe("Enter a valid email address.");
-    expect(SIGNUP_FIELDS_ERROR).toBe("Enter your full name, address, invite code, email and password, then try again.");
+    expect(SIGNUP_FIELDS_ERROR).toBe("Enter your full name, username, email and password, then try again.");
+  });
+
+  it("pins Step-1 client/server message parity", () => {
     expect(SIGNUP_CLIENT_MESSAGES).toEqual({
       name: SIGNUP_NAME_ERROR,
-      address: SIGNUP_ADDRESS_ERROR,
-      invite: SIGNUP_INVITE_ERROR,
+      username: SIGNUP_USERNAME_ERROR,
       email: EMAIL_INVALID_ERROR,
       password: SIGNUP_PASSWORD_ERROR,
       confirm: SIGNUP_PASSWORD_MATCH_ERROR,
-      terms: SIGNUP_TERMS_ERROR,
     });
     for (const message of Object.values(SIGNUP_CLIENT_MESSAGES)) {
       expect(SIGNUP_SCRIPT).toContain(JSON.stringify(message).slice(1, -1));
     }
   });
+});
 
-  it("never puts user input into the server-rendered terms sentence", () => {
-    // The server always renders the fallback; the typed name is written by JS only.
-    expect(html).not.toContain("<img src=x onerror");
-    expect(main).toContain('<span data-terms-name>your full name</span>');
-    expect(main).not.toContain("<span data-terms-name><");
+describe("renderVerifyEmailPage — Step 2 + Step 3 verification screen (EMAILVER-R7/R7b/R8)", () => {
+  const email = "alice@example.org";
+  const name = "Alice Example";
+  const token = "ab".repeat(32);
+  const html = renderVerifyEmailPage({ email, name, pendingToken: token });
+  const main = mainOf(html);
+  const step2 = stepOf(main, 2);
+  const step3 = stepOf(main, 3);
+
+  it("renders the title, subtitle, progress (Step 2 of 3) and the same auth card media", () => {
+    expect(html).toContain("<title>Verify your email — Essex Family Research</title>");
+    expect(main).toContain('<h1 class="auth-title">Verify your email</h1>');
+    expect(main).toContain('<p class="auth-subtitle">Enter the 6-digit code sent to alice@example.org.</p>');
+    expect(main).toContain('<div class="auth-progress" role="progressbar" aria-label="Step 2 of 3" aria-valuemin="1" aria-valuemax="3" aria-valuenow="2"><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg is-active"></span><span class="auth-progress-seg"></span></div>');
+    expect(main).toContain('<p class="auth-headline">Start with one surname.</p>');
+    expect(main).toContain(AUTH_MEDIA.signUp);
+    expect(html).toContain("<script>" + VERIFY_SCRIPT + "</script>");
+    expect(html).not.toContain(SIGNUP_SCRIPT);
+  });
+
+  it("has ONE form posting to /wall/signup/verify with two ordered step sections visible without JS", () => {
+    expect((main.match(/<form\b/g) ?? []).length).toBe(1);
+    expect(main).toContain('<form class="auth-form auth-signup auth-verify" method="post" action="/wall/signup/verify" autocomplete="on" data-verify-form data-resend-cooldown="60">');
+    expect((main.match(/<section class="auth-step/g) ?? []).length).toBe(2);
+    expect(main.indexOf('data-step="2"')).toBeLessThan(main.indexOf('data-step="3"'));
+    expect(main).toContain('<section class="auth-step is-active" data-step="2">');
+    expect(main).toContain('<section class="auth-step" data-step="3">');
+    for (const step of [step2, step3]) {
+      expect(step.slice(0, step.indexOf(">"))).not.toContain("hidden");
+    }
+    expect(main).toContain('<p class="auth-sr-only" aria-live="polite" data-step-status></p>');
+    expect(main).toContain('<p class="auth-link-row"><a class="auth-link" href="/wall/signup">Use a different email</a></p>');
+  });
+
+  it("carries email, display name and pending token only as escaped hidden inputs", () => {
+    expect(main).toContain(`<input type="hidden" name="email" value="${email}">`);
+    expect(main).toContain(`<input type="hidden" name="name" value="${name}">`);
+    expect(main).toContain(`<input type="hidden" name="pending" value="${token}">`);
+    expect((main.match(/type="hidden"/g) ?? []).length).toBe(3);
+  });
+
+  it("Step 2: notice, 6-digit code field, Phone number, Address + truthful not-stored hint, Resend code + Continue", () => {
+    expect(step2).toContain(SIGNUP_VERIFY_NOTICE);
+    expect(SIGNUP_VERIFY_NOTICE).toBe(
+      "If that email address can be registered, a 6-digit code has been sent to it. The code expires 10 minutes after it is sent.",
+    );
+    expect(step2).toContain('<label for="signup-code">Verification code</label>');
+    expect(step2).toContain('id="signup-code" name="code" type="text" autocomplete="one-time-code" placeholder="Enter the 6-digit code" required minlength="6" maxlength="6" pattern="[0-9]{6}" autocapitalize="none" spellcheck="false" aria-describedby="signup-code-hint signup-code-error" inputmode="numeric"');
+    expect(step2).toContain('<p class="auth-hint" id="signup-code-hint">Enter the 6 digits from the email. The code expires 10 minutes after it is sent.</p>');
+    expect(step2).toContain('<label for="signup-phone">Phone number</label>');
+    expect(step2).toContain('id="signup-phone" name="phone" type="tel" autocomplete="tel" placeholder="Enter your phone number" required maxlength="40" aria-describedby="signup-phone-error" inputmode="tel"');
+    expect(step2).toContain('<label for="signup-address">Address</label>');
+    expect(step2).toContain('id="signup-address" name="address" type="text" autocomplete="street-address" placeholder="Enter your address" required maxlength="200" aria-describedby="signup-phone-address-hint signup-address-error"');
+    expect(step2).toContain('<p class="auth-hint" id="signup-phone-address-hint">Phone number and address are not saved yet.</p>');
+    expect(SIGNUP_PHONE_ADDRESS_HINT).toContain("not saved yet");
+    // Resend posts natively to /wall/signup/resend without validating the form; Continue is JS-only.
+    expect(step2).toContain('<button class="auth-back auth-resend" type="submit" formaction="/wall/signup/resend" formnovalidate data-resend-button><span data-resend-label>Resend code</span></button>');
+    expect(step2).toContain('data-step-next data-next-step="2"');
+    expect(step2).toContain('<span class="auth-submit-label">Continue</span>');
+    expect(step2).toContain('<p class="auth-error" id="signup-code-error" role="alert" hidden></p>');
+    expect(step2).toContain('<p class="auth-error" id="signup-phone-error" role="alert" hidden></p>');
+    expect(step2).toContain('<p class="auth-error" id="signup-address-error" role="alert" hidden></p>');
+    expect(SIGNUP_RESEND_LABEL).toBe("Resend code");
+    expect(SIGNUP_RESEND_COOLDOWN_SECONDS).toBe(60);
+  });
+
+  it("Step 3: ONE required Terms checkbox with the EXACT sentence and the dynamic full name, Community Rules modal, Create account", () => {
+    expect((step3.match(/type="checkbox"/g) ?? []).length).toBe(1);
+    expect(step3).toContain('<input id="signup-terms" type="checkbox" name="termsAccepted" value="on" required aria-describedby="signup-terms-error">');
+    expect(step3).toContain(`<span class="auth-terms-text">By checking this box, I, <span data-terms-name>Alice Example</span>, agree to the Terms of Service and Community Rules. I understand that Archive Materials are for my personal research only, and that I must not post pornographic material, advertising, or material copied from subscription services, books or archives. Content that breaches the Terms may be removed without prior notice.</span>`);
+    const sentence = normalise(`${SIGNUP_TERMS_PREFIX}Alice Example${SIGNUP_TERMS_SUFFIX}`);
+    expect(sentence).toBe(
+      "By checking this box, I, Alice Example, agree to the Terms of Service and Community Rules. I understand that Archive Materials are for my personal research only, and that I must not post pornographic material, advertising, or material copied from subscription services, books or archives. Content that breaches the Terms may be removed without prior notice.",
+    );
+    expect(step3).toContain('<a class="auth-link auth-rules-trigger" href="#community-rules" data-rules-open aria-haspopup="dialog" aria-controls="community-rules">Community Rules</a>');
+    expect(step3).not.toMatch(/href="[^"]*"[^>]*>Terms of Service/);
+    expect(step3).toContain('<p class="auth-error" id="signup-terms-error" role="alert" hidden></p>');
+    expect(step3).toContain('<button class="auth-back" type="button" data-step-prev>Back</button>');
+    expect(step3).toContain('<span class="auth-submit-label">Create account</span>');
+    expect(step3).toContain("data-verify-submit");
+    expect(step3).toContain('<dialog class="rules-dialog" id="community-rules" aria-labelledby="community-rules-title" data-rules-dialog>');
+    expect(step3).toContain('type="button" data-rules-close');
+    for (let n = 1; n <= 11; n += 1) {
+      expect(step3, `section ${n}`).toContain(`${n}. `);
+    }
+    expect(step3).toContain("Last updated: Dec 26, 2026");
+  });
+
+  it("falls back to the placeholder name when no display name is given", () => {
+    const blank = renderVerifyEmailPage({ email, name: "  ", pendingToken: token });
+    expect(mainOf(blank)).toContain('<span data-terms-name>your full name</span>');
+  });
+
+  it("escapes the email, display name and pending token everywhere (no HTML injection)", () => {
+    const evil = renderVerifyEmailPage({
+      email: 'bad"><img src=x onerror=alert(1)>@x.test',
+      name: '<script>alert("x")</script>',
+      pendingToken: '"><svg onload=alert(1)>',
+    });
+    const evilMain = mainOf(evil);
+    expect(evilMain).not.toContain("<img src=x");
+    expect(evilMain).not.toContain("<script>alert");
+    expect(evilMain).not.toContain("<svg onload");
+    expect(evilMain).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+    expect(evilMain).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(evilMain.match(/<img /g) ?? []).toHaveLength(2); // only the two auth photos
+  });
+
+  it("renders the generic resend notice and generic rejection as status/alert boxes", () => {
+    const resent = renderVerifyEmailPage({ email, name, pendingToken: token, resendNotice: SIGNUP_RESEND_NOTICE });
+    expect(resent).toContain(SIGNUP_RESEND_NOTICE);
+    expect(SIGNUP_RESEND_NOTICE).toBe(
+      "If a verification code is pending for that email, a new code has been sent. Codes can be sent at most once every 60 seconds, up to 3 times.",
+    );
+    const rejected = renderVerifyEmailPage({ email, name, pendingToken: token, error: SIGNUP_CODE_REJECTED_ERROR });
+    const rejectedMain = mainOf(rejected);
+    expect(rejectedMain).toContain('<div class="auth-alert" role="alert">');
+    expect(rejectedMain).toContain(SIGNUP_CODE_REJECTED_ERROR);
+    expect(SIGNUP_CODE_REJECTED_ERROR).toBe(
+      "That code was not accepted. Check the 6 digits or request a new code. Codes expire 10 minutes after they are sent.",
+    );
+    expect(SIGNUP_CODE_ERROR).toBe("Enter the 6 digits from the email.");
+    expect(SIGNUP_PHONE_ERROR).toBe("Enter a valid phone number.");
+    expect(SIGNUP_ADDRESS_ERROR).toBe("Enter your address.");
+    expect(SIGNUP_VERIFY_FIELDS_ERROR).toContain("Enter the 6-digit code");
+    expect(SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR).toContain("Start again");
+    expect(rejectedMain).not.toMatch(/expired code|wrong code|no such email|already registered/i);
+  });
+
+  it("ships the no-JS fallback styles in <head> (in-flow rules dialog, both steps visible) and pins VERIFY message parity", () => {
+    expect(html).toContain(SIGNUP_NOSCRIPT_CSS);
+    expect(html.indexOf(SIGNUP_NOSCRIPT_CSS)).toBeLessThan(html.indexOf("</head>"));
+    expect(SIGNUP_NOSCRIPT_CSS).toContain(".auth-signup .auth-step { display: grid; }");
+    expect(SIGNUP_NOSCRIPT_CSS).toContain(".auth-signup .rules-dialog {");
+    expect(VERIFY_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    expect(VERIFY_CLIENT_MESSAGES).toEqual({
+      code: SIGNUP_CODE_ERROR,
+      phone: SIGNUP_PHONE_ERROR,
+      address: SIGNUP_ADDRESS_ERROR,
+      terms: SIGNUP_TERMS_ERROR,
+    });
+    for (const message of Object.values(VERIFY_CLIENT_MESSAGES)) {
+      expect(VERIFY_SCRIPT).toContain(JSON.stringify(message).slice(1, -1));
+    }
+    expect(SIGNUP_TERMS_ERROR).toBe("Select the box to agree to the Terms of Service and Community Rules.");
+  });
+
+  it("has no Invite code field or invitation wording outside the verbatim Community Rules", () => {
+    const withoutRules = html.replace(/<dialog[\s\S]*?<\/dialog>/g, "");
+    expect(withoutRules).not.toMatch(/invit/i);
+    expect(withoutRules).not.toContain('name="inviteCode"');
+    // The verbatim Community Rules text itself is kept word-for-word (it contains "invite the member").
+    expect(html).toContain("invite the member to replace it");
   });
 });
 
@@ -443,16 +591,29 @@ describe("renderForgotPasswordPage — honest state (AUTH-R4, FORGOT-R1)", () =>
       SIGNIN_GENERIC_ERROR,
       SIGNIN_RATE_LIMIT_ERROR,
       SIGNIN_FIELDS_ERROR,
-      SIGNUP_REJECTED_ERROR,
       SIGNUP_CREATED_NOTICE,
       SIGNUP_RATE_LIMIT_ERROR,
       SIGNUP_FIELDS_ERROR,
       SIGNUP_NAME_ERROR,
+      SIGNUP_USERNAME_ERROR,
+      SIGNUP_USERNAME_UNAVAILABLE_ERROR,
+      SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR,
       SIGNUP_ADDRESS_ERROR,
-      SIGNUP_INVITE_ERROR,
       SIGNUP_PASSWORD_ERROR,
       SIGNUP_PASSWORD_MATCH_ERROR,
       SIGNUP_TERMS_ERROR,
+      SIGNUP_EMAIL_UNAVAILABLE_NOTICE,
+      SIGNUP_EMAIL_UNAVAILABLE_ERROR,
+      SIGNUP_EMAIL_FAILED_ERROR,
+      SIGNUP_UNAVAILABLE_ERROR,
+      SIGNUP_VERIFY_NOTICE,
+      SIGNUP_CODE_HINT,
+      SIGNUP_CODE_ERROR,
+      SIGNUP_CODE_REJECTED_ERROR,
+      SIGNUP_VERIFY_FIELDS_ERROR,
+      SIGNUP_PHONE_ADDRESS_HINT,
+      SIGNUP_PHONE_ERROR,
+      SIGNUP_RESEND_NOTICE,
       FORGOT_UNAVAILABLE_MESSAGE,
       FORGOT_SENT_NOTICE,
       FORGOT_RATE_LIMIT_ERROR,

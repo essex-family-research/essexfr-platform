@@ -245,34 +245,74 @@ export async function signIn(
 }
 
 /**
- * Invite-gated sign-up (add-invite-code-signup INVITE-R2/R6): the studio
- * endpoint verifies the invite server-side and creates the MEMBER account
- * atomically. Only these five fields are sent — the postal address, the
- * re-entered password and the raw checkbox value never leave the platform.
- * Never logged.
+ * Email-verified sign-up (add-email-verification-signup EMAILVER-R3/R4/R5):
+ *   1. startSignup  — Step 1 → studio POST /api/wall/signup/start. Only
+ *      {name, username, email, password} leave the platform; the studio stores
+ *      the pending registration and sends the 6-digit code via Resend.
+ *   2. resendSignupCode — studio POST /api/wall/signup/resend ({email} only).
+ *   3. verifySignup — final Step 3 → studio POST /api/wall/signup/verify with
+ *      {email, code, termsAccepted:true, pendingToken}. Phone, address, the
+ *      re-entered password and the display name never leave the platform on
+ *      verify; nothing here is logged or echoed.
  */
-export async function inviteSignUp(
+export async function startSignup(
   env: Env,
   request: Request,
   input: {
     name: string;
+    username: string;
     email: string;
     password: string;
-    inviteCode: string;
-    termsAccepted: true;
   },
 ): Promise<Response> {
   return callBackend(env, {
     method: "POST",
-    path: "/api/wall/invite-signup",
+    path: "/api/wall/signup/start",
     request,
     origin: new URL(request.url).origin,
     json: {
       name: input.name,
+      username: input.username,
       email: input.email,
       password: input.password,
-      inviteCode: input.inviteCode,
+    },
+  });
+}
+
+export async function resendSignupCode(
+  env: Env,
+  request: Request,
+  input: { email: string },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/signup/resend",
+    request,
+    origin: new URL(request.url).origin,
+    json: { email: input.email },
+  });
+}
+
+export async function verifySignup(
+  env: Env,
+  request: Request,
+  input: {
+    email: string;
+    code: string;
+    termsAccepted: true;
+    pendingToken: string;
+  },
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/signup/verify",
+    request,
+    origin: new URL(request.url).origin,
+    json: {
+      email: input.email,
+      code: input.code,
       termsAccepted: true,
+      pendingToken: input.pendingToken,
     },
   });
 }
@@ -325,17 +365,20 @@ export async function requestPasswordReset(
   });
 }
 
-/** Capability probe `GET /api/wall/auth-config` → `{ passwordResetEmail }` or null. */
+/**
+ * Capability probe `GET /api/wall/auth-config` →
+ * `{ passwordResetEmail, signupEmail }` or null. Booleans only.
+ */
 export async function fetchAuthConfig(
   env: Env,
   request: Request,
-): Promise<{ passwordResetEmail: boolean } | null> {
+): Promise<{ passwordResetEmail: boolean; signupEmail: boolean } | null> {
   try {
     const response = await callBackend(env, { path: "/api/wall/auth-config", request });
     if (response.status !== 200) return null;
-    const body = (await response.json()) as { passwordResetEmail?: unknown };
+    const body = (await response.json()) as { passwordResetEmail?: unknown; signupEmail?: unknown };
     if (typeof body.passwordResetEmail !== "boolean") return null;
-    return { passwordResetEmail: body.passwordResetEmail };
+    return { passwordResetEmail: body.passwordResetEmail, signupEmail: body.signupEmail === true };
   } catch {
     return null;
   }
