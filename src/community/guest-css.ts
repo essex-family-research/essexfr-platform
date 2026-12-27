@@ -143,7 +143,15 @@ footer b{color:#333336}
  nav.g-nav,.actions{display:none}.burger{display:block;margin-left:auto}
  .bar-in{gap:14px}.hero{padding-top:24px;padding-bottom:18px}h1{font-size:34px}.sub{font-size:17px}.parishes{display:none}
  .search{padding-left:16px}.search button{padding:10px 18px}
- .grid{grid-template-columns:1fr}.card.feat{grid-column:auto;min-height:300px}.card.feat h3{font-size:25px}.band{padding:30px 0 44px}h2{font-size:24px}.sec-head{align-items:center;gap:14px}.sort{white-space:nowrap;flex:none;font-size:13.5px}
+ .grid{grid-template-columns:1fr}.card.feat{grid-column:auto;min-height:300px}
+ /* QA round 2: featured card title smaller on phones (max 3 lines), excerpt 2. */
+ .card.feat h3{font-size:21px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+ .card.feat p{-webkit-line-clamp:2}
+ /* QA round 2: slideshow dots — smaller, dimmer, tucked to a subtler corner. */
+ .dots{top:12px;right:12px;gap:5px}
+ .dots i{width:6px;height:6px;background:rgba(255,255,255,.42);box-shadow:0 0 0 1px rgba(10,6,7,.28)}
+ .dots i.on{background:rgba(255,255,255,.82);transform:scale(1.15);box-shadow:0 0 0 1px rgba(10,6,7,.36)}
+ .band{padding:30px 0 44px}h2{font-size:24px}.sec-head{align-items:center;gap:14px}.sort{white-space:nowrap;flex:none;font-size:13.5px}
  .chips{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;padding:2px 28px 6px 2px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}.chips::-webkit-scrollbar{display:none}.chip{white-space:nowrap;flex:none}
  .chips:has(.g-themes[open]){-webkit-mask-image:none;mask-image:none}
  .g-themes-menu{position:fixed;left:12px;right:12px;top:auto;bottom:16px;transform:none;min-width:0}

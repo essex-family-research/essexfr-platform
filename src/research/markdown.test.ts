@@ -193,6 +193,22 @@ More prose without it.
     expect(endMatter).not.toContain('class="tm-btn"');
   });
 
+  it("QA round 2: endMatterStyle adds the references kicker + compact serif heading, opt-in only", () => {
+    const md = "Body text.\n\n## Editorial verification notes\n\n1. A source. https://example.org/x";
+    const on = renderMarkdown(md, { autolink: true, normalizeHeadings: true, endMatterStyle: true });
+    expect(on).toContain('<span class="ref-kicker" aria-hidden="true">References</span>');
+    expect(on).toContain('<h2 class="ref-h">Editorial verification notes</h2>');
+    // Same document without the flag keeps the plain heading (Wall / old tests).
+    const off = renderMarkdown(md, { autolink: true, normalizeHeadings: true });
+    expect(off).not.toContain("ref-kicker");
+    expect(off).not.toContain('class="ref-h"');
+    expect(off).toContain("<h2>Editorial verification notes</h2>");
+    // Legacy path (no options at all) stays untouched.
+    const legacy = renderMarkdown(md);
+    expect(legacy).not.toContain("ref-");
+    expect(legacy).toContain("<h3>Editorial verification notes</h3>");
+  });
+
   it("skips terms that do not occur (verbatim, boundary-checked) instead of forcing a match", () => {
     const html = renderMarkdown("Nothing relevant here at all.", {
       terms: [

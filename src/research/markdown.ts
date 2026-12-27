@@ -63,6 +63,12 @@ export interface MarkdownOptions {
   figureDimensions?: Readonly<Record<string, { width: number; height: number }>>;
   /** Normalise heading levels so the document's lowest heading renders h2. */
   normalizeHeadings?: boolean;
+  /**
+   * QA polish round 2: style the end-matter (references) headings — a
+   * letterspaced burgundy kicker above a compact serif `.ref-h` heading.
+   * Opt-in so legacy/Wall output stays byte-identical.
+   */
+  endMatterStyle?: boolean;
 }
 
 export interface ParsedFigure {
@@ -525,8 +531,16 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
       const rawLevel = heading[1].length;
       const level = Math.min(6, Math.max(2, rawLevel + 1 - headingOffset));
       const text = heading[2].trim();
-      if (END_MATTER_RE.test(text)) state.termsEnabled = false;
-      out.push(`<h${level}>${renderInline(text, state, false)}</h${level}>`);
+      const endMatter = END_MATTER_RE.test(text);
+      if (endMatter) state.termsEnabled = false;
+      // References headings (opt-in): burgundy letterspaced kicker above a
+      // compact serif heading — CSS in BLOG_CSS (.ref-kicker / .ref-h).
+      const kicker =
+        endMatter && options.endMatterStyle === true
+          ? `<span class="ref-kicker" aria-hidden="true">References</span>\n`
+          : "";
+      const cls = endMatter && options.endMatterStyle === true ? ` class="ref-h"` : "";
+      out.push(`${kicker}<h${level}${cls}>${renderInline(text, state, false)}</h${level}>`);
       i += 1;
       continue;
     }

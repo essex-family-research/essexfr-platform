@@ -265,6 +265,39 @@ describe("public blog reader", () => {
     expect(await res.text()).toContain("Blog temporarily unavailable");
   });
 
+  it("QA round 2: clamped H1, standfirst from the article summary, no red eyebrow (v50)", async () => {
+    const { env } = makeEnv(defaultHandler);
+    const res = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one`), env);
+    const html = await res.text();
+    // Eyebrow removed — the breadcrumb already orients the reader (v50 only;
+    // legacy keeps it for Phase 1 byte-parity, see rollback.test.ts).
+    expect(html).not.toContain('<p class="kicker">Research note</p>');
+    expect(html).toContain(">Home</a>"); // breadcrumb still present
+    // Standfirst under the meta: the article's own summary, escaped.
+    expect(html).toContain(
+      '<p class="standfirst">Synthetic summary with &lt;b&gt;tags&lt;/b&gt; &amp; chars.</p>',
+    );
+    // H1 clamped (~52px desktop / ~34px mobile), tight leading, light tracking.
+    expect(html).toContain(
+      ".blog-article h1 { font-size: clamp(34px, 4.2vw, 52px); line-height: 1.08; letter-spacing: -0.015em;",
+    );
+    // Headings clear the figure float; figure ≈ 43% of the text measure
+    // (within the QA round-2 band of 40–44%).
+    expect(html).toContain(".blog-body h2 { font-size: clamp(24px, 4vw, 38px); margin: 32px 0 12px; clear: both; }");
+    expect(html).toContain(".blog-body .fig--left { float: left; width: min(43%, 330px);");
+    // References end matter: compact serif heading + burgundy kicker styles,
+    // URLs only underlined on hover.
+    expect(html).toContain(".blog-body .ref-h { font-family: var(--fonts-serif); font-size: clamp(20px, 2.2vw, 22px);");
+    expect(html).toContain(".blog-body .ref-h + ol a { color: var(--colors-accent); text-decoration: none;");
+    // Related: 3 columns, 56px round thumbs, 2-line titles, hover lift.
+    expect(html).toContain("grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }");
+    expect(html).toContain(".rel-thumb { width: 56px; height: 56px; border-radius: 50%;");
+    expect(html).toContain(".rel-item a:hover { transform: translateY(-2px);");
+    // Term popover: max 340px, thumbnail parked right of the explanation.
+    expect(html).toContain("width: min(340px, calc(100vw - 48px))");
+    expect(html).toContain(".tm-thumb { grid-column: 2; grid-row: 3;");
+  });
+
   it("computes reading time from markdown words", () => {
     expect(readingTime("")).toBe(1);
     expect(readingTime("one two three")).toBe(1);

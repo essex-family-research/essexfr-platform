@@ -55,12 +55,25 @@ const BLOG_CSS = `
 .blog-pagination-links { display: flex; gap: 10px; flex-wrap: wrap; }
 .blog-empty { background: var(--colors-tile); border-radius: var(--radius-card); padding: 28px; }
 .blog-article { max-width: 760px; }
-.blog-article-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--colors-gray); font-size: var(--type-small); margin: 0 0 16px; }
+/* QA round 2: H1 clamped (max ~52px desktop, ~34px mobile), tight leading. */
+.blog-article h1 { font-size: clamp(34px, 4.2vw, 52px); line-height: 1.08; letter-spacing: -0.015em; max-width: 24ch; }
+.blog-article-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--colors-gray); font-size: var(--type-small); margin: 0 0 14px; }
+/* Standfirst: the article's own summary under the meta, ~5-second orienting read. */
+.standfirst { margin: 0 0 22px; max-width: 62ch; font-size: clamp(18px, 2vw, 20px); line-height: 1.5; color: #3f3f44; }
+/* QA round 2: breadcrumb on phones — article title truncates to one line. */
+@media (max-width: 767px) {
+  .breadcrumb { flex-wrap: nowrap; min-width: 0; }
+  .breadcrumb-item, .breadcrumb-sep { flex: none; }
+  .breadcrumb-item:last-child { flex: 0 1 auto; min-width: 0; }
+  .breadcrumb-item:last-child [aria-current="page"] { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+}
 .blog-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
 /* Body measure + readable type for older readers (brief §4): ~70ch, ≥18px
    desktop, line-height ≥1.65, no horizontal overflow (anywhere-wrapping). */
 .blog-body { font-size: clamp(18px, 1.6vw, 19px); line-height: 1.68; max-width: 70ch; }
-.blog-body h2 { font-size: clamp(24px, 4vw, 38px); margin: 32px 0 12px; }
+/* QA round 2: headings clear the alternating figure float — full-width H2,
+   the figure then floats beside the paragraphs that follow the heading. */
+.blog-body h2 { font-size: clamp(24px, 4vw, 38px); margin: 32px 0 12px; clear: both; }
 .blog-body h3 { font-size: clamp(20px, 2.6vw, 28px); margin: 28px 0 10px; }
 .blog-body h4 { font-size: 1.15rem; margin: 22px 0 8px; }
 .blog-body blockquote { margin: 18px 0; padding: 12px 20px; background: var(--colors-tile); border-radius: var(--radius-control); }
@@ -81,8 +94,10 @@ const BLOG_CSS = `
    text wraps around it; overlay shows ONLY the image title near the bottom;
    the white IMAGE DETAILS popover opens BELOW the image (12px gap). --- */
 .blog-body .fig { margin: 18px 0 20px; }
-.blog-body .fig--left { float: left; width: min(46%, 330px); margin: 8px 26px 16px 0; }
-.blog-body .fig--right { float: right; width: min(46%, 330px); margin: 8px 0 16px 26px; }
+/* QA round 2: figure ≈ 40–44% of the text measure so prose keeps a comfortable
+   column beside it (43% of the 760px article measure ≈ 327px). */
+.blog-body .fig--left { float: left; width: min(43%, 330px); margin: 8px 26px 16px 0; }
+.blog-body .fig--right { float: right; width: min(43%, 330px); margin: 8px 0 16px 26px; }
 .blog-body .fig-btn { display: block; position: relative; width: 100%; padding: 0; border: 0; margin: 0; background: none; cursor: pointer; border-radius: var(--radius-fig); font: inherit; color: inherit; overflow: hidden; }
 .blog-body .fig-btn img { display: block; width: 100%; height: auto; border-radius: var(--radius-fig); }
 .blog-body .fig-btn:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 3px; }
@@ -102,35 +117,49 @@ html:not(.js) .blog-body .fig-pop[hidden] { display: block; }
 .tm-btn { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: help; text-decoration: underline; text-decoration-style: dotted; text-decoration-color: var(--colors-accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .tm-btn:hover { color: var(--colors-accent); }
 .tm-btn:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 2px; border-radius: 4px; }
-.tm-pop { display: block; position: absolute; left: 0; top: calc(100% + 8px); z-index: 25; width: min(320px, calc(100vw - 48px)); background: var(--colors-surface); border: 1px solid #ececf0; border-radius: 16px; padding: 14px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14); text-align: left; font-family: var(--fonts-sans); }
+/* QA round 2: popover max-width 340px, soft modern shadow; the thumbnail is a
+   small image on the RIGHT of the explanation (grid), not a full-width block. */
+.tm-pop { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; position: absolute; left: 0; top: calc(100% + 8px); z-index: 25; width: min(340px, calc(100vw - 48px)); background: var(--colors-surface); border: 1px solid #ececf0; border-radius: 18px; padding: 15px 17px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.05); text-align: left; font-family: var(--fonts-sans); }
 .tm-pop[hidden] { display: none; }
-.tm-kicker { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--colors-accent); }
-.tm-h { display: block; font-family: var(--fonts-serif); font-size: 17px; font-weight: 600; margin-top: 3px; color: var(--colors-title); }
-.tm-d { display: block; font-size: 14.5px; line-height: 1.5; margin-top: 6px; color: var(--colors-ink); }
-.tm-thumb { display: block; margin-top: 10px; }
-.tm-thumb img { display: block; width: 100%; height: 96px; object-fit: cover; border-radius: 10px; background: var(--colors-tile); }
-.tm-credit { display: block; font-size: 11.5px; line-height: 1.4; margin-top: 4px; color: var(--colors-gray); }
+.tm-kicker { grid-column: 1 / -1; display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--colors-accent); }
+.tm-h { grid-column: 1 / -1; display: block; font-family: var(--fonts-serif); font-size: 17px; font-weight: 600; margin-top: 3px; color: var(--colors-title); }
+.tm-d { grid-column: 1; display: block; font-size: 14.5px; line-height: 1.5; margin-top: 6px; color: var(--colors-ink); }
+.tm-thumb { grid-column: 2; grid-row: 3; display: block; width: 104px; margin-top: 6px; }
+.tm-thumb img { display: block; width: 104px; height: 78px; object-fit: cover; border-radius: 12px; background: var(--colors-tile); }
+.tm-credit { display: block; font-size: 11px; line-height: 1.35; margin-top: 4px; color: var(--colors-gray); }
+.tm-more { grid-column: 1 / -1; }
 .tm-more { display: inline-block; margin-top: 10px; font-style: italic; font-weight: 600; color: var(--colors-accent); text-decoration: none; }
 .tm-more:hover { text-decoration: underline; }
 
 .blog-citations { padding-left: 1.4em; }
 .blog-citations li { margin-bottom: 10px; overflow-wrap: anywhere; }
+/* QA round 2 — references end matter: compact serif heading with a burgundy
+   letterspaced kicker above it, tight spacing; long URLs wrap cleanly in
+   burgundy with no resting underline (underline appears on hover/focus). */
+.blog-body .ref-kicker { display: block; clear: both; margin: 30px 0 2px; font-size: 12px; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; color: var(--colors-accent); }
+.blog-body .ref-h { font-family: var(--fonts-serif); font-size: clamp(20px, 2.2vw, 22px); font-weight: 600; line-height: 1.25; letter-spacing: 0; margin: 0 0 6px; }
+.blog-body .ref-h + ol { margin-top: 2px; }
+.blog-body .ref-h + ol a { color: var(--colors-accent); text-decoration: none; overflow-wrap: anywhere; }
+.blog-body .ref-h + ol a:hover, .blog-body .ref-h + ol a:focus-visible { text-decoration: underline; text-underline-offset: 2px; }
 .blog-section-card { background: var(--colors-surface); border-radius: var(--radius-card); padding: 24px; box-shadow: var(--shadows-card); margin-top: 32px; }
 .blog-section-card h2 { font-size: var(--type-h3); margin-bottom: 12px; }
 .blog-back { display: inline-flex; min-height: 44px; align-items: center; }
 
 /* --- Related articles: 3 at a time rotating over the other 9; round
-   thumbnails + title; horizontal scroll row on mobile. --- */
-.rel-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+   thumbnails + 2-line title; modern card feel with a light hover lift;
+   horizontal scroll row on mobile. --- */
+.rel-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .rel-item[hidden] { display: none; }
-.rel-item a { display: flex; align-items: center; gap: 12px; min-height: 44px; text-decoration: none; color: inherit; }
-.rel-thumb { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex: none; background: var(--colors-tile); }
-.rel-title { font-weight: 600; font-size: 15.5px; line-height: 1.35; color: var(--colors-title); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rel-item a { display: flex; align-items: center; gap: 13px; min-height: 44px; padding: 10px 12px; border-radius: 16px; text-decoration: none; color: inherit; transition: transform 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease; }
+.rel-item a:hover { transform: translateY(-2px); background: var(--colors-tile); }
+.rel-item a:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 2px; }
+.rel-thumb { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: none; background: var(--colors-tile); }
+.rel-title { font-weight: 600; font-size: 15.5px; line-height: 1.35; color: var(--colors-title); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rel-item a:hover .rel-title { color: var(--colors-accent); }
 @media (max-width: 767px) {
-  .rel-list { display: flex; overflow-x: auto; gap: 14px; scroll-snap-type: x proximity; padding-bottom: 6px; }
+  .rel-list { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x proximity; padding-bottom: 6px; }
   .rel-item { flex: 0 0 auto; width: min(260px, 72vw); scroll-snap-align: start; }
-  .rel-thumb { width: 56px; height: 56px; }
+  .rel-item a { background: var(--colors-tile); }
 }
 
 /* --- Figures stack full-width on phones (no dead whitespace, no overflow). --- */
@@ -635,6 +664,7 @@ export function renderBlogArticlePage(
         terms: termsForSlug(article.slug),
         autolink: true,
         normalizeHeadings: true,
+        endMatterStyle: true,
         figureDimensions: IMAGE_DIMS,
       });
 
@@ -696,15 +726,14 @@ export function renderBlogArticlePage(
   <div class="wrap">
     <div class="blog-article">
       ${renderBreadcrumb(crumbs)}
-      <p class="kicker">Research note</p>
-      <h1>${escapeHtml(article.title)}</h1>
+      ${legacy ? `<p class="kicker">Research note</p>\n      ` : ""}<h1>${escapeHtml(article.title)}</h1>
       <p class="blog-article-meta">
         <span>${escapeHtml(article.authorDisplayName)}</span>
         <span>Published <time datetime="${escapeAttr(article.publishedAt)}">${escapeHtml(published)}</time></span>
         ${updated && updated !== published ? `<span>Updated <time datetime="${escapeAttr(article.updatedAt)}">${escapeHtml(updated)}</time></span>` : ""}
         <span>${escapeHtml(String(minutes))} min read</span>
       </p>
-      ${renderTaxonomyLinks([...categories, ...tags], "category")}
+      ${legacy ? "" : `<p class="standfirst">${escapeHtml(description)}</p>\n      `}${renderTaxonomyLinks([...categories, ...tags], "category")}
       <div class="blog-body">${bodyHtml}</div>
       ${renderCitations(citations)}${relatedHtml === "" ? "" : `
       ${relatedHtml}`}

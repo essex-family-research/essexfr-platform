@@ -466,6 +466,16 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
     expect(GUEST_CSS).toContain(".hero .sub{animation-delay:.08s}.hero .search{animation-delay:.16s}.hero .chips{animation-delay:.24s}.hero .parishes{animation-delay:.32s}");
   });
 
+  it("QA round 2: mobile dots smaller/dimmer top-right; featured title clamps to 3 lines, excerpt 2", () => {
+    expect(GUEST_CSS).toContain(".dots{top:12px;right:12px;gap:5px}");
+    expect(GUEST_CSS).toContain(".dots i{width:6px;height:6px;background:rgba(255,255,255,.42);");
+    expect(GUEST_CSS).toContain(".dots i.on{background:rgba(255,255,255,.82);transform:scale(1.15);");
+    expect(GUEST_CSS).toContain(
+      ".card.feat h3{font-size:21px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}",
+    );
+    expect(GUEST_CSS).toContain(".card.feat p{-webkit-line-clamp:2}");
+  });
+
   it("keeps the mobile rules: burger + menu, horizontal chips with right-edge fade, no overflow", () => {
     expect(GUEST_CSS).toContain("@media(max-width:760px){");
     expect(GUEST_CSS).toContain("nav.g-nav,.actions{display:none}.burger{display:block;margin-left:auto}");
