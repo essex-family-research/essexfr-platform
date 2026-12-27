@@ -129,7 +129,10 @@ describe("guest script hygiene", () => {
   });
 
   it("only builds cards from real API fields and never embeds sample articles or counts", () => {
-    expect(GUEST_SCRIPT).toContain('"/media/" + images[i]');
+    // Card image srcs go through mediaSrc(): approved community WebP ids are
+    // served same-origin at /media/community/<file>, all others keep the
+    // unchanged "/media/" + id gateway.
+    expect(GUEST_SCRIPT).toContain("mediaSrc(images[i])");
     expect(GUEST_SCRIPT).toContain('"/blog/" + item.slug');
     expect(GUEST_SCRIPT).toContain('"· " + minutes + " min read"');
     expect(GUEST_SCRIPT).toContain('label + " · Featured"');

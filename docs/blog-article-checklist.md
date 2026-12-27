@@ -51,6 +51,13 @@ For every article these are automatic; spot-check them on the preview:
 - [ ] Two images alternate **left / right** by order (image 1 left, image 2
       right), text wraps around them; on phones they stack full-width with no
       overflow and no dead whitespace.
+- [ ] Both figures (and their IMAGE DETAILS / term-popover thumbnails) serve
+      the approved WebP **same-origin** at
+      `/media/community/<file>.webp` — `src/media/community-webp.ts` maps
+      `/media/<uuid>` → file and the fixed **20-file allowlist** route in
+      `src/app.ts` proxies to `public-media.essexfr.org`. `width`/`height`
+      attrs are the MEASURED WebP dims (`FIGURE_DIMS_BY_MEDIA_ID`). Page CSP
+      keeps `img-src 'self'` — never widen CSP to reach an image host.
 - [ ] Overlay on the image shows **only the image title**, centred near the
       bottom, light gradient — no caption/credit line under the image.
 - [ ] Hover / keyboard focus / tap opens the white **IMAGE DETAILS popover
@@ -88,18 +95,24 @@ For every article these are automatic; spot-check them on the preview:
 
 - [ ] Curated entry added in `src/blog/article-seo.ts`:
       `description` (an honest 140–160 character summary of the article) and
-      `ogImage` real pixel dimensions for the article's FIRST image
-      (measured from the uploaded file — never guessed).
-- [ ] Every new `/media/<uuid>` image added to `IMAGE_DIMS` in the same file
-      (real width/height — reserves the image box, no layout jump).
+      `ogImage` = the article's social-card dimensions (the approved
+      `<slug>-og-1200x630.webp` card is exactly 1200×630 — never guess).
+- [ ] Every image registered in `src/media/community-webp.ts` (WebP cutover
+      2026-12-27): `/media/<uuid>` → `-<n>-1600.webp` file, MEASURED
+      `width`/`height` (`FIGURE_DIMS_BY_MEDIA_ID` — reserves the image box,
+      no layout jump) and the file inside the 20-name proxy allowlist. Only
+      files in Michael's approved upload set; a NEW R2 upload needs its own
+      approval first.
 - [ ] The page then emits: unique title tag + meta description; absolute
       canonical + `og:url` on `https://www.essexfamilyresearch.org` (slug
       unchanged); `og:type=article` with `og:title/description/url/site_name`;
-      `og:image` = the article's first image as an ABSOLUTE URL that returns
-      **GET 200 unauthenticated, `image/*`, real `og:image:width/height/alt`**
-      (ideal ≥1200×630 — if the file is smaller, flag it in evidence and
-      propose a larger export or the R2 public route; never upload R2
-      yourself); `article:published_time` (+ modified) and `article:tag` from
+      `og:image` = the article's approved og WebP card as an ABSOLUTE
+      `https://public-media.essexfr.org/media/astro-public/community/<slug>-og-1200x630.webp`
+      URL that returns **GET 200 unauthenticated, `image/webp`, real
+      `og:image:width/height` (1200×630) and the first body image's
+      `og:image:alt`** (a slug WITHOUT an approved card must be flagged in
+      evidence with a proposed ≥1200×630 export + approval — never upload R2
+      unapproved); `article:published_time` (+ modified) and `article:tag` from
       real taxonomy; **Twitter `summary_large_image`** with title/description/
       image+alt; **JSON-LD `BlogPosting` + `BreadcrumbList`** from real data;
       exactly **one `h1`**, correct heading levels, alt text on every image.

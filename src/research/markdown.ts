@@ -61,6 +61,14 @@ export interface MarkdownOptions {
   autolink?: boolean;
   /** Real pixel dimensions keyed by /media/<uuid> → width/height attrs. */
   figureDimensions?: Readonly<Record<string, { width: number; height: number }>>;
+  /**
+   * `/media/<uuid>` id → same-origin src, used for the 20 approved community
+   * WebP images (`/media/community/<file>.webp`, allowlisted proxy route —
+   * CSP `img-src 'self'` stays untouched). Ids NOT in the map keep their
+   * original `/media/<uuid>` src byte-for-byte, so unmapped articles,
+   * legacy mode and every existing fixture render unchanged.
+   */
+  imageSrcMap?: Readonly<Record<string, string>>;
   /** Normalise heading levels so the document's lowest heading renders h2. */
   normalizeHeadings?: boolean;
   /**
@@ -220,6 +228,17 @@ function prescanFigures(source: string): { figures: ParsedFigure[]; figureAtLine
  * Figure + term markup
  * ---------------------------------------------------------------------- */
 
+/** The `/media/<uuid>` id behind a body image path, or "". */
+function mediaIdOf(src: string): string {
+  return src.startsWith("/media/") ? src.slice("/media/".length) : "";
+}
+
+/** Apply `imageSrcMap` (community WebP route) to an internal image src. */
+function mappedImageSrc(src: string, state: RenderState): string {
+  const mapped = state.options.imageSrcMap?.[mediaIdOf(src)];
+  return mapped ?? src;
+}
+
 function figureHtml(figure: ParsedFigure, side: "left" | "right", state: RenderState): string {
   state.popoverSeq += 1;
   const popId = `fig-pop-${state.popoverSeq}`;
@@ -228,11 +247,11 @@ function figureHtml(figure: ParsedFigure, side: "left" | "right", state: RenderS
     : "";
   // Real dimensions reserve the correct box before the bytes arrive
   // (no zero-height collapse / layout jump on mobile).
-  const dims = state.options.figureDimensions?.[figure.src.replace("/media/", "")];
+  const dims = state.options.figureDimensions?.[mediaIdOf(figure.src)];
   const dimAttrs = dims ? ` width="${dims.width}" height="${dims.height}"` : "";
   return `<figure class="fig fig--${side}">
 <button type="button" class="fig-btn" aria-expanded="false" aria-controls="${popId}" aria-haspopup="dialog"><img src="${escapeHtml(
-    figure.src,
+    mappedImageSrc(figure.src, state),
   )}" alt="${escapeHtml(figure.alt)}"${dimAttrs} loading="lazy" referrerpolicy="no-referrer"><span class="fig-title" aria-hidden="true">${escapeHtml(
     figure.title,
   )}</span></button>
@@ -252,7 +271,7 @@ function termHtml(term: ArticleTerm, matched: string, state: RenderState): strin
     term.thumbIndex !== undefined && state.figures[term.thumbIndex] !== undefined
       ? (() => {
           const fig = state.figures[term.thumbIndex];
-          return `\n<span class="tm-thumb"><img src="${escapeHtml(fig.src)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="tm-credit">Photo: ${escapeHtml(
+          return `\n<span class="tm-thumb"><img src="${escapeHtml(mappedImageSrc(fig.src, state))}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="tm-credit">Photo: ${escapeHtml(
             `${fig.author}, ${fig.licence}`,
           )}</span></span>`;
         })()
@@ -298,7 +317,7 @@ function renderInlineNoCode(input: string, state: RenderState, allowTerms: boole
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt: string, url: string) => {
     const safe = safeImageUrl(url.replace(/&amp;/g, "&"));
     if (!safe) return alt; // external or unsafe image → plain alt text
-    return `<img src="${escapeHtml(safe)}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer">`;
+    return `<img src="${escapeHtml(mappedImageSrc(safe, state))}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer">`;
   });
   // Links: [text](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, text: string, url: string) => {
