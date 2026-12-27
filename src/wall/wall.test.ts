@@ -298,7 +298,7 @@ describe("wall login, logout and setup forms", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     const html = await res.text();
     expect(html).toContain('method="post" action="/wall/login"');
-    expect(html).toContain('<a class="auth-link" href="/wall/signup">Sign up</a>');
+    expect(html).toContain('<a class="auth-link" href="/wall/signup">Create account</a>');
     expect(html).not.toMatch(/register now|create a free account|public registration/i);
     const legacy = renderLoginPage({}, "legacy");
     expect(legacy).toContain("There is no public registration.");

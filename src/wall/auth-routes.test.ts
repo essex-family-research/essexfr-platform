@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
 import { v50Csp, legacyCsp } from "../shell/script-hash";
-import { SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./signup-script";
+import { EYE_SCRIPT_HASH, SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./signup-script";
 import {
   SIGNUP_ADDRESS_ERROR,
   SIGNUP_CODE_ERROR,
@@ -45,6 +45,7 @@ import {
 const ORIGIN = "https://preview.example";
 const SECRET = "platform-test-internal-secret-0123456789";
 const AUTH_CSP = v50Csp([], { imgPublicMedia: true });
+const LOGIN_CSP = v50Csp([EYE_SCRIPT_HASH], { imgPublicMedia: true });
 const SIGNUP_CSP = v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true });
 const VERIFY_CSP = v50Csp([VERIFY_SCRIPT_HASH], { imgPublicMedia: true });
 const WALL_CSP = v50Csp();
@@ -117,8 +118,8 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
       return new Response("unexpected", { status: 500 });
     });
     for (const [path, csp, scripts] of [
-      ["/wall/login", AUTH_CSP, 1],
-      ["/wall/login?setup=ok", AUTH_CSP, 1],
+      ["/wall/login", LOGIN_CSP, 2],
+      ["/wall/login?setup=ok", LOGIN_CSP, 2],
       ["/wall/signup", SIGNUP_CSP, 2],
       ["/wall/forgot", AUTH_CSP, 1],
     ] as const) {
@@ -144,7 +145,14 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
     expect(SIGNUP_CSP.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
     expect(SIGNUP_CSP).toContain("img-src 'self' https://public-media.essexfr.org");
     expect(SIGNUP_CSP).not.toContain("connect-src");
-    // login/forgot keep the single shell hash byte-identical to PR #12
+    // login adds the eye-toggle hash beside the shell hash (auth-mockup-v2);
+    // forgot keeps the single shell hash byte-identical to PR #12
+    expect(LOGIN_CSP).toContain(
+      `script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${EYE_SCRIPT_HASH}'`,
+    );
+    expect(LOGIN_CSP.match(/sha256-/g)).toHaveLength(2);
+    expect(LOGIN_CSP).not.toContain(SIGNUP_SCRIPT_HASH);
+    expect(LOGIN_CSP).not.toContain(VERIFY_SCRIPT_HASH);
     expect(AUTH_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=';`);
     expect(AUTH_CSP.match(/sha256-/g)).toHaveLength(1);
     expect(AUTH_CSP).not.toContain(SIGNUP_SCRIPT_HASH);
@@ -173,7 +181,7 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
       env,
     );
     expect(res.status).toBe(401);
-    expect(res.headers.get("content-security-policy")).toBe(AUTH_CSP);
+    expect(res.headers.get("content-security-policy")).toBe(LOGIN_CSP);
     const html = await res.text();
     expect(html).toContain('role="alert"');
     expect(html).toContain(SIGNIN_GENERIC_ERROR);
@@ -187,7 +195,7 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
       limited.env,
     );
     expect(res2.status).toBe(429);
-    expect(res2.headers.get("content-security-policy")).toBe(AUTH_CSP);
+    expect(res2.headers.get("content-security-policy")).toBe(LOGIN_CSP);
     expect(await res2.text()).toContain(SIGNIN_RATE_LIMIT_ERROR);
   });
 
@@ -264,7 +272,7 @@ describe("POST /wall/login — Remember me forwarded truthfully (AUTH-R2)", () =
     const { env, calls } = makeEnv(() => new Response("unexpected", { status: 500 }));
     const empty = await worker.fetch(formPost("/wall/login", { email: "", password: "" }), env);
     expect(empty.status).toBe(400);
-    expect(empty.headers.get("content-security-policy")).toBe(AUTH_CSP);
+    expect(empty.headers.get("content-security-policy")).toBe(LOGIN_CSP);
     expect(await empty.text()).toContain(SIGNIN_FIELDS_ERROR);
     const wrongType = await worker.fetch(
       new Request(`${ORIGIN}/wall/login`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json" }, body: "{}" }),
@@ -294,7 +302,7 @@ describe("GET /wall/signup — Step 1 and the honest capability notice (EMAILVER
     expect(res.headers.get("content-security-policy")).toBe(SIGNUP_CSP);
     const html = await res.text();
     const main = mainOf(html);
-    expect(main).toContain('<h1 class="auth-title">Create account</h1>');
+    expect(main).toContain('<h1 class="auth-title">Create new account</h1>');
     expect(main).toContain('aria-label="Step 1 of 3"');
     expect(main).toContain("Full Name");
     expect(main).toContain("Username");
@@ -320,7 +328,7 @@ describe("GET /wall/signup — Step 1 and the honest capability notice (EMAILVER
     expect(main).toContain(SIGNUP_EMAIL_UNAVAILABLE_NOTICE);
     expect(main).toContain('<p class="auth-notice" role="status">');
     expect(main).not.toMatch(/code has been sent|email sent|check your inbox/i);
-    expect(main).toContain('<label for="signup-name">Full Name</label>');
+    expect(main).toContain('aria-label="Full Name"');
   });
 
   it("fails closed (503) when auth-config fails or the binding is missing", async () => {
@@ -391,9 +399,10 @@ describe("POST /wall/signup — Step 1 → start → verification screen (EMAILV
     expect(main).toContain('aria-label="Step 2 of 3"');
     expect(main).toContain('data-step="2"');
     expect(main).toContain('data-step="3"');
-    expect(main).toContain('<label for="signup-code">Verification code</label>');
-    expect(main).toContain('<label for="signup-phone">Phone number</label>');
-    expect(main).toContain('<label for="signup-address">Address</label>');
+    expect(main).toContain('aria-label="Verification code"');
+    expect(main).toContain('aria-label="Phone number"');
+    expect(main).toContain('aria-label="Address"');
+    expect(main).not.toContain("<label for=");
     expect(main).toContain('formaction="/wall/signup/resend"');
     expect(main).toContain("expires 10 minutes");
     expect(main).toContain(`<input type="hidden" name="pending" value="${PENDING_TOKEN}">`);

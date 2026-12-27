@@ -20,7 +20,16 @@
 // - SIGNUP_SCRIPT has no timers at all; VERIFY_SCRIPT has exactly ONE
 //   setInterval (the Resend-code cooldown countdown) and no setTimeout;
 // - each script is served with its own CSP SHA-256 hash (SIGNUP_SCRIPT_HASH /
-//   VERIFY_SCRIPT_HASH) beside the shell hash — never 'unsafe-inline'.
+//   VERIFY_SCRIPT_HASH / EYE_SCRIPT_HASH) beside the shell hash — never
+//   'unsafe-inline'.
+//
+// auth-mockup-v2: the Lucide eye/eye-off password toggle. The button renders
+// BOTH svgs server-side and the script only flips `type`, `aria-label` and the
+// `data-shown` attribute (CSS swaps the icons) — so no innerHTML anywhere.
+// SIGNUP_SCRIPT carries the toggle for the Step-1 password field;
+// EYE_SCRIPT is the same wiring standalone for /wall/login (its own hash);
+// /wall/forgot has no password field and keeps the single shell hash;
+// the verification screen has no password field either.
 
 export const SIGNUP_SCRIPT = `(function () {
   var form = document.querySelector("[data-signup-form]");
@@ -104,6 +113,22 @@ export const SIGNUP_SCRIPT = `(function () {
       invalid.focus();
     }
   });
+
+  var toggles = form.querySelectorAll("[data-pw-toggle]");
+  for (i = 0; i < toggles.length; i++) {
+    (function (button) {
+      button.removeAttribute("hidden");
+      button.addEventListener("click", function () {
+        var input = document.getElementById(button.getAttribute("data-pw-toggle"));
+        if (!input) return;
+        var show = input.type === "password";
+        input.type = show ? "text" : "password";
+        if (show) button.setAttribute("data-shown", "true");
+        else button.removeAttribute("data-shown");
+        button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      });
+    })(toggles[i]);
+  }
 })();`;
 
 export const VERIFY_SCRIPT = `(function () {
@@ -339,8 +364,35 @@ export const VERIFY_SCRIPT = `(function () {
   }
 })();`;
 
+/**
+ * Password visibility toggle for /wall/login (auth-mockup-v2): one hashed
+ * inline script beside the shell hash. Same hygiene rules as above; no
+ * timers, no HTML strings, ES5 only.
+ */
+export const EYE_SCRIPT = `(function () {
+  var buttons = document.querySelectorAll("[data-pw-toggle]");
+  var i;
+  for (i = 0; i < buttons.length; i++) {
+    (function (button) {
+      button.removeAttribute("hidden");
+      button.addEventListener("click", function () {
+        var input = document.getElementById(button.getAttribute("data-pw-toggle"));
+        if (!input) return;
+        var show = input.type === "password";
+        input.type = show ? "text" : "password";
+        if (show) button.setAttribute("data-shown", "true");
+        else button.removeAttribute("data-shown");
+        button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      });
+    })(buttons[i]);
+  }
+})();`;
+
 /** Base64 SHA-256 of SIGNUP_SCRIPT (pinned by signup-script.test.ts). */
-export const SIGNUP_SCRIPT_HASH = "oD07GI4c+kAW5Qi2vd+1YTmWhqeYLCSIj8qdlRtfYL4=";
+export const SIGNUP_SCRIPT_HASH = "5KBS+34n3drYaN16AiUzDcyycZebTfgBljw7Gj/qdDI=";
 
 /** Base64 SHA-256 of VERIFY_SCRIPT (pinned by signup-script.test.ts). */
 export const VERIFY_SCRIPT_HASH = "2u7DInft4iRGWXHJEOIgOQ7tuU+Pnut4uRpC5ewFKls=";
+
+/** Base64 SHA-256 of EYE_SCRIPT (pinned by signup-script.test.ts). */
+export const EYE_SCRIPT_HASH = "NBOpOJ3XX3hJv2jCEp5KFeGJnk+gS/NmSe81MLnPkOk=";

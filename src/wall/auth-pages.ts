@@ -1,27 +1,53 @@
-// Auth pages in the approved reference design (v50 mode only):
+// Auth pages in the approved reference design (v50 mode only), restyled to the
+// APPROVED auth mockup (`mockup-auth.html`, Michael approved 2026-12-26;
+// OpenSpec change `auth-mockup-v2`):
 //   /wall/login   — Welcome back (sign-in)
-//   /wall/signup  — Create account, Step 1 (Full Name, Username, Email, Password,
-//                   Re-enter Password); submitting it sends the 6-digit code
-//                   and renders the verification screen
+//   /wall/signup  — Create new account, Step 1 (Full Name, Username, Email,
+//                   Password, Re-enter Password); submitting it sends the
+//                   6-digit code and renders the verification screen
 //   verification  — rendered by POST /wall/signup (and re-rendered by
 //                   /wall/signup/verify and /wall/signup/resend): Step 2
 //                   (code, Phone number, Address, Resend code) + Step 3
 //                   (Terms + Community Rules, Create account)
 //   /wall/forgot  — Forgot password (honest email-unavailable state)
 //
+// Mockup rules (auth-mockup-v2): placeholder-only inputs (NO visible labels;
+// every input keeps its aria-label), minimal text (no username/password hint
+// lines), a Lucide eye/eye-off toggle on the password fields (hashed
+// EYE_SCRIPT on /wall/login, folded into SIGNUP_SCRIPT for /wall/signup), the
+// `ESSEX FAMILY RESEARCH` pill at the top-left of the image column on both
+// sign-in and sign-up, sign-up title/headline `Create new account`, the card
+// capped near the viewport with the form scrolling INSIDE the panel (Michael's
+// hard rule: the auth box is never taller than the viewport), desktop columns
+// image ~471px / form ~394px inside a ~865px card, burgundy
+// `--colors-accent` ONLY on the primary button and the checkbox, white page
+// and card backgrounds.
+//
+// The left-panel image is the R2 object Michael supplied
+// (`essex-media/media/astro-public/community/strauss-western-signin-unsplash.webp`
+// → https://public-media.essexfr.org/media/astro-public/community/strauss-western-signin-unsplash.webp),
+// referenced by URL only — never bundled, copied or moved (Michael's rule
+// 2026-12-26 night; supersedes the old `home/` photo references).
+// KEEP unchanged: every piece of real logic — Better Auth sign-in with the
+// generic error, Remember me, the anti-enumeration responses, the 3-step
+// email-verified sign-up, the exact Terms sentence with the live full name,
+// the Community Rules dialog and the forgot-password flow. The verification
+// code stays ONE 6-digit `code` input (the server contract; the mockup's
+// six-box widget is a declared presentation deviation in the PR).
+//
 // OpenSpec changes `add-auth-pages` (AUTH-R1…R7), `signup-three-steps`
-// (AUTHFIT-R1, FORGOT-R1) and `add-email-verification-signup`
-// (EMAILVER-R7/R7b/R8; supersedes the invite-era Step 2). Every page composes the ONE shared
-// v50 shell through renderShellPage (public context: menubar + burger +
-// footer, no sidebar). `/wall/signup` adds the progressive-enhancement script
-// `SIGNUP_SCRIPT` (served with its own CSP hash) plus the Community Rules
-// `<dialog>`; login and forgot keep the single shell-script hash. Colours come
-// from design tokens only (burgundy `--colors-accent` is the sole accent; no
-// cream, no hex/rgb/named literals); the only `border` declarations are the
-// labelled input borders and `border: 0` resets. The left-panel photos are
-// existing EssexFR public-media objects referenced by URL (never copied or
-// moved); the backdrop is the same photo blurred behind a neutral veil. Legacy
-// (V50_SHELL=off) rendering never reaches this module.
+// (AUTHFIT-R1, FORGOT-R1), `add-email-verification-signup` (EMAILVER-R7/R7b/R8)
+// and `auth-mockup-v2` (supersedes their markup/copy scenarios: placeholder
+// inputs, pill eyebrow, tower image, single solid burgundy button). Every page
+// composes the ONE shared v50 shell through renderShellPage (public context:
+// menubar + burger + footer, no sidebar). `/wall/signup` adds the
+// progressive-enhancement script `SIGNUP_SCRIPT` (served with its own CSP
+// hash) plus the Community Rules `<dialog>`; `/wall/login` adds `EYE_SCRIPT`;
+// forgot keeps the single shell-script hash. Colours come from design tokens
+// only (burgundy `--colors-accent` is the sole accent and appears only on the
+// primary button and the checkbox; no cream, no hex/rgb/named literals); the
+// only `border` declarations are the input borders and `border: 0` resets.
+// Legacy (V50_SHELL=off) rendering never reaches this module.
 
 import { escapeAttr, escapeHtml } from "../design/components";
 import { renderShellPage } from "../shell/shell";
@@ -29,19 +55,22 @@ import {
   COMMUNITY_RULES_TITLE,
   renderCommunityRulesDialog,
 } from "./community-rules";
-import { SIGNUP_SCRIPT, VERIFY_SCRIPT } from "./signup-script";
+import { EYE_SCRIPT, SIGNUP_SCRIPT, VERIFY_SCRIPT } from "./signup-script";
 
 /** Existing public-media custom domain (R2 bucket `essex-media`, read-only reference). */
 export const AUTH_PUBLIC_MEDIA_ORIGIN = "https://public-media.essexfr.org";
 
 /**
- * Left-panel photos from existing EssexFR public-media assets (recorded in the
- * evidence packet): the desk/journal scene for sign-in + forgot and the
- * antique handwritten indenture ledger for sign-up.
+ * The approved tower image for BOTH panels (auth-mockup-v2): the single R2
+ * object Michael supplied, referenced by URL on the community media prefix.
+ * Local visual QA serves the workspace copy through Playwright route
+ * interception only — nothing is bundled or committed.
  */
+export const AUTH_TOWER_IMAGE = `${AUTH_PUBLIC_MEDIA_ORIGIN}/media/astro-public/community/strauss-western-signin-unsplash.webp`;
+
 export const AUTH_MEDIA = {
-  signIn: `${AUTH_PUBLIC_MEDIA_ORIGIN}/media/astro-public/home/blog-card-1280.webp`,
-  signUp: `${AUTH_PUBLIC_MEDIA_ORIGIN}/media/astro-public/home/wills2.jpg`,
+  signIn: AUTH_TOWER_IMAGE,
+  signUp: AUTH_TOWER_IMAGE,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -166,7 +195,8 @@ export const SIGNUP_NOSCRIPT_CSS = `<noscript><style>
 const SIGNIN_HEADLINE = "Your research, together.";
 const SIGNIN_LEAD =
   "Return to your documents, research partners and private rooms — exactly where you left them.";
-const SIGNUP_HEADLINE = "Start with one surname.";
+/** Mockup: the sign-up image headline and the form title are the SAME text. */
+const SIGNUP_HEADLINE = "Create new account";
 const SIGNUP_LEAD =
   "Create a private research home, find people researching near your families, and preserve the evidence that matters.";
 
@@ -179,33 +209,23 @@ function svg(paths: string, size = 20): string {
 }
 
 const ICON = {
-  mail: svg(
-    '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
-  ),
-  lock: svg(
-    '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
-  ),
-  user: svg(
-    '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-  ),
-  mapPin: svg(
-    '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
-  ),
-  atSign: svg(
-    '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
-  ),
-  key: svg(
-    '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
-  ),
-  phone: svg(
-    '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
-  ),
-  arrowRight: svg('<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>', 22),
   alert: svg(
     '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
   ),
-  info: svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),
+  info: svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8.01"/>'),
 } as const;
+
+/** Lucide eye / eye-off (auth-mockup-v2): BOTH icons render server-side; CSS
+ *  swaps them on `[data-shown="true"]`, so the toggle script never writes an
+ *  HTML string. */
+const ICON_EYE = svg(
+  '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  19,
+).replace("<svg ", '<svg class="auth-eye" ');
+const ICON_EYE_OFF = svg(
+  '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>',
+  19,
+).replace("<svg ", '<svg class="auth-eye-off" ');
 
 // ---------------------------------------------------------------------------
 // AUTH_CSS — token-only, no divider lines except the labelled input borders.
@@ -241,8 +261,8 @@ body.auth-shell .app-main > main {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 10px 12px 18px;
-  background: var(--colors-tile);
+  padding: 14px 14px 22px;
+  background: var(--colors-surface);
 }
 .auth-backdrop {
   position: absolute;
@@ -255,27 +275,28 @@ body.auth-shell .app-main > main {
   height: 100%;
   object-fit: cover;
   filter: blur(44px) saturate(0.55);
-  opacity: 0.85;
+  opacity: 0.7;
   transform: scale(1.06);
 }
 .auth-backdrop::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--colors-tile) 74%, transparent);
+  background: color-mix(in srgb, var(--colors-surface) 86%, transparent);
 }
 .auth-frame {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 1200px;
+  max-width: 865px;
   margin: 0 auto;
 }
 .auth-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  max-height: calc(100dvh - 96px);
   background: var(--colors-surface);
-  border-radius: 26px;
+  border-radius: 24px;
   overflow: hidden;
   box-shadow: var(--shadows-raised);
 }
@@ -283,10 +304,9 @@ body.auth-shell .app-main > main {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: clamp(84px, 14dvh, 220px);
-  padding: 14px 16px 16px;
+  justify-content: flex-start;
+  min-height: 72px;
+  padding: 14px;
   overflow: hidden;
   background: var(--colors-title);
   color: var(--colors-on-accent);
@@ -323,51 +343,64 @@ body.auth-shell .app-main > main {
   z-index: 1;
 }
 .auth-eyebrow {
+  display: inline-flex;
+  align-self: flex-start;
   margin: 0;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--colors-title) 36%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: var(--colors-on-accent);
   font-family: var(--fonts-sans);
-  font-size: 0.8125rem;
-  font-weight: 700;
+  font-size: 0.6875rem;
+  font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   line-height: 1.3;
+  white-space: nowrap;
 }
-.auth-media-body .auth-eyebrow {
-  margin: 0 0 6px;
+.auth-media-body {
+  display: none;
 }
 .auth-headline {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   color: var(--colors-on-accent);
-  font-family: var(--fonts-sans);
-  font-size: clamp(1.45rem, 6vw, 2.1rem);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
+  font-family: var(--fonts-serif);
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 600;
   max-width: 14ch;
 }
 .auth-lead {
   margin: 0;
-  color: var(--colors-on-accent);
+  color: color-mix(in srgb, var(--colors-on-accent) 88%, transparent);
   font-size: 0.9375rem;
-  line-height: 1.4;
+  line-height: 1.45;
   max-width: 40ch;
 }
 .auth-panel {
   min-width: 0;
-  padding: 18px 16px 18px;
+  min-height: 0;
+  max-height: calc(100dvh - 168px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 22px 22px 20px;
   background: var(--colors-surface);
 }
 .auth-title {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   color: var(--colors-title);
-  font-size: clamp(1.7rem, 6vw, 2.1rem);
-  line-height: 1.08;
+  font-size: 27px;
+  line-height: 1.12;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .auth-subtitle {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   color: var(--colors-gray);
-  font-size: 1rem;
+  font-size: 0.96875rem;
   line-height: 1.45;
 }
 .auth-alert,
@@ -383,7 +416,7 @@ body.auth-shell .app-main > main {
   color: var(--colors-ink);
 }
 .auth-alert {
-  background: color-mix(in srgb, var(--colors-accent) 9%, var(--colors-surface));
+  background: color-mix(in srgb, var(--colors-title) 6%, var(--colors-surface));
 }
 .auth-notice {
   background: var(--colors-tile);
@@ -395,31 +428,31 @@ body.auth-shell .app-main > main {
   flex: none;
   display: inline-flex;
   margin-top: 2px;
-  color: var(--colors-accent);
+  color: var(--colors-title);
 }
 .auth-progress {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
   margin: 0;
 }
 .auth-progress-seg {
   display: block;
-  height: 5px;
+  height: 4px;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--colors-gray) 22%, var(--colors-surface));
 }
 .auth-progress-seg.is-active {
-  background: var(--colors-accent);
+  background: var(--colors-ink);
 }
 .auth-form {
   display: grid;
-  gap: 10px;
-  margin: 0;
+  gap: 14px;
+  margin: 22px 0 0;
 }
 .auth-step {
   display: none;
-  gap: 10px;
+  gap: 14px;
   min-width: 0;
 }
 .auth-step.is-active {
@@ -427,38 +460,23 @@ body.auth-shell .app-main > main {
 }
 .auth-field {
   display: grid;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
-}
-.auth-field label {
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--colors-title);
 }
 .auth-control {
   position: relative;
 }
-.auth-icon {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  color: var(--colors-accent);
-  pointer-events: none;
-}
 .auth-control input {
   display: block;
   width: 100%;
-  min-height: 50px;
-  padding: 10px 12px 10px 44px;
-  border: 1px solid color-mix(in srgb, var(--colors-gray) 36%, var(--colors-surface));
-  border-radius: 12px;
-  background: var(--colors-surface);
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 1.5px solid color-mix(in srgb, var(--colors-gray) 36%, var(--colors-surface));
+  border-radius: 14px;
+  background: var(--colors-bg);
   color: var(--colors-ink);
   font-family: var(--fonts-sans);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.3;
   transition:
     border-color var(--motion-durations-fast) var(--motion-easing-standard),
@@ -472,23 +490,70 @@ body.auth-shell .app-main > main {
   border-color: color-mix(in srgb, var(--colors-gray) 60%, var(--colors-surface));
 }
 .auth-control input:focus-visible {
-  border-color: var(--colors-accent);
-  outline: 2px solid var(--colors-accent);
-  outline-offset: 2px;
+  border-color: var(--colors-gray);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--colors-title) 6%, transparent);
+  background: var(--colors-surface);
+  outline: none;
 }
 .auth-control input[aria-invalid="true"] {
-  border-color: var(--colors-accent);
+  border-color: var(--colors-title);
+}
+.auth-pw {
+  position: relative;
+  display: block;
+}
+.auth-pw input {
+  padding-right: 56px;
+}
+.auth-pw-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--colors-gray);
+  cursor: pointer;
+  transition: color var(--motion-durations-fast) var(--motion-easing-standard);
+}
+.auth-pw-toggle:hover {
+  color: var(--colors-title);
+}
+.auth-pw-toggle:focus-visible {
+  outline: 2px solid var(--colors-title);
+  outline-offset: 2px;
+}
+.auth-pw-toggle svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+.auth-pw-toggle .auth-eye-off {
+  display: none;
+}
+.auth-pw-toggle[data-shown="true"] .auth-eye {
+  display: none;
+}
+.auth-pw-toggle[data-shown="true"] .auth-eye-off {
+  display: block;
 }
 .auth-hint {
   margin: 0;
   color: var(--colors-gray);
-  font-size: 0.875rem;
-  line-height: 1.35;
+  font-size: 0.78125rem;
+  line-height: 1.4;
 }
 .auth-error {
   margin: 0;
-  color: color-mix(in srgb, var(--colors-accent) 84%, var(--colors-title));
-  font-size: 0.875rem;
+  color: var(--colors-title);
+  font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.35;
 }
@@ -497,25 +562,37 @@ body.auth-shell .app-main > main {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 2px 16px;
+  gap: 2px 14px;
+  font-size: 0.875rem;
 }
 .auth-check {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-height: 44px;
-  font-size: 1.0625rem;
+  font-size: 0.875rem;
   line-height: 1.45;
   color: var(--colors-ink);
   cursor: pointer;
 }
 .auth-check input {
   flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 0;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
   accent-color: var(--colors-accent);
   cursor: pointer;
+}
+.auth-terms {
+  background: var(--colors-tile);
+  border-radius: 16px;
+  padding: 16px;
+  font-size: 0.84375rem;
+  line-height: 1.55;
+  color: var(--colors-ink);
+}
+.auth-terms .auth-check {
+  font-size: 0.84375rem;
 }
 .auth-terms-check {
   align-items: flex-start;
@@ -532,20 +609,25 @@ body.auth-shell .app-main > main {
 }
 .auth-terms-rules {
   margin: 4px 0 0;
+  text-align: left;
 }
 .auth-link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--colors-accent);
-  font-size: 1.0625rem;
-  font-weight: 700;
-  text-decoration: none;
+  color: var(--colors-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   transition: color var(--motion-durations-fast) var(--motion-easing-standard);
 }
 .auth-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--colors-title);
+}
+.auth-link:focus-visible {
+  outline: 2px solid var(--colors-title);
+  outline-offset: 2px;
 }
 .auth-actions {
   display: flex;
@@ -560,15 +642,15 @@ body.auth-shell .app-main > main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 56px;
-  padding: 6px 18px;
+  min-height: 52px;
+  padding: 13px 22px;
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--colors-tile);
-  color: var(--colors-accent);
+  color: var(--colors-ink);
   font-family: var(--fonts-sans);
-  font-size: 1.0625rem;
-  font-weight: 700;
+  font-size: 0.9375rem;
+  font-weight: 600;
   cursor: pointer;
   transition:
     color var(--motion-durations-fast) var(--motion-easing-standard),
@@ -578,7 +660,7 @@ body.auth-shell .app-main > main {
   color: var(--colors-title);
 }
 .auth-back:focus-visible {
-  outline: 2px solid var(--colors-accent);
+  outline: 2px solid var(--colors-title);
   outline-offset: 3px;
 }
 .auth-back:disabled,
@@ -587,62 +669,40 @@ body.auth-shell .app-main > main {
   cursor: not-allowed;
 }
 .auth-submit {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  align-items: center;
-  width: 100%;
-  min-height: 56px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--colors-accent) 84%, var(--colors-surface)) 0%,
-    var(--colors-accent) 52%,
-    color-mix(in srgb, var(--colors-accent) 80%, var(--colors-title)) 100%
-  );
-  color: var(--colors-on-accent);
-  font-family: var(--fonts-sans);
-  font-size: 1.0625rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  cursor: pointer;
-  box-shadow: 0 14px 30px color-mix(in srgb, var(--colors-accent) 26%, transparent);
-  transition:
-    filter var(--motion-durations-fast) var(--motion-easing-standard),
-    box-shadow var(--motion-durations-fast) var(--motion-easing-standard);
-}
-.auth-submit:hover {
-  filter: brightness(1.08);
-}
-.auth-submit:active {
-  filter: brightness(0.94);
-}
-.auth-submit:disabled,
-.auth-submit:disabled:hover,
-.auth-submit:disabled:active {
-  filter: none;
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.auth-submit:focus-visible {
-  outline: 2px solid var(--colors-accent);
-  outline-offset: 3px;
-  box-shadow:
-    inset 0 0 0 2px var(--colors-on-accent),
-    0 14px 30px color-mix(in srgb, var(--colors-accent) 26%, transparent);
-}
-.auth-submit-label {
-  text-align: center;
-}
-.auth-submit-arrow {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 24px;
+  border: 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--colors-on-accent) 16%, transparent);
+  background: var(--colors-accent);
+  color: var(--colors-on-accent);
+  font-family: var(--fonts-sans);
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    transform var(--motion-durations-base) var(--motion-easing-standard),
+    box-shadow var(--motion-durations-base) var(--motion-easing-standard),
+    opacity var(--motion-durations-base) var(--motion-easing-standard);
+}
+.auth-submit:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--colors-accent) 28%, transparent);
+}
+.auth-submit:disabled,
+.auth-submit:disabled:hover {
+  opacity: 0.38;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.auth-submit:focus-visible {
+  outline: 2px solid var(--colors-title);
+  outline-offset: 3px;
 }
 .auth-link-row {
   margin: 8px 0 0;
@@ -652,7 +712,7 @@ body.auth-shell .app-main > main {
   margin: 12px 0 0;
   text-align: center;
   color: var(--colors-gray);
-  font-size: 0.9375rem;
+  font-size: 0.90625rem;
   line-height: 1.45;
 }
 .auth-sr-only {
@@ -673,7 +733,7 @@ body.auth-shell .app-main > main {
   display: none;
 }
 .auth-signup[data-enhanced="true"] .auth-submit[data-step-next] {
-  display: grid;
+  display: flex;
 }
 .auth-signup[data-enhanced="true"] .auth-back[data-step-prev] {
   display: inline-flex;
@@ -743,7 +803,7 @@ body.auth-shell .app-main > main {
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--colors-tile);
-  color: var(--colors-accent);
+  color: var(--colors-ink);
   cursor: pointer;
   transition: color var(--motion-durations-fast) var(--motion-easing-standard);
 }
@@ -751,7 +811,7 @@ body.auth-shell .app-main > main {
   color: var(--colors-title);
 }
 .rules-dialog-close:focus-visible {
-  outline: 2px solid var(--colors-accent);
+  outline: 2px solid var(--colors-title);
   outline-offset: 2px;
 }
 .rules-dialog-body {
@@ -766,7 +826,7 @@ body.auth-shell .app-main > main {
   overflow-wrap: break-word;
 }
 .rules-dialog-body:focus-visible {
-  outline: 2px solid var(--colors-accent);
+  outline: 2px solid var(--colors-title);
   outline-offset: -2px;
 }
 .rules-updated {
@@ -826,111 +886,86 @@ body.auth-shell .app-main > main {
   .auth-page {
     padding: 14px 16px 22px;
   }
-  .auth-card {
-    border-radius: 32px;
-  }
-  .auth-media {
-    min-height: clamp(110px, 17dvh, 240px);
-    padding: 18px 24px 20px;
-  }
-  .auth-headline {
-    font-size: clamp(1.7rem, 4.2vw, 2.4rem);
-    margin-bottom: 8px;
-  }
-  .auth-lead {
-    font-size: 1rem;
-  }
   .auth-panel {
-    padding: 20px 28px 20px;
-  }
-  .auth-title {
-    font-size: clamp(1.9rem, 3.4vw, 2.3rem);
-    margin-bottom: 6px;
-  }
-  .auth-subtitle {
-    font-size: 1.0625rem;
-    margin-bottom: 14px;
-  }
-  .auth-alert,
-  .auth-notice {
-    font-size: 1rem;
-    padding: 12px 14px;
-    margin-bottom: 14px;
-  }
-  .auth-progress {
-    margin-bottom: 0;
-  }
-  .auth-form {
-    gap: 10px;
-  }
-  .auth-step {
-    gap: 10px;
-  }
-  .auth-field {
-    gap: 5px;
-  }
-  .auth-control input {
-    min-height: 50px;
-  }
-  .auth-submit,
-  .auth-back {
-    min-height: 54px;
-  }
-  .auth-footer {
-    margin-top: 14px;
-  }
-  .auth-signup[data-enhanced="true"] .auth-actions {
-    gap: 10px;
+    padding: 26px 32px 26px;
   }
 }
 
-@media (min-width: 900px) {
+/* Desktop card from the mockup's 760px split: image column wider than the
+   form column (image ~471px / form ~394px inside the 865px card at 1440). */
+@media (min-width: 761px) {
   .auth-page {
-    padding: clamp(8px, 1.6vh, 18px) clamp(20px, 3vw, 40px);
+    padding: clamp(10px, 2vh, 20px) clamp(16px, 3vw, 40px);
   }
   .auth-card {
-    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.92fr);
+    border-radius: 28px;
+    max-height: calc(100dvh - 88px);
   }
   .auth-media {
-    min-height: 100%;
-    gap: 16px;
-    padding: clamp(20px, 3vh, 36px) clamp(28px, 3.6vw, 44px);
+    justify-content: space-between;
+    min-height: min(420px, calc(100dvh - 88px));
+    padding: 20px 24px 28px;
   }
   .auth-media-img {
     object-position: 50% 45%;
   }
-  .auth-headline {
-    font-size: clamp(2rem, 3.6vw, 3.1rem);
-    max-width: 11ch;
-    margin-bottom: 10px;
+  .auth-media-body {
+    display: block;
   }
-  .auth-lead {
-    font-size: clamp(1rem, 1.3vw, 1.125rem);
-    max-width: 34ch;
-    line-height: 1.45;
+  .auth-headline {
+    font-size: 30px;
   }
   .auth-panel {
-    padding: clamp(18px, 3vh, 34px) clamp(28px, 3.6vw, 48px) clamp(16px, 2.6vh, 28px);
+    max-height: calc(100dvh - 88px);
+    padding: 34px 40px 30px;
   }
   .auth-title {
-    font-size: clamp(2rem, 2.8vw, 2.6rem);
+    font-size: 32px;
+    margin-bottom: 8px;
+  }
+  .auth-subtitle {
+    margin-bottom: 16px;
+  }
+}
+
+/* Low laptop and mid-height windows (<= 860px tall, e.g. 1280x700): compact
+   spacing, inputs, notice and buttons so the whole card stays in view. */
+@media (min-width: 761px) and (max-height: 860px) {
+  .auth-page {
+    padding: 8px clamp(12px, 2.4vw, 32px);
+  }
+  .auth-media {
+    min-height: min(360px, calc(100dvh - 88px));
+    padding: 16px 24px 22px;
+  }
+  .auth-headline {
+    font-size: 26px;
+    margin-bottom: 6px;
+  }
+  .auth-lead {
+    font-size: 0.875rem;
+  }
+  .auth-panel {
+    padding: 20px 32px 18px;
+  }
+  .auth-title {
+    font-size: 27px;
     margin-bottom: 4px;
   }
   .auth-subtitle {
-    font-size: 1.0625rem;
+    font-size: 0.9375rem;
     margin-bottom: 10px;
   }
   .auth-alert,
   .auth-notice {
-    font-size: 1rem;
-    padding: 10px 12px;
-    margin-bottom: 10px;
-  }
-  .auth-progress {
-    margin-bottom: 0;
+    font-size: 0.875rem;
+    padding: 8px 10px;
+    margin-bottom: 8px;
   }
   .auth-form {
     gap: 10px;
+    margin-top: 16px;
   }
   .auth-step {
     gap: 10px;
@@ -939,111 +974,46 @@ body.auth-shell .app-main > main {
     gap: 4px;
   }
   .auth-control input {
-    min-height: 50px;
-  }
-  .auth-hint {
-    font-size: 0.875rem;
-    line-height: 1.3;
-  }
-  .auth-submit,
-  .auth-back {
-    min-height: 54px;
-  }
-  .auth-footer {
-    margin-top: 10px;
-  }
-}
-
-/* Low laptop and mid-height windows (<= 860px tall, e.g. 1280x700,
-   1440x850): compact spacing, inputs, notice and buttons. */
-@media (min-width: 900px) and (max-height: 860px) {
-  .auth-page {
-    padding: 10px clamp(16px, 2.4vw, 32px);
-  }
-  .auth-media {
-    gap: 10px;
-    padding: 18px 32px;
-  }
-  .auth-headline {
-    font-size: 1.75rem;
-    margin-bottom: 8px;
-  }
-  .auth-lead {
-    font-size: 0.9375rem;
-  }
-  .auth-panel {
-    padding: 16px 28px 14px;
-  }
-  .auth-title {
-    font-size: 1.75rem;
-    margin-bottom: 4px;
-  }
-  .auth-subtitle {
-    font-size: 0.9375rem;
-    margin-bottom: 8px;
-  }
-  .auth-alert,
-  .auth-notice {
-    font-size: 0.875rem;
-    padding: 8px 10px;
-    margin-bottom: 8px;
-  }
-  .auth-progress {
-    margin-bottom: 0;
-  }
-  .auth-form {
-    gap: 7px;
-  }
-  .auth-step {
-    gap: 7px;
-  }
-  .auth-field {
-    gap: 3px;
-  }
-  .auth-field label {
-    font-size: 0.9375rem;
-  }
-  .auth-control input {
     min-height: 46px;
-    padding: 8px 12px 8px 44px;
+    padding: 9px 14px;
   }
   .auth-hint,
   .auth-error {
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     line-height: 1.3;
   }
   .auth-submit,
   .auth-back {
     min-height: 46px;
-    font-size: 1rem;
-  }
-  .auth-submit {
-    padding: 1px 6px;
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
   .auth-link {
-    font-size: 1rem;
+    font-size: 0.875rem;
+  }
+  .auth-link-row {
+    margin-top: 4px;
   }
   .auth-footer {
     margin-top: 6px;
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
   }
   .auth-signup[data-enhanced="true"] .auth-actions {
     gap: 8px;
   }
 }
 
-/* Tablet portrait (e.g. 768x1024): a tighter vertical rhythm (smaller labels,
-   46px inputs, 48px buttons, 3px field gaps) so the 5-field Step 1 and the
-   Step-2/3 verification screens keep the whole card inside the viewport. */
-@media (min-width: 600px) and (max-width: 899px) and (max-height: 1100px) {
+/* Stacked tablet portrait (600-760px, e.g. 768x1024 window chrome): a tighter
+   vertical rhythm so the 5-field Step 1 keeps the card inside the viewport. */
+@media (min-width: 600px) and (max-width: 760px) and (max-height: 1100px) {
   .auth-page {
     padding: 10px 14px 14px;
   }
   .auth-panel {
-    padding: 16px 24px 16px;
+    padding: 20px 24px 18px;
   }
   .auth-title {
-    font-size: 1.75rem;
+    font-size: 27px;
     margin-bottom: 4px;
   }
   .auth-subtitle {
@@ -1052,29 +1022,24 @@ body.auth-shell .app-main > main {
   }
   .auth-form,
   .auth-step {
-    gap: 8px;
+    gap: 10px;
   }
   .auth-field {
-    gap: 3px;
-  }
-  .auth-field label {
-    font-size: 0.9375rem;
+    gap: 4px;
   }
   .auth-control input {
     min-height: 46px;
-    padding: 8px 12px 8px 44px;
   }
-  .auth-hint {
-    font-size: 0.8125rem;
+  .auth-hint,
+  .auth-error {
+    font-size: 0.75rem;
     line-height: 1.3;
   }
   .auth-submit,
   .auth-back {
     min-height: 48px;
-    font-size: 1rem;
-  }
-  .auth-submit {
-    padding: 1px 6px;
+    padding-top: 11px;
+    padding-bottom: 11px;
   }
   .auth-link-row {
     margin-top: 4px;
@@ -1084,8 +1049,8 @@ body.auth-shell .app-main > main {
   }
 }
 
-/* Short mobile (390x700, 360x640): drop the stacked photo panel (the same
-   photo stays as the blurred page backdrop); the card is the form only. */
+/* Short mobile (390x700, 360x640): drop the photo strip (the same photo stays
+   as the blurred page backdrop); the card is the form only. */
 @media (max-width: 599px) and (max-height: 760px) {
   .auth-media {
     display: none;
@@ -1094,13 +1059,15 @@ body.auth-shell .app-main > main {
     padding: 4px 10px 6px;
   }
   .auth-card {
-    border-radius: 22px;
+    border-radius: 18px;
+    max-height: calc(100dvh - 72px);
   }
   .auth-panel {
+    max-height: calc(100dvh - 72px);
     padding: 8px 12px 8px;
   }
   .auth-title {
-    font-size: 1.2rem;
+    font-size: 22px;
     margin-bottom: 1px;
   }
   .auth-subtitle {
@@ -1110,81 +1077,69 @@ body.auth-shell .app-main > main {
   }
   .auth-alert,
   .auth-notice {
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     line-height: 1.35;
     padding: 5px 8px;
     margin-bottom: 4px;
     border-radius: 11px;
   }
-  .auth-progress {
-    margin-bottom: 0;
-  }
   .auth-form {
-    gap: 4px;
+    gap: 6px;
+    margin-top: 12px;
   }
   .auth-step {
-    gap: 4px;
+    gap: 6px;
   }
   .auth-field {
-    gap: 2px;
-  }
-  .auth-field label {
-    font-size: 0.9375rem;
+    gap: 3px;
   }
   .auth-control input {
     min-height: 44px;
-    padding: 8px 10px 8px 42px;
+    padding: 8px 12px;
     border-radius: 11px;
   }
-  .auth-icon {
-    left: 13px;
+  .auth-pw input {
+    padding-right: 50px;
   }
   .auth-hint,
   .auth-error {
-    font-size: 0.75rem;
+    font-size: 0.6875rem;
     line-height: 1.25;
   }
   .auth-check {
-    font-size: 0.9375rem;
+    font-size: 0.8125rem;
     line-height: 1.35;
   }
   .auth-submit,
   .auth-back {
     min-height: 44px;
-    font-size: 1rem;
-  }
-  .auth-submit {
-    padding: 1px 4px;
+    font-size: 0.9375rem;
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
   /* Keep the primary label on one line when it shares the row with the
-     Resend-code button at 360-390 px (QA Q1): a compact resend pill and a
-     narrower arrow cell leave room for "Continue" without wrapping. */
-  .auth-submit-label {
-    white-space: nowrap;
-  }
+     Resend-code button at 360-390 px (QA Q1): a compact resend pill leaves
+     room for "Continue". */
   .auth-verify[data-enhanced="true"] .auth-actions .auth-back {
     padding: 6px 10px;
     font-size: 0.875rem;
   }
-  .auth-verify[data-enhanced="true"] .auth-actions .auth-submit {
-    grid-template-columns: 36px minmax(0, 1fr) 36px;
-  }
-  .auth-verify[data-enhanced="true"] .auth-actions .auth-submit-arrow {
-    width: 36px;
-    height: 36px;
-  }
   .auth-link {
-    font-size: 1rem;
+    font-size: 0.875rem;
   }
   .auth-link-row {
     margin-top: 4px;
+  }
+  .auth-terms {
+    padding: 12px;
+    border-radius: 14px;
   }
   .auth-terms-rules {
     margin-top: 0;
   }
   .auth-footer {
     margin-top: 4px;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
   }
   .auth-signup[data-enhanced="true"] .auth-actions {
     gap: 5px;
@@ -1224,12 +1179,13 @@ function noticeBlock(text: string): string {
   return `<p class="auth-notice"><span class="auth-alert-icon" aria-hidden="true">${ICON.info}</span><span>${escapeHtml(text)}</span></p>`;
 }
 
+/** Mockup `.primary`: one solid burgundy pill, centred label, no arrow cells. */
 function submitButton(label: string, extra = ""): string {
-  return `<button class="auth-submit" type="submit"${extra}><span class="auth-submit-spacer" aria-hidden="true"></span><span class="auth-submit-label">${escapeHtml(label)}</span><span class="auth-submit-arrow" aria-hidden="true">${ICON.arrowRight}</span></button>`;
+  return `<button class="auth-submit" type="submit"${extra}>${escapeHtml(label)}</button>`;
 }
 
 function nextButton(label: string, step: number): string {
-  return `<button class="auth-submit" type="button" data-step-next data-next-step="${step}"><span class="auth-submit-spacer" aria-hidden="true"></span><span class="auth-submit-label">${escapeHtml(label)}</span><span class="auth-submit-arrow" aria-hidden="true">${ICON.arrowRight}</span></button>`;
+  return `<button class="auth-submit" type="button" data-step-next data-next-step="${step}">${escapeHtml(label)}</button>`;
 }
 
 function backButton(): string {
@@ -1245,6 +1201,12 @@ function resendButton(): string {
   return `<button class="auth-back auth-resend" type="submit" formaction="/wall/signup/resend" formnovalidate data-resend-button><span data-resend-label>${escapeHtml(SIGNUP_RESEND_LABEL)}</span></button>`;
 }
 
+/**
+ * Placeholder-only field (auth-mockup-v2): NO visible label — the `label`
+ * option becomes the input's aria-label, so screen readers keep the name.
+ * `pwToggle` adds the Lucide eye/eye-off button (rendered `hidden`; the hashed
+ * toggle script unhides it, so no-JS never shows a dead button).
+ */
 function field(options: {
   id: string;
   name: string;
@@ -1252,7 +1214,6 @@ function field(options: {
   type: "text" | "email" | "password" | "tel";
   autocomplete: string;
   placeholder: string;
-  icon: keyof typeof ICON;
   maxlength: number;
   minlength?: number;
   required?: boolean;
@@ -1263,6 +1224,7 @@ function field(options: {
   inputmode?: "text" | "email" | "numeric" | "tel";
   pattern?: string;
   autocapitalize?: "none";
+  pwToggle?: boolean;
 }): string {
   const required = options.required === false ? "" : " required";
   const minlength = options.minlength !== undefined ? ` minlength="${options.minlength}"` : "";
@@ -1288,14 +1250,20 @@ function field(options: {
     options.errorSlot === true
       ? `\n          <p class="auth-error" id="${escapeAttr(errorId)}" role="alert" hidden></p>`
       : "";
+  const input = `<input id="${escapeAttr(options.id)}" name="${escapeAttr(options.name)}" type="${options.type}" autocomplete="${escapeAttr(
+    options.autocomplete,
+  )}" aria-label="${escapeAttr(options.label)}" placeholder="${escapeAttr(options.placeholder)}"${required}${minlength} maxlength="${options.maxlength}"${pattern}${autocapitalize}${spellcheck}${describedBy}${inputmode}>`;
+  const control =
+    options.pwToggle === true
+      ? `<div class="auth-control auth-pw">
+          ${input}
+          <button type="button" class="auth-pw-toggle" data-pw-toggle="${escapeAttr(
+            options.id,
+          )}" aria-label="Show password" hidden>${ICON_EYE}${ICON_EYE_OFF}</button>
+        </div>`
+      : `<div class="auth-control">${input}</div>`;
   return `<div class="auth-field">
-        <label for="${escapeAttr(options.id)}">${escapeHtml(options.label)}</label>
-        <div class="auth-control">
-          <span class="auth-icon" aria-hidden="true">${ICON[options.icon]}</span>
-          <input id="${escapeAttr(options.id)}" name="${escapeAttr(options.name)}" type="${options.type}" autocomplete="${escapeAttr(
-            options.autocomplete,
-          )}" placeholder="${escapeAttr(options.placeholder)}"${required}${minlength} maxlength="${options.maxlength}"${pattern}${autocapitalize}${spellcheck}${describedBy}${inputmode}>
-        </div>${hint}${error}
+        ${control}${hint}${error}
       </div>`;
 }
 
@@ -1320,7 +1288,6 @@ function renderAuthDocument(options: {
         <div class="auth-media-shade" aria-hidden="true"></div>
         <div class="auth-media-top"><p class="auth-eyebrow">Essex Family Research</p></div>
         <div class="auth-media-body">
-          <p class="auth-eyebrow">Community</p>
           <p class="auth-headline">${escapeHtml(options.headline)}</p>
           <p class="auth-lead">${escapeHtml(options.lead)}</p>
         </div>
@@ -1365,8 +1332,7 @@ export function renderSignInPage(
           label: "Email",
           type: "email",
           autocomplete: "email",
-          placeholder: "Enter your email",
-          icon: "mail",
+          placeholder: "Email",
           maxlength: 254,
           spellcheck: false,
         })}
@@ -1376,9 +1342,9 @@ export function renderSignInPage(
           label: "Password",
           type: "password",
           autocomplete: "current-password",
-          placeholder: "Enter your password",
-          icon: "lock",
+          placeholder: "Password",
           maxlength: 128,
+          pwToggle: true,
         })}
         <div class="auth-row">
           <label class="auth-check" for="login-remember"><input id="login-remember" type="checkbox" name="rememberMe" value="on" checked aria-describedby="login-remember-hint"><span>Remember me</span></label>
@@ -1387,20 +1353,21 @@ export function renderSignInPage(
         <p class="auth-sr-only" id="login-remember-hint">Stay signed in on this device for up to 12 hours. If unchecked, you are signed out when you close the browser.</p>
         ${submitButton("Sign in")}
       </form>
-      <p class="auth-footer">Don't have an account? <a class="auth-link" href="/wall/signup">Sign up</a></p>`;
+      <p class="auth-footer">New here? <a class="auth-link" href="/wall/signup">Create account</a></p>`;
   return renderAuthDocument({
     title: "Welcome back",
-    subtitle: "Welcome back! Please enter your details.",
+    subtitle: "Sign in to your private research home.",
     currentPath: "/wall/login",
     media: AUTH_MEDIA.signIn,
     headline: SIGNIN_HEADLINE,
     lead: SIGNIN_LEAD,
     alerts: `${notice}${error}`,
     body,
+    extraScript: EYE_SCRIPT,
   });
 }
 
-/** `/wall/signup` — Create account, Step 1 of the email-verified flow. */
+/** `/wall/signup` — Create new account, Step 1 of the email-verified flow. */
 export function renderSignUpPage(options: { error?: string; emailUnavailable?: boolean } = {}): string {
   const notice = options.emailUnavailable === true ? statusBox(SIGNUP_EMAIL_UNAVAILABLE_NOTICE) : "";
   const error = options.error ? alertBox(options.error) : "";
@@ -1411,8 +1378,7 @@ export function renderSignUpPage(options: { error?: string; emailUnavailable?: b
           label: "Full Name",
           type: "text",
           autocomplete: "name",
-          placeholder: "Enter your full name",
-          icon: "user",
+          placeholder: "Full name",
           maxlength: 100,
           errorSlot: true,
         })}
@@ -1422,8 +1388,7 @@ export function renderSignUpPage(options: { error?: string; emailUnavailable?: b
           label: "Username",
           type: "text",
           autocomplete: "username",
-          placeholder: "Choose a username",
-          icon: "atSign",
+          placeholder: "Username",
           maxlength: 30,
           minlength: 3,
           spellcheck: false,
@@ -1431,7 +1396,6 @@ export function renderSignUpPage(options: { error?: string; emailUnavailable?: b
           inputmode: "text",
           pattern: "[A-Za-z0-9_]{3,30}",
           errorSlot: true,
-          hint: { id: "signup-username-hint", text: "3 to 30 letters, numbers or underscores." },
         })}
         ${field({
           id: "signup-email",
@@ -1439,8 +1403,7 @@ export function renderSignUpPage(options: { error?: string; emailUnavailable?: b
           label: "Email",
           type: "email",
           autocomplete: "email",
-          placeholder: "Enter your email",
-          icon: "mail",
+          placeholder: "Email",
           maxlength: 254,
           spellcheck: false,
           errorSlot: true,
@@ -1448,27 +1411,22 @@ export function renderSignUpPage(options: { error?: string; emailUnavailable?: b
         ${field({
           id: "signup-password",
           name: "password",
-          label: "Password",
+          label: "Password, at least 12 characters",
           type: "password",
           autocomplete: "new-password",
-          placeholder: "Create a password",
-          icon: "lock",
+          placeholder: "Password (at least 12 characters)",
           maxlength: 128,
           minlength: 12,
           errorSlot: true,
-          hint: {
-            id: "signup-password-hint",
-            text: "Use at least 12 characters. A long passphrase is easiest to remember.",
-          },
+          pwToggle: true,
         })}
         ${field({
           id: "signup-password-confirm",
           name: "passwordConfirm",
-          label: "Re-enter Password",
+          label: "Re-enter password",
           type: "password",
           autocomplete: "new-password",
-          placeholder: "Re-enter your password",
-          icon: "lock",
+          placeholder: "Re-enter password",
           maxlength: 128,
           errorSlot: true,
         })}
@@ -1480,7 +1438,7 @@ export function renderSignUpPage(options: { error?: string; emailUnavailable?: b
       </form>
       <p class="auth-footer">Already have an account? <a class="auth-link" href="/wall/login">Sign in</a></p>`;
   return renderAuthDocument({
-    title: "Create account",
+    title: "Create new account",
     subtitle: "Three short steps. Private by default.",
     currentPath: "/wall/signup",
     media: AUTH_MEDIA.signUp,
@@ -1523,7 +1481,6 @@ export function renderVerifyEmailPage(options: {
           type: "text",
           autocomplete: "one-time-code",
           placeholder: "Enter the 6-digit code",
-          icon: "key",
           maxlength: 6,
           minlength: 6,
           spellcheck: false,
@@ -1539,8 +1496,7 @@ export function renderVerifyEmailPage(options: {
           label: "Phone number",
           type: "tel",
           autocomplete: "tel",
-          placeholder: "Enter your phone number",
-          icon: "phone",
+          placeholder: "Phone number",
           maxlength: 40,
           errorSlot: true,
         })}
@@ -1550,8 +1506,7 @@ export function renderVerifyEmailPage(options: {
           label: "Address",
           type: "text",
           autocomplete: "street-address",
-          placeholder: "Enter your address",
-          icon: "mapPin",
+          placeholder: "Address",
           maxlength: 200,
           errorSlot: true,
           hint: { id: "signup-phone-address-hint", text: SIGNUP_PHONE_ADDRESS_HINT },
@@ -1559,10 +1514,12 @@ export function renderVerifyEmailPage(options: {
         <div class="auth-actions">${resendButton()}${nextButton("Continue", 2)}</div>
       </section>`;
   const step3 = `<section class="auth-step" data-step="3">
-        <label class="auth-check auth-terms-check" for="signup-terms">
-          <input id="signup-terms" type="checkbox" name="termsAccepted" value="on" required aria-describedby="signup-terms-error">
-          <span class="auth-terms-text">${escapeHtml(SIGNUP_TERMS_PREFIX)}<span data-terms-name>${escapeHtml(displayName)}</span>${escapeHtml(SIGNUP_TERMS_SUFFIX)}</span>
-        </label>
+        <div class="auth-terms">
+          <label class="auth-check auth-terms-check" for="signup-terms">
+            <input id="signup-terms" type="checkbox" name="termsAccepted" value="on" required aria-describedby="signup-terms-error">
+            <span class="auth-terms-text">${escapeHtml(SIGNUP_TERMS_PREFIX)}<span data-terms-name>${escapeHtml(displayName)}</span>${escapeHtml(SIGNUP_TERMS_SUFFIX)}</span>
+          </label>
+        </div>
         <p class="auth-error" id="signup-terms-error" role="alert" hidden></p>
         <p class="auth-terms-rules"><a class="auth-link auth-rules-trigger" href="#community-rules" data-rules-open aria-haspopup="dialog" aria-controls="community-rules">${escapeHtml(COMMUNITY_RULES_TITLE)}</a></p>
         ${rulesDialog}
@@ -1619,8 +1576,7 @@ export function renderForgotPasswordPage(options: {
           label: "Email",
           type: "email",
           autocomplete: "email",
-          placeholder: "Enter your email",
-          icon: "mail",
+          placeholder: "Email",
           maxlength: 254,
           spellcheck: false,
         })}

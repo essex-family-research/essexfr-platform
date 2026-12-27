@@ -111,7 +111,7 @@ import {
   SIGNUP_USERNAME_UNAVAILABLE_VERIFY_ERROR,
   SIGNUP_VERIFY_FIELDS_ERROR,
 } from "./wall/auth-pages";
-import { SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./wall/signup-script";
+import { EYE_SCRIPT_HASH, SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./wall/signup-script";
 import {
   renderArticleDetailPage,
   renderDenyPage,
@@ -172,15 +172,29 @@ function privateHeaders(mode: ShellMode): Record<string, string> {
 
 /**
  * Auth pages (sign-in / sign-up / forgot) in v50 mode: private headers plus a
- * CSP that keeps the single shell-script hash and allows the existing
- * public-media photo origin in `img-src` (add-auth-pages AUTH-R6). Legacy mode
- * is byte-identical to privateHeaders("legacy"); every other v50 route keeps
- * `img-src 'self'`.
+ * CSP that keeps the shell-script hash and allows the existing public-media
+ * photo origin in `img-src` (add-auth-pages AUTH-R6). Used by /wall/forgot
+ * (no password field → single hash). Legacy mode is byte-identical to
+ * privateHeaders("legacy"); every other v50 route keeps `img-src 'self'`.
  */
 function authHeaders(mode: ShellMode): Record<string, string> {
   return {
     ...PRIVATE_HEADERS,
     "Content-Security-Policy": mode === "v50" ? v50Csp([], { imgPublicMedia: true }) : legacyCsp(),
+  };
+}
+
+/**
+ * `/wall/login` CSP (auth-mockup-v2): the shell-script hash plus the
+ * eye-toggle script hash (Lucide eye/eye-off on the password field), with the
+ * public-media img-src. Forgot keeps `authHeaders` (single hash) and every
+ * other route keeps its existing CSP byte-identical.
+ */
+function loginHeaders(mode: ShellMode): Record<string, string> {
+  return {
+    ...PRIVATE_HEADERS,
+    "Content-Security-Policy":
+      mode === "v50" ? v50Csp([EYE_SCRIPT_HASH], { imgPublicMedia: true }) : legacyCsp(),
   };
 }
 
@@ -290,14 +304,14 @@ function renderLoginFromBackendFailure(status: number, mode: ShellMode): Respons
     return htmlResponse(
       renderLoginPage({ error: SIGNIN_RATE_LIMIT_ERROR }, mode),
       429,
-      authHeaders(mode),
+      loginHeaders(mode),
     );
   }
   if (status === 401 || status === 400) {
     return htmlResponse(
       renderLoginPage({ error: SIGNIN_GENERIC_ERROR }, mode),
       401,
-      authHeaders(mode),
+      loginHeaders(mode),
     );
   }
   return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
@@ -388,7 +402,7 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
         : url.searchParams.get("created") === "1"
           ? SIGNUP_CREATED_NOTICE
           : undefined;
-    return htmlResponse(renderLoginPage({ notice }, mode), 200, authHeaders(mode));
+    return htmlResponse(renderLoginPage({ notice }, mode), 200, loginHeaders(mode));
   }
   if (request.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
@@ -401,12 +415,12 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
   }
   const { form } = await readForm(request);
   if (!form) {
-    return htmlResponse(renderLoginPage({ error: SIGNIN_FIELDS_ERROR }, mode), 400, authHeaders(mode));
+    return htmlResponse(renderLoginPage({ error: SIGNIN_FIELDS_ERROR }, mode), 400, loginHeaders(mode));
   }
   const email = (form.get("email") ?? "").trim().toLowerCase();
   const password = form.get("password") ?? "";
   if (!email || !password || email.length > 254 || password.length > 128) {
-    return htmlResponse(renderLoginPage({ error: SIGNIN_FIELDS_ERROR }, mode), 400, authHeaders(mode));
+    return htmlResponse(renderLoginPage({ error: SIGNIN_FIELDS_ERROR }, mode), 400, loginHeaders(mode));
   }
   // "Remember me" is real: only the submitted `on` value keeps the persistent
   // 12 h session cookie; anything else (or an omitted field) is a browser-
