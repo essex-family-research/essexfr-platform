@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
 import { DISCOVER_SCRIPT_HASH } from "./discover-script";
+import { GUEST_SCRIPT_HASH } from "./guest-script";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
 import type { WallOwnerSummary } from "../wall/backend";
 
@@ -119,9 +120,9 @@ function sessionOnlyEnv(): { env: Env; calls: RecordedCall[] } {
 }
 
 describe("/community route (v50 default)", () => {
-  it("serves the app-context Discover feed with the private no-store headers", async () => {
+  it("serves the signed-in app-context Discover feed with the private no-store headers", async () => {
     const { env, calls } = feedEnv();
-    const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -137,26 +138,25 @@ describe("/community route (v50 default)", () => {
     expect(html).toContain('class="page-section section--tile discover-band"'); // search/filter band
     expect(html).toContain('<input id="discover-search" name="q" type="search"');
     expect(html).toContain('<aside'); // app context sidebar
-    expect(html).toContain('class="sidebar-signin" href="/wall/login"');
+    expect(html).toContain('<span class="profile-name">Owner Example</span>'); // real session owner
     // Real card from the fake backend — no fabricated data on the platform.
     expect(html).toContain('href="/blog/synthetic-route-card"');
     expect(html).toContain("Synthetic route card");
-    expect(html).not.toContain("Owner Example"); // never an invented person
     expect(html).not.toContain('class="kicker"'); // no red eyebrow on the feed
     for (const label of HIDDEN_LABELS) expect(html).not.toContain(label);
-    // No cookie: the owner session endpoint is never touched.
-    expect(calls.some((call) => call.url.includes("/api/wall/me"))).toBe(false);
+    // With a cookie the owner session endpoint is consulted once.
+    expect(calls.some((call) => call.url.includes("/api/wall/me"))).toBe(true);
     expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
     expect(calls.some((call) => call.url.includes("/api/public/facets"))).toBe(true);
   });
 
   it("serves the same shell at /community/ and keeps the GET body for HEAD", async () => {
     const { env } = feedEnv();
-    const trailing = await worker.fetch(new Request(`${ORIGIN}/community/`), env);
+    const trailing = await worker.fetch(new Request(`${ORIGIN}/community/`, { headers: SIGNED_IN_HEADERS }), env);
     expect(trailing.status).toBe(200);
     expect(await trailing.text()).toContain("<h1>Find research that helps yours.</h1>");
 
-    const head = await worker.fetch(new Request(`${ORIGIN}/community`, { method: "HEAD" }), env);
+    const head = await worker.fetch(new Request(`${ORIGIN}/community`, { method: "HEAD", headers: SIGNED_IN_HEADERS }), env);
     expect(head.status).toBe(200);
     expect(head.headers.get("content-type")).toContain("text/html");
     // Phase 1 HEAD semantics: HTML handlers keep returning the GET body.
@@ -171,9 +171,9 @@ describe("/community route (v50 default)", () => {
     await expect(res.json()).resolves.toEqual({ error: "method_not_allowed" });
   });
 
-  it("serves exactly two inline scripts whose hashes match the CSP", async () => {
+  it("serves exactly two inline scripts whose hashes match the CSP (signed-in feed)", async () => {
     const { env } = feedEnv();
-    const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     const html = await res.text();
     const scripts = html.match(/<script>[\s\S]*?<\/script>/g) ?? [];
     expect(scripts).toHaveLength(2);
@@ -230,23 +230,24 @@ describe("/community route (v50 default)", () => {
     expect(html).not.toContain('class="sidebar-signin"');
   });
 
-  it("renders the honest 503 error state (anonymously) when the backend fails", async () => {
+  it("renders the guest Discover page with an honest 503 error state when the backend fails", async () => {
     const { env } = brokenEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(503);
     const html = await res.text();
-    expect(html).toContain("<h1>Find research that helps yours.</h1>");
-    expect(html).toContain('<div class="discover-error" role="alert">');
-    expect(html).toContain("Search is temporarily unavailable.");
-    expect(html).toContain('<a class="btn btn--secondary" href="/community">Show Latest</a>');
+    // The session lookup failed (backend 500) → treated as a guest, never an
+    // invented person: the guest Discover page renders its own error state.
+    expect(html).toContain("<h1>Discover</h1>");
+    expect(html).toContain('<div class="g-error" role="alert">');
+    expect(html).toContain("<h3>Search is temporarily unavailable.</h3>");
+    expect(html).toContain('<a class="btn btn--dark" href="/community">Show Latest</a>');
     expect(html).not.toContain("Owner Example");
-    expect(html).not.toContain("profile-monogram\" aria-hidden=\"true\">OE"); // no chip
-    expect(html).toContain('class="sidebar-signin" href="/wall/login"');
+    expect(html).not.toContain('<aside class="sidebar"');
     // No fabricated cards on a failed page.
-    expect(html).not.toContain('class="discover-item"');
+    expect(html).not.toContain('class="card');
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
-    expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${GUEST_SCRIPT_HASH}`);
+    expect(csp).not.toContain(`sha256-${SHELL_SCRIPT_HASH}`);
   });
 
   it("never calls /api/wall/me when the request has no cookie", async () => {

@@ -39,6 +39,18 @@ export interface DiscoverItem {
   title: string;
   excerpt: string | null;
   coverMediaId: string | null;
+  /**
+   * Public image ids for a card slideshow (gallery projection 0011, cover
+   * first, at most 4). Optional: an older backend may omit it, in which case
+   * the card falls back to coverMediaId.
+   */
+  mediaIds?: string[];
+  /**
+   * Whole minutes to read the article's body (0011, derived server-side from
+   * the article's own text). Optional: when absent the card shows no reading
+   * time — it is never estimated on the client.
+   */
+  readingMinutes?: number;
   author: { displayName: string; initials: string };
   facets: DiscoverFacet[];
   publishedAt: string;

@@ -11,6 +11,7 @@ import { renderShellPage } from "./shell";
 import { SHELL_SCRIPT } from "./shell-script";
 import { renderShowcasePage } from "../design/render";
 import { renderCommunityNotFoundPage, renderCommunityPage } from "../community/pages";
+import { renderGuestCommunityPage } from "../community/guest";
 
 function collectTs(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -41,7 +42,7 @@ const MOCK_PATTERNS: ReadonlyArray<[string, RegExp]> = [
   ["mock role labels", /Local history researcher|Document historian|Parish records researcher/],
   ["notification bell", /bellbadge|bellwrap|bellSwing|\bnotif-popover\b/],
   ["dead collections menu script", /collectionsMenu/],
-  ["mock decorative effects", /countUp|IntersectionObserver|kenburns/],
+  ["mock decorative effects", /countUp|kenburns/],
   ["hash router", /hashchange|location\.hash/],
   ["placeholder site page", /\bsitepage\b|backCommunity/],
   ["mock card counts", /♡\s*\d+|◯\s*\d+/],
@@ -104,6 +105,36 @@ const RENDERED: ReadonlyArray<[string, string]> = [
     }),
   ],
   ["community owner", renderCommunityPage({ owner: { displayName: "Session Owner" } })],
+  [
+    "community guest (synthetic view)",
+    renderGuestCommunityPage({
+      view: {
+        q: null,
+        kind: null,
+        facet: null,
+        cursor: null,
+        items: [
+          {
+            articleId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            slug: "synthetic-guest-card",
+            title: "Synthetic guest card",
+            excerpt: "A synthetic excerpt for the guest scan.",
+            coverMediaId: "22222222-2222-4222-8222-222222222222",
+            mediaIds: ["22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"],
+            readingMinutes: 4,
+            author: { displayName: "Synthetic Owner", initials: "SO" },
+            facets: [{ kind: "SURNAME", slug: "synthetic-surname", label: "Synthetic Surname" }],
+            publishedAt: "2026-12-26T09:30:00.000Z",
+            updatedAt: "2026-12-26T09:30:00.000Z",
+          },
+        ],
+        nextCursor: "c29tZS1jdXJzb3I",
+        themeFacets: [{ kind: "THEME", slug: "synthetic-theme", label: "Synthetic Theme", count: 1 }],
+        error: null,
+      },
+    }),
+  ],
+  ["community guest (empty)", renderGuestCommunityPage()],
   ["community 404", renderCommunityNotFoundPage()],
   ["showcase v50", renderShowcasePage("v50")],
   ["showcase legacy", renderShowcasePage("legacy")],
@@ -117,6 +148,13 @@ describe("no mock seed data or dead mock scripts ship", () => {
 
   it("renders no mock content on the shell, community, 404 or showcase pages", () => {
     for (const [name, html] of RENDERED) expectNoMock(html, name);
+  });
+
+  it("keeps the shell renderer/script free of decorative observers (reveal lives only in the approved guest Discover script)", () => {
+    for (const file of ["src/shell/shell.ts", "src/shell/shell-script.ts", "src/community/discover-script.ts"]) {
+      const source = readFileSync(file, "utf8");
+      expect(/IntersectionObserver/.test(source), `IntersectionObserver in ${file}`).toBe(false);
+    }
   });
 
   it("keeps the inline shell script free of forbidden APIs and fake effects", () => {
