@@ -33,12 +33,14 @@ import {
   fetchTags,
   publicBackendConfigured,
 } from "./blog/api";
+import { BLOG_SCRIPT_HASH } from "./blog/article-script";
 import {
   PREVIEW_ROBOTS_TXT,
   renderBlogArticlePage,
   renderBlogErrorPage,
   renderBlogListPage,
   renderSitemapXml,
+  type RelatedArticle,
 } from "./blog/pages";
 import { renderCommunityNotFoundPage, renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./community/pages";
 import { DISCOVER_SCRIPT_HASH } from "./community/discover-script";
@@ -1007,19 +1009,22 @@ const PUBLIC_BLOG_HEADERS: Record<string, string> = {
 };
 
 /** Phase 1 PUBLIC_BLOG_HEADERS fields with the current mode's script hash. */
-function publicBlogHeaders(mode: ShellMode): Record<string, string> {
+function publicBlogHeaders(mode: ShellMode, extraHashes: string[] = []): Record<string, string> {
   return {
     ...PUBLIC_BLOG_HEADERS,
-    "Content-Security-Policy": mode === "v50" ? v50Csp() : legacyCsp(),
+    "Content-Security-Policy": mode === "v50" ? v50Csp(extraHashes) : legacyCsp(),
   };
 }
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-function blogHtml(html: string, mode: ShellMode, status = 200): Response {
+function blogHtml(html: string, mode: ShellMode, status = 200, extraHashes: string[] = []): Response {
   return new Response(html, {
     status,
-    headers: { ...publicBlogHeaders(mode), "Content-Type": "text/html; charset=utf-8" },
+    headers: {
+      ...publicBlogHeaders(mode, extraHashes),
+      "Content-Type": "text/html; charset=utf-8",
+    },
   });
 }
 
@@ -1075,16 +1080,43 @@ async function handleBlogList(
   );
 }
 
-async function handleBlogArticle(request: Request, env: Env, slug: string, mode: ShellMode): Promise<Response> {
+async function handleBlogArticle(
+  request: Request,
+  env: Env,
+  slug: string,
+  mode: ShellMode,
+  url: URL,
+): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
   }
   if (!publicBackendConfigured(env)) return blogHtml(renderBlogErrorPage("unavailable", mode), mode, 503);
   if (slug.length > 100 || !SLUG_RE.test(slug)) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
-  const result = await fetchBlogArticle(env, slug);
+  const [result, list, discover] = await Promise.all([
+    fetchBlogArticle(env, slug),
+    fetchBlogList(env, { page: 1, limit: 24 }),
+    discoveryEnabled(env)
+      ? fetchDiscover(env, { limit: 24 })
+      : Promise.resolve<{ status: number; data?: undefined }>({ status: 0 }),
+  ]);
   if (result.status === 404) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
   if (result.status !== 200 || !result.data) return blogHtml(renderBlogErrorPage("unavailable", mode), mode, 503);
-  return blogHtml(renderBlogArticlePage(result.data, mode), mode);
+  // Related Articles: the other published articles (up to 9 today), with
+  // cover thumbnails from the same public discovery feed the Discover page
+  // uses — honest API data only, never sample cards.
+  const covers = new Map<string, string>();
+  if (discover.status === 200 && discover.data) {
+    for (const item of discover.data.items) {
+      if (typeof item.coverMediaId === "string" && item.coverMediaId.length > 0) {
+        covers.set(item.slug, item.coverMediaId);
+      }
+    }
+  }
+  const related: RelatedArticle[] = (list?.articles ?? [])
+    .filter((a) => a.slug !== slug)
+    .map((a) => ({ slug: a.slug, title: a.title, coverMediaId: covers.get(a.slug) ?? null }));
+  const html = renderBlogArticlePage(result.data, { mode, origin: url.origin, related });
+  return blogHtml(html, mode, 200, mode === "v50" ? [BLOG_SCRIPT_HASH] : []);
 }
 
 async function handleBlogSitemap(request: Request, env: Env): Promise<Response> {
@@ -1541,10 +1573,9 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
         // connect-src 'self' lets the Discover script fetch the same-origin proxy.
         "Content-Security-Policy": v50Csp([DISCOVER_SCRIPT_HASH], { connectSelf: true }),
       };
-  const renderFeed = (view: DiscoverView): string =>
-    guest ? renderGuestCommunityPage({ view }) : renderCommunityPage({ owner, view });
-
   const url = new URL(request.url);
+  const renderFeed = (view: DiscoverView): string =>
+    guest ? renderGuestCommunityPage({ view, origin: url.origin }) : renderCommunityPage({ owner, view });
   const parsed = readDiscoverParams(url);
   if (!parsed.ok) {
     // Local validation failure: 422 with the real input error state, no
@@ -1729,7 +1760,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   if (wallPath.startsWith("/blog/")) {
     const parts = wallPath.split("/").filter(Boolean);
     if (parts.length !== 2) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
-    return handleBlogArticle(request, env, parts[1], mode);
+    return handleBlogArticle(request, env, parts[1], mode, url);
   }
   if (wallPath === "/wall/import") return handleImport(request, env, mode);
   if (wallPath === "/wall/articles/new") return handleNewDraft(request, env, mode);

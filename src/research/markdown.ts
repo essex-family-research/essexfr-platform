@@ -5,7 +5,8 @@
 //     escaped, so literal tags render as text. The backend additionally rejects
 //     raw HTML at write time (empty HTML allowlist).
 //   * Only a fixed allowlist of tags is emitted: h2–h6, p, br, ul, ol, li,
-//     blockquote, pre, code, strong, em, a, img.
+//     blockquote, pre, code, strong, em, a, img, sup plus (blog mode only)
+//     figure / button / popover spans — all built from escaped text.
 //   * Link targets must be absolute http(s) URLs; image targets must be
 //     same-origin /media/<uuid> paths (no external image hosts). Anything
 //     else (javascript:, data:, relative paths, credentials) degrades to text.
@@ -13,6 +14,66 @@
 //     referrerpolicy="no-referrer" and loading="lazy".
 // This module is the canonical renderer for the Wall preview and the public
 // blog (change 3 must reuse it; behaviour is pinned by XSS corpus tests).
+//
+// Blog polish (2026-12-27), all OPT-IN via MarkdownOptions so the Wall output
+// stays byte-identical unless asked:
+//   * figures: an image paragraph immediately followed by its italic caption
+//     paragraph (`Title — description. Photo: Author, licence, via Wikimedia
+//     Commons (url)`) becomes a <figure> that alternates left/right: image
+//     with a title-only overlay by default; a white IMAGE DETAILS popover
+//     opens below the image on hover/focus/touch (JS lives in blog script).
+//     Caption data (including the article-01 `from_the_eat` source-URL typo,
+//     corrected here to `from_the_east`) moves into the popover, so no
+//     italic caption renders under the image any more.
+//   * terms: the FIRST occurrence of each curated term in body prose gets a
+//     dotted burgundy trigger + popover (kicker/serif title/plain-English
+//     explanation/optional article thumbnail/“Read more →”). Headings,
+//     captions, code and the end matter (Editorial verification notes /
+//     Independent supporting sources) are never tagged, and terms absent
+//     from the body are simply not rendered.
+// Always-on additions: bare http(s) URLs autolink (references become live
+// links), `[n]` reference markers render as a burgundy <sup>, and heading
+// levels normalise so a document whose lowest heading is `##` starts at h2
+// (no h1→h3 hierarchy skips for axe heading-order).
+
+export interface ArticleTerm {
+  /** Stable id (used for popover DOM ids). */
+  id: string;
+  /** Exact variants to find, case-insensitive, word-boundary checked. */
+  variants: readonly string[];
+  kicker: "TERM" | "PLACE" | "PERSON";
+  /** Serif popover title (canonical wording approved by Muse Spark). */
+  title: string;
+  /** 1–2 plain-English sentences (meaning unchanged from the article). */
+  explanation: string;
+  /** “Read more →” target — the article's recorded source. */
+  sourceUrl: string;
+  /** Which of the article's two figures to show as thumbnail (0 | 1). */
+  thumbIndex?: 0 | 1;
+}
+
+export interface MarkdownOptions {
+  /** Blog article bodies: image + caption pairs become <figure> components. */
+  figures?: boolean;
+  /** Curated first-occurrence term popovers for this article. */
+  terms?: readonly ArticleTerm[];
+  /** Bare http(s) URLs become links; `[n]` renders as a burgundy <sup>. */
+  autolink?: boolean;
+  /** Real pixel dimensions keyed by /media/<uuid> → width/height attrs. */
+  figureDimensions?: Readonly<Record<string, { width: number; height: number }>>;
+  /** Normalise heading levels so the document's lowest heading renders h2. */
+  normalizeHeadings?: boolean;
+}
+
+export interface ParsedFigure {
+  src: string;
+  alt: string;
+  title: string;
+  description: string;
+  author: string;
+  licence: string;
+  url: string;
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -44,7 +105,172 @@ function safeImageUrl(raw: string): string | null {
   return null;
 }
 
-function renderInline(input: string): string {
+/* -------------------------------------------------------------------------
+ * Caption grammar: `Title — description. Photo: Author, licence, via
+ * Wikimedia Commons (url)` (description optional). Returns null when the
+ * line does not fit — the caller then falls back to the old paragraph pair.
+ * ---------------------------------------------------------------------- */
+
+const CAPTION_TYPOS: ReadonlyArray<readonly [RegExp, string]> = [
+  // Article 01: `from_the_eat` → `from_the_east` (percent-encoded + raw).
+  [/the%5Feat/gi, "the%5Feast"],
+  [/from_the_eat/g, "from_the_east"],
+  // Three captions store the filename's `_(` as a bare `%28` (the underscore
+  // was dropped in transcription) — Commons 404s both forms; the verified
+  // file pages use `Castle_(…)` / `Street_(…)`. Decode to literal parens,
+  // restoring the dropped underscore.
+  [/(?<![%_])%28/g, "_("],
+  [/%28/g, "("],
+  [/%29/g, ")"],
+];
+
+function fixCaptionUrl(url: string): string {
+  let out = url;
+  for (const [pattern, replacement] of CAPTION_TYPOS) out = out.replace(pattern, replacement);
+  return out;
+}
+
+export function parseImageCaption(caption: string): ParsedFigure | null {
+  const marker = ". Photo: ";
+  const splitAt = caption.indexOf(marker);
+  if (splitAt < 0) return null;
+  const subject = caption.slice(0, splitAt).trim();
+  const credit = caption.slice(splitAt + marker.length).trim();
+  const via = /^(.*), via Wikimedia Commons \((https?:\/\/[^())\s]+)\)$/.exec(credit);
+  if (!via || subject.length === 0) return null;
+  const authorAndLicence = via[1];
+  const lastComma = authorAndLicence.lastIndexOf(",");
+  if (lastComma < 0) return null;
+  const author = authorAndLicence.slice(0, lastComma).trim();
+  const licence = authorAndLicence.slice(lastComma + 1).trim();
+  if (author.length === 0 || licence.length === 0) return null;
+  const dash = subject.indexOf(" — ");
+  const title = (dash >= 0 ? subject.slice(0, dash) : subject).replace(/\.$/, "").trim();
+  let description = dash >= 0 ? subject.slice(dash + 3).trim() : "";
+  // The `. Photo:` split ate the description's sentence period — restore it.
+  if (description.length > 0 && !/[.!?]$/.test(description)) description += ".";
+  if (title.length === 0) return null;
+  return {
+    src: "",
+    alt: "",
+    title,
+    description,
+    author,
+    licence,
+    url: fixCaptionUrl(via[2]),
+  };
+}
+
+/* -------------------------------------------------------------------------
+ * Render state shared across blocks of one document
+ * ---------------------------------------------------------------------- */
+
+interface RenderState {
+  options: MarkdownOptions;
+  autolink: boolean;
+  /** Parsed figures in document order (pre-scan; term thumbnails use it). */
+  figures: ParsedFigure[];
+  /** line index of each figure's image paragraph start → figures index. */
+  figureAtLine: Map<number, number>;
+  figureEmitted: number;
+  usedTerms: Set<string>;
+  /** False once end matter (verification notes / sources) starts. */
+  termsEnabled: boolean;
+  popoverSeq: number;
+}
+
+const END_MATTER_RE = /editorial verification notes|independent supporting sources/i;
+
+const IMAGE_LINE_RE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+const CAPTION_LINE_RE = /^\*([^*\n]+)\*$/;
+
+/** Pre-scan image+caption pairs so term popovers can thumbnail them early. */
+function prescanFigures(source: string): { figures: ParsedFigure[]; figureAtLine: Map<number, number> } {
+  const figures: ParsedFigure[] = [];
+  const figureAtLine = new Map<number, number>();
+  const lines = source.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    const image = IMAGE_LINE_RE.exec(lines[i]);
+    if (!image) continue;
+    const src = safeImageUrl(image[2]);
+    if (!src) continue;
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() === "") j += 1;
+    if (j >= lines.length) continue;
+    const caption = CAPTION_LINE_RE.exec(lines[j].trim());
+    if (!caption) continue;
+    const parsed = parseImageCaption(caption[1]);
+    if (!parsed) continue;
+    parsed.src = src;
+    parsed.alt = image[1];
+    figureAtLine.set(i, figures.length);
+    figures.push(parsed);
+    i = j;
+  }
+  return { figures, figureAtLine };
+}
+
+/* -------------------------------------------------------------------------
+ * Figure + term markup
+ * ---------------------------------------------------------------------- */
+
+function figureHtml(figure: ParsedFigure, side: "left" | "right", state: RenderState): string {
+  state.popoverSeq += 1;
+  const popId = `fig-pop-${state.popoverSeq}`;
+  const description = figure.description
+    ? `\n<span class="fig-d">${escapeHtml(figure.description)}</span>`
+    : "";
+  // Real dimensions reserve the correct box before the bytes arrive
+  // (no zero-height collapse / layout jump on mobile).
+  const dims = state.options.figureDimensions?.[figure.src.replace("/media/", "")];
+  const dimAttrs = dims ? ` width="${dims.width}" height="${dims.height}"` : "";
+  return `<figure class="fig fig--${side}">
+<button type="button" class="fig-btn" aria-expanded="false" aria-controls="${popId}" aria-haspopup="dialog"><img src="${escapeHtml(
+    figure.src,
+  )}" alt="${escapeHtml(figure.alt)}"${dimAttrs} loading="lazy" referrerpolicy="no-referrer"><span class="fig-title" aria-hidden="true">${escapeHtml(
+    figure.title,
+  )}</span></button>
+<span class="fig-pop" id="${popId}" role="dialog" aria-label="Image details" hidden>
+<span class="fig-kicker">IMAGE DETAILS</span>
+<span class="fig-h">${escapeHtml(figure.title)}</span>${description}
+<span class="fig-src">Source: <a href="${escapeHtml(
+    figure.url,
+  )}" rel="noopener noreferrer">${escapeHtml(`${figure.author}, ${figure.licence}, via Wikimedia Commons`)}</a></span>
+</span>
+</figure>`;
+}
+
+function termHtml(term: ArticleTerm, matched: string, state: RenderState): string {
+  const popId = `tm-pop-${term.id}`;
+  const thumb =
+    term.thumbIndex !== undefined && state.figures[term.thumbIndex] !== undefined
+      ? (() => {
+          const fig = state.figures[term.thumbIndex];
+          return `\n<span class="tm-thumb"><img src="${escapeHtml(fig.src)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="tm-credit">Photo: ${escapeHtml(
+            `${fig.author}, ${fig.licence}`,
+          )}</span></span>`;
+        })()
+      : "";
+  return `<span class="tm"><button type="button" class="tm-btn" aria-expanded="false" aria-controls="${popId}" aria-haspopup="dialog">${escapeHtml(
+    matched,
+  )}</button><span class="tm-pop" id="${popId}" role="dialog" aria-label="${escapeHtml(
+    term.title,
+  )}" hidden>
+<span class="tm-kicker">${escapeHtml(term.kicker)}</span>
+<span class="tm-h">${escapeHtml(term.title)}</span>
+<span class="tm-d">${escapeHtml(term.explanation)}</span>${thumb}
+<a class="tm-more" href="${escapeHtml(term.sourceUrl)}" rel="noopener noreferrer">Read more →</a>
+</span></span>`;
+}
+
+/* -------------------------------------------------------------------------
+ * Inline pipeline: escape → images/links/strong/em → protected post-pass
+ * (bare-URL autolink, `[n]` ref markers, first-occurrence term triggers).
+ * The post-pass walks tag-vs-text segments so nothing ever matches inside a
+ * tag, an href, an anchor or a code span.
+ * ---------------------------------------------------------------------- */
+
+function renderInline(input: string, state: RenderState, allowTerms: boolean): string {
   // Tokenise code spans first so their content is never interpreted.
   const parts = input.split(/(`[^`\n]+`)/g);
   return parts
@@ -52,12 +278,12 @@ function renderInline(input: string): string {
       if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
         return `<code>${escapeHtml(part.slice(1, -1))}</code>`;
       }
-      return renderInlineNoCode(part);
+      return renderInlineNoCode(part, state, allowTerms);
     })
     .join("");
 }
 
-function renderInlineNoCode(input: string): string {
+function renderInlineNoCode(input: string, state: RenderState, allowTerms: boolean): string {
   // Escape everything first, then apply a fixed set of inline patterns over
   // the escaped text. Because markup characters are already entities, no
   // author-controlled tag can survive.
@@ -79,12 +305,194 @@ function renderInlineNoCode(input: string): string {
   out = out.replace(/__([^_]+)__/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   out = out.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
+  // Protected post-pass over text-between-tags only (skipped entirely when
+  // neither autolinking nor term tagging is on — byte-identical legacy output).
+  if (!state.autolink && state.options.terms === undefined) return out;
+  return postInline(out, state, allowTerms);
+}
+
+const TAG_SPLIT_RE = /(<[^>]+>)/g;
+const URL_RE = /https?:\/\/[^\s<>"']+/g;
+const REF_RE = /\[[0-9]{1,2}\]/;
+const ALNUM_RE = /[A-Za-z0-9]/;
+
+function autolinkHtml(rawUrl: string): { html: string; consumed: string } | null {
+  let url = rawUrl;
+  // Strip trailing HTML entities first (escaped `<https://x>` → `…&gt;`),
+  // then trailing sentence punctuation.
+  for (let guard = 0; guard < 3; guard += 1) {
+    const stripped = url.replace(/&(?:[a-z]+|#\d+);$/i, "").replace(/[.,;:!?)\]]$/, "");
+    if (stripped === url) break;
+    url = stripped;
+  }
+  if (url.length === 0) return null;
+  const safe = safeHttpUrl(url.replace(/&amp;/g, "&"));
+  if (!safe) return null;
+  return { html: `<a href="${escapeHtml(safe)}" rel="noopener noreferrer">${url}</a>`, consumed: url };
+}
+
+function findTermMatch(
+  text: string,
+  from: number,
+  state: RenderState,
+): { start: number; end: number; term: ArticleTerm } | null {
+  if (!state.termsEnabled || state.options.terms === undefined) return null;
+  let best: { start: number; end: number; term: ArticleTerm } | null = null;
+  for (const term of state.options.terms) {
+    if (state.usedTerms.has(term.id)) continue;
+    for (const variant of term.variants) {
+      if (variant.length === 0) continue;
+      const lowerText = text.toLowerCase();
+      const lowerVariant = variant.toLowerCase();
+      let idx = lowerText.indexOf(lowerVariant, from);
+      while (idx >= 0) {
+        const before = idx > 0 ? text[idx - 1] : "";
+        const after = idx + variant.length < text.length ? text[idx + variant.length] : "";
+        const boundaryOk =
+          (before === "" || !ALNUM_RE.test(before)) && (after === "" || !ALNUM_RE.test(after));
+        if (boundaryOk) break;
+        idx = lowerText.indexOf(lowerVariant, idx + 1);
+      }
+      if (idx < 0) continue;
+      if (best === null || idx < best.start) best = { start: idx, end: idx + variant.length, term };
+    }
+  }
+  return best;
+}
+
+function tokenizeText(text: string, state: RenderState, interactive: boolean): string {
+  let out = "";
+  let pos = 0;
+  for (;;) {
+    if (pos >= text.length) break;
+    let candidate: { start: number; end: number; render: (slice: string) => string } | null = null;
+
+    // Bare URL (interactive text only; never inside anchors/code).
+    if (interactive && state.autolink) {
+      URL_RE.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = URL_RE.exec(text)) !== null) {
+        if (m.index < pos) continue;
+        const built = autolinkHtml(m[0]);
+        if (built === null) continue;
+        candidate = {
+          start: m.index,
+          end: m.index + built.consumed.length,
+          render: () => built.html,
+        };
+        break;
+      }
+    }
+
+    // `[n]` reference marker.
+    if (interactive && state.autolink) {
+      REF_RE.lastIndex = 0;
+      const m = REF_RE.exec(text.slice(pos));
+      if (m && (candidate === null || pos + m.index < candidate.start)) {
+        const start = pos + m.index;
+        const end = start + m[0].length;
+        const after = end < text.length ? text[end] : "";
+        if (after !== "(") {
+          candidate = { start, end, render: (slice) => `<sup class="refn">${slice}</sup>` };
+        }
+      }
+    }
+
+    // First occurrence of a curated term (body prose only).
+    if (interactive && allowTermsFor(state)) {
+      const termMatch = findTermMatch(text, pos, state);
+      if (termMatch && (candidate === null || termMatch.start < candidate.start)) {
+        const { start, end, term } = termMatch;
+        candidate = {
+          start,
+          end,
+          render: (slice) => {
+            state.usedTerms.add(term.id);
+            return termHtml(term, slice, state);
+          },
+        };
+      }
+    }
+
+    if (candidate === null) {
+      out += text.slice(pos);
+      break;
+    }
+    out += text.slice(pos, candidate.start);
+    const slice = text.slice(candidate.start, candidate.end);
+    out += candidate.render(slice);
+    pos = candidate.end;
+  }
   return out;
 }
 
-export function renderMarkdown(markdown: string): string {
+function allowTermsFor(state: RenderState): boolean {
+  return state.termsEnabled && state.options.terms !== undefined;
+}
+
+function postInline(html: string, state: RenderState, allowTerms: boolean): string {
+  const parts = html.split(TAG_SPLIT_RE);
+  let out = "";
+  let anchorDepth = 0;
+  let codeDepth = 0;
+  let text = "";
+  const flush = () => {
+    if (text.length > 0) {
+      out += tokenizeText(text, state, allowTerms && anchorDepth === 0 && codeDepth === 0);
+      text = "";
+    }
+  };
+  for (const part of parts) {
+    if (part.length === 0) continue;
+    if (part.charCodeAt(0) === 60 /* < */ && part.endsWith(">")) {
+      flush();
+      out += part;
+      if (/^<a[\s>]/.test(part)) anchorDepth += 1;
+      else if (part === "</a>") anchorDepth = Math.max(0, anchorDepth - 1);
+      else if (/^<code[\s>]/.test(part)) codeDepth += 1;
+      else if (part === "</code>") codeDepth = Math.max(0, codeDepth - 1);
+    } else {
+      text += part;
+    }
+  }
+  flush();
+  return out;
+}
+
+/* -------------------------------------------------------------------------
+ * Block renderer
+ * ---------------------------------------------------------------------- */
+
+export function renderMarkdown(markdown: string, options: MarkdownOptions = {}): string {
   const source = markdown.replace(/\r\n?/g, "\n").replace(/\u0000/g, "");
   const lines = source.split("\n");
+
+  const state: RenderState = {
+    options,
+    autolink: options.autolink === true,
+    figures: [],
+    figureAtLine: new Map(),
+    figureEmitted: 0,
+    usedTerms: new Set(),
+    termsEnabled: true,
+    popoverSeq: 0,
+  };
+  if (options.figures === true) {
+    const scanned = prescanFigures(source);
+    state.figures = scanned.figures;
+    state.figureAtLine = scanned.figureAtLine;
+  }
+
+  // Heading levels: normalise so the document's lowest heading renders as h2
+  // (articles use `##` throughout — mapping them to h3 skipped h2 entirely).
+  let minHash = 7;
+  for (const line of lines) {
+    const m = /^(#{1,6})\s+/.exec(line);
+    if (m && m[1].length < minHash) minHash = m[1].length;
+  }
+  const headingOffset =
+    options.normalizeHeadings === true && minHash > 1 && minHash < 7 ? minHash - 1 : 0;
+
   const out: string[] = [];
   let i = 0;
 
@@ -110,11 +518,15 @@ export function renderMarkdown(markdown: string): string {
       continue;
     }
 
-    // Heading (# -> h2 so the page keeps a single h1 title)
+    // Heading (normalised: lowest heading level in the document → h2, so the
+    // page keeps a single h1 title and never skips a level)
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
-      const level = Math.min(6, Math.max(2, heading[1].length + 1));
-      out.push(`<h${level}>${renderInline(heading[2].trim())}</h${level}>`);
+      const rawLevel = heading[1].length;
+      const level = Math.min(6, Math.max(2, rawLevel + 1 - headingOffset));
+      const text = heading[2].trim();
+      if (END_MATTER_RE.test(text)) state.termsEnabled = false;
+      out.push(`<h${level}>${renderInline(text, state, false)}</h${level}>`);
       i += 1;
       continue;
     }
@@ -132,7 +544,7 @@ export function renderMarkdown(markdown: string): string {
         quote.push(lines[i].replace(/^>\s?/, ""));
         i += 1;
       }
-      out.push(`<blockquote><p>${renderInline(quote.join(" "))}</p></blockquote>`);
+      out.push(`<blockquote><p>${renderInline(quote.join(" "), state, true)}</p></blockquote>`);
       continue;
     }
 
@@ -140,7 +552,7 @@ export function renderMarkdown(markdown: string): string {
     if (/^\s*[-*+]\s+/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`);
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ""), state, true)}</li>`);
         i += 1;
       }
       out.push(`<ul>${items.join("")}</ul>`);
@@ -151,7 +563,7 @@ export function renderMarkdown(markdown: string): string {
     if (/^\s*\d+[.)]\s+/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+[.)]\s+/, ""))}</li>`);
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+[.)]\s+/, ""), state, true)}</li>`);
         i += 1;
       }
       out.push(`<ol>${items.join("")}</ol>`);
@@ -160,6 +572,7 @@ export function renderMarkdown(markdown: string): string {
 
     // Paragraph: gather until blank line or another block starter.
     const para: string[] = [];
+    const paraStart = i;
     while (
       i < lines.length &&
       lines[i].trim() !== "" &&
@@ -172,7 +585,32 @@ export function renderMarkdown(markdown: string): string {
       para.push(lines[i].trim());
       i += 1;
     }
-    out.push(`<p>${renderInline(para.join(" "))}</p>`);
+
+    // Figure: a lone image paragraph immediately followed (after blanks) by
+    // its lone italic caption paragraph.
+    const figureIndex = state.figureAtLine.get(paraStart);
+    if (figureIndex !== undefined && para.length === 1) {
+      let j = i;
+      while (j < lines.length && lines[j].trim() === "") j += 1;
+      const captionMatch = j < lines.length ? CAPTION_LINE_RE.exec(lines[j].trim()) : null;
+      const fits =
+        captionMatch !== null &&
+        IMAGE_LINE_RE.test(para[0]) &&
+        parseImageCaption(captionMatch[1]) !== null;
+      if (fits) {
+        i = j + 1;
+        const side = state.figureEmitted % 2 === 0 ? "left" : "right";
+        state.figureEmitted += 1;
+        out.push(figureHtml(state.figures[figureIndex], side, state));
+        continue;
+      }
+    }
+
+    const joined = para.join(" ");
+    // A lone all-italic paragraph is a caption (fallback when not consumed by
+    // a figure): still rendered, but never tagged with terms.
+    const isCaption = para.length === 1 && CAPTION_LINE_RE.test(para[0]);
+    out.push(`<p>${renderInline(joined, state, !isCaption)}</p>`);
   }
 
   return out.join("\n");

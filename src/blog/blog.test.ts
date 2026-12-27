@@ -95,8 +95,17 @@ function detailResponse(): Response {
 const CATEGORIES = { data: { categories: [{ id: "c1", slug: "synthetic-cat", name: "Synthetic Cat", articleCount: 1 }] } };
 const TAGS = { data: { tags: [{ id: "t1", slug: "synthetic-tag", name: "Synthetic Tag", articleCount: 1 }] } };
 
+const DISCOVER = {
+  items: [
+    { slug: "synthetic-public-one", title: "Synthetic public research <note>", coverMediaId: MEDIA_ID },
+    { slug: "synthetic-public-two", title: "Synthetic second note", coverMediaId: MEDIA_ID },
+  ],
+  nextCursor: null,
+};
+
 function defaultHandler(call: RecordedCall): Response {
   const url = call.url;
+  if (url.includes("/api/public/discover")) return Response.json(DISCOVER);
   if (url.includes("/api/public/categories")) return Response.json(CATEGORIES);
   if (url.includes("/api/public/tags")) return Response.json(TAGS);
   if (url.includes("/api/public/articles/synthetic-public-one")) return detailResponse();
@@ -389,5 +398,91 @@ describe("blog pages (legacy mode)", () => {
     expect(html).toContain("Synthetic public research &lt;note&gt;");
     expect(html).toContain('action="/blog"');
     expect(html.match(/<script>/g) ?? []).toHaveLength(1);
+  });
+});
+
+describe("article SEO, social cards and related articles (brief §4/§6)", () => {
+  it("emits og:image (absolute request origin), summary_large_image, tags and JSON-LD", async () => {
+    const { env } = makeEnv(defaultHandler);
+    const res = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one`), env);
+    const html = await res.text();
+    // Social image: the FIRST body image, absolute on the request origin so
+    // crawlers can fetch it without auth (synthetic slug has no curated
+    // dimensions → width/height omitted rather than guessed).
+    expect(html).toContain(`property="og:image" content="https://preview.example/media/${MEDIA_ID}"`);
+    expect(html).not.toContain("og:image:width"); // no fabricated dimensions
+    expect(html).toContain('property="og:image:alt" content="Internal"');
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
+    expect(html).toContain(`name="twitter:image" content="https://preview.example/media/${MEDIA_ID}"`);
+    // Real taxonomy names as article tags; preview noindex stays.
+    expect(html).toContain('property="article:tag" content="Synthetic Cat"');
+    expect(html).toContain('property="article:tag" content="Synthetic Tag"');
+    expect(html).toContain('name="robots" content="noindex, nofollow"');
+    // JSON-LD: BlogPosting + BreadcrumbList from real data only.
+    expect(html).toContain('<script type="application/ld+json">');
+    const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(
+      (m) => JSON.parse(m[1]) as Record<string, unknown>,
+    );
+    expect(ld).toHaveLength(2);
+    const post = ld.find((b) => b["@type"] === "BlogPosting");
+    expect(post).toBeDefined();
+    expect(post?.headline).toBe("Synthetic public research <note>");
+    expect(post?.datePublished).toBe("2026-12-20T10:00:00.000Z");
+    expect((post?.author as { name?: string })?.name).toBe("Synthetic Owner");
+    expect(JSON.stringify(post)).toContain(`https://preview.example/media/${MEDIA_ID}`);
+    const crumbs = ld.find((b) => b["@type"] === "BreadcrumbList") as
+      | { itemListElement?: Array<{ position: number; name: string; item?: string }> }
+      | undefined;
+    expect(crumbs?.itemListElement?.map((i) => i.name)).toEqual([
+      "Home",
+      "Blog",
+      "Synthetic Cat",
+      "Synthetic public research <note>",
+    ]);
+    // On-page breadcrumb: Home › Blog › … with the › chevron, plus the
+    // article script in <head> and BOTH script hashes in the article CSP.
+    expect(html).toContain(">Home</a>");
+    expect(html).toContain("&rsaquo;");
+    // Exactly two classic inline scripts: the article script in <head> and
+    // the shell script before </body> (JSON-LD blocks are typed, not classic).
+    const scriptCount = (html.match(/<script>/g) ?? []).length;
+    expect(scriptCount).toBe(2);
+    expect(html.indexOf("<script>")).toBeLessThan(html.indexOf("</head>"));
+    // Article CSP allows BOTH inline script hashes (shell + article).
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp.match(/'sha256-/g)?.length).toBe(2);
+  });
+
+  it("renders a Related Articles block of the other articles with covers, first 3 visible", async () => {
+    // Five published articles → four related items; the server shows the
+    // first 3 and hides the rest for the client rotation window.
+    const siblings = [3, 4, 5].map((n) => ({
+      ...ARTICLE_TWO,
+      articleId: `a${n}`,
+      slug: `synthetic-public-${n}`,
+      title: `Synthetic sibling ${n}`,
+    }));
+    const { env } = makeEnv((call) => {
+      const url = call.url;
+      if (url.includes("/api/public/discover")) return Response.json(DISCOVER);
+      if (url.includes("/api/public/categories")) return Response.json(CATEGORIES);
+      if (url.includes("/api/public/tags")) return Response.json(TAGS);
+      if (url.includes("/api/public/articles/synthetic-public-one")) return detailResponse();
+      if (url.includes("/api/public/articles")) {
+        return listResponse([ARTICLE_ONE, ARTICLE_TWO, ...siblings]);
+      }
+      return new Response("not found", { status: 404 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one`), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('id="related-heading"');
+    expect(html).toContain('class="rel-thumb"');
+    const related = html.slice(html.indexOf('<section class="blog-section-card" data-related'));
+    expect(related).not.toContain('href="/blog/synthetic-public-one"');
+    const shown = (related.match(/data-related-item>/g) ?? []).length;
+    const hidden = (related.match(/data-related-item hidden>/g) ?? []).length;
+    expect(shown).toBe(3);
+    expect(hidden).toBe(1);
   });
 });

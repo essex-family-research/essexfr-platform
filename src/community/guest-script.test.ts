@@ -107,11 +107,19 @@ describe("guest script hygiene", () => {
     expect(GUEST_SCRIPT).toContain("{ threshold: 0.12 }");
     expect(GUEST_SCRIPT).toContain('classList.add("in")');
     expect(GUEST_SCRIPT).toContain("(i % 3) * 90");
-    // slideshow pause / advance controls
-    expect(GUEST_SCRIPT).toContain('addEventListener("mouseenter", stop)');
-    expect(GUEST_SCRIPT).toContain('addEventListener("mouseleave", play)');
+    // slideshow pause / advance controls (2026-12-27 polish: touch pauses
+    // only briefly and the card auto-resumes; hover pauses + resumes;
+    // ONE document-level visibilitychange listener for every card)
+    expect(GUEST_SCRIPT).toContain('addEventListener("mouseenter", function () {');
+    expect(GUEST_SCRIPT).toContain('addEventListener("mouseleave", function () {');
     expect(GUEST_SCRIPT).toContain('addEventListener(\n      "touchstart"');
     expect(GUEST_SCRIPT).toContain("document.hidden");
+    expect(GUEST_SCRIPT).toContain("slideControllers");
+    expect(GUEST_SCRIPT).toContain("touchPause = false;");
+    expect(GUEST_SCRIPT).toContain("var wait = SLIDE_RESUME;");
+    expect(GUEST_SCRIPT).toContain("var stagger = (slideControllers.length % 3) * SLIDE_STAGGER;");
+    // Exactly one visibilitychange listener (registered once for all cards).
+    expect([...GUEST_SCRIPT.matchAll(/addEventListener\("visibilitychange"/g)].length).toBe(2); // typing loop + slideshow registry
     // live search
     expect(GUEST_SCRIPT).toContain("setTimeout(runSearch, 250)");
     expect(GUEST_SCRIPT).toContain("history.replaceState");

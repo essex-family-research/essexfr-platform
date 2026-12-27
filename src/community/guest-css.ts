@@ -83,7 +83,10 @@ a.chip--off:hover{background:#f5f5f7}
 .band{background:#f5f5f7;margin-top:26px;padding:36px 0 52px}
 .sec-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:22px}
 h2{font-size:30px;font-weight:700;letter-spacing:-.018em}
-.sort{font-size:14.5px;color:#6e6e73}.sort b{color:#1d1d1f}
+/* platform: darkened #6e6e73 → #5f5f64 so "Sorted by Newest" clears axe
+   color-contrast 4.5:1 on the #f5f5f7 band (was 4.26 mid-reveal, 4.66 at
+   rest — no margin); same hue family as the mockup grey. */
+.sort{font-size:14.5px;color:#5f5f64}.sort b{color:#1d1d1f}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
 .card.feat{grid-column:span 2;aspect-ratio:auto;min-height:340px}
 .card.feat h3{font-size:30px;max-width:520px}
@@ -92,20 +95,23 @@ h2{font-size:30px;font-weight:700;letter-spacing:-.018em}
 .card:hover{transform:translateY(-6px);box-shadow:0 24px 48px rgba(0,0,0,.22)}
 .card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .8s cubic-bezier(.2,.8,.2,1)}
 .card:hover img{transform:scale(1.06)}
-.card .scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.18),transparent 32%,rgba(10,6,7,.52) 50%,rgba(10,6,7,.82) 76%,rgba(10,6,7,.94))}
+/* platform polish 2026-12-27: deeper bottom scrim so white titles stay
+   readable over bright photographs (Michael's iPhone review). */
+.card .scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.2),transparent 30%,rgba(10,6,7,.62) 48%,rgba(10,6,7,.9) 74%,rgba(10,6,7,.97))}
 .tag{position:absolute;top:16px;left:16px;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#fff;background:rgba(20,12,13,.34);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);border-radius:980px;padding:6px 12px}
-.card .bd{position:absolute;left:0;right:0;bottom:0;padding:26px 22px 22px;background:linear-gradient(180deg,transparent,rgba(10,6,7,.55) 26%,rgba(10,6,7,.78));color:#fff;display:flex;flex-direction:column;gap:8px}
-.card h3{font-family:Georgia,"Times New Roman",serif;font-size:23px;text-shadow:0 1px 10px rgba(0,0,0,.4);line-height:1.18;font-weight:600;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:break-word}
-.card p{font-size:14.5px;line-height:1.42;color:rgba(255,255,255,.9);text-shadow:0 1px 8px rgba(0,0,0,.45);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.card .bd{position:absolute;left:0;right:0;bottom:0;padding:26px 22px 22px;background:linear-gradient(180deg,transparent,rgba(10,6,7,.66) 24%,rgba(10,6,7,.88));color:#fff;display:flex;flex-direction:column;gap:8px}
+.card h3{font-family:Georgia,"Times New Roman",serif;font-size:23px;text-shadow:0 1px 3px rgba(0,0,0,.55),0 2px 14px rgba(0,0,0,.5);line-height:1.18;font-weight:600;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:break-word}
+.card p{font-size:14.5px;line-height:1.42;color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.5),0 1px 10px rgba(0,0,0,.45);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 .card h3 a{color:#fff}
 .meta{margin-top:6px;display:flex;align-items:center;gap:8px;font-size:13px;color:rgba(255,255,255,.72);white-space:nowrap}
 .av{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;display:grid;place-items:center;font-size:10.5px;font-weight:700}
 .meta b{color:#fff;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .card.slide img{opacity:0;transition:opacity 1.1s ease,transform .8s cubic-bezier(.2,.8,.2,1)}
 .card.slide img.on{opacity:1}
-.dots{position:absolute;top:18px;right:18px;display:flex;gap:6px;z-index:2}
-.dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.45);box-shadow:0 1px 4px rgba(0,0,0,.35);transition:background .4s,transform .4s}
-.dots i.on{background:#fff;transform:scale(1.25)}
+/* platform polish 2026-12-27: larger, higher-contrast indicator dots */
+.dots{position:absolute;top:18px;right:18px;display:flex;gap:7px;z-index:2}
+.dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 0 1.5px rgba(10,6,7,.4),0 1px 4px rgba(0,0,0,.4);transition:background .4s,transform .4s}
+.dots i.on{background:#fff;transform:scale(1.3);box-shadow:0 0 0 1.5px rgba(10,6,7,.55),0 1px 5px rgba(0,0,0,.5)}
 /* 4) Apple-style reveal */
 .js .rv{opacity:0;transform:translateY(28px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
 .js .rv.in{opacity:1;transform:none}
