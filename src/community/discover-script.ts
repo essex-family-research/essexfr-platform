@@ -114,7 +114,7 @@ export const DISCOVER_SCRIPT = `(function () {
   function coverNode(item) {
     var link = document.createElement("a");
     link.className = "discover-cover";
-    link.setAttribute("href", "/blog/" + item.slug);
+    link.setAttribute("href", "/community/" + item.slug);
     link.setAttribute("tabindex", "-1");
     link.setAttribute("aria-hidden", "true");
     var coverId = item.coverMediaId;
@@ -168,7 +168,7 @@ export const DISCOVER_SCRIPT = `(function () {
     var heading = document.createElement("h3");
     heading.className = "discover-card-title";
     var titleLink = document.createElement("a");
-    titleLink.setAttribute("href", "/blog/" + item.slug);
+    titleLink.setAttribute("href", "/community/" + item.slug);
     titleLink.textContent = typeof item.title === "string" ? item.title : "";
     heading.appendChild(titleLink);
     body.appendChild(heading);
@@ -636,4 +636,4 @@ export const DISCOVER_SCRIPT = `(function () {
 })();
 `;
 
-export const DISCOVER_SCRIPT_HASH = "y38sSyKaWSoa50vIffQLUBWvLFALcUjvOV1xZBrbYWc=";
+export const DISCOVER_SCRIPT_HASH = "y9hZAxjGCSdkhjhJ1RG7OSNMsS+gG250MSQ9pB+Mt5A=";

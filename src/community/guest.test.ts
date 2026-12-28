@@ -243,7 +243,7 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
     expect(first).toContain(`<img src="/media/${COVER_ID}" alt="" decoding="async">`);
     expect(first).toContain('<div class="scrim"></div>');
     expect(first).toContain('<span class="tag">Synthetic Wills · Featured</span>');
-    expect(first).toContain('<h3><a href="/blog/synthetic-guest-card">Synthetic guest card</a></h3>');
+    expect(first).toContain('<h3><a href="/community/synthetic-guest-card">Synthetic guest card</a></h3>');
     expect(first).toContain("<p>A synthetic excerpt for the guest feed.</p>");
     expect(first).toContain('<div class="meta"><span class="av" aria-hidden="true">SO</span><b>Synthetic Owner</b><span>· 6 min read</span></div>');
   });
@@ -251,7 +251,7 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
   it("keeps the author non-clickable and the title link real", () => {
     const meta = first.slice(first.indexOf('<div class="meta">'));
     expect(meta).not.toContain("<a");
-    expect(first).toContain('<a href="/blog/synthetic-guest-card">');
+    expect(first).toContain('<a href="/community/synthetic-guest-card">');
   });
 
   it("renders later cards without the Featured class; a facetless non-featured card has no tag", () => {

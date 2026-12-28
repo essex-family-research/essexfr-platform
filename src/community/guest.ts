@@ -212,7 +212,7 @@ function guestCard(item: DiscoverItem, index: number): string {
   const images = guestCardImages(item);
   const slide = images.length > 1;
   const classes = ["card", featured ? "feat" : "", slide ? "slide" : "", "rv"].filter(Boolean).join(" ");
-  const href = escapeAttr(`/blog/${item.slug}`);
+  const href = escapeAttr(`/community/${item.slug}`);
   const imgs = images
     .map((id, i) => {
       const cls = slide && i === 0 ? ' class="on"' : "";

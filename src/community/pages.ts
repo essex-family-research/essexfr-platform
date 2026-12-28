@@ -375,7 +375,7 @@ interface LiveCard {
 
 const LIVE_CARDS: readonly LiveCard[] = [
   {
-    href: "/blog",
+    href: "/community",
     label: "Published research",
     copy: "Read research notes approved and published by the owner.",
   },
@@ -409,7 +409,7 @@ function rollbackMain(owner: ShellOwner | null): string {
     <p class="kicker">Community</p>
     <h1>Find research that helps yours.</h1>
     <p class="hero-sub">Browse public research by surname, parish, record type and historical theme.</p>
-    <div class="hero-actions"><a class="btn btn--primary" href="/blog">Explore research ${ARROW_RIGHT_SVG}</a></div>
+    <div class="hero-actions"><a class="btn btn--primary" href="/community">Explore research ${ARROW_RIGHT_SVG}</a></div>
   </div>
 </section>
 <section class="page-section section--tile" aria-labelledby="community-live-heading">
@@ -552,7 +552,7 @@ function toolsRow(): string {
 /* ---- section 3: cards and result states ---- */
 
 function coverMarkup(item: DiscoverItem): string {
-  const href = escapeAttr(`/blog/${item.slug}`);
+  const href = escapeAttr(`/community/${item.slug}`);
   if (item.coverMediaId && UUID_RE.test(item.coverMediaId)) {
     // Community WebP: mapped ids serve the approved 1600-class WebP over the
     // same-origin /media/community/ route; anything else keeps /media/<uuid>.
@@ -587,7 +587,7 @@ function discoverCard(item: DiscoverItem): string {
     <p class="discover-card-top"><span class="discover-badge">Public</span><span class="discover-author"><span class="discover-initials" aria-hidden="true">${escapeHtml(
       item.author.initials,
     )}</span><span class="discover-author-name">${escapeHtml(item.author.displayName)}</span></span></p>
-    <h3 class="discover-card-title"><a href="/blog/${slug}">${escapeHtml(item.title)}</a></h3>
+    <h3 class="discover-card-title"><a href="/community/${slug}">${escapeHtml(item.title)}</a></h3>
     ${excerpt}
     <p class="discover-card-meta"><time datetime="${escapeAttr(item.publishedAt)}">Published ${escapeHtml(
       day,
@@ -638,7 +638,6 @@ function resultsSection(view: DiscoverView): string {
     )}" data-facet="${escapeAttr(view.facet ?? "")}" aria-busy="false">
       ${list}${state}${more}
     </div>
-    <p class="discover-blog-link"><a href="/blog">Read the full blog listing</a></p>
   </div>
 </section>`;
 }
@@ -717,7 +716,7 @@ export function renderCommunityNotFoundPage(currentPath: string = "/community"):
     context: "public",
     active: "community",
     currentPath,
-    main: '<section class="page-section section--bg community-hero"><div class="wrap community-hero-inner"><p class="kicker">Community</p><h1>Page not found</h1><p class="section-intro" role="status">That community page is not available.</p><div class="hero-actions"><a class="btn btn--primary" href="/community">Back to Community</a><a class="btn btn--secondary" href="/blog">Read published research</a></div></div></section>',
+    main: '<section class="page-section section--bg community-hero"><div class="wrap community-hero-inner"><p class="kicker">Community</p><h1>Page not found</h1><p class="section-intro" role="status">That community page is not available.</p><div class="hero-actions"><a class="btn btn--primary" href="/community">Back to Community</a><a class="btn btn--secondary" href="/community">Read published research</a></div></div></section>',
     extraCss: COMMUNITY_CSS,
   });
 }

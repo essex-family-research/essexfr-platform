@@ -367,27 +367,44 @@ function renderCategoryLinks(
   categories: BlogCategory[],
   activeSlug: string | null,
   buildHref: (slug: string | null) => string,
+  mode: ShellMode = "legacy",
 ): string {
-  const items = [
-    `<li><a class="blog-chip" href="${escapeAttr(buildHref(null))}"${activeSlug === null ? ' aria-current="page"' : ""}>All research</a></li>`,
-    ...categories.map(
-      (c) =>
-        `<li><a class="blog-chip" href="${escapeAttr(buildHref(c.slug))}"${activeSlug === c.slug ? ' aria-current="page"' : ""}>${escapeHtml(c.name)}<span class="blog-count">${escapeHtml(String(c.articleCount ?? 0))}</span></a></li>`,
-    ),
-  ];
+  // v50 has no /blog/category routes: chips render as plain text (same
+  // treatment as renderTaxonomyLinks on the article page). Legacy keeps the
+  // Phase 1 links byte-exactly.
+  const items =
+    mode === "legacy"
+      ? [
+          `<li><a class="blog-chip" href="${escapeAttr(buildHref(null))}"${activeSlug === null ? ' aria-current="page"' : ""}>All research</a></li>`,
+          ...categories.map(
+            (c) =>
+              `<li><a class="blog-chip" href="${escapeAttr(buildHref(c.slug))}"${activeSlug === c.slug ? ' aria-current="page"' : ""}>${escapeHtml(c.name)}<span class="blog-count">${escapeHtml(String(c.articleCount ?? 0))}</span></a></li>`,
+          ),
+        ]
+      : [
+          `<li><span class="blog-chip"${activeSlug === null ? ' aria-current="page"' : ""}>All research</span></li>`,
+          ...categories.map(
+            (c) =>
+              `<li><span class="blog-chip"${activeSlug === c.slug ? ' aria-current="page"' : ""}>${escapeHtml(c.name)}<span class="blog-count">${escapeHtml(String(c.articleCount ?? 0))}</span></span></li>`,
+          ),
+        ];
   return `<ul class="blog-chips" aria-label="Research categories">${items.join("")}</ul>`;
 }
 
-function renderCard(article: BlogArticleSummary, featured = false): string {
+function renderCard(article: BlogArticleSummary, featured = false, mode: ShellMode = "legacy"): string {
   const primaryCategory = article.categories[0];
+  // v50 cards link articles at /community/:slug; the category chip has no v50
+  // route (plain text). Legacy keeps the Phase 1 links byte-exactly.
   const chip = primaryCategory
-    ? `<a class="chip" href="/blog/category/${escapeAttr(primaryCategory.slug)}">${escapeHtml(primaryCategory.name)}</a>`
+    ? mode === "legacy"
+      ? `<a class="chip" href="/blog/category/${escapeAttr(primaryCategory.slug)}">${escapeHtml(primaryCategory.name)}</a>`
+      : `<span class="chip">${escapeHtml(primaryCategory.name)}</span>`
     : "";
   const excerpt = article.excerpt ? `<p class="blog-card-excerpt">${escapeHtml(article.excerpt)}</p>` : "";
   const meta = `${article.authorDisplayName} · ${formatDate(article.publishedAt)}`;
   return `<article class="blog-card${featured ? " blog-card-featured" : ""}">
   ${chip}
-  <h3 class="blog-card-title"><a href="/blog/${escapeAttr(article.slug)}">${escapeHtml(article.title)}</a></h3>
+  <h3 class="blog-card-title"><a href="${mode === "legacy" ? "/blog" : "/community"}/${escapeAttr(article.slug)}">${escapeHtml(article.title)}</a></h3>
   ${excerpt}
   <p class="blog-card-meta">${escapeHtml(meta)}</p>
 </article>`;
@@ -404,6 +421,10 @@ export interface BlogListPageProps {
 
 export function renderBlogListPage(props: BlogListPageProps, mode: ShellMode = "v50"): string {
   const { data, categories } = props;
+  // Routing note: after the URL move this page only renders under legacy
+  // (V50_SHELL=off) via handleBlogList; the v50 default keeps its links on
+  // the moved /community destinations so no v50 render emits an /blog href.
+  const base = mode === "legacy" ? "/blog" : "/community";
   const filters = data.filters;
   const activeCategory = props.activeCategory ?? filters.category ?? null;
   const activeTag = props.activeTag ?? filters.tag ?? null;
@@ -419,7 +440,7 @@ export function renderBlogListPage(props: BlogListPageProps, mode: ShellMode = "
   const hiddenFilters =
     (activeCategory ? `<input type="hidden" name="category" value="${escapeAttr(activeCategory)}">` : "") +
     (activeTag ? `<input type="hidden" name="tag" value="${escapeAttr(activeTag)}">` : "");
-  const searchForm = `<form class="blog-search" method="get" action="/blog" role="search">
+  const searchForm = `<form class="blog-search" method="get" action="${base}" role="search">
       ${hiddenFilters}
       <div class="wall-field">
         <label for="blog-q">Search research titles and summaries</label>
@@ -428,8 +449,13 @@ export function renderBlogListPage(props: BlogListPageProps, mode: ShellMode = "
       <button class="btn btn--primary" type="submit">Search</button>
     </form>`;
 
-  const categoryHref = (slug: string | null) => (slug ? `/blog/category/${encodeURIComponent(slug)}` : "/blog");
-  const chips = renderCategoryLinks(categories, activeCategory, categoryHref);
+  const categoryHref = (slug: string | null) =>
+    slug
+      ? mode === "legacy"
+        ? `/blog/category/${encodeURIComponent(slug)}`
+        : base
+      : base;
+  const chips = renderCategoryLinks(categories, activeCategory, categoryHref, mode);
 
   const activeFilterNotes: string[] = [];
   if (activeTag) activeFilterNotes.push(`tag “${escapeHtml(props.tagName ?? activeTag)}”`);
@@ -439,7 +465,7 @@ export function renderBlogListPage(props: BlogListPageProps, mode: ShellMode = "
     ? `<section class="page-section section--cream" aria-labelledby="featured-heading">
   <div class="wrap">
     <div class="section-head"><h2 id="featured-heading">Featured research</h2></div>
-    <div class="blog-featured-hero">${renderCard(featured, true)}</div>
+    <div class="blog-featured-hero">${renderCard(featured, true, mode)}</div>
   </div>
 </section>`
     : "";
@@ -447,10 +473,10 @@ export function renderBlogListPage(props: BlogListPageProps, mode: ShellMode = "
   const latestTitle = activeFilterNotes.length > 0 ? `Results for ${activeFilterNotes.join(" and ")}` : "Latest research";
   const listHtml =
     rest.length > 0
-      ? `<div class="blog-grid">${rest.map((a) => renderCard(a)).join("")}</div>`
+      ? `<div class="blog-grid">${rest.map((a) => renderCard(a, false, mode)).join("")}</div>`
       : featured
         ? `<p class="blog-empty">More published research will appear here as it is released.</p>`
-        : `<div class="blog-empty"><p>No published research matches this view yet.</p><p><a href="/blog">Clear filters and view all research</a></p></div>`;
+        : `<div class="blog-empty"><p>No published research matches this view yet.</p><p><a href="${base}">Clear filters and view all research</a></p></div>`;
 
   const paginationLinks: string[] = [];
   const baseParams = (p: number) => {
@@ -460,7 +486,7 @@ export function renderBlogListPage(props: BlogListPageProps, mode: ShellMode = "
     if (activeTag) params.set("tag", activeTag);
     if (q) params.set("q", q);
     const qs = params.toString();
-    return `/blog${qs ? `?${qs}` : ""}`;
+    return `${base}${qs ? `?${qs}` : ""}`;
   };
   if (data.pagination.hasPrev) {
     paginationLinks.push(`<a class="btn btn--secondary" rel="prev" href="${escapeAttr(baseParams(page - 1))}">Newer</a>`);
@@ -481,13 +507,13 @@ export function renderBlogListPage(props: BlogListPageProps, mode: ShellMode = "
       title: activeTag ? `Tag: ${props.tagName ?? activeTag}` : activeCategory ? categories.find((c) => c.slug === activeCategory)?.name ?? "Category" : "Research blog",
       description,
       path:
-        !q && page === 1
+        !q && page === 1 && mode === "legacy"
           ? activeCategory
             ? `/blog/category/${activeCategory}`
             : activeTag
               ? `/blog/tag/${activeTag}`
-              : "/blog"
-          : "/blog",
+              : base
+          : base,
       main: `<section class="page-section section--bg blog-hero">
   <div class="wrap">
     <p class="kicker">Public research blog</p>
@@ -543,11 +569,19 @@ function renderCitations(citations: BlogCitation[]): string {
   </section>`;
 }
 
-function renderTaxonomyLinks(items: BlogTaxonomy[], kind: "category" | "tag"): string {
+function renderTaxonomyLinks(
+  items: BlogTaxonomy[],
+  kind: "category" | "tag",
+  mode: ShellMode = "v50",
+): string {
   if (items.length === 0) return "";
   const base = kind === "category" ? "/blog/category/" : "/blog/tag/";
   return `<ul class="blog-tags" aria-label="${kind === "category" ? "Categories" : "Tags"}">${items
-    .map((t) => `<li><a class="blog-chip" href="${base}${escapeAttr(t.slug)}">${escapeHtml(t.name)}</a></li>`)
+    .map((t) =>
+      mode === "legacy"
+        ? `<li><a class="blog-chip" href="${base}${escapeAttr(t.slug)}">${escapeHtml(t.name)}</a></li>`
+        : `<li><span class="blog-chip">${escapeHtml(t.name)}</span></li>`,
+    )
     .join("")}</ul>`;
 }
 
@@ -588,7 +622,7 @@ function renderRelatedSection(related: readonly RelatedArticle[]): string {
         typeof item.coverMediaId === "string" && item.coverMediaId.length > 0
           ? `<img class="rel-thumb" src="/media/${escapeAttr(item.coverMediaId)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
           : "";
-      return `<li class="rel-item" data-related-item${hidden}><a href="/blog/${escapeAttr(
+      return `<li class="rel-item" data-related-item${hidden}><a href="/community/${escapeAttr(
         item.slug,
       )}">${thumb}<span class="rel-title">${escapeHtml(item.title)}</span></a></li>`;
     })
@@ -612,16 +646,17 @@ function articleJsonLd(options: {
   categorySlug: string | null;
   path: string;
 }): object[] {
+  // v50-only (legacy renders no JSON-LD): breadcrumb items follow the moved
+  // URLs — Home › Discover › (category, no dedicated v50 route) › article.
   const crumbs: Array<{ "@type": string; position: number; name: string; item?: string }> = [
     { "@type": "ListItem", position: 1, name: "Home", item: HOME_HREF },
-    { "@type": "ListItem", position: 2, name: "Blog", item: `${CANONICAL_ORIGIN}/blog` },
+    { "@type": "ListItem", position: 2, name: "Discover", item: `${CANONICAL_ORIGIN}/community` },
   ];
   if (options.categoryName !== null && options.categorySlug !== null) {
     crumbs.push({
       "@type": "ListItem",
       position: 3,
       name: options.categoryName,
-      item: `${CANONICAL_ORIGIN}/blog/category/${options.categorySlug}`,
     });
   }
   crumbs.push({
@@ -718,18 +753,28 @@ export function renderBlogArticlePage(
           }
         : null;
 
-  const path = `/blog/${article.slug}`;
+  // Article URLs moved to /community/:slug in v50 (canonical/og:url follow
+  // `path`); legacy (V50_SHELL=off) keeps /blog/:slug byte-identically.
+  const base = legacy ? "/blog" : "/community";
+  const path = `${base}/${article.slug}`;
   const canonical = `${CANONICAL_ORIGIN}${path}`;
 
-  // Breadcrumb (v50): Home › Blog › (category) › title — chevron, gray, no
-  // eyebrow repeat. Legacy keeps the Phase 1 crumb list byte-exactly.
+  // Breadcrumb (v50): Home › Discover › (category) › title — chevron, gray,
+  // no eyebrow repeat. Legacy keeps the Phase 1 crumb list byte-exactly.
   const crumbs: Array<{ label: string; href?: string }> = legacy
     ? [{ label: "Blog", href: "/blog" }]
     : [
         { label: "Home", href: HOME_HREF },
-        { label: "Blog", href: "/blog" },
+        { label: "Discover", href: "/community" },
       ];
-  if (categories[0]) crumbs.push({ label: categories[0].name, href: `/blog/category/${categories[0].slug}` });
+  if (categories[0]) {
+    crumbs.push(
+      legacy
+        ? { label: categories[0].name, href: `/blog/category/${categories[0].slug}` }
+        // v50 has no /blog/category routes: plain text crumb, no dead link.
+        : { label: categories[0].name },
+    );
+  }
   crumbs.push({ label: article.title });
 
   const relatedHtml = legacy ? "" : renderRelatedSection(opts.related ?? []);
@@ -772,11 +817,11 @@ export function renderBlogArticlePage(
         ${updated && updated !== published ? `<span>Updated <time datetime="${escapeAttr(article.updatedAt)}">${escapeHtml(updated)}</time></span>` : ""}
         <span>${escapeHtml(String(minutes))} min read</span>
       </p>
-      ${legacy ? "" : `<p class="standfirst">${escapeHtml(description)}</p>\n      `}${renderTaxonomyLinks([...categories, ...tags], "category")}
+      ${legacy ? "" : `<p class="standfirst">${escapeHtml(description)}</p>\n      `}${renderTaxonomyLinks([...categories, ...tags], "category", mode)}
       <div class="blog-body">${bodyHtml}</div>
       ${renderCitations(citations)}${relatedHtml === "" ? "" : `
       ${relatedHtml}`}
-      <p style="margin-top: 28px;"><a class="blog-back" href="/blog">← Back to all research</a></p>
+      <p style="margin-top: 28px;"><a class="blog-back" href="${base}">← Back to all research</a></p>
     </div>
   </div>
 </article>`,
@@ -791,17 +836,18 @@ export function renderBlogErrorPage(kind: "not_found" | "unavailable", mode: She
     kind === "not_found"
       ? "That research note does not exist or is not public."
       : "The public research blog cannot be reached right now. Nothing private is shown.";
+  const base = mode === "legacy" ? "/blog" : "/community";
   return renderBlogShell(
     {
       title,
       description: message,
-      path: "/blog",
+      path: base,
       main: `<section class="page-section section--bg blog-hero">
   <div class="wrap">
     <p class="kicker">Public research blog</p>
     <h1>${escapeHtml(title)}</h1>
     <p class="section-intro" role="status">${escapeHtml(message)}</p>
-    <p style="margin-top: 24px;"><a class="btn btn--secondary" href="/blog">Back to the blog</a></p>
+    <p style="margin-top: 24px;"><a class="btn btn--secondary" href="${base}">Back to the blog</a></p>
   </div>
 </section>`,
     },
@@ -819,15 +865,9 @@ function xmlEscape(value: string): string {
 }
 
 /** Sitemap with canonical production URLs only (public pages/articles). */
-export function renderSitemapXml(
-  articles: BlogArticleSummary[],
-  categories: BlogCategory[],
-  tags: BlogCategory[],
-): string {
-  const urls: Array<{ loc: string; lastmod?: string }> = [{ loc: `${CANONICAL_ORIGIN}/blog` }];
-  for (const c of categories) urls.push({ loc: `${CANONICAL_ORIGIN}/blog/category/${c.slug}` });
-  for (const t of tags) urls.push({ loc: `${CANONICAL_ORIGIN}/blog/tag/${t.slug}` });
-  for (const a of articles) urls.push({ loc: `${CANONICAL_ORIGIN}/blog/${a.slug}`, lastmod: a.updatedAt });
+export function renderSitemapXml(articles: BlogArticleSummary[]): string {
+  const urls: Array<{ loc: string; lastmod?: string }> = [{ loc: `${CANONICAL_ORIGIN}/community` }];
+  for (const a of articles) urls.push({ loc: `${CANONICAL_ORIGIN}/community/${a.slug}`, lastmod: a.updatedAt });
   const entries = urls
     .map((u) => {
       const lastmod = u.lastmod ? `<lastmod>${xmlEscape(u.lastmod)}</lastmod>` : "";

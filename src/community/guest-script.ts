@@ -653,7 +653,7 @@ export const GUEST_SCRIPT = `(function () {
       var body = el("div", "bd", null);
       var heading = document.createElement("h3");
       var titleLink = document.createElement("a");
-      titleLink.setAttribute("href", "/blog/" + item.slug);
+      titleLink.setAttribute("href", "/community/" + item.slug);
       titleLink.textContent = typeof item.title === "string" ? item.title : "";
       heading.appendChild(titleLink);
       body.appendChild(heading);
@@ -853,4 +853,4 @@ export const GUEST_SCRIPT = `(function () {
 })();
 `;
 
-export const GUEST_SCRIPT_HASH = "tKDsHhqUMK4s47CQPPaBFeodstOGnuLMwZYX/LrKGpc=";
+export const GUEST_SCRIPT_HASH = "P48oVVshyfecRLwCtbVMUwwWU43+MeFkwU0s2tdHnvc=";

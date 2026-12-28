@@ -199,7 +199,7 @@ describe("Discover feed render — cards (DSC-14, V502-R6/R12)", () => {
   const card = cardOf(html);
 
   it("renders a real cover image through the public media gateway", () => {
-    expect(card).toContain('<a class="discover-cover" href="/blog/synthetic-cover-card" tabindex="-1" aria-hidden="true">');
+    expect(card).toContain('<a class="discover-cover" href="/community/synthetic-cover-card" tabindex="-1" aria-hidden="true">');
     expect(card).toContain(`<img src="/media/${COVER_ID}" alt="" loading="lazy" decoding="async">`);
     expect(card).not.toContain("discover-cover-fallback");
     expect(card).not.toMatch(/data:image\//);
@@ -212,7 +212,7 @@ describe("Discover feed render — cards (DSC-14, V502-R6/R12)", () => {
     expect(author).toContain('<span class="discover-initials" aria-hidden="true">SO</span>');
     expect(author).toContain('<span class="discover-author-name">Synthetic Owner</span>');
     expect(author).not.toContain("<a"); // author is never a link (D9)
-    expect(card).toContain('<h3 class="discover-card-title"><a href="/blog/synthetic-cover-card">Synthetic cover card</a></h3>');
+    expect(card).toContain('<h3 class="discover-card-title"><a href="/community/synthetic-cover-card">Synthetic cover card</a></h3>');
   });
 
   it("renders the excerpt, published date and facet links", () => {
@@ -346,7 +346,8 @@ describe("Discover feed render — empty, error and load-more states", () => {
       renderCommunityPage({ view: view({ kind: "THEME", facet: "synthetic-theme-one" }) }),
     );
     expect(filtered).toContain('data-kind="THEME" data-facet="synthetic-theme-one"');
-    expect(main).toContain('<p class="discover-blog-link"><a href="/blog">Read the full blog listing</a></p>');
+    expect(main).not.toContain("Read the full blog listing");
+    expect(main).not.toContain('href="/blog');
   });
 
   it("renders exactly one role=status (the toast) and one aria-live per page", () => {
@@ -458,7 +459,7 @@ describe("/community feed route", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain(`<img src="/media/${COVER_ID}" alt="" loading="lazy" decoding="async">`);
-    expect(html).toContain('<h3 class="discover-card-title"><a href="/blog/synthetic-cover-card">Synthetic cover card</a></h3>');
+    expect(html).toContain('<h3 class="discover-card-title"><a href="/community/synthetic-cover-card">Synthetic cover card</a></h3>');
     expect(html).toContain('<span class="discover-cover-fallback" aria-hidden="true">');
     expect(html).toContain("<span>Research note</span>");
     expect(html).toContain('data-discover-more href="/community?cursor=next-cursor"');
@@ -624,7 +625,7 @@ describe("V50-02 flag matrix on /community", () => {
     const html = await res.text();
     expect(html).toContain('<p class="kicker">Community</p>');
     expect(html).toContain("What you can do now");
-    expect(html).toContain('<a href="/blog">Published research</a>');
+    expect(html).toContain('<a href="/community">Published research</a>');
     expect(html).toContain('<a href="/wall/login">Sign in</a>');
     expect(html.match(/<script>/g) ?? []).toHaveLength(1);
     expect(html).not.toContain("data-discover-form");
@@ -869,7 +870,7 @@ describe("renderCommunityRollbackPage", () => {
     const html = renderCommunityRollbackPage();
     expect(html).toContain('<p class="kicker">Community</p>');
     expect(html).toContain("<h1>Find research that helps yours.</h1>");
-    expect(html).toContain('<a class="btn btn--primary" href="/blog">Explore research ');
+    expect(html).toContain('<a class="btn btn--primary" href="/community">Explore research ');
     expect(html).toContain("What you can do now");
     expect(html.match(/<script>/g) ?? []).toHaveLength(1);
     expect(html).not.toContain("data-discover-form");
