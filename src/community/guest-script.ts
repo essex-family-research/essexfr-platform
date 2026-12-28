@@ -7,8 +7,11 @@
  * (`cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true })`).
  * guest-script.test.ts recomputes the hash from this exact string and pins
  * the hygiene rules: DOM APIs only (createElement / textContent /
- * setAttribute — never innerHTML), fetch only to /api/public/discover with
- * `credentials: "omit"` + AbortController, no storage, no eval, no
+ * setAttribute — never innerHTML), fetch only to /api/discover with
+ * `credentials: "same-origin"` (the signed-in page must send its session
+ * cookie so live search returns the shared-with-me cards too — the
+ * same-origin proxy routes cookie-less requests to the public endpoint) +
+ * AbortController, no storage, no eval, no
  * hash routing, no console.
  *
  * Behaviour (approved mockup mockup-community.html):
@@ -748,9 +751,9 @@ export const GUEST_SCRIPT = `(function () {
       setStatus("Searching…");
       // Same page size as the server render (12) so the first page and the
       // Load more cursor line up; limit stays out of the visible URL.
-      fetch("/api/public/discover?" + (baseParams ? baseParams + "&" : "") + "limit=12", {
+      fetch("/api/discover?" + (baseParams ? baseParams + "&" : "") + "limit=12", {
         signal: own.signal,
-        credentials: "omit",
+        credentials: "same-origin",
         headers: { accept: "application/json" }
       })
         .then(handleResponse)
@@ -789,9 +792,9 @@ export const GUEST_SCRIPT = `(function () {
       controller = own;
       setBusy(true);
       setStatus("Searching…");
-      fetch("/api/public/discover?" + query, {
+      fetch("/api/discover?" + query, {
         signal: own.signal,
-        credentials: "omit",
+        credentials: "same-origin",
         headers: { accept: "application/json" }
       })
         .then(handleResponse)
@@ -853,4 +856,4 @@ export const GUEST_SCRIPT = `(function () {
 })();
 `;
 
-export const GUEST_SCRIPT_HASH = "P48oVVshyfecRLwCtbVMUwwWU43+MeFkwU0s2tdHnvc=";
+export const GUEST_SCRIPT_HASH = "WoM6PVi+W7B9Ai5ZDe+YDnW+QvfUIwkIdg/Q/Ws7eRo=";

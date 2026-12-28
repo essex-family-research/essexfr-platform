@@ -83,9 +83,17 @@ export interface BlogArticleDetail {
     bodyMarkdown: string;
     authorDisplayName: string;
     revisionId: string;
-    publishedAt: string;
+    /**
+     * null on a non-public post read through the member endpoint
+     * (/api/discover/articles/:slug, brief discover-sync): it was never
+     * published, so there is no public date to show — the article meta then
+     * renders Updated only. Public posts always carry a date.
+     */
+    publishedAt: string | null;
     updatedAt: string;
     version: number;
+    /** Present on member reads: the post's visibility for this session. */
+    visibility?: "PUBLIC" | "PRIVATE";
   };
   citations: BlogCitation[];
   categories: BlogTaxonomy[];

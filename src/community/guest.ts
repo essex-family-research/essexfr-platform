@@ -1,28 +1,40 @@
 /**
- * Guest (signed-out) Discover page at /community — the approved mockup
- * (`mockup-community.html`, 2026-12-26) implemented in the platform.
+ * THE Discover page at /community — the approved guest mockup
+ * (`mockup-community.html`, 2026-12-26) implemented in the platform, now the
+ * ONE renderer for BOTH audiences (brief discover-sync 2026-12-28): the guest
+ * standalone document and the signed-in dashboard page compose the SAME
+ * `renderDiscoverMain()` fragment (same hero, search typing-loop, chips,
+ * slideshow cards, colours, spacing, typography). The signed-in page differs
+ * ONLY by the dashboard shell around it (see renderCommunityPage in
+ * community/pages.ts) plus the removal of guest-only auth CTAs.
  *
  * Layout, in the mockup's order: thin frosted menubar (Home / Collections ▾
  * Maps, Wills / Learning / Mysteries ▾ Core Parishes, Ring Project, All
- * Mysteries / Community) + Sign in / Create account; compact hero on the
- * white-washed Thorndon image with the parish-names serif italic line;
- * rounded search bar + facet chips (Latest / Surnames / Parishes / Documents /
- * Themes) above the fold; the #f5f5f7 band "Latest public research" with
- * image-led cards (first card Featured, 2-column span; a crossfade slideshow
- * with dot indicators when the article has 2+ public images; strong bottom
- * scrim; frosted tag chip; serif title; one-line author · reading-time meta);
- * CTA "Your research belongs here too." + Create account; footer.
+ * Mysteries / Community) + Sign in / Create account — GUEST DOCUMENT ONLY;
+ * compact hero on the white-washed Thorndon image with the parish-names
+ * serif italic line; rounded search bar + facet chips (Latest / Surnames /
+ * Parishes / Documents / Themes) above the fold; the #f5f5f7 band "Latest
+ * public research" with image-led cards (first card Featured, 2-column span;
+ * a crossfade slideshow with dot indicators when the article has 2+ images;
+ * strong bottom scrim; frosted tag chip; serif title; one-line author ·
+ * reading-time meta); CTA "Your research belongs here too." + Create account
+ * and the footer — GUEST DOCUMENT ONLY; footer-less, CTA-less inside the
+ * dashboard shell (the shell provides the chrome and no auth buttons).
  *
- * Data rules: every card comes from the real public discovery API through
- * the same DiscoverView the signed-in feed uses — never a sample article,
- * author or count. The hero image is the site's own Thorndon Hall photograph
+ * Data rules: every card comes from the real discovery API through the one
+ * DiscoverView — never a sample article, author or count. Signed-in cards
+ * may additionally include posts shared with the session; those carry a
+ * "Shared with you · <sharer>" tag (item.sharedBy) — public cards never do.
+ * The hero image is the site's own Thorndon Hall photograph
  * (/hero-thorndon.webp, same origin). With no public articles the band shows
- * an honest, designed empty state. Author names are plain text (never links,
- * V50-03). No comment/appreciation counts (D9). Burgundy #8b071c is used ONLY
- * on Create account buttons (see GUEST_CSS).
+ * an honest, designed empty state (the guest-only state keeps its Create
+ * account button; the member state has no auth CTA). Author names are plain
+ * text (never links, V50-03). No comment/appreciation counts (D9). Burgundy
+ * #8b071c is used ONLY on Create account buttons (see GUEST_CSS).
  *
  * The guest page is a standalone document (no app sidebar, no pill shell).
- * Signed-in members keep the V50-02 shell + Discover feed (`renderCommunityPage`).
+ * Signed-in members get the DASHBOARD shell wrapping `renderDiscoverMain`
+ * (`renderCommunityPage`).
  */
 
 import { escapeAttr, escapeHtml } from "../design/components";
@@ -45,7 +57,7 @@ import { CANONICAL_ORIGIN } from "../blog/pages";
 import { communityImageSrc } from "../media/community-webp";
 import { GUEST_CSS } from "./guest-css";
 import { GUEST_SCRIPT } from "./guest-script";
-import { communityHref, type DiscoverView } from "./pages";
+import { communityHref, type DiscoverView } from "./view";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_CARD_IMAGES = 4;
@@ -193,9 +205,18 @@ export function guestCardImages(item: DiscoverItem): string[] {
   return out;
 }
 
-/** Tag chip text: first real facet label; the first card is marked Featured. */
+/** Tag chip text: shared cards lead with the clear "Shared with you" label
+ *  (+ the sharer's name); otherwise the first real facet label. The first
+ *  card is marked Featured. Public cards never say "Shared with you"
+ *  (brief discover-sync 2026-12-28). */
 export function guestCardTag(item: DiscoverItem, featured: boolean): string {
-  const label = item.facets.length > 0 && item.facets[0].label ? item.facets[0].label : "";
+  const shared = item.sharedBy ? `Shared with you · ${item.sharedBy.displayName}` : "";
+  const label =
+    item.facets.length > 0 && item.facets[0].label
+      ? shared
+        ? `${shared} · ${item.facets[0].label}`
+        : item.facets[0].label
+      : shared;
   if (featured) return label ? `${label} · Featured` : "Featured";
   return label;
 }
@@ -240,9 +261,15 @@ function guestCard(item: DiscoverItem, index: number): string {
   )}</span><b>${escapeHtml(item.author.displayName)}</b>${reading}</div></div></article>`;
 }
 
-const GUEST_EMPTY_SITE = `<div class="g-empty"><h3>Public research is just getting started.</h3><p>No research notes have been published publicly yet. When Essex researchers share their work, it will appear here.</p><a class="btn" href="${escapeAttr(
-  SIGNUP_HREF,
-)}">Create account</a></div>`;
+/** Empty state with no filters: the guest copy keeps its Create account CTA;
+ *  the member state (dashboard shell) has no auth button — same words,
+ *  no "thừa" auth prompt (brief discover-sync 2026-12-28). */
+function guestEmptySite(member: boolean): string {
+  const cta = member
+    ? ""
+    : `<a class="btn" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>`;
+  return `<div class="g-empty"><h3>Public research is just getting started.</h3><p>No research notes have been published publicly yet. When Essex researchers share their work, it will appear here.</p>${cta}</div>`;
+}
 
 const GUEST_EMPTY_FILTERED = `<div class="g-empty"><h3>No published research matches these filters.</h3><p>Try a different word or choose Latest to see all published research.</p><a class="btn btn--dark" href="${escapeAttr(
   COMMUNITY_HREF,
@@ -263,14 +290,14 @@ function guestError(kind: "cursor" | "input" | "unavailable"): string {
   )}</p><a class="btn btn--dark" href="${escapeAttr(COMMUNITY_HREF)}">Show Latest</a></div>`;
 }
 
-function guestResults(view: DiscoverView): string {
+function guestResults(view: DiscoverView, member: boolean): string {
   const cards = view.items.map((item, index) => guestCard(item, index)).join("");
   let state = "";
   if (view.error !== null) {
     state = guestError(view.error.kind);
   } else if (view.items.length === 0) {
     const isFiltered = (view.q !== null && view.q !== "") || view.kind !== null;
-    state = isFiltered ? GUEST_EMPTY_FILTERED : GUEST_EMPTY_SITE;
+    state = isFiltered ? GUEST_EMPTY_FILTERED : guestEmptySite(member);
   }
   let more = "";
   if (view.error === null && view.nextCursor) {
@@ -291,11 +318,30 @@ function guestResults(view: DiscoverView): string {
 </div>`;
 }
 
-function guestBand(view: DiscoverView): string {
+function guestBand(view: DiscoverView, member: boolean): string {
   return `<section class="band"><div class="wrap">
  <div class="sec-head rv"><h2>Latest public research</h2><div class="sort">Sorted by <b>Newest</b></div></div>
- ${guestResults(view)}
+ ${guestResults(view, member)}
 </div></section>`;
+}
+
+/* -------------------------------------------------------------------------
+ * THE shared main fragment — hero + band (+ guest-only CTA).
+ * Both audiences render exactly this: the guest standalone document below
+ * and the signed-in dashboard page (community/pages.ts renderCommunityPage).
+ * ---------------------------------------------------------------------- */
+
+/**
+ * The ONE Discover main fragment: hero (title/sub/search typing-loop/chips)
+ * + the "Latest public research" band with cards/empty/error/load-more.
+ * `member: false` (guest document) appends the Create-account CTA;
+ * `member: true` (inside the dashboard shell) renders hero + band only —
+ * no auth CTAs — otherwise identical markup, classes and ordering.
+ */
+export function renderDiscoverMain(view: DiscoverView, options: { member: boolean }): string {
+  const { member } = options;
+  return `${guestHero(view)}
+${guestBand(view, member)}${member ? "" : `\n${GUEST_CTA}`}`;
 }
 
 /* -------------------------------------------------------------------------
@@ -371,9 +417,7 @@ ${og}
 <a class="skip-link" href="#main">Skip to content</a>
 ${guestHeader()}
 <main id="main">
-${guestHero(view)}
-${guestBand(view)}
-${GUEST_CTA}
+${renderDiscoverMain(view, { member: false })}
 </main>
 ${GUEST_FOOTER}
 </body>

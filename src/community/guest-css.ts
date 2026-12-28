@@ -157,6 +157,12 @@ footer b{color:#333336}
  .g-themes-menu{position:fixed;left:12px;right:12px;top:auto;bottom:16px;transform:none;min-width:0}
  .g-empty,.g-error{padding:44px 22px}.g-empty h3,.g-error h3{font-size:25px}
 }
+/* platform (discover-sync): INSIDE the dashboard shell the hero's viewport
+   bleed (50vw from a sidebar-shifted centre) overflows the page to the right
+   (measured 1570px > 1440px). The wash stays anchored to the main region
+   instead — same image, same gradient, zero horizontal overflow. Guest pages
+   are unaffected (selector only matches inside .dash-main). */
+@media(min-width:761px){.dash-main .hero{isolation:isolate}.dash-main .hero::before{left:0;right:0}}
 /* platform: very narrow phones (<=400px) — keeps the longest typing hint
    ("Keyword — “wills 1650”") inside the input so the placeholder is never
    truncated at 360px. */

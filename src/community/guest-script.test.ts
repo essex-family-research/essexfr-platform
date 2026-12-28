@@ -74,13 +74,19 @@ describe("guest script hygiene", () => {
     expect(GUEST_SCRIPT).toContain("clearInterval");
   });
 
-  it("fetches only the public discover proxy with the in-flight abort signal and no credentials", () => {
+  it("fetches only the shared /api/discover proxy with the in-flight abort signal and same-origin credentials", () => {
     const urls = [...GUEST_SCRIPT.matchAll(/fetch\s*\(\s*"([^"]*)"/g)].map((match) => match[1]);
     expect(urls.length).toBe(2); // search + load more
-    for (const url of urls) expect(url.startsWith("/api/public/discover")).toBe(true);
+    // discover-sync: ONE path for both audiences — the same-origin proxy
+    // rewrites cookie-less requests to /api/public/discover (guests get the
+    // exact public feed) and forwards the session cookie for signed-in
+    // readers so live search also returns shared-with-me cards.
+    for (const url of urls) expect(url.startsWith("/api/discover?")).toBe(true);
     expect(GUEST_SCRIPT).toContain("AbortController");
     expect(GUEST_SCRIPT).toContain("signal");
-    expect(GUEST_SCRIPT).toContain('credentials: "omit"');
+    expect(GUEST_SCRIPT).toContain('credentials: "same-origin"');
+    expect(GUEST_SCRIPT).not.toContain('credentials: "omit"');
+    expect(GUEST_SCRIPT).not.toContain("/api/public/discover");
   });
 
   it("is one strict-mode IIFE that marks <html> with js before DOMContentLoaded", () => {

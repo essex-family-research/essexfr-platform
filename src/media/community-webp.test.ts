@@ -9,7 +9,6 @@
 
 import { describe, expect, it } from "vitest";
 import { ARTICLE_SEO } from "../blog/article-seo";
-import { DISCOVER_SCRIPT } from "../community/discover-script";
 import { GUEST_SCRIPT } from "../community/guest-script";
 import {
   COMMUNITY_WEBP_ALLOWLIST,
@@ -118,11 +117,9 @@ describe("client scripts embed the identical uuid→file map", () => {
     Object.entries(WEBP_IMAGES_BY_MEDIA_ID).map(([id, image]) => [id, image.file]),
   );
 
-  it("DISCOVER_SCRIPT's WEBP_FILE matches the server module", () => {
-    expect(parseScriptWebpMap(DISCOVER_SCRIPT)).toEqual(expected);
-    expect(DISCOVER_SCRIPT).toContain("function mediaSrc(id)");
-    expect(DISCOVER_SCRIPT).toContain('img.setAttribute("src", mediaSrc(coverId));');
-  });
+  // discover-sync: the old burgundy DISCOVER_SCRIPT is gone; ONE client
+  // script (GUEST_SCRIPT) now serves guest AND signed-in Discover, so its
+  // map copy is the only client copy next to the article script below.
 
   it("GUEST_SCRIPT's WEBP_FILE matches the server module", () => {
     expect(parseScriptWebpMap(GUEST_SCRIPT)).toEqual(expected);

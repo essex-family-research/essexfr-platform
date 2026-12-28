@@ -1,16 +1,28 @@
-// /community render contract (pages-contract § W4 + V50-02 design §4.2):
-// the V50-01 content assertions now pin `renderCommunityRollbackPage` (the
-// V50_DISCOVERY=off view, kept byte-for-byte) and the shared 404; the V50-02
-// Discover feed gets its full coverage in discover.test.ts, with the smoke
-// checks below. Not weakened — split by the two contracts.
+// /community render contract (pages-contract § W4 + brief discover-sync
+// 2026-12-28): the V50-01 content assertions pin `renderCommunityRollbackPage`
+// (the V50_DISCOVERY=off view, kept byte-for-byte) and the shared 404; the
+// ONE Discover feed renderer gets its smoke checks below and its full
+// contract in discover.test.ts (route) + guest.test.ts (markup). Not
+// weakened — split by the contracts.
 
 import { describe, expect, it } from "vitest";
 import { COMMUNITY_CSS, renderCommunityNotFoundPage, renderCommunityPage, renderCommunityRollbackPage } from "./pages";
+import type { DashboardUser } from "../dashboard/types";
 
 const rollbackAnonymous = renderCommunityRollbackPage();
 const rollbackOwner = renderCommunityRollbackPage({ owner: { displayName: "Owner Example" } });
+/** No session → the guest standalone document (the honest render). */
 const feed = renderCommunityPage();
-const feedOwner = renderCommunityPage({ owner: { displayName: "Owner Example" } });
+const DASHBOARD_USER: DashboardUser = {
+  displayName: "Owner Example",
+  username: "ownerexample",
+  email: "owner@synthetic.invalid",
+  avatarUrl: null,
+  avatarTheme: "wine",
+  role: "OWNER",
+};
+/** Signed in → the SAME feed fragment inside the dashboard shell. */
+const feedMember = renderCommunityPage({ dashboard: DASHBOARD_USER });
 const notFound = renderCommunityNotFoundPage();
 
 /** UI strings for destinations that must not exist yet (hidden slots/routes). */
@@ -50,7 +62,7 @@ function bodyOf(html: string): string {
  * why these assertions scope to the main landmark.
  */
 function mainOf(html: string): string {
-  const start = html.indexOf('<main id="main">');
+  const start = html.indexOf('<main id="main"');
   const end = html.indexOf("</main>");
   expect(start).toBeGreaterThanOrEqual(0);
   expect(end).toBeGreaterThan(start);
@@ -154,49 +166,56 @@ describe("community rollback content boundary", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* V50-02 Discover feed (smoke; full contract in discover.test.ts)    */
+/* The ONE Discover feed renderer (guest doc + dashboard shell)        */
 /* ------------------------------------------------------------------ */
 
-describe("community feed page (V50-02)", () => {
-  it("renders the app-context shell with the eyebrow-free hero", () => {
-    for (const html of [feed, feedOwner]) {
-      expect(html).toContain('class="site site--app"');
-      expect(html).toContain('<aside class="sidebar"');
-      expect(html).toContain("<h1>Find research that helps yours.</h1>");
+describe("community feed page (discover-sync)", () => {
+  it("renders the shared guest hero (no eyebrow, no old burgundy hero)", () => {
+    // Same main fragment on both sides — only the shell differs.
+    for (const html of [feed, feedMember]) {
+      expect(html).toContain("<h1>Discover</h1>");
+      expect(html).toContain(
+        "Public research from Essex researchers — browse by surname, parish, record type and historical theme.",
+      );
       const main = mainOf(html);
       expect(main).not.toContain('class="kicker"');
-      expect(main).toContain(
-        "Browse public research by surname, parish, record type and historical theme.",
-      );
+      expect(main).not.toContain("Find research that helps yours.");
     }
+    // No session → the standalone guest document with the public menubar.
+    expect(feed).toContain('<header class="bar">');
+    expect(feed).not.toContain('<aside class="dash-side"');
+    // Signed in → the dashboard shell, no guest menubar.
+    expect(feedMember).toContain('<aside class="dash-side"');
+    expect(feedMember).not.toContain('<header class="bar">');
+    expect(feedMember).toContain('aria-current="page"');
   });
 
-  it("carries the search form, the filter chips and the two inline scripts", () => {
-    expect(feed).toContain('role="search" data-discover-form');
-    expect(feed).toContain('<input id="discover-search" name="q" type="search"');
-    expect(feed).toContain('<button class="btn btn--primary discover-search-btn" type="submit">');
-    expect(feed).toContain('<label for="discover-search">Search public research</label>');
-    expect(feed).toContain('data-discover-results');
-    expect(feed.match(/<script>/g) ?? []).toHaveLength(2);
-    expect(feed.match(/<\/script>/g) ?? []).toHaveLength(2);
-    expect(feedOwner.match(/<script>/g) ?? []).toHaveLength(2);
+  it("carries the shared search form, chips and results region with the right script counts", () => {
+    for (const html of [feed, feedMember]) {
+      expect(html).toContain('role="search" data-discover-form');
+      expect(html).toContain('<input id="discover-search" name="q" type="search"');
+      expect(html).toContain('data-discover-results');
+      expect(html).toContain('class="chips"');
+    }
+    // Guest: ONE inline script (GUEST_SCRIPT). Signed-in: shell + guest.
+    expect(feed.match(/<script>/g) ?? []).toHaveLength(1);
+    expect(feedMember.match(/<script>/g) ?? []).toHaveLength(2);
+    expect(feedMember.match(/<\/script>/g) ?? []).toHaveLength(2);
   });
 
-  it("renders exactly one live region (the toast region) and one role=status", () => {
-    for (const html of [feed, feedOwner]) {
-      expect(html.match(/<div class="toast-region"/g) ?? []).toHaveLength(1);
-      expect(html.match(/role="status"/g) ?? []).toHaveLength(1);
-      expect(html.match(/aria-live=/g) ?? []).toHaveLength(1);
-      expect(html).toContain(
-        '<div class="toast-region" role="status" aria-live="polite" aria-atomic="true" data-toast-region></div>',
-      );
-      // The discover status line is plain text (aria-hidden), never a live region.
-      expect(html).toContain('<p class="discover-status" data-discover-status aria-hidden="true">');
-    }
+  it("drops every guest auth CTA inside the dashboard shell (no Sign in / Create account)", () => {
+    // Brief discover-sync: signed-in only ADDS the sidebar; it never shows
+    // Sign in / Create account anywhere in the page.
+    expect(feedMember).not.toContain(">Create account<");
+    expect(feedMember).not.toContain(">Sign in<");
+    expect(feedMember).not.toContain('href="/wall/signup"');
+    // The guest document keeps them (visible link text).
+    expect(feed).toContain(">Create account<");
+    expect(feed).toContain(">Sign in<");
   });
 
   it("keeps hidden destination labels and mock words out of the feed", () => {
-    for (const html of [feed, feedOwner]) {
+    for (const html of [feed, feedMember]) {
       for (const label of HIDDEN_SLOT_LABELS) {
         expect(html, `hidden slot label ${label}`).not.toContain(label);
       }
@@ -221,12 +240,11 @@ describe("COMMUNITY_CSS hygiene", () => {
     expect(COMMUNITY_CSS).toContain("var(--shadows-card)");
   });
 
-  it("draws no border or divider line: only border: 0 resets of the UA button/input frame (border-radius is allowed)", () => {
+  it("draws no border or divider line at all (radius only)", () => {
     const decls = [...COMMUNITY_CSS.matchAll(/(^|[;\s{])border(?:-(?:top|right|bottom|left|width|style|color))?\s*:\s*([^;}]+)/g)].map((m) => m[2].trim());
-    // Only the `border: 0` reset that REMOVES the browser's default <button>/<input> frame is allowed.
-    expect(decls.every((v) => v === "0" || v === "none")).toBe(true);
-    expect(decls.length).toBeGreaterThan(0);
-    expect(COMMUNITY_CSS).not.toMatch(/border\s*:\s*[1-9]/);
+    // The rollback/404 stylesheet needs no border declarations whatsoever
+    // (the old feed's `border: 0` button reset left with the burgundy feed).
+    expect(decls).toEqual([]);
     expect(COMMUNITY_CSS).not.toMatch(/border-(?:top|right|bottom|left|width|style|color)\s*:/);
     expect(COMMUNITY_CSS).toContain("border-radius: var(--radius-card)");
   });
@@ -242,28 +260,6 @@ describe("COMMUNITY_CSS hygiene", () => {
     );
   });
 
-  it("keeps the discover grid 1/2/3 columns and the list view rules", () => {
-    expect(COMMUNITY_CSS).toMatch(
-      /@media \(min-width: 768px\)\s*\{\s*\.discover-grid\s*\{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
-    );
-    expect(COMMUNITY_CSS).toMatch(
-      /@media \(min-width: 1120px\)\s*\{\s*\.discover-grid\s*\{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/,
-    );
-    expect(COMMUNITY_CSS).toContain(".discover-view-list .discover-grid { grid-template-columns: 1fr; }");
-    expect(COMMUNITY_CSS).toContain(
-      ".discover-view-list .discover-card {\n  display: grid;\n  grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);",
-    );
-    expect(COMMUNITY_CSS).toContain("aspect-ratio: 16 / 10");
-    expect(COMMUNITY_CSS).toContain(".discover-more-wrap[hidden] { display: none; }");
-  });
-
-  it("uses larger readable type and 44px+ controls", () => {
-    expect(COMMUNITY_CSS).toContain(".discover-card-title { margin: 0; font-size: 1.5rem;");
-    expect(COMMUNITY_CSS).toMatch(/\.discover-card-excerpt[\s\S]*?font-size: 1\.0625rem/);
-    expect(COMMUNITY_CSS).toMatch(/\.discover-chip \{[\s\S]*?min-height: 44px/);
-    expect(COMMUNITY_CSS).toMatch(/\.discover-search-btn \{[^}]*min-height: 48px;[^}]*\}/);
-    expect(COMMUNITY_CSS).toMatch(/\.discover-more \{ min-height: 48px; \}/);
-  });
 });
 
 describe("community not-found page", () => {

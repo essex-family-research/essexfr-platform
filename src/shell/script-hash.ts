@@ -7,10 +7,13 @@
  * HTML response gets `v50Csp()`; legacy mode keeps `legacyCsp()` (the Phase 1
  * hash frozen in legacy.ts).
  *
- * V50-02: `/community` serves a second inline script (the Discover client),
- * so `v50Csp([DISCOVER_SCRIPT_HASH])` lists BOTH hashes in `script-src`.
- * `v50Csp()` with no extras stays byte-identical to the V50-01 single-hash
- * header, and `cspHeader` remains the exact single-hash builder for tests.
+ * V50-02 / discover-sync: `/community` serves a second inline script — the
+ * shared Discover client. Guest: `cspHeaderHashes([GUEST_SCRIPT_HASH])`;
+ * signed-in: `cspHeaderHashes([DASHBOARD_SCRIPT_HASH, GUEST_SCRIPT_HASH])`
+ * lists BOTH hashes in `script-src` (the old burgundy DISCOVER_SCRIPT is
+ * gone). `v50Csp()` with no extras stays byte-identical to the V50-01
+ * single-hash header, and `cspHeader` remains the exact single-hash builder
+ * for tests.
  */
 
 export const SHELL_SCRIPT_HASH = "ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=";

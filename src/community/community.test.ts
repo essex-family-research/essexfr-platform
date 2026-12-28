@@ -12,7 +12,6 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
-import { DISCOVER_SCRIPT_HASH } from "./discover-script";
 import { GUEST_SCRIPT_HASH } from "./guest-script";
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
@@ -88,6 +87,26 @@ const DISCOVER_RESULT = {
   nextCursor: null,
 };
 
+/** The member feed adds a post shared with the session, labelled. */
+const MEMBER_DISCOVER_RESULT = {
+  items: [
+    {
+      articleId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      slug: "synthetic-shared-card",
+      title: "Synthetic shared card",
+      excerpt: "Shared excerpt.",
+      coverMediaId: null,
+      author: { displayName: "Synthetic Author", initials: "SA" },
+      facets: [],
+      publishedAt: null,
+      updatedAt: "2026-12-27T00:00:00.000Z",
+      sharedBy: { displayName: "Synthetic Sharer", initials: "SS" },
+    },
+    ...DISCOVER_RESULT.items,
+  ],
+  nextCursor: null,
+};
+
 const THEME_FACETS = {
   data: { facets: [{ kind: "THEME", slug: "synthetic-theme", label: "Synthetic Theme", count: 1 }] },
 };
@@ -110,6 +129,11 @@ function feedEnv(): { env: Env; calls: RecordedCall[] } {
     }
     if (call.url.includes("/api/wall/me")) {
       return Response.json({ owner: OWNER }, { status: 200 });
+    }
+    // Signed-in feed (session-scoped): public + shared-with-me.
+    if (call.url.includes("/api/discover?") || call.url.endsWith("/api/discover")) {
+      expect(call.headers.get("cookie")).toBeTruthy(); // the route forwards it
+      return Response.json(MEMBER_DISCOVER_RESULT, { status: 200 });
     }
     if (call.url.includes("/api/public/discover")) {
       return Response.json(DISCOVER_RESULT, { status: 200 });
@@ -151,22 +175,35 @@ describe("/community route (v50 default)", () => {
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("sha256-");
     expect(csp).toContain(`sha256-${DASHBOARD_SCRIPT_HASH}`);
-    expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${GUEST_SCRIPT_HASH}`);
 
     const html = await res.text();
-    expect(html).toContain("<h1>Find research that helps yours.</h1>");
-    expect(html).toContain('class="page-section section--tile discover-band"'); // search/filter band
+    // SAME hero/search/chips/cards as the guest page (discover-sync)…
+    expect(html).toContain("<h1>Discover</h1>");
+    expect(html).toContain('role="search" data-discover-form');
     expect(html).toContain('<input id="discover-search" name="q" type="search"');
-    expect(html).toContain('<aside class="dash-side"'); // dashboard sidebar
+    expect(html).toContain('class="chips"');
+    expect(html).toContain('<aside class="dash-side"'); // …plus the dashboard shell
     expect(html).toContain("Owner Example"); // real session owner in the shell
-    // Real card from the fake backend — no fabricated data on the platform.
+    // Real cards from the fake backend — no fabricated data on the platform.
     expect(html).toContain('href="/community/synthetic-route-card"');
     expect(html).toContain("Synthetic route card");
+    // The shared card carries the clear label with the sharer's name.
+    expect(html).toContain('href="/community/synthetic-shared-card"');
+    expect(html).toContain("Shared with you · Synthetic Sharer");
+    // …and the page never shows guest auth CTAs (assert the VISIBLE text —
+    // the shared stylesheet mentions the words in comments only).
+    expect(html).not.toContain(">Create account<");
+    expect(html).not.toContain(">Sign in<");
+    expect(html).not.toContain('href="/wall/signup"');
     expect(html).not.toContain('class="kicker"'); // no red eyebrow on the feed
     for (const label of HIDDEN_LABELS) expect(html).not.toContain(label);
-    // With a cookie the role-aware session endpoint is consulted.
+    // With a cookie the role-aware session endpoint is consulted; the feed
+    // comes from the SESSION-scoped member endpoint (cookie forwarded), the
+    // Themes vocabulary from the public facets endpoint.
     expect(calls.some((call) => call.url.includes("/api/wall/session"))).toBe(true);
-    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
+    expect(calls.some((call) => call.url.includes("/api/discover?"))).toBe(true);
+    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(false);
     expect(calls.some((call) => call.url.includes("/api/public/facets"))).toBe(true);
   });
 
@@ -174,13 +211,13 @@ describe("/community route (v50 default)", () => {
     const { env } = feedEnv();
     const trailing = await worker.fetch(new Request(`${ORIGIN}/community/`, { headers: SIGNED_IN_HEADERS }), env);
     expect(trailing.status).toBe(200);
-    expect(await trailing.text()).toContain("<h1>Find research that helps yours.</h1>");
+    expect(await trailing.text()).toContain("<h1>Discover</h1>");
 
     const head = await worker.fetch(new Request(`${ORIGIN}/community`, { method: "HEAD", headers: SIGNED_IN_HEADERS }), env);
     expect(head.status).toBe(200);
     expect(head.headers.get("content-type")).toContain("text/html");
     // Phase 1 HEAD semantics: HTML handlers keep returning the GET body.
-    expect(await head.text()).toContain("<h1>Find research that helps yours.</h1>");
+    expect(await head.text()).toContain("<h1>Discover</h1>");
   });
 
   it("rejects non-GET/HEAD methods with 405 JSON", async () => {
@@ -200,10 +237,10 @@ describe("/community route (v50 default)", () => {
     const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
     const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
     expect(digests).toContain(DASHBOARD_SCRIPT_HASH);
-    expect(digests).toContain(DISCOVER_SCRIPT_HASH);
+    expect(digests).toContain(GUEST_SCRIPT_HASH); // the ONE shared Discover script
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain(`sha256-${DASHBOARD_SCRIPT_HASH}`);
-    expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${GUEST_SCRIPT_HASH}`);
   });
 
   it("answers 404 shell pages for unavailable and unknown /community/* paths", async () => {
@@ -224,7 +261,7 @@ describe("/community route (v50 default)", () => {
       expect(res.headers.get("content-type"), path).toContain("text/html");
       const csp = res.headers.get("content-security-policy") ?? "";
       expect(csp, path).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
-      expect(csp, path).not.toContain(DISCOVER_SCRIPT_HASH); // 404 keeps one script
+      expect(csp, path).not.toContain(GUEST_SCRIPT_HASH); // 404 keeps one script
       const html = await res.text();
       expect(html, path).toContain("<h1>Page not found</h1>");
       expect(html, path).toContain('class="pill-nav"');

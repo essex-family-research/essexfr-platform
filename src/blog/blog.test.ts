@@ -316,7 +316,7 @@ describe("sitemap, robots and public media", () => {
     expect(await res.text()).toBe("User-agent: *\nDisallow: /\n");
   });
 
-  it("proxies public media with no-store and no reader cookies; 404 for unknown ids", async () => {
+  it("proxies public media with no-store; cookie-less reads never forward cookies; 404 for unknown ids", async () => {
     const { env, calls } = makeEnv((call) => {
       if (call.url.includes(`/api/public/media/${MEDIA_ID}`)) {
         return new Response(new Uint8Array([1, 2, 3, 4]), {
@@ -326,15 +326,14 @@ describe("sitemap, robots and public media", () => {
       }
       return Response.json({ error: { code: "not_found" } }, { status: 404 });
     });
-    const res = await worker.fetch(
-      new Request(`${ORIGIN}/media/${MEDIA_ID}`, { headers: { cookie: "owner=secret" } }),
-      env,
-    );
+    // Cookie-less reader (guest/crawler): the PUBLIC gateway, no cookie sent.
+    const res = await worker.fetch(new Request(`${ORIGIN}/media/${MEDIA_ID}`), env);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-robots-tag")).toContain("noindex");
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(calls[0].url).toContain(`/api/public/media/${MEDIA_ID}`);
     expect(calls[0].headers.get("cookie")).toBeNull();
     expect(calls[0].headers.get("x-internal-secret")).toBe(SECRET);
 
@@ -343,6 +342,53 @@ describe("sitemap, robots and public media", () => {
     expect(unknown.headers.get("cache-control")).toBe("no-store");
     const bad = await worker.fetch(new Request(`${ORIGIN}/media/not-a-uuid`), env);
     expect(bad.status).toBe(404);
+  });
+
+  it("forwards the session cookie only on the member media read, and falls back to the public gateway on a stale session", async () => {
+    // discover-sync: a signed-in reader's /media/<id> goes to the
+    // session-scoped member gateway (so images of a post shared with them
+    // resolve); the cookie is forwarded for THIS read only.
+    const { env, calls } = makeEnv((call) => {
+      if (call.url.includes(`/api/discover/media/${MEDIA_ID}`)) {
+        return call.headers.get("cookie")
+          ? new Response(new Uint8Array([9, 9]), {
+              status: 200,
+              headers: { "content-type": "image/png", "content-length": "2", "content-disposition": "inline" },
+            })
+          : Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+      }
+      if (call.url.includes(`/api/public/media/${MEDIA_ID}`)) {
+        return new Response(new Uint8Array([1, 2]), {
+          status: 200,
+          headers: { "content-type": "image/png", "content-length": "2", "content-disposition": "inline" },
+        });
+      }
+      return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    });
+
+    const member = await worker.fetch(
+      new Request(`${ORIGIN}/media/${MEDIA_ID}`, { headers: { cookie: "owner=secret" } }),
+      env,
+    );
+    expect(member.status).toBe(200);
+    expect(calls[0].url).toContain(`/api/discover/media/${MEDIA_ID}`);
+    expect(calls[0].headers.get("cookie")).toBe("owner=secret");
+    expect(calls[0].headers.get("x-internal-secret")).toBe(SECRET);
+
+    // A member read the backend refuses with 401 (stale session) falls back
+    // to the cookie-free public gateway instead of failing the image.
+    const stale = await worker.fetch(
+      new Request(`${ORIGIN}/media/${MEDIA_ID}`, { headers: { cookie: "owner=stale" } }),
+      makeEnv((call) =>
+        call.url.includes(`/api/discover/media/`)
+          ? Response.json({ error: { code: "unauthorized" } }, { status: 401 })
+          : new Response(new Uint8Array([5]), {
+              status: 200,
+              headers: { "content-type": "image/webp", "content-length": "1", "content-disposition": "inline" },
+            }),
+      ).env,
+    );
+    expect(stale.status).toBe(200);
   });
 });
 
@@ -502,5 +548,126 @@ describe("article SEO, social cards and related articles (brief §4/§6)", () =>
     // Nothing is hidden server-side: 4 related articles → 4 visible cards.
     expect((related.match(/data-related-item>/g) ?? []).length).toBe(4);
     expect(related).not.toContain(" hidden");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Shared (non-public) article read — discover-sync 2026-12-28         */
+/* ------------------------------------------------------------------ */
+
+describe("shared article read through the session-scoped member endpoint", () => {
+  const SHARED_DETAIL = {
+    data: {
+      article: {
+        articleId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        slug: "synthetic-shared-note",
+        title: "Synthetic shared note",
+        excerpt: "A note shared with this member.",
+        bodyMarkdown: "# Heading\n\nBody of a private note shared with me.",
+        authorDisplayName: "Synthetic Author",
+        author: { displayName: "Synthetic Author", initials: "SA" },
+        revisionId: "33333333-3333-4333-8333-333333333333",
+        coverMediaId: null,
+        mediaIds: [],
+        readingMinutes: 2,
+        publishedAt: null, // never published — no public date exists
+        updatedAt: "2026-12-27T10:00:00.000Z",
+        version: 0,
+        visibility: "PRIVATE",
+      },
+      citations: [],
+      categories: [],
+      tags: [],
+      facets: [],
+    },
+  };
+
+  function sharedEnv(memberStatus = 200): { env: Env; calls: RecordedCall[] } {
+    return makeEnv((call) => {
+      if (call.url.includes("/api/wall/session")) {
+        return Response.json(
+          {
+            role: "OWNER",
+            displayName: "Owner Example",
+            authorId: "11111111-1111-4111-8111-111111111111",
+            username: "ownerexample",
+            hasAvatar: false,
+            avatarTheme: "wine",
+          },
+          { status: 200 },
+        );
+      }
+      if (call.url.includes("/api/discover/articles/")) {
+        return memberStatus === 200
+          ? Response.json(SHARED_DETAIL, { status: 200 })
+          : Response.json({ error: { code: "not_found" } }, { status: 404 });
+      }
+      if (call.url.includes("/api/public/articles/synthetic-shared-note")) {
+        return Response.json({ error: { code: "not_found" } }, { status: 404 });
+      }
+      if (call.url.includes("/api/public/articles/")) return detailResponse();
+      if (call.url.includes("/api/public/articles")) return listResponse();
+      if (call.url.includes("/api/public/discover")) return Response.json(DISCOVER);
+      if (call.url.includes("/api/public/categories")) return Response.json(CATEGORIES);
+      if (call.url.includes("/api/public/tags")) return Response.json(TAGS);
+      return new Response("not found", { status: 404 });
+    });
+  }
+
+  it("serves the shared note to the recipient in the dashboard shell, noindex, no faked publish date", async () => {
+    const { env, calls } = sharedEnv();
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/community/synthetic-shared-note`, { headers: { cookie: "essexfr.session_token=s" } }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).toContain("noindex");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const html = await res.text();
+    expect(html).toContain("Synthetic shared note");
+    expect(html).toContain('<aside class="dash-side"'); // dashboard shell
+    expect(html).toContain('content="noindex, nofollow"'); // meta noindex
+    // Never published → no Published stamp and no faked JSON-LD date.
+    expect(html).not.toContain(">Published <time");
+    expect(html).not.toContain('"datePublished"');
+    expect(html).toContain("Updated"); // updatedAt still shown
+    // The read went through the session-scoped member endpoint WITH cookie…
+    const memberReads = calls.filter((c) => c.url.includes("/api/discover/articles/"));
+    expect(memberReads).toHaveLength(1);
+    expect(memberReads[0].headers.get("cookie")).toBe("essexfr.session_token=s");
+    // …and the cookie never leaks to the public content calls.
+    const publicCalls = calls.filter((c) => c.url.includes("/api/public/"));
+    expect(publicCalls.length).toBeGreaterThan(0);
+    expect(publicCalls.every((c) => c.headers.get("cookie") === null)).toBe(true);
+  });
+
+  it("answers the same 404 page to guests (public endpoint) and to non-recipients (member endpoint)", async () => {
+    // Guest / crawler: only the cookie-free public endpoint is consulted.
+    const guestEnv = sharedEnv();
+    const guest = await worker.fetch(new Request(`${ORIGIN}/community/synthetic-shared-note`), guestEnv.env);
+    expect(guest.status).toBe(404);
+    expect(await guest.text()).toMatch(/does not exist|not found/i);
+    expect(guestEnv.calls.some((c) => c.url.includes("/api/discover/articles/"))).toBe(false);
+    expect(guestEnv.calls.some((c) => c.url.includes("/api/wall/session"))).toBe(false);
+
+    // Signed in, but the session is NOT a recipient/author: the member read
+    // says 404 (never 403 — existence stays hidden) → the same 404 page.
+    const outsider = await worker.fetch(
+      new Request(`${ORIGIN}/community/synthetic-shared-note`, { headers: { cookie: "essexfr.session_token=s" } }),
+      sharedEnv(404).env,
+    );
+    expect(outsider.status).toBe(404);
+    expect(await outsider.text()).toMatch(/does not exist|not found/i);
+  });
+
+  it("keeps shared slugs out of the sitemap (public summaries only)", async () => {
+    const { env } = makeEnv((call) => {
+      if (call.url.includes("/api/public/articles")) return listResponse();
+      return new Response("not found", { status: 404 });
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/sitemap.xml`), env);
+    expect(res.status).toBe(200);
+    const xml = await res.text();
+    expect(xml).not.toContain("synthetic-shared-note");
   });
 });

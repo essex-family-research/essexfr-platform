@@ -1,15 +1,17 @@
-// V50-02 Discover feed contract (spec V502-R6/R7/R8/R11/R12/R13):
-// feed rendering (cards, fallback, chips, Themes menu, states, escaping, no
-// counts, no cream, no eyebrow), SSR route behaviour through worker.fetch
-// with a fake EDITORIAL_STUDIO binding, the V50_DISCOVERY flag matrix, the
-// two-hash /community CSP, and the public JSON proxies (allowlist + header
-// stripping + status mapping).
+// Discover feed contract (spec V502-R6/R7/R8/R11/R12/R13 + brief
+// discover-sync 2026-12-28): the ONE renderer for guest AND signed-in —
+// feed rendering (hero, search, chips, cards, states, escaping, no counts,
+// no cream, no eyebrow, shared-with-you labels), SSR route behaviour through
+// worker.fetch with a fake EDITORIAL_STUDIO binding (guest → public feed,
+// signed-in → session-scoped /api/discover), the V50_DISCOVERY flag matrix,
+// the CSPs (guest single-hash, signed-in two-hash), and the JSON proxies
+// (public allowlist + header stripping + the member-path cookie routing).
 
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
-import { DISCOVER_SCRIPT_HASH } from "./discover-script";
+import { GUEST_SCRIPT_HASH } from "./guest-script";
 import { renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./pages";
 import type { DiscoverItem } from "../discovery/api";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
@@ -31,6 +33,15 @@ const OWNER: WallOwnerSummary = {
 };
 
 const SIGNED_IN_HEADERS = { cookie: "essexfr.session_token=s" };
+
+const DASHBOARD_USER = {
+  displayName: "Owner Example",
+  username: "ownerexample",
+  email: "owner@synthetic.invalid",
+  avatarUrl: null,
+  avatarTheme: "wine" as const,
+  role: "OWNER" as const,
+};
 
 function item(overrides: Partial<DiscoverItem> = {}): DiscoverItem {
   return {
@@ -67,7 +78,7 @@ function view(overrides: Partial<DiscoverView> = {}): DiscoverView {
 }
 
 function mainOf(html: string): string {
-  const start = html.indexOf('<main id="main">');
+  const start = html.indexOf('<main id="main"');
   const end = html.indexOf("</main>");
   expect(start).toBeGreaterThanOrEqual(0);
   expect(end).toBeGreaterThan(start);
@@ -75,46 +86,53 @@ function mainOf(html: string): string {
 }
 
 function cardOf(html: string): string {
-  const start = html.indexOf('<li class="discover-item">');
+  const start = html.indexOf('<article class="card');
   expect(start).toBeGreaterThanOrEqual(0);
-  const end = html.indexOf("</article></li>", start);
+  const end = html.indexOf("</article>", start);
   expect(end).toBeGreaterThanOrEqual(start);
-  return html.slice(start, end + "</article></li>".length);
+  return html.slice(start, end + "</article>".length);
 }
 
+/** The ONE feed main fragment, guest document (no session). */
+const feedHtml = (v: DiscoverView): string => renderCommunityPage({ view: v });
+/** The SAME fragment inside the dashboard shell (signed in). */
+const memberHtml = (v: DiscoverView): string =>
+  renderCommunityPage({ view: v, dashboard: DASHBOARD_USER });
+
 /* ------------------------------------------------------------------ */
-/* Feed rendering (V502-R6 / R13)                                      */
+/* Feed rendering — ONE renderer, both audiences (discover-sync)       */
 /* ------------------------------------------------------------------ */
 
-describe("Discover feed render — hero and search band", () => {
-  const html = renderCommunityPage({ view: view({ items: [item()], themeFacets: THEME_FACETS }) });
+describe("Discover feed render — hero and search band (shared fragment)", () => {
+  const html = feedHtml(view({ items: [item()], themeFacets: THEME_FACETS }));
   const main = mainOf(html);
 
-  it("renders the hero without any kicker/eyebrow", () => {
-    expect(main).toContain("<h1>Find research that helps yours.</h1>");
-    expect(main).toContain(
-      '<p class="hero-sub">Browse public research by surname, parish, record type and historical theme.</p>',
-    );
-    expect(main).not.toContain('class="kicker"');
-    expect(main).not.toContain("COMMUNITY");
-    expect(main).not.toMatch(/cream/i);
+  it("renders the guest hero without any kicker/eyebrow, on BOTH shells", () => {
+    for (const markup of [main, mainOf(memberHtml(view({ items: [item()] })))]) {
+      expect(markup).toContain("<h1>Discover</h1>");
+      expect(markup).toContain(
+        "Public research from Essex researchers — browse by surname, parish, record type and historical theme.",
+      );
+      expect(markup).not.toContain('class="kicker"');
+      expect(markup).not.toMatch(/cream/i);
+    }
+    // The signed-in shell differs ONLY by the dashboard chrome.
+    expect(html).toContain('<header class="bar">');
+    expect(memberHtml(view())).toContain('<aside class="dash-side"');
+    expect(memberHtml(view())).not.toContain('<header class="bar">');
   });
 
-  it("renders the real GET search form with a visible label and Search button", () => {
-    expect(main).toContain('<form class="discover-search" method="get" action="/community" role="search" data-discover-form>');
-    expect(main).toContain('<label for="discover-search">Search public research</label>');
+  it("renders the real GET search form with a Search button", () => {
+    expect(main).toContain('<form class="search" method="get" action="/community" role="search" data-discover-form>');
     expect(main).toContain('<input id="discover-search" name="q" type="search" maxlength="100"');
-    expect(main).toContain('placeholder="Search by surname, parish, record type or keyword..."');
     expect(main).toContain('autocomplete="off"');
-    expect(main).toContain('<button class="btn btn--primary discover-search-btn" type="submit">');
-    expect(main).toContain("</svg> Search</button>"); // search icon, then label
-    expect(main).toContain('viewBox="0 0 24 24"');
-    expect(main).toContain('aria-hidden="true" focusable="false"');
+    expect(main).toContain('<button type="submit">Search</button>');
+    expect(main).toContain('aria-label="Search public research"');
   });
 
   it("keeps the active filter in hidden inputs so no-JS search preserves it", () => {
     const withFilter = mainOf(
-      renderCommunityPage({ view: view({ kind: "PARISH", facet: "synthetic-parish", q: "wood" }) }),
+      feedHtml(view({ kind: "PARISH", facet: "synthetic-parish", q: "wood" })),
     );
     expect(withFilter).toContain('<input type="hidden" name="kind" value="PARISH">');
     expect(withFilter).toContain('<input type="hidden" name="facet" value="synthetic-parish">');
@@ -122,133 +140,137 @@ describe("Discover feed render — hero and search band", () => {
   });
 
   it("shows the static Newest sort label (no relevance or appreciated option)", () => {
-    expect(main).toContain('Sorted by <strong>Newest</strong>');
+    expect(main).toContain('Sorted by <b>Newest</b>');
     expect(main).not.toMatch(/Most appreciated|relevance/i);
   });
 
-  it("renders the grid/list view toggle with aria-pressed defaults", () => {
-    expect(main).toContain('<div class="discover-viewtoggle" role="group" aria-label="View">');
-    expect(main).toContain('data-discover-view="grid" aria-pressed="true" aria-label="Grid view"');
-    expect(main).toContain('data-discover-view="list" aria-pressed="false" aria-label="List view"');
-    // Lucide-style icons: four rects / three lines+dots, stroke, aria-hidden.
-    expect(main).toContain('<rect x="3" y="3" width="7" height="7"');
-    expect(main).toContain('<line x1="8" y1="6" x2="21" y2="6"/>');
+  it("has no grid/list toggle (the shared feed never grew the old burgundy control)", () => {
+    expect(main).not.toContain("data-discover-view");
+    expect(main).not.toContain("discover-viewtoggle");
   });
 });
 
-describe("Discover feed render — chips and Themes menu", () => {
+describe("Discover feed render — chips and Themes menu (shared fragment)", () => {
   it("renders Latest active by default and the three kind chips", () => {
-    const main = mainOf(renderCommunityPage({ view: view({ themeFacets: THEME_FACETS }) }));
-    expect(main).toContain('<nav class="discover-chips" aria-label="Filter by facet">');
-    expect(main).toContain('<a class="discover-chip is-active" href="/community" aria-current="true">Latest</a>');
-    expect(main).toContain('<a class="discover-chip" href="/community?kind=SURNAME" data-facet-kind="SURNAME">Surnames</a>');
-    expect(main).toContain('<a class="discover-chip" href="/community?kind=PARISH" data-facet-kind="PARISH">Parishes</a>');
-    expect(main).toContain('<a class="discover-chip" href="/community?kind=RECORD_TYPE" data-facet-kind="RECORD_TYPE">Documents</a>');
-    expect(main).toContain('class="discover-menu" id="discover-themes-menu" hidden');
+    const main = mainOf(feedHtml(view({ themeFacets: THEME_FACETS })));
+    expect(main).toContain('<nav class="chips" aria-label="Filter by facet">');
+    expect(main).toContain('<a class="chip on" href="/community" aria-current="true">Latest</a>');
+    expect(main).toContain('<a class="chip" href="/community?kind=SURNAME">Surnames</a>');
+    expect(main).toContain('<a class="chip" href="/community?kind=PARISH">Parishes</a>');
+    expect(main).toContain('<a class="chip" href="/community?kind=RECORD_TYPE">Documents</a>');
+    expect(main).toContain('<details class="g-themes">');
   });
 
   it("marks the selected kind chip active and preserves q across chips", () => {
-    const main = mainOf(
-      renderCommunityPage({ view: view({ q: "wood", kind: "SURNAME", themeFacets: THEME_FACETS }) }),
-    );
-    // Latest is only active when kind === null; Surnames carries it now.
-    expect(main).toContain('<a class="discover-chip" href="/community?q=wood">Latest</a>');
+    const main = mainOf(feedHtml(view({ q: "wood", kind: "SURNAME", themeFacets: THEME_FACETS })));
+    expect(main).toContain('<a class="chip" href="/community?q=wood">Latest</a>');
     expect(main).toContain(
-      '<a class="discover-chip is-active" href="/community?q=wood&amp;kind=SURNAME" aria-current="true" data-facet-kind="SURNAME">Surnames</a>',
+      '<a class="chip on" href="/community?q=wood&amp;kind=SURNAME" aria-current="true">Surnames</a>',
     );
     expect(main).toContain('href="/community?q=wood&amp;kind=PARISH"');
   });
 
-  it("opens the Themes button on a menu of real THEME facet links", () => {
-    const main = mainOf(renderCommunityPage({ view: view({ themeFacets: THEME_FACETS }) }));
-    expect(main).toContain(
-      '<button type="button" class="discover-chip discover-chip--menu" data-discover-themes aria-expanded="false" aria-controls="discover-themes-menu">Themes',
-    );
-    expect(main).toContain(
-      '<li><a href="/community?kind=THEME">All themes</a></li>',
-    );
-    expect(main).toContain(
-      '<li><a href="/community?kind=THEME&amp;facet=synthetic-theme-one">Synthetic Theme One</a></li>',
-    );
+  it("opens the Themes menu on real THEME facet links", () => {
+    const main = mainOf(feedHtml(view({ themeFacets: THEME_FACETS })));
+    expect(main).toContain('<summary class="chip">Themes ');
+    expect(main).toContain('<a href="/community?kind=THEME">All themes</a>');
+    expect(main).toContain('<a href="/community?kind=THEME&amp;facet=synthetic-theme-one">Synthetic Theme One</a>');
     // Real navigation anchors, no fabricated theme names anywhere.
     expect(main).not.toMatch(/Parish life|Settlement|Migration/);
-    expect(main).not.toContain('type="button">Themes</button>');
-  });
-
-  it("marks the Themes control active when kind=THEME", () => {
-    const main = mainOf(
-      renderCommunityPage({
-        view: view({ kind: "THEME", facet: "synthetic-theme-one", themeFacets: THEME_FACETS }),
-      }),
-    );
-    expect(main).toContain('class="discover-chip discover-chip--menu is-active"');
-    // Latest steps aside while a THEME filter is selected.
-    expect(main).toContain('<a class="discover-chip" href="/community">Latest</a>');
   });
 
   it("renders a plain disabled chip (never a dead button) when no THEME facets exist", () => {
-    const main = mainOf(renderCommunityPage({ view: view({ themeFacets: [] }) }));
-    expect(main).toContain('<span class="discover-chip discover-chip--disabled" aria-disabled="true">Themes</span>');
-    expect(main).not.toContain("data-discover-themes");
-    expect(main).not.toContain('id="discover-themes-menu"');
+    const main = mainOf(feedHtml(view({ themeFacets: [] })));
+    expect(main).toContain('<span class="chip chip--off" aria-disabled="true">Themes</span>');
+    expect(main).not.toContain("g-themes");
   });
 });
 
-describe("Discover feed render — cards (DSC-14, V502-R6/R12)", () => {
-  const html = renderCommunityPage({ view: view({ items: [item()] }) });
+describe("Discover feed render — cards (shared fragment, DSC-14)", () => {
+  const html = feedHtml(view({ items: [item()] }));
   const card = cardOf(html);
 
-  it("renders a real cover image through the public media gateway", () => {
-    expect(card).toContain('<a class="discover-cover" href="/community/synthetic-cover-card" tabindex="-1" aria-hidden="true">');
-    expect(card).toContain(`<img src="/media/${COVER_ID}" alt="" loading="lazy" decoding="async">`);
-    expect(card).not.toContain("discover-cover-fallback");
+  it("renders the first card as Featured with the real cover through the media gateway", () => {
+    // One cover id → a single-image Featured card (no slideshow, no dots).
+    expect(card).toContain('<article class="card feat rv">');
+    expect(card).toContain(`<img src="/media/${COVER_ID}" alt="" decoding="async">`);
+    expect(card).toContain('<a href="/community/synthetic-cover-card">Synthetic cover card</a>');
+    expect(card).not.toContain('class="dots"');
     expect(card).not.toMatch(/data:image\//);
     expect(card).not.toMatch(/https?:\/\//);
   });
 
-  it("renders the Public badge, non-clickable author and the title link", () => {
-    expect(card).toContain('<span class="discover-badge">Public</span>');
-    const author = card.slice(card.indexOf('<span class="discover-author">'), card.indexOf("</p>"));
-    expect(author).toContain('<span class="discover-initials" aria-hidden="true">SO</span>');
-    expect(author).toContain('<span class="discover-author-name">Synthetic Owner</span>');
-    expect(author).not.toContain("<a"); // author is never a link (D9)
-    expect(card).toContain('<h3 class="discover-card-title"><a href="/community/synthetic-cover-card">Synthetic cover card</a></h3>');
-  });
-
-  it("renders the excerpt, published date and facet links", () => {
-    expect(card).toContain('<p class="discover-card-excerpt">A synthetic excerpt for the feed.</p>');
-    expect(card).toContain('<time datetime="2026-12-26T09:30:00.000Z">Published 2026-12-26</time>');
-    expect(card).toContain('<ul class="discover-facets" aria-label="Facets">');
-    expect(card).toContain(
-      '<a class="discover-facet" href="/community?kind=SURNAME&amp;facet=synthetic-surname">Synthetic Surname</a>',
+  it("runs the 2-image slideshow (dots + eager second slide) when the item carries mediaIds", () => {
+    const slide = cardOf(
+      feedHtml(
+        view({
+          items: [
+            item({
+              mediaIds: [COVER_ID, "33333333-3333-4333-8333-333333333333"],
+            }),
+          ],
+        }),
+      ),
     );
+    expect(slide).toContain('<article class="card feat slide rv">');
+    expect(slide).toContain('<span class="dots" aria-hidden="true">');
+    expect(slide.match(/<img /g) ?? []).toHaveLength(2);
+    expect(slide).toContain(' src="/media/33333333-3333-4333-8333-333333333333" alt="" loading="eager"');
   });
 
-  it("uses the token fallback tile when the cover is missing or not a UUID", () => {
-    for (const cover of [null, "not-a-uuid"]) {
-      const fallback = cardOf(
-        renderCommunityPage({ view: view({ items: [item({ coverMediaId: cover })] }) }),
-      );
-      expect(fallback, String(cover)).toContain('<span class="discover-cover-fallback" aria-hidden="true">');
-      expect(fallback, String(cover)).toContain("<span>Research note</span>");
-      expect(fallback, String(cover)).not.toContain("<img");
-      expect(fallback, String(cover)).not.toMatch(/data:image\//);
-      expect(fallback, String(cover)).not.toMatch(/https?:\/\//);
-    }
+  it("renders the facet tag chip (Featured on the first card) and plain-text author", () => {
+    expect(card).toContain('<span class="tag">Synthetic Surname · Featured</span>');
+    // Author is plain text in the meta line, never a link (D9/V50-03).
+    expect(card).toContain('<span class="av" aria-hidden="true">SO</span><b>Synthetic Owner</b>');
+    expect(card.slice(card.indexOf('<div class="meta">'))).not.toContain("<a");
+    // Non-featured card: the facet label only (drop the first card first).
+    const twoCards = memberHtml(view({ items: [item(), item({ slug: "synthetic-second" })] }));
+    const second = cardOf(twoCards.replace(/<article class="card[\s\S]*?<\/article>/, ""));
+    expect(second).toContain('<span class="tag">Synthetic Surname</span>');
+    expect(second).not.toContain("Featured");
   });
 
-  it("omits the excerpt and facets blocks when the item has none", () => {
-    const bare = cardOf(
-      renderCommunityPage({
-        view: view({ items: [item({ excerpt: null, facets: [], coverMediaId: null })] }),
-      }),
+  it("renders the excerpt under the title when present", () => {
+    expect(card).toContain("<p>A synthetic excerpt for the feed.</p>");
+    const bare = cardOf(feedHtml(view({ items: [item({ excerpt: null, facets: [], coverMediaId: null })] })));
+    expect(bare).not.toContain("<p>A synthetic");
+    // No facet → the chip keeps only the Featured marker, never a fake label.
+    expect(bare).toContain('<span class="tag">Featured</span>');
+    expect(bare).not.toContain("Synthetic Surname");
+    expect(bare).not.toContain("<img"); // no cover → no image, honest card
+  });
+
+  it("labels a shared card with 'Shared with you · <sharer>' and never a public one", () => {
+    const shared = cardOf(
+      feedHtml(
+        view({
+          items: [
+            item({
+              slug: "synthetic-shared",
+              sharedBy: { displayName: "Synthetic Sharer", initials: "SS" },
+            }),
+          ],
+        }),
+      ),
     );
-    expect(bare).not.toContain("discover-card-excerpt");
-    expect(bare).not.toContain("discover-facets");
+    expect(shared).toContain("Shared with you · Synthetic Sharer");
+    expect(shared).toContain('class="tag"');
+    // Public cards (no sharedBy) never carry the label.
+    expect(card).not.toContain("Shared with you");
+    // Escaped like everything else.
+    const hostile = cardOf(
+      feedHtml(
+        view({
+          items: [item({ sharedBy: { displayName: '<script>alert("x")</script>', initials: "<>" } })],
+        }),
+      ),
+    );
+    expect(hostile).not.toContain("<script>alert");
+    expect(hostile).toContain("Shared with you · &lt;script&gt;");
   });
 
   it("renders no counts, hearts, comments or bookmarks anywhere (D9)", () => {
-    for (const markup of [html, cardOf(renderCommunityPage({ view: view({ items: [item()] }) }))]) {
+    for (const markup of [html, memberHtml(view({ items: [item()] }))]) {
       expect(markup).not.toMatch(/[♡◯▱]/);
       expect(markup).not.toMatch(/\bhearts?\b|\bcomments?\b|\bbookmarks?\b|\bappreciat/i);
       expect(markup).not.toMatch(/\d+\s+(?:researchers|members|results|likes)\b/i);
@@ -258,35 +280,41 @@ describe("Discover feed render — cards (DSC-14, V502-R6/R12)", () => {
 
   it("escapes hostile titles, excerpts, authors and facet labels", () => {
     const nasty = '<script>alert("x")</script> & \'quotes\'';
-    const escaped = renderCommunityPage({
-      view: view({
-        items: [
-          item({
-            title: nasty,
-            excerpt: nasty,
-            author: { displayName: nasty, initials: "<>" },
-            facets: [{ kind: "THEME", slug: "synthetic-theme", label: nasty }],
-          }),
-        ],
-      }),
+    const escaped = memberHtml({
+      ...view(),
+      items: [
+        item({
+          title: nasty,
+          excerpt: nasty,
+          author: { displayName: nasty, initials: "<>" },
+          facets: [{ kind: "THEME", slug: "synthetic-theme", label: nasty }],
+        }),
+      ],
     });
     expect(escaped).not.toContain("<script>alert");
     expect(escaped).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
-    expect(escaped).toContain('<span class="discover-initials" aria-hidden="true">&lt;&gt;</span>');
-    // The only two <script> blocks on the page are the shell + discover scripts.
+    expect(escaped).toContain('<span class="av" aria-hidden="true">&lt;&gt;</span>');
+    // The only two <script> blocks on the signed-in page are shell + guest scripts.
     expect(escaped.match(/<script>/g) ?? []).toHaveLength(2);
   });
 });
 
-describe("Discover feed render — empty, error and load-more states", () => {
-  it("renders the inline empty state with a working reset link", () => {
-    const main = mainOf(renderCommunityPage({ view: view({ themeFacets: THEME_FACETS }) }));
-    expect(main).toContain('<div class="discover-empty">');
-    expect(main).toContain("<h2>No published research matches these filters.</h2>");
-    expect(main).toContain("<p>Try a different word or choose Latest to see all published research.</p>");
-    expect(main).toContain('<a class="btn btn--primary" href="/community">Show Latest</a>');
-    expect(main).not.toContain('class="discover-item"');
-    expect(main).not.toContain("discover-error");
+describe("Discover feed render — empty, error and load-more states (shared fragment)", () => {
+  it("renders the inline empty state with a working reset link (guest keeps its Create account CTA)", () => {
+    const main = mainOf(feedHtml(view({ q: "zzz-no-match", themeFacets: THEME_FACETS })));
+    expect(main).toContain('<div class="g-empty">');
+    expect(main).toContain("<h3>No published research matches these filters.</h3>");
+    expect(main).toContain('class="btn btn--dark" href="/community">Show Latest');
+    expect(main).not.toContain('class="card');
+    expect(main).not.toContain("g-error");
+  });
+
+  it("drops the Create account button from the unfiltered empty state inside the shell", () => {
+    const memberMain = mainOf(memberHtml(view({ themeFacets: [] })));
+    expect(memberMain).toContain("<h3>Public research is just getting started.</h3>");
+    expect(memberMain).not.toContain("Create account");
+    const guestMain = mainOf(feedHtml(view({ themeFacets: [] })));
+    expect(guestMain).toContain('class="btn" href="/wall/signup">Create account');
   });
 
   it("renders the cursor, input and unavailable error blocks with Show Latest", () => {
@@ -300,21 +328,21 @@ describe("Discover feed render — empty, error and load-more states", () => {
       ],
     ];
     for (const [error, title, body] of cases) {
-      const main = mainOf(renderCommunityPage({ view: view({ error }) }));
-      expect(main, title).toContain('<div class="discover-error" role="alert">');
-      expect(main, title).toContain(`<h2>${title}</h2>`);
+      const main = mainOf(feedHtml(view({ error })));
+      expect(main, title).toContain('<div class="g-error" role="alert">');
+      expect(main, title).toContain(`<h3>${title}</h3>`);
       expect(main, body).toContain(`<p>${body}</p>`);
-      expect(main, title).toContain('<a class="btn btn--secondary" href="/community">Show Latest</a>');
-      expect(main, title).not.toContain('class="discover-item"');
-      expect(main, title).not.toContain("discover-empty");
-      expect(main, title).not.toContain("discover-more");
+      expect(main, title).toContain('class="btn btn--dark" href="/community">Show Latest');
+      expect(main, title).not.toContain('class="card');
+      expect(main, title).not.toContain("g-empty");
+      expect(main, title).not.toContain("g-more");
     }
   });
 
   it("renders the Load more link with the cursor and keeps the filters", () => {
     const main = mainOf(
-      renderCommunityPage({
-        view: view({
+      feedHtml({
+        ...view({
           q: "wood",
           kind: "SURNAME",
           facet: "synthetic-surname",
@@ -324,57 +352,52 @@ describe("Discover feed render — empty, error and load-more states", () => {
         }),
       }),
     );
-    expect(main).toContain('<p class="discover-more-wrap">');
-    expect(
-      main,
-    ).toContain(
+    expect(main).toContain('<p class="g-more">');
+    expect(main).toContain(
       'data-discover-more href="/community?q=wood&amp;kind=SURNAME&amp;facet=synthetic-surname&amp;cursor=abc%2Bdef%2F%3D%3D">Load more research</a>',
     );
   });
 
   it("omits Load more when there is no next page", () => {
-    const main = mainOf(renderCommunityPage({ view: view({ items: [item()], nextCursor: null }) }));
-    expect(main).not.toContain("discover-more");
+    const main = mainOf(feedHtml(view({ items: [item()], nextCursor: null })));
+    expect(main).not.toContain("g-more");
   });
 
   it("always renders the status line and the results region attributes", () => {
-    const main = mainOf(renderCommunityPage({ view: view({ items: [item()] }) }));
-    expect(main).toContain('<p class="discover-status" data-discover-status aria-hidden="true"></p>');
+    const main = mainOf(feedHtml(view({ items: [item()] })));
+    expect(main).toContain('<p class="g-status" data-discover-status role="status" aria-live="polite"></p>');
     expect(main).toContain('id="discover-results" data-discover-results');
     expect(main).toContain('data-kind="" data-facet="" aria-busy="false"');
-    const filtered = mainOf(
-      renderCommunityPage({ view: view({ kind: "THEME", facet: "synthetic-theme-one" }) }),
-    );
+    const filtered = mainOf(feedHtml(view({ kind: "THEME", facet: "synthetic-theme-one" })));
     expect(filtered).toContain('data-kind="THEME" data-facet="synthetic-theme-one"');
     expect(main).not.toContain("Read the full blog listing");
     expect(main).not.toContain('href="/blog');
   });
 
-  it("renders exactly one role=status (the toast) and one aria-live per page", () => {
+  it("renders exactly one role=status (the results toast) and one aria-live per page", () => {
     for (const markup of [
-      renderCommunityPage({ view: view({ items: [item()] }) }),
-      renderCommunityPage({ view: view({ error: { kind: "unavailable" } }) }),
+      feedHtml(view({ items: [item()] })),
+      feedHtml(view({ error: { kind: "unavailable" } })),
     ]) {
       expect(markup.match(/role="status"/g) ?? []).toHaveLength(1);
       expect(markup.match(/aria-live=/g) ?? []).toHaveLength(1);
-      expect(markup.match(/<div class="toast-region"/g) ?? []).toHaveLength(1);
     }
   });
 
   it("keeps every icon a viewBox-24 aria-hidden stroke SVG", () => {
-    const main = mainOf(renderCommunityPage({ view: view({ items: [item({ coverMediaId: null })] }) }));
+    const main = mainOf(feedHtml(view({ items: [item({ coverMediaId: null })] })));
     const svgs = main.match(/<svg[^>]*>/g) ?? [];
     expect(svgs.length).toBeGreaterThan(0);
     for (const svg of svgs) {
       expect(svg, svg).toContain('viewBox="0 0 24 24"');
       expect(svg, svg).toContain('aria-hidden="true"');
-      expect(svg, svg).toContain('stroke="currentColor"');
+      expect(svg, svg).toContain("stroke=");
     }
   });
 });
 
 /* ------------------------------------------------------------------ */
-/* Route behaviour through worker.fetch (V502-R6/R8/R11)              */
+/* Route behaviour through worker.fetch (V502-R6/R8/R11 + sync)        */
 /* ------------------------------------------------------------------ */
 
 interface RecordedCall {
@@ -440,6 +463,11 @@ function okEnv(overrides: { discover?: Handler; facets?: Handler; me?: Handler; 
       // Owner data is only fetched on the rollback path (V50_DISCOVERY=off).
       return Response.json({ owner: OWNER }, { status: 200 });
     }
+    // Session-scoped member feed (signed-in /community → discover-sync).
+    if (call.url.includes("/api/discover?") || call.url.endsWith("/api/discover")) {
+      if (overrides.discover) return overrides.discover(call);
+      return Response.json({ items: BACKEND_ITEMS, nextCursor: "next-cursor" }, { status: 200 });
+    }
     if (call.url.includes("/api/public/discover")) {
       if (overrides.discover) return overrides.discover(call);
       return Response.json({ items: BACKEND_ITEMS, nextCursor: "next-cursor" }, { status: 200 });
@@ -453,23 +481,28 @@ function okEnv(overrides: { discover?: Handler; facets?: Handler; me?: Handler; 
 }
 
 describe("/community feed route", () => {
-  it("renders the backend's real cards (cover card + fallback card + Load more)", async () => {
+  it("renders the backend's real cards in the shared markup (cover card + bare card + Load more)", async () => {
     const { env } = okEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain(`<img src="/media/${COVER_ID}" alt="" loading="lazy" decoding="async">`);
-    expect(html).toContain('<h3 class="discover-card-title"><a href="/community/synthetic-cover-card">Synthetic cover card</a></h3>');
-    expect(html).toContain('<span class="discover-cover-fallback" aria-hidden="true">');
-    expect(html).toContain("<span>Research note</span>");
+    expect(html).toContain(`<img src="/media/${COVER_ID}" alt="" decoding="async">`);
+    expect(html).toContain('<a href="/community/synthetic-cover-card">Synthetic cover card</a>');
+    expect(html).toContain('<a href="/community/synthetic-bare-card">Synthetic bare card</a>');
     expect(html).toContain('data-discover-more href="/community?cursor=next-cursor"');
     expect(html).toContain("Synthetic Theme One"); // real THEME menu
-    expect(html).not.toContain('<div class="discover-empty">');
+    expect(html).not.toContain('<div class="g-empty">');
     // Facet counts from the backend are never rendered (D9).
     expect(html).not.toMatch(/>3<\//);
+    // Signed-in only adds the shell — no guest auth CTAs (the stylesheet may
+    // mention the words in comments; the VISIBLE text must not carry them).
+    expect(html).toContain('<aside class="dash-side"');
+    expect(html).not.toContain(">Create account<");
+    expect(html).not.toContain(">Sign in<");
+    expect(html).not.toContain('href="/wall/signup"');
   });
 
-  it("forwards q/kind/facet/cursor to /api/public/discover with sort=newest and limit=12", async () => {
+  it("forwards q/kind/facet/cursor to the SESSION-scoped /api/discover with sort=newest, limit=12 and the cookie", async () => {
     const { env, calls } = okEnv();
     const res = await worker.fetch(
       new Request(`${ORIGIN}/community?q=wood&kind=SURNAME&facet=wood&cursor=opaque-cursor&junk=1`, {
@@ -478,11 +511,11 @@ describe("/community feed route", () => {
       env,
     );
     expect(res.status).toBe(200);
-    const discover = calls.find((call) => call.url.includes("/api/public/discover"));
+    const discover = calls.find((call) => call.url.includes("/api/discover"));
     expect(discover).toBeDefined();
     const url = new URL(discover?.url ?? "");
     expect(url.hostname).toBe("editorial-studio.internal");
-    expect(url.pathname).toBe("/api/public/discover");
+    expect(url.pathname).toBe("/api/discover");
     expect(url.searchParams.get("q")).toBe("wood");
     expect(url.searchParams.get("kind")).toBe("SURNAME");
     expect(url.searchParams.get("facet")).toBe("wood");
@@ -490,21 +523,29 @@ describe("/community feed route", () => {
     expect(url.searchParams.get("sort")).toBe("newest");
     expect(url.searchParams.get("limit")).toBe("12");
     expect(url.searchParams.get("junk")).toBeNull();
-    // Public call pattern: internal secret + accept only, no reader identity.
+    // Member call pattern: internal secret + the reader's cookie (so the
+    // studio can resolve the session), never authorization/origin.
     const headers = discover?.headers;
     expect(headers?.get("x-internal-secret")).toBe(SECRET);
-    expect(headers?.get("cookie")).toBeNull();
+    expect(headers?.get("cookie")).toBe(SIGNED_IN_HEADERS.cookie);
     expect(headers?.get("authorization")).toBeNull();
     expect(headers?.get("origin")).toBeNull();
+    // The signed-in feed never reads the cookie-free public feed directly.
+    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(false);
     const facets = calls.find((call) => call.url.includes("/api/public/facets"));
     expect(new URL(facets?.url ?? "").searchParams.get("kind")).toBe("THEME");
   });
 
-  it("resolves the signed-in user only when a cookie is present", async () => {
+  it("resolves the signed-in user only when a cookie is present; guests hit the public feed", async () => {
     const anonymous = okEnv();
     await worker.fetch(new Request(`${ORIGIN}/community`), anonymous.env);
     expect(anonymous.calls.some((call) => call.url.includes("/api/wall/session"))).toBe(false);
     expect(anonymous.calls.some((call) => call.url.includes("/api/wall/me"))).toBe(false);
+    expect(anonymous.calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
+    expect(anonymous.calls.some((call) => call.url.includes("/api/discover?"))).toBe(false);
+    // The guest call never carries a cookie.
+    const publicCall = anonymous.calls.find((call) => call.url.includes("/api/public/discover"));
+    expect(publicCall?.headers.get("cookie")).toBeNull();
 
     const signedIn = okEnv();
     const res = await worker.fetch(
@@ -513,10 +554,26 @@ describe("/community feed route", () => {
     );
     expect(res.status).toBe(200);
     expect(signedIn.calls.some((call) => call.url.includes("/api/wall/session"))).toBe(true);
-    expect(signedIn.calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
+    expect(signedIn.calls.some((call) => call.url.includes("/api/discover?"))).toBe(true);
     const html = await res.text();
     expect(html).toContain("Owner Example");
     expect(html).toContain('class="dash-avatar"');
+  });
+
+  it("falls back to the public feed when the member feed answers 401/403 (stale session)", async () => {
+    const { env, calls } = okEnv({
+      discover: (call) =>
+        call.url.includes("/api/discover")
+          ? Response.json({ error: { code: "unauthorized", message: "Sign in required." } }, { status: 401 })
+          : Response.json({ items: [item()], nextCursor: null }, { status: 200 }),
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<aside class="dash-side"');
+    expect(html).toContain("Synthetic cover card");
+    expect(calls.some((call) => call.url.includes("/api/discover?"))).toBe(true);
+    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
   });
 
   it("answers 503 with the honest error state and no cards when the backend fails", async () => {
@@ -526,13 +583,13 @@ describe("/community feed route", () => {
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(503);
     const html = await res.text();
-    expect(html).toContain('<div class="discover-error" role="alert">');
-    expect(html).toContain("<h2>Search is temporarily unavailable.</h2>");
-    expect(html).not.toContain('class="discover-item"');
+    expect(html).toContain('<div class="g-error" role="alert">');
+    expect(html).toContain("<h3>Search is temporarily unavailable.</h3>");
+    expect(html).not.toContain('class="card');
     expect(html).not.toContain("Synthetic cover card");
-    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(true);
+    expect(calls.some((call) => call.url.includes("/api/discover"))).toBe(true);
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain(`sha256-${DISCOVER_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${GUEST_SCRIPT_HASH}`);
   });
 
   it("answers 400 with the expired-page state on backend invalid_cursor", async () => {
@@ -546,10 +603,10 @@ describe("/community feed route", () => {
     const res = await worker.fetch(new Request(`${ORIGIN}/community?cursor=stale`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(400);
     const html = await res.text();
-    expect(html).toContain('<div class="discover-error" role="alert">');
-    expect(html).toContain("<h2>This page link has expired.</h2>");
+    expect(html).toContain('<div class="g-error" role="alert">');
+    expect(html).toContain("<h3>This page link has expired.</h3>");
     expect(html).toContain("Start again from Latest to see current research.");
-    expect(html).not.toContain('class="discover-item"');
+    expect(html).not.toContain('class="card');
   });
 
   it("answers 422 on invalid local params without any backend call", async () => {
@@ -567,24 +624,26 @@ describe("/community feed route", () => {
       const res = await worker.fetch(new Request(`${ORIGIN}/community${query}`, { headers: SIGNED_IN_HEADERS }), env);
       expect(res.status, query).toBe(422);
       const html = await res.text();
-      expect(html, query).toContain("<h2>That search could not be run.</h2>");
+      expect(html, query).toContain("<h3>That search could not be run.</h3>");
       expect(html, query).toContain("Check the filters and try again.");
-      expect(html, query).not.toContain('class="discover-item"');
+      expect(html, query).not.toContain('class="card');
       // No discovery call at all (the only call is the signed-in session check).
       expect(calls.filter((call) => !call.url.includes("/api/wall/session")), query).toHaveLength(0);
       expect(calls.filter((call) => call.url.includes("/api/public/")), query).toHaveLength(0);
+      expect(calls.filter((call) => call.url.includes("/api/discover")), query).toHaveLength(0);
     }
     // Bidi control in q: rejected locally too.
     const { env, calls } = okEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community?q=wood%E2%80%AEevil`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(422);
     expect(calls.filter((call) => call.url.includes("/api/public/"))).toHaveLength(0);
+    expect(calls.filter((call) => call.url.includes("/api/discover"))).toHaveLength(0);
     // Whitespace-only / newline q: \n and U+00A0 are trimmed/kept — \n is a
     // control char after trim? " wood\n" trims to "wood"; a bare "\n" trims to
     // "". Neither reaches 101 chars, so they pass local validation to backend.
   });
 
-  it("serves the two-hash CSP with exactly two script blocks matching it", async () => {
+  it("serves the two-hash CSP (shell + shared Discover script) with exactly two script blocks matching it", async () => {
     const { env } = okEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     const html = await res.text();
@@ -593,11 +652,11 @@ describe("/community feed route", () => {
     const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
     const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
     expect(digests).toEqual(
-      expect.arrayContaining([DASHBOARD_SCRIPT_HASH, DISCOVER_SCRIPT_HASH]),
+      expect.arrayContaining([DASHBOARD_SCRIPT_HASH, GUEST_SCRIPT_HASH]),
     );
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain(`'sha256-${DASHBOARD_SCRIPT_HASH}' 'sha256-${DISCOVER_SCRIPT_HASH}'`);
-    // The inline Discover script fetches the same-origin JSON proxy, so ONLY
+    expect(csp).toContain(`'sha256-${DASHBOARD_SCRIPT_HASH}' 'sha256-${GUEST_SCRIPT_HASH}'`);
+    // The shared Discover script fetches the same-origin JSON proxy, so ONLY
     // the Discover page allows connect-src 'self' (default-src stays 'none').
     expect(csp).toContain("connect-src 'self'");
     expect(csp).toContain("default-src 'none'");
@@ -611,6 +670,20 @@ describe("/community feed route", () => {
         .map((part) => part.trim())
         .find((part) => part.startsWith("script-src")) ?? "";
     expect(scriptSrc).not.toContain("unsafe-inline");
+  });
+
+  it("serves the guest document to cookie-less readers with ONE script under the guest CSP", async () => {
+    const { env } = okEnv();
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("<h1>Discover</h1>");
+    expect(html).toContain('<header class="bar">');
+    expect(html).not.toContain('<aside class="dash-side"');
+    expect(html.match(/<script>/g) ?? []).toHaveLength(1);
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain(`sha256-${GUEST_SCRIPT_HASH}`);
+    expect(csp).not.toContain(DASHBOARD_SCRIPT_HASH);
   });
 });
 
@@ -629,11 +702,11 @@ describe("V50-02 flag matrix on /community", () => {
     expect(html).toContain('<a href="/wall/login">Sign in</a>');
     expect(html.match(/<script>/g) ?? []).toHaveLength(1);
     expect(html).not.toContain("data-discover-form");
-    expect(html).not.toContain('class="discover-item"');
+    expect(html).not.toContain('class="card');
     expect(calls).toHaveLength(0);
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
-    expect(csp).not.toContain(DISCOVER_SCRIPT_HASH);
+    expect(csp).not.toContain(GUEST_SCRIPT_HASH);
   });
 
   it("V50_DISCOVERY=off serves the rollback page for an owner too", async () => {
@@ -648,6 +721,7 @@ describe("V50-02 flag matrix on /community", () => {
     expect(html).toContain('<p class="kicker">Community</p>');
     expect(calls.some((call) => call.url.includes("/api/wall/me"))).toBe(true);
     expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(false);
+    expect(calls.some((call) => call.url.includes("/api/discover"))).toBe(false);
   });
 
   it("V50_SHELL=off keeps the Phase 1 JSON 404 even with discovery on", async () => {
@@ -664,7 +738,7 @@ describe("V50-02 flag matrix on /community", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Public JSON proxies (V502-R8)                                       */
+/* JSON proxies: public (cookie-free) + member (cookie routing)        */
 /* ------------------------------------------------------------------ */
 
 function proxyEnv(handler: Handler) {
@@ -717,12 +791,13 @@ describe("GET /api/public/discover proxy", () => {
     expect(url.searchParams.get("redirect")).toBeNull();
     expect(call.headers.get("x-internal-secret")).toBe(SECRET);
     expect(call.headers.get("accept")).toBe("application/json");
+    // The PUBLIC path never forwards identity — even when the client sent one.
     expect(call.headers.get("cookie")).toBeNull();
     expect(call.headers.get("authorization")).toBeNull();
     expect(call.headers.get("origin")).toBeNull();
   });
 
-  it("passes 200/400/422 bodies and statuses through untouched", async () => {
+  it("passes 200/400/422/404 bodies and statuses through untouched", async () => {
     const bodies: ReadonlyArray<[number, unknown]> = [
       [200, { items: [], nextCursor: null }],
       [400, { error: { code: "invalid_cursor", message: "Invalid cursor." } }],
@@ -806,6 +881,70 @@ describe("GET /api/public/discover proxy", () => {
   });
 });
 
+describe("GET /api/discover proxy (the shared script's path, discover-sync)", () => {
+  it("rewrites cookie-less requests to the public feed with the same allowlist and no cookie", async () => {
+    const { env, calls } = proxyEnv(() => Response.json({ items: [], nextCursor: null }, { status: 200 }));
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/api/discover?q=wood&kind=SURNAME&evil=1`),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expectProxyHeaders(res);
+    const url = new URL(calls[0].url);
+    expect(url.pathname).toBe("/api/public/discover");
+    expect(url.searchParams.get("q")).toBe("wood");
+    expect(url.searchParams.get("kind")).toBe("SURNAME");
+    expect(url.searchParams.get("evil")).toBeNull();
+    expect(calls[0].headers.get("cookie")).toBeNull();
+    expect(calls[0].headers.get("x-internal-secret")).toBe(SECRET);
+  });
+
+  it("forwards the session cookie ONLY on this member path, and falls back to the public feed on 401/403", async () => {
+    const { env, calls } = proxyEnv((call) =>
+      call.url.includes("/api/discover")
+        ? Response.json({ error: { code: "unauthorized", message: "Sign in required." } }, { status: 401 })
+        : Response.json({ items: [], nextCursor: null }, { status: 200 }),
+    );
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/api/discover?q=wood`, { headers: SIGNED_IN_HEADERS }),
+      env,
+    );
+    // Stale session → the proxy retries the public feed instead of failing.
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    const [memberCall, publicCall] = calls;
+    expect(new URL(memberCall.url).pathname).toBe("/api/discover");
+    expect(memberCall.headers.get("cookie")).toBe(SIGNED_IN_HEADERS.cookie);
+    expect(new URL(publicCall.url).pathname).toBe("/api/public/discover");
+    expect(publicCall.headers.get("cookie")).toBeNull();
+
+    // A healthy member 200 passes through with the body untouched.
+    const member = { items: [], nextCursor: null };
+    const ok = proxyEnv(() => Response.json(member, { status: 200 }));
+    const okRes = await worker.fetch(
+      new Request(`${ORIGIN}/api/discover`, { headers: SIGNED_IN_HEADERS }),
+      ok.env,
+    );
+    expect(okRes.status).toBe(200);
+    await expect(okRes.json()).resolves.toEqual(member);
+    expect(ok.calls).toHaveLength(1);
+    expect(new URL(ok.calls[0].url).pathname).toBe("/api/discover");
+    expect(ok.calls[0].headers.get("cookie")).toBe(SIGNED_IN_HEADERS.cookie);
+  });
+
+  it("answers 405 and the flag/shell-off 404 without calling", async () => {
+    const { env, calls } = proxyEnv(() => Response.json({ items: [] }, { status: 200 }));
+    const post = await worker.fetch(new Request(`${ORIGIN}/api/discover`, { method: "POST" }), env);
+    expect(post.status).toBe(405);
+    expect(calls).toHaveLength(0);
+    for (const flagEnv of [{ V50_DISCOVERY: "off" }, { V50_SHELL: "off" }]) {
+      const res = await worker.fetch(new Request(`${ORIGIN}/api/discover?q=wood`), { ...env, ...flagEnv });
+      expect(res.status, JSON.stringify(flagEnv)).toBe(404);
+      expect(JSON.parse(await res.text())).toMatchObject({ error: "not_found" });
+    }
+  });
+});
+
 describe("GET /api/public/facets proxy", () => {
   it("forwards kind only, strips client headers and passes the body through", async () => {
     const facets = { data: { facets: THEME_FACETS } };
@@ -874,5 +1013,70 @@ describe("renderCommunityRollbackPage", () => {
     expect(html).toContain("What you can do now");
     expect(html.match(/<script>/g) ?? []).toHaveLength(1);
     expect(html).not.toContain("data-discover-form");
+  });
+});
+
+describe("GET /api/discover/* member sub-path proxies (discover-sync)", () => {
+  it("forwards articles/media reads with the cookie and passes 200/401/404 through", async () => {
+    const { env, calls } = proxyEnv((call) => {
+      if (call.url.includes("/api/discover/articles/")) {
+        return call.headers.get("cookie")
+          ? Response.json({ data: { article: { slug: "synthetic-shared" } } }, { status: 200 })
+          : Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+      }
+      if (call.url.includes("/api/discover/media/")) {
+        return new Response("IMG", {
+          status: 200,
+          headers: { "content-type": "image/webp", "content-length": "3", "content-disposition": "inline" },
+        });
+      }
+      return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    });
+
+    // Signed in: cookie rides along, 200 body passes through untouched.
+    const ok = await worker.fetch(
+      new Request(`${ORIGIN}/api/discover/articles/synthetic-shared`, { headers: SIGNED_IN_HEADERS }),
+      env,
+    );
+    expect(ok.status).toBe(200);
+    expectProxyHeaders(ok);
+    await expect(ok.json()).resolves.toEqual({ data: { article: { slug: "synthetic-shared" } } });
+    expect(calls[0].headers.get("cookie")).toBe(SIGNED_IN_HEADERS.cookie);
+    expect(calls[0].headers.get("x-internal-secret")).toBe(SECRET);
+    expect(calls[0].headers.get("authorization")).toBeNull();
+
+    // No session: the member endpoint's 401 reaches the client (never a
+    // cookie-less fallback that could mask the permission answer).
+    const anon = await worker.fetch(new Request(`${ORIGIN}/api/discover/articles/synthetic-shared`), env);
+    expect(anon.status).toBe(401);
+    expect(calls[1].headers.get("cookie")).toBeNull();
+
+    // Media bytes pass through; unknown member content stays 404.
+    const media = await worker.fetch(
+      new Request(`${ORIGIN}/api/discover/media/22222222-2222-4222-8222-222222222222`, { headers: SIGNED_IN_HEADERS }),
+      env,
+    );
+    expect(media.status).toBe(200);
+    expect(media.headers.get("content-type")).toBe("image/webp");
+
+    // POST is never proxied to the browser (the share form posts server-side).
+    const post = await worker.fetch(
+      new Request(`${ORIGIN}/api/discover/shares`, { method: "POST", headers: SIGNED_IN_HEADERS }),
+      env,
+    );
+    expect(post.status).toBe(405);
+    expect(calls.every((c) => !c.url.includes("/api/discover/shares"))).toBe(true);
+  });
+
+  it("answers the flag/shell-off 404 without calling (sub-paths included)", async () => {
+    const { env, calls } = proxyEnv(() => Response.json({ data: {} }, { status: 200 }));
+    for (const flagEnv of [{ V50_DISCOVERY: "off" }, { V50_SHELL: "off" }]) {
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/api/discover/articles/synthetic-shared`, { headers: SIGNED_IN_HEADERS }),
+        { ...env, ...flagEnv },
+      );
+      expect(res.status, JSON.stringify(flagEnv)).toBe(404);
+    }
+    expect(calls).toHaveLength(0);
   });
 });

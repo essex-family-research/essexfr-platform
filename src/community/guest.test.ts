@@ -661,28 +661,38 @@ describe("GET /community as a guest", () => {
     }
   });
 
-  it("keeps the signed-in member on the V50-02 feed (guest page never served with a valid session)", async () => {
-    const { env } = makeEnv((call) => {
+  it("wraps the SAME guest Discover page in the dashboard shell for a valid session (discover-sync)", async () => {
+    const { env, calls } = makeEnv((call) => {
       if (call.url.includes("/api/wall/session")) {
         return Response.json(
           { role: "OWNER", displayName: "Owner Example", authorId: "11111111-1111-4111-8111-111111111111", username: "ownerexample", hasAvatar: false, avatarTheme: "wine" },
           { status: 200 },
         );
       }
-      if (call.url.includes("/api/public/discover")) return Response.json({ items: [], nextCursor: null }, { status: 200 });
+      // Signed-in reads the SESSION-scoped feed (public + shared-with-me).
+      if (call.url.includes("/api/discover")) return Response.json({ items: [], nextCursor: null }, { status: 200 });
       if (call.url.includes("/api/public/facets")) return Response.json({ data: { facets: [] } }, { status: 200 });
       return new Response("nope", { status: 404 });
     });
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: { cookie: "essexfr.session_token=s" } }), env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain("<h1>Find research that helps yours.</h1>");
-    expect(html).toContain('<aside class="dash-side"'); // dashboard shell
-    expect(html).toContain('class="discover-empty"');
-    expect(html).not.toContain("<h1>Discover</h1>");
+    // SAME hero + empty state as the guest document…
+    expect(html).toContain("<h1>Discover</h1>");
+    expect(html).toContain('<div class="g-empty">');
+    expect(html).toContain('role="search" data-discover-form');
+    // …plus the dashboard shell, minus the guest menubar and auth CTAs.
+    expect(html).toContain('<aside class="dash-side"');
+    expect(html).not.toContain('<header class="bar">');
+    expect(html).not.toContain(">Create account<");
+    expect(html).not.toContain(">Sign in<");
+    expect(html).not.toContain("Find research that helps yours.");
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain(DASHBOARD_SCRIPT_HASH);
-    expect(csp).not.toContain(GUEST_SCRIPT_HASH);
+    expect(csp).toContain(GUEST_SCRIPT_HASH); // the ONE shared Discover script
+    // The feed came from the member endpoint, never the cookie-free public one.
+    expect(calls.some((call) => call.url.includes("/api/discover"))).toBe(true);
+    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(false);
   });
 });
 

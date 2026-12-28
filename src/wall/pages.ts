@@ -795,6 +795,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_provenance: "Provenance data is invalid.",
   forbidden: "You do not have permission to do that.",
   unavailable: "The service is temporarily unavailable. Nothing was changed.",
+  // Sharing (brief discover-sync): studio /api/discover/shares codes.
+  recipient_not_found: "No active member matches that email address.",
+  already_shared: "This article is already shared with that member.",
+  not_found: "That article could not be found.",
+  unauthorized: "Sign in again to continue.",
 };
 
 export function actionErrorMessage(code: string | null | undefined): string | null {
@@ -820,9 +825,11 @@ function noticeBanner(notice?: string | null, error?: string | null): string {
                 ? "Citation public-approval saved."
                 : notice === "created"
                   ? "Draft created."
-                  : notice === "imported"
-                    ? "Imported as a private draft. Review the sources, approve a revision, and publish it yourself."
-                    : null;
+                  : notice === "shared"
+                    ? "Shared with the member. They will see it in Discover with a “Shared with you” label — nobody else can open it unless it is public."
+                    : notice === "imported"
+                      ? "Imported as a private draft. Review the sources, approve a revision, and publish it yourself."
+                      : null;
   if (noticeText) parts.push(`<p class="wall-alert" role="status">${escapeHtml(noticeText)}</p>`);
   const errorText = actionErrorMessage(error);
   if (errorText) parts.push(`<p class="wall-alert" role="alert"><strong>Action failed.</strong> ${escapeHtml(errorText)}</p>`);
@@ -973,6 +980,11 @@ export function renderArticleDetailPage(
         .join("")
     : `<p class="wall-muted">No citations on the latest revision.</p>`;
 
+  // The Edit link on dashboard cards targets this anchor; it is rendered only
+  // in v50 mode (the legacy Phase 1 body stays byte-identical, golden-tested).
+  // Computed first because the share form below is v50-only for the same
+  // reason (legacy golden must not gain the member-share control).
+  const effectiveMode = options.mode ?? "v50";
   const actionForms: string[] = [];
   if (article.status === "DRAFT") {
     actionForms.push(`<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/submit-review">
@@ -1009,10 +1021,23 @@ export function renderArticleDetailPage(
         <button class="btn btn--secondary" type="submit">Archive</button>
       </form>`);
   }
+  // Share with a member (brief discover-sync 2026-12-28): a real POST to
+  // /wall/articles/:id/share → session-scoped studio endpoint. The recipient
+  // then sees this post in Discover with the "Shared with you" label; guests
+  // and other members never do. Validation errors come back through the
+  // notice/error banner (recipient_not_found / already_shared / invalid).
+  // v50 only — the legacy Phase 1 body stays byte-identical (golden test).
+  if (effectiveMode !== "legacy") {
+    actionForms.push(`<form method="post" action="/wall/articles/${escapeAttr(article.articleId)}/share" class="wall-form" style="max-width: 520px; margin-top: 12px;">
+        <div class="wall-field">
+          <label for="share-email">Share with a member</label>
+          <input id="share-email" name="recipientEmail" type="email" required maxlength="254" placeholder="member@example.com" autocomplete="off">
+          <p class="wall-hint">They will see this research in Discover with a "Shared with you" label. Nobody else — guests or other members — can open it unless it is public.</p>
+        </div>
+        <div><button class="btn btn--secondary" type="submit">Share with member</button></div>
+      </form>`);
+  }
 
-  // The Edit link on dashboard cards targets this anchor; it is rendered only
-  // in v50 mode (the legacy Phase 1 body stays byte-identical, golden-tested).
-  const effectiveMode = options.mode ?? "v50";
   const addRevisionAnchor = effectiveMode === "legacy" ? "" : ' id="add-revision"';
   const revisionForm = article.status !== "ARCHIVED"
     ? `<div class="wall-panel"${addRevisionAnchor}>

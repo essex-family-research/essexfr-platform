@@ -75,11 +75,10 @@ const RENDERED: ReadonlyArray<[string, string]> = [
       main: "",
     }),
   ],
-  ["community anonymous", renderCommunityPage({ owner: null })],
+  ["community anonymous", renderCommunityPage()],
   [
     "community discover feed (synthetic view)",
     renderCommunityPage({
-      owner: null,
       view: {
         q: null,
         kind: null,
@@ -104,7 +103,19 @@ const RENDERED: ReadonlyArray<[string, string]> = [
       },
     }),
   ],
-  ["community owner", renderCommunityPage({ owner: { displayName: "Session Owner" } })],
+  [
+    "community signed-in (dashboard shell)",
+    renderCommunityPage({
+      dashboard: {
+        displayName: "Session Owner",
+        username: "sessionowner",
+        email: "owner@synthetic.invalid",
+        avatarUrl: null,
+        avatarTheme: "wine",
+        role: "OWNER",
+      },
+    }),
+  ],
   [
     "community guest (synthetic view)",
     renderGuestCommunityPage({
@@ -151,7 +162,7 @@ describe("no mock seed data or dead mock scripts ship", () => {
   });
 
   it("keeps the shell renderer/script free of decorative observers (reveal lives only in the approved guest Discover script)", () => {
-    for (const file of ["src/shell/shell.ts", "src/shell/shell-script.ts", "src/community/discover-script.ts"]) {
+    for (const file of ["src/shell/shell.ts", "src/shell/shell-script.ts"]) {
       const source = readFileSync(file, "utf8");
       expect(/IntersectionObserver/.test(source), `IntersectionObserver in ${file}`).toBe(false);
     }
