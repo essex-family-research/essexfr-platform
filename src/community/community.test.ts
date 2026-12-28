@@ -250,6 +250,29 @@ describe("/community route (v50 default)", () => {
     expect(html).not.toContain('class="sidebar-signin"');
   });
 
+  it("hides the brand logo in the shell chrome of signed-in /community", async () => {
+    const { env } = feedEnv();
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    // No logo in the desktop sidebar row, the mobile drawer or the mobile bar…
+    expect(html).not.toContain('class="dash-logo"');
+    expect(html).not.toContain('class="dash-logo dash-logo--sm"');
+    expect(html).not.toContain('aria-label="Essex Family Research home"');
+    // …but both columns are marked bare so the nav moves onto that line.
+    expect(
+      html.match(/class="dash-side-inner dash-side-inner--nologo"/g) ?? [],
+    ).toHaveLength(2);
+    expect(html).toContain("data-collapse");
+    expect(html).toContain("data-drawer-close");
+    for (const title of ["Discover", "My research", "Write / Editor"]) {
+      expect(html).toContain(`data-nav-title="${title}"`);
+    }
+  });
+
   it("renders the guest Discover page with an honest 503 error state when the backend fails", async () => {
     const { env } = brokenEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);

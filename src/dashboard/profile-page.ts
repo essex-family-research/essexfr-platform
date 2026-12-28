@@ -14,7 +14,11 @@
 
 import { escapeHtml } from "../design/components";
 import type { DashboardSection, ProfileSnapshot } from "./types";
-import { DASHBOARD_SCRIPT_HASH, renderDashboardPage, type DashboardPageOptions } from "./shell";
+import {
+  DASHBOARD_SCRIPT_HASH,
+  renderDashboardPage,
+  type DashboardPageOptions,
+} from "./shell";
 import {
   PROFILE_CSS,
   renderProfileHeading,
@@ -22,10 +26,18 @@ import {
   renderSectionPills,
 } from "./profile-summary";
 import { PROFILE_SCRIPT, renderProfilePanel } from "./profile-panel";
-import { PANELS_C_CSS, PANELS_C_SCRIPT, renderPhotoPanel } from "./photo-panel";
+import {
+  PANELS_C_CSS,
+  PANELS_C_SCRIPT,
+  renderPhotoDialog,
+} from "./photo-panel";
 import { renderEmailPanel } from "./email-panel";
 import { renderPasswordPanel } from "./password-panel";
-import { PANELS_D_CSS, PANELS_D_SCRIPT, renderPrivacyPanel } from "./privacy-panel";
+import {
+  PANELS_D_CSS,
+  PANELS_D_SCRIPT,
+  renderPrivacyPanel,
+} from "./privacy-panel";
 import { renderDeletePanel } from "./delete-panel";
 
 /** The six valid `?section=` values; anything else falls back to `profile`. */
@@ -55,7 +67,8 @@ export const PROFILE_PAGE_EXTRA_SCRIPT = `${PROFILE_SCRIPT}\n${PANELS_C_SCRIPT}\
  * profile-page.test.ts so any drift in the three panel scripts fails the suite
  * (same convention as DASHBOARD_SCRIPT_HASH / PROFILE_SCRIPT_HASH).
  */
-export const PROFILE_PAGE_EXTRA_HASH = "g0xQjLCJ5blIJla1N7NijODn+yStRqDaVYGhWgrKxNE=";
+export const PROFILE_PAGE_EXTRA_HASH =
+  "2/f0Xo+ZGNl0TPijTpV2JbTvU4vrpYnl/By3n3VuuYA=";
 
 export interface ProfilePageCspOptions {
   /** Reserved for future per-section trimming; unused today (always all three). */
@@ -63,7 +76,9 @@ export interface ProfilePageCspOptions {
 }
 
 /** All inline-script hashes the /wall/profile CSP must allow. */
-export function profilePageScriptHashes(_opts?: ProfilePageCspOptions): string[] {
+export function profilePageScriptHashes(
+  _opts?: ProfilePageCspOptions,
+): string[] {
   return [DASHBOARD_SCRIPT_HASH, PROFILE_PAGE_EXTRA_HASH];
 }
 
@@ -109,7 +124,8 @@ function panelFor(
   const error = opts.error ?? null;
   switch (section) {
     case "photo":
-      return wrapPanelCard(renderPhotoPanel(snapshot, { error }));
+      // The Photo panel lives in the centred dialog rendered under the summary.
+      return "";
     case "email":
       return wrapPanelCard(
         renderEmailPanel(snapshot, {
@@ -152,6 +168,10 @@ export function renderDashboardProfilePage(
     renderProfileHeading({ dirty: false }),
     opts.notice ? noticeBanner(opts.notice) : "",
     renderProfileSummary(snapshot),
+    renderPhotoDialog(snapshot, {
+      open: section === "photo",
+      error: section === "photo" ? (opts.error ?? null) : null,
+    }),
     renderSectionPills(section),
     panelFor(section, snapshot, opts),
   ]

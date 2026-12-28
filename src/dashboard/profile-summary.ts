@@ -56,7 +56,6 @@ export const PF_ICONS = {
 
 const SECTIONS: { id: DashboardSection; label: string; icon: string }[] = [
   { id: "profile", label: "Profile", icon: USER_PATH },
-  { id: "photo", label: "Photo", icon: CAMERA_PATH },
   { id: "email", label: "Email", icon: MAIL_PATH },
   { id: "password", label: "Password", icon: LOCK_PATH },
   { id: "privacy", label: "Privacy", icon: SHIELD_PATH },
@@ -122,7 +121,6 @@ export const PROFILE_CSS = `
 .pf-summary-name { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--ink); overflow-wrap: anywhere; }
 .pf-summary-meta { margin: 4px 0 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .pf-summary-meta .pf-meta-dot { margin: 0 8px; color: #d1d1d6; }
-.pf-summary-about { margin: 10px 0 0; max-width: 28rem; font-size: 15px; line-height: 1.625; color: var(--muted); overflow-wrap: anywhere; }
 .pf-ring-block { display: flex; align-items: center; gap: 12px; }
 .pf-ring { position: relative; width: 76px; height: 76px; flex: none; }
 .pf-ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -216,8 +214,8 @@ export function renderProfileHeading(opts: { dirty?: boolean } = {}): string {
 }
 
 // ---------------------------------------------------------------------------
-// Summary card (avatar 96px + camera -> ?section=photo, name 26px,
-// @handle · Member/Owner, about, completeness ring 76px)
+// Summary card (avatar 96px + camera -> ?section=photo dialog, name 26px,
+// @handle · Member/Owner, completeness ring 76px — no biography/tagline line)
 // ---------------------------------------------------------------------------
 
 function avatarFace(p: ProfileSnapshot, sizePx: number, fontPx: number): string {
@@ -235,22 +233,16 @@ export function renderProfileSummary(p: ProfileSnapshot): string {
   const offset = ringC - (ringC * pct) / 100;
   const roleLabel = p.role === "OWNER" ? "Owner" : "Member";
   const name = p.displayName.trim() || "Your profile";
-  const about = (p.biography ?? "").trim();
 
   return `<section class="pf-card pf-summary">
       <div class="pf-summary-row">
         <div class="pf-summary-avatar">
           ${avatarFace(p, 96, 36)}
-          <a class="pf-avatar-camera" href="?section=photo" aria-label="Change photo" title="Change photo">${pfIcon(CAMERA_PATH, 16)}</a>
+          <a class="pf-avatar-camera" href="?section=photo" aria-label="Change photo" title="Change photo" data-pf-photo-trigger>${pfIcon(CAMERA_PATH, 16)}</a>
         </div>
         <div class="pf-summary-id">
           <p class="pf-summary-name">${escapeHtml(name)}</p>
           <p class="pf-summary-meta">@${escapeHtml(p.username ?? "username")}<span class="pf-meta-dot" aria-hidden="true">·</span>${roleLabel}</p>
-          ${
-            about
-              ? `<p class="pf-summary-about">${escapeHtml(about)}</p>`
-              : ""
-          }
         </div>
         <div class="pf-ring-block">
           <div class="pf-ring" data-pf-ring data-pf-has-email="${p.email.trim().length > 0 ? "true" : "false"}">

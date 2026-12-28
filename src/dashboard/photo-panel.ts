@@ -46,18 +46,30 @@ export const PANELS_C_CSS = `
 .pc-btn--primary:hover { background: var(--wine-deep, #5c0a1d); }
 .pc-btn--primary:active { transform: scale(0.98); }
 .pc-btn--primary:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
-.pc-btn--secondary { background: #ffffff; color: var(--ink, #1d1d1f); box-shadow: inset 0 0 0 1px var(--line, #e4e4e9); }
-.pc-btn--secondary:hover { box-shadow: inset 0 0 0 1px #c7c7cc; }
+.pc-btn--secondary { border: 1px solid #c7c7cc; background: #ffffff; color: var(--ink, #1d1d1f); }
+.pc-btn--secondary:hover { border-color: #aeaeb2; background: var(--field, #f5f5f7); }
 .pc-btn--secondary:active { transform: scale(0.98); }
 .pc-photo-row { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; margin-top: 28px; }
+.pc-avatar-wrap { position: relative; flex: none; width: 128px; height: 128px; }
 .pc-avatar { position: relative; flex: none; width: 128px; height: 128px; border-radius: 50%; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 3rem; font-weight: 600; line-height: 1; }
 .pc-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pc-avatar img[hidden], .pc-avatar-initials[hidden] { display: none; }
-.pc-photo-side { display: grid; gap: 10px; min-width: min(100%, 320px); }
-.pc-file { max-width: 100%; font-size: 0.8125rem; color: var(--muted, #6e6e73); }
-.pc-file::file-selector-button { margin-right: 12px; border: 0; border-radius: 999px; background: var(--field, #f5f5f7); color: var(--ink, #1d1d1f); padding: 8px 16px; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease; }
-.pc-file::file-selector-button:hover { background: var(--line, #e4e4e9); }
-.pc-btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.pc-edit-btn { position: absolute; left: 6px; bottom: 4px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c7c7cc; border-radius: 10px; background: #ffffff; color: var(--ink, #1d1d1f); padding: 6px 12px; font: inherit; font-size: 0.8125rem; font-weight: 600; line-height: 1; cursor: pointer; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16); transition: background-color 0.15s ease, border-color 0.15s ease; }
+.pc-edit-btn:hover { background: var(--field, #f5f5f7); border-color: #aeaeb2; }
+.pc-edit-btn:focus-visible { outline: 2px solid var(--wine, #7f1028); outline-offset: 2px; }
+.pc-edit-btn svg { flex: none; }
+.pc-edit-menu { position: absolute; top: calc(100% + 10px); left: 0; z-index: 30; display: grid; gap: 2px; min-width: 224px; max-width: min(280px, calc(100vw - 88px)); padding: 6px; border-radius: 14px; background: var(--surface, #ffffff); box-shadow: 0 0 0 1px var(--line, #e4e4e9), 0 16px 40px -10px rgba(0, 0, 0, 0.3); }
+.pc-edit-menu[hidden] { display: none; }
+.pc-edit-item { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: transparent; padding: 10px; font: inherit; text-align: left; color: var(--ink, #1d1d1f); cursor: pointer; transition: background-color 0.15s ease; }
+.pc-edit-item:hover:not(:disabled) { background: var(--field, #f5f5f7); }
+.pc-edit-item:focus-visible { outline: 2px solid var(--wine, #7f1028); outline-offset: 2px; }
+.pc-edit-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.pc-edit-item > svg { flex: none; color: var(--muted, #6e6e73); }
+.pc-edit-item-text { display: grid; gap: 1px; min-width: 0; }
+.pc-edit-item-label { font-size: 0.8125rem; font-weight: 600; line-height: 1.35; }
+.pc-edit-item-sub { font-size: 0.6875rem; line-height: 1.35; color: var(--muted, #6e6e73); }
+.pc-photo-side { display: grid; gap: 10px; justify-items: start; min-width: min(100%, 320px); }
+.pc-btn--sm { min-height: 36px; padding: 8px 16px; font-size: 0.8125rem; }
 .pc-theme-form { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line, #e4e4e9); }
 .pc-theme-title { display: block; margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--ink, #1d1d1f); }
 .pc-theme-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
@@ -103,45 +115,122 @@ export const PANELS_C_CSS = `
 .pc-match[hidden] { display: none; }
 .pc-check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 0.9375rem; color: var(--ink, #1d1d1f); cursor: pointer; }
 .pc-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--wine, #7f1028); cursor: pointer; }
+.pf-photo-modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.4); }
+.pf-photo-modal[hidden] { display: none; }
+.pf-photo-dialog { position: relative; box-sizing: border-box; width: 100%; max-width: 560px; max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 24px; background: var(--surface, #ffffff); padding: 28px; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.35); }
+@media (min-width: 640px) {
+  .pf-photo-dialog { padding: 32px; }
+}
+.pf-photo-dialog .pc-h2 { padding-right: 44px; }
+.pf-photo-close { position: absolute; top: 16px; right: 16px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: transparent; color: var(--muted, #6e6e73); text-decoration: none; transition: background-color 0.15s ease, color 0.15s ease; }
+.pf-photo-close:hover { background: var(--field, #f5f5f7); color: var(--ink, #1d1d1f); }
+.pf-photo-close:focus-visible { outline: 2px solid var(--wine, #7f1028); outline-offset: 2px; }
 `;
 
 export const PANELS_C_SCRIPT = `(function () {
-  /* 1. Photo: private in-browser <=512px WebP re-encode (PNG fallback on
-     WebKit) — strips EXIF, matches the platform's webp/png magic-byte gate —
-     plus a live preview before Save photo. */
+  /* 1. Photo: the Edit button on the avatar opens a menu with the saved
+     R2 avatar or a local file picker. Choosing a JPEG/PNG/WebP file in the
+     OS dialog is converted in-browser to a <=512px image (private, strips
+     EXIF) and submitted immediately to /wall/profile/avatar. */
   var fileInput = document.getElementById("pc-avatar-file");
   var preview = document.querySelector("[data-pc-avatar-img]");
   var initials = document.querySelector("[data-pc-avatar-initials]");
   var avatarError = document.querySelector("[data-pc-avatar-error]");
-  var avatarStatus = document.querySelector("[data-pc-avatar-status]");
   var photoForm = document.querySelector("[data-pc-photo-form]");
-  var saveBtn = document.querySelector("[data-pc-photo-save]");
+  var avatarBox = document.querySelector("[data-pc-avatar-saved]");
+  var editToggle = document.querySelector("[data-pc-edit-toggle]");
+  var editMenu = document.querySelector("[data-pc-edit-menu]");
+  var useSaved = document.querySelector("[data-pc-use-saved]");
+  var chooseFile = document.querySelector("[data-pc-choose-file]");
   var showError = function (message) {
     if (!avatarError) return;
     avatarError.textContent = message;
     avatarError.removeAttribute("hidden");
   };
-  var syncSave = function () {
-    if (saveBtn && fileInput) saveBtn.disabled = !(fileInput.files && fileInput.files.length > 0);
+  var closeEditMenu = function () {
+    if (editMenu) editMenu.setAttribute("hidden", "");
+    if (editToggle) editToggle.setAttribute("aria-expanded", "false");
   };
-  if (fileInput) {
-    if (saveBtn) {
-      fileInput.addEventListener("change", syncSave);
-      syncSave();
+  if (editToggle && editMenu) {
+    editToggle.addEventListener("click", function (event) {
+      if (event) event.stopPropagation();
+      if (!editMenu.hasAttribute("hidden")) {
+        closeEditMenu();
+      } else {
+        editMenu.removeAttribute("hidden");
+        editToggle.setAttribute("aria-expanded", "true");
+        if (useSaved && !useSaved.disabled) useSaved.focus();
+        else if (chooseFile) chooseFile.focus();
+      }
+    });
+    document.addEventListener("click", function (event) {
+      if (editMenu.hasAttribute("hidden")) return;
+      if (editMenu.contains(event.target) || editToggle.contains(event.target)) return;
+      closeEditMenu();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !editMenu.hasAttribute("hidden")) closeEditMenu();
+    });
+    if (useSaved) {
+      useSaved.addEventListener("click", function () {
+        var src = avatarBox ? avatarBox.getAttribute("data-pc-avatar-saved") : "";
+        if (!src) return;
+        if (avatarError) avatarError.setAttribute("hidden", "");
+        if (fileInput) fileInput.value = "";
+        if (preview) {
+          preview.src = src;
+          preview.hidden = false;
+        }
+        if (initials) initials.hidden = true;
+        closeEditMenu();
+      });
     }
+    if (chooseFile && fileInput) {
+      chooseFile.addEventListener("click", function () {
+        closeEditMenu();
+        fileInput.click();
+      });
+    }
+  }
+  var photoModal = document.querySelector("[data-pf-photo-modal]");
+  var photoTriggers = document.querySelectorAll("[data-pf-photo-trigger]");
+  var photoClose = document.querySelector("[data-pf-photo-close]");
+  if (photoModal) {
+    var openPhoto = function (event) {
+      if (event) event.preventDefault();
+      photoModal.removeAttribute("hidden");
+      if (photoClose && photoClose.focus) photoClose.focus();
+    };
+    var closePhoto = function (event) {
+      if (event) event.preventDefault();
+      closeEditMenu();
+      photoModal.setAttribute("hidden", "");
+    };
+    Array.prototype.forEach.call(photoTriggers, function (trigger) {
+      trigger.addEventListener("click", openPhoto);
+    });
+    if (photoClose) photoClose.addEventListener("click", closePhoto);
+    photoModal.addEventListener("click", function (event) {
+      if (event.target === photoModal) closePhoto(event);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape" || photoModal.hasAttribute("hidden")) return;
+      if (editMenu && !editMenu.hasAttribute("hidden")) return;
+      closePhoto(event);
+    });
+  }
+  if (fileInput) {
     fileInput.addEventListener("change", function () {
       var file = fileInput.files && fileInput.files[0];
       if (!file) return;
       if (avatarError) avatarError.setAttribute("hidden", "");
       if (!/^image\\/(jpeg|png|webp)$/.test(file.type)) {
         fileInput.value = "";
-        syncSave();
         showError("Please choose a JPEG, PNG or WebP photo.");
         return;
       }
       if (file.size > 8 * 1024 * 1024) {
         fileInput.value = "";
-        syncSave();
         showError("That photo is too large. Please choose one under 8 MB.");
         return;
       }
@@ -155,7 +244,6 @@ export const PANELS_C_SCRIPT = `(function () {
         var realType = isWebp ? "image/webp" : (blob.type || "image/png");
         transfer.items.add(new File([blob], isWebp ? "avatar.webp" : "avatar.png", { type: realType }));
         fileInput.files = transfer.files;
-        syncSave();
         var reader = new FileReader();
         reader.onload = function () {
           if (preview) {
@@ -163,11 +251,12 @@ export const PANELS_C_SCRIPT = `(function () {
             preview.hidden = false;
           }
           if (initials) initials.hidden = true;
+          if (photoForm) photoForm.submit();
+        };
+        reader.onerror = function () {
+          showError("That photo could not be converted. Please try another.");
         };
         reader.readAsDataURL(blob);
-        if (avatarStatus) {
-          avatarStatus.textContent = "Ready — converted privately to a " + blob.size + " byte image (nothing uploaded yet — press Save photo).";
-        }
       };
       createImageBitmap(file).then(function (bitmap) {
         var scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
@@ -185,18 +274,6 @@ export const PANELS_C_SCRIPT = `(function () {
         showError("That photo could not be read. Please try another.");
       });
     });
-    if (photoForm) {
-      photoForm.addEventListener("submit", function (event) {
-        if (!("submitter" in event)) return;
-        var submitter = event.submitter;
-        // Remove photo posts to a different action — never block it.
-        if (submitter && submitter.getAttribute && submitter.getAttribute("formaction")) return;
-        if (!(fileInput.files && fileInput.files.length > 0)) {
-          event.preventDefault();
-          showError("Choose a photo first, then press Save photo.");
-        }
-      });
-    }
   }
 
   /* 2. Research notifications: the switch submits its form immediately; the
@@ -214,21 +291,21 @@ export const PANELS_C_SCRIPT = `(function () {
     }
   }
 
-  /* 3. Password: one eye toggle for all three fields, the mockup's 5-bar
-     strength meter, and the "Both entries match" confirmation. */
-  var pwFields = document.querySelectorAll("[data-pc-pw]");
-  var eyeBtn = document.querySelector("[data-pc-eye]");
-  if (eyeBtn) {
-    var shown = false;
+  /* 3. Password: each field's eye shows or hides just that field, the
+     mockup's 5-bar strength meter, and the "Both entries match"
+     confirmation. */
+  var eyeBtns = document.querySelectorAll("[data-pc-eye]");
+  Array.prototype.forEach.call(eyeBtns, function (eyeBtn) {
+    var targetId = eyeBtn.getAttribute("aria-controls");
+    var target = targetId ? document.getElementById(targetId) : null;
+    if (!target) return;
     eyeBtn.addEventListener("click", function () {
-      shown = !shown;
-      Array.prototype.forEach.call(pwFields, function (input) {
-        input.type = shown ? "text" : "password";
-      });
-      eyeBtn.setAttribute("data-shown", shown ? "true" : "false");
-      eyeBtn.setAttribute("aria-label", shown ? "Hide password" : "Show password");
+      var reveal = target.type === "password";
+      target.type = reveal ? "text" : "password";
+      eyeBtn.setAttribute("data-shown", reveal ? "true" : "false");
+      eyeBtn.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
     });
-  }
+  });
   var meter = document.querySelector("[data-pc-meter]");
   var nextInput = document.getElementById("pc-pw-next");
   var confirmInput = document.getElementById("pc-pw-confirm");
@@ -266,7 +343,8 @@ export const PANELS_C_SCRIPT = `(function () {
 `;
 
 /** Base64 SHA-256 of PANELS_C_SCRIPT — recomputed by panels-c.test.ts. */
-export const PANELS_C_SCRIPT_HASH = "XYhcuPqLOu2nugQvkhLVcIAGE/GLpnhLOrDm4ddGiGY=";
+export const PANELS_C_SCRIPT_HASH =
+  "SmR4X3fNwPHjO/5I1S7JvQ9T0ru4iVKg0SQR+a+eOBk=";
 
 // ---------------------------------------------------------------------------
 // Small helpers (Lucide-style stroke SVG, consistent with profile-pages.ts)
@@ -288,26 +366,56 @@ function errorBanner(error: string | null): string {
 }
 
 const THEME_ORDER: AvatarTheme[] = ["wine", "forest", "bronze", "plum"];
+const X_PATH = '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>';
+const PENCIL_PATH =
+  '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>';
+const IMAGE_PATH =
+  '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>';
+const UPLOAD_PATH =
+  '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>';
 
 // ---------------------------------------------------------------------------
 // renderPhotoPanel — avatar 128px + upload + Remove + 4-colour theme pills
 // ---------------------------------------------------------------------------
 
-export function renderPhotoPanel(p: ProfileSnapshot, opts?: { error?: string | null }): string {
+export function renderPhotoPanel(
+  p: ProfileSnapshot,
+  opts?: { error?: string | null },
+): string {
   const error = opts?.error ?? null;
   const theme = AVATAR_THEMES[p.avatarTheme];
   const initials = escapeHtml(initialsOf(p.displayName));
   const hasPhoto = p.avatarUrl !== null;
+  const savedSrc = p.avatarUrl ?? "";
 
   const image = hasPhoto
     ? `<img src="${escapeAttr(p.avatarUrl ?? "")}" alt="Your profile photo" width="128" height="128" data-pc-avatar-img>`
     : `<img alt="" width="128" height="128" data-pc-avatar-img hidden>`;
 
-  const avatar = `<div class="pc-avatar" style="background:${escapeAttr(theme.bg)};color:${escapeAttr(
-    theme.fg,
-  )};box-shadow:0 0 0 2px var(--surface, #ffffff), 0 0 0 4px ${escapeAttr(theme.ring)}">
-      ${image}
-      <span class="pc-avatar-initials" data-pc-avatar-initials${hasPhoto ? " hidden" : ""}>${initials}</span>
+  const avatar = `<div class="pc-avatar-wrap">
+      <div class="pc-avatar" data-pc-avatar-saved="${escapeAttr(savedSrc)}" style="background:${escapeAttr(theme.bg)};color:${escapeAttr(
+        theme.fg,
+      )};box-shadow:0 0 0 2px var(--surface, #ffffff), 0 0 0 4px ${escapeAttr(theme.ring)}">
+        ${image}
+        <span class="pc-avatar-initials" data-pc-avatar-initials${hasPhoto ? " hidden" : ""}>${initials}</span>
+      </div>
+      <button class="pc-edit-btn" type="button" data-pc-edit-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="pc-edit-menu">${svg(PENCIL_PATH, 14)}Edit</button>
+      <div class="pc-edit-menu" id="pc-edit-menu" role="menu" aria-label="Change profile photo" data-pc-edit-menu hidden>
+        <button class="pc-edit-item" type="button" role="menuitem" data-pc-use-saved${hasPhoto ? "" : " disabled"} aria-disabled="${hasPhoto ? "false" : "true"}">
+          ${svg(IMAGE_PATH, 16)}
+          <span class="pc-edit-item-text">
+            <span class="pc-edit-item-label">Use saved avatar</span>
+            <span class="pc-edit-item-sub">${hasPhoto ? "Stored in R2" : "No saved avatar yet"}</span>
+          </span>
+        </button>
+        <button class="pc-edit-item" type="button" role="menuitem" data-pc-choose-file>
+          ${svg(UPLOAD_PATH, 16)}
+          <span class="pc-edit-item-text">
+            <span class="pc-edit-item-label">Choose from computer</span>
+            <span class="pc-edit-item-sub">JPEG, PNG or WebP up to 8 MB</span>
+          </span>
+        </button>
+      </div>
     </div>`;
 
   const pills = THEME_ORDER.map((id) => {
@@ -321,25 +429,19 @@ export function renderPhotoPanel(p: ProfileSnapshot, opts?: { error?: string | n
   }).join("\n          ");
 
   return `<div>
-      <h2 class="pc-h2">Photo</h2>
-      <p class="pc-lede">Add a photo of you — or pick a colour for the initials shown until you do. Changes save only when you press the button.</p>
+      <h2 class="pc-h2" id="pc-photo-title">Photo</h2>
       ${errorBanner(error)}
       <form class="pc-photo-form" data-pc-photo-form method="post" action="/wall/profile/avatar" enctype="multipart/form-data">
+        <input id="pc-avatar-file" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" hidden>
         <div class="pc-photo-row">
           ${avatar}
           <div class="pc-photo-side">
-            <label class="pc-label" for="pc-avatar-file">Choose a new photo</label>
-            <input class="pc-file" id="pc-avatar-file" name="avatar" type="file" accept="image/jpeg,image/png,image/webp">
-            <p class="pc-hint" data-pc-avatar-status role="status">JPEG, PNG or WebP up to 8 MB — your browser converts it privately to a small image before anything is sent, which also removes hidden photo data (location).</p>
             <p class="pc-hint pc-hint--error" data-pc-avatar-error role="alert" hidden></p>
-            <div class="pc-btn-row">
-              <button class="pc-btn pc-btn--primary" type="submit" data-pc-photo-save>Save photo</button>
-              ${
-                hasPhoto
-                  ? `<button class="pc-btn pc-btn--secondary" type="submit" formaction="/wall/profile/avatar/delete">Remove photo</button>`
-                  : ""
-              }
-            </div>
+            ${
+              hasPhoto
+                ? `<button class="pc-btn pc-btn--secondary pc-btn--sm" type="submit" formaction="/wall/profile/avatar/delete">Remove photo</button>`
+                : ""
+            }
           </div>
         </div>
       </form>
@@ -350,5 +452,22 @@ export function renderPhotoPanel(p: ProfileSnapshot, opts?: { error?: string | n
         </div>
         <p class="pc-hint" style="margin-top:12px;">Picking a colour saves it immediately. The colour shows until you save a photo.</p>
       </form>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// renderPhotoDialog — the centred popover opened by the summary camera button
+// ---------------------------------------------------------------------------
+
+export function renderPhotoDialog(
+  p: ProfileSnapshot,
+  opts?: { open?: boolean; error?: string | null },
+): string {
+  const open = opts?.open === true;
+  return `<div class="pf-photo-modal" data-pf-photo-modal${open ? "" : " hidden"}>
+      <div class="pf-photo-dialog" role="dialog" aria-modal="true" aria-labelledby="pc-photo-title">
+        <a class="pf-photo-close" href="?section=profile" aria-label="Close" title="Close" data-pf-photo-close>${svg(X_PATH, 18)}</a>
+        ${renderPhotoPanel(p, { error: opts?.error ?? null })}
+      </div>
     </div>`;
 }

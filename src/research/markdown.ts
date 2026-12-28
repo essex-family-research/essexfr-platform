@@ -55,6 +55,12 @@ export interface ArticleTerm {
 export interface MarkdownOptions {
   /** Blog article bodies: image + caption pairs become <figure> components. */
   figures?: boolean;
+  /**
+   * Choose a wide, centred figure when the prose following an image is too
+   * short to make a useful wrapped column. Blog articles opt in; the Wall and
+   * existing plain figure callers retain their fixed alternating layout.
+   */
+  adaptiveFigureLayout?: boolean;
   /** Curated first-occurrence term popovers for this article. */
   terms?: readonly ArticleTerm[];
   /** Bare http(s) URLs become links; `[n]` renders as a burgundy <sup>. */
@@ -239,7 +245,7 @@ function mappedImageSrc(src: string, state: RenderState): string {
   return mapped ?? src;
 }
 
-function figureHtml(figure: ParsedFigure, side: "left" | "right", state: RenderState): string {
+function figureHtml(figure: ParsedFigure, layout: "left" | "right" | "wide", state: RenderState): string {
   state.popoverSeq += 1;
   const popId = `fig-pop-${state.popoverSeq}`;
   const description = figure.description
@@ -249,7 +255,7 @@ function figureHtml(figure: ParsedFigure, side: "left" | "right", state: RenderS
   // (no zero-height collapse / layout jump on mobile).
   const dims = state.options.figureDimensions?.[mediaIdOf(figure.src)];
   const dimAttrs = dims ? ` width="${dims.width}" height="${dims.height}"` : "";
-  return `<figure class="fig fig--${side}">
+  return `<figure class="fig fig--${layout}">
 <button type="button" class="fig-btn" aria-expanded="false" aria-controls="${popId}" aria-haspopup="dialog"><img src="${escapeHtml(
     mappedImageSrc(figure.src, state),
   )}" alt="${escapeHtml(figure.alt)}"${dimAttrs} loading="lazy" referrerpolicy="no-referrer"><span class="fig-title" aria-hidden="true">${escapeHtml(
@@ -263,6 +269,38 @@ function figureHtml(figure: ParsedFigure, side: "left" | "right", state: RenderS
   )}" rel="noopener noreferrer">${escapeHtml(`${figure.author}, ${figure.licence}, via Wikimedia Commons`)}</a></span>
 </span>
 </figure>`;
+}
+
+/**
+ * A float needs enough following prose to make a second reading column. If
+ * the next content is a heading, another figure, or a short paragraph, show
+ * the image as a generous full-width editorial figure instead. This avoids
+ * the stranded, empty column visible when every image is forced to float.
+ */
+function figureLayoutAfter(lines: readonly string[], start: number): "float" | "wide" {
+  let i = start;
+  const prose: string[] = [];
+  // Count adjacent paragraphs, not just the first one: text naturally wraps
+  // around a float across paragraph breaks.
+  while (i < lines.length) {
+    if (lines[i].trim() === "") {
+      i += 1;
+      continue;
+    }
+    if (
+      /^(#{1,6})\s+/.test(lines[i]) ||
+      IMAGE_LINE_RE.test(lines[i].trim()) ||
+      /^```/.test(lines[i].trim()) ||
+      /^>\s?/.test(lines[i]) ||
+      /^\s*[-*+]\s+/.test(lines[i]) ||
+      /^\s*\d+[.)]\s+/.test(lines[i])
+    ) {
+      break;
+    }
+    prose.push(lines[i].trim());
+    i += 1;
+  }
+  return prose.join(" ").split(/\s+/).filter(Boolean).length < 55 ? "wide" : "float";
 }
 
 function termHtml(term: ArticleTerm, matched: string, state: RenderState): string {
@@ -634,7 +672,8 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
         i = j + 1;
         const side = state.figureEmitted % 2 === 0 ? "left" : "right";
         state.figureEmitted += 1;
-        out.push(figureHtml(state.figures[figureIndex], side, state));
+        const layout = options.adaptiveFigureLayout === true && figureLayoutAfter(lines, i) === "wide" ? "wide" : side;
+        out.push(figureHtml(state.figures[figureIndex], layout, state));
         continue;
       }
     }

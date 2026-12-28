@@ -35,6 +35,12 @@ export interface DashboardContentOptions {
   extraScript?: string;
   /** Extra head markup after <style> (e.g. the blog article's <script>). */
   headExtra?: string;
+  /**
+   * Signed-in /community only: drop the brand logo from the sidebar row, the
+   * mobile top bar and the drawer, and pull the nav up onto that line (see
+   * DashboardPageOptions.hideBrandLogo). Omitted → mockup's 44px logo.
+   */
+  hideBrandLogo?: boolean;
 }
 
 /**
@@ -58,6 +64,7 @@ export function renderDashboardContent(opts: DashboardContentOptions): string {
     extraCss: `a { text-decoration: underline; }\n\n${designCss()}\n\n${SHELL_CSS}\n\n${opts.contentCss}`,
     extraScript: opts.extraScript,
     headExtra: opts.headExtra,
+    hideBrandLogo: opts.hideBrandLogo,
     wide: true,
   };
   return renderDashboardPage(pageOpts);

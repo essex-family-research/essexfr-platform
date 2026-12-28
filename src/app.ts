@@ -1959,7 +1959,7 @@ async function handleBlogArticle(
   }
   const related: RelatedArticle[] = (list?.articles ?? [])
     .filter((a) => a.slug !== slug)
-    .map((a) => ({ slug: a.slug, title: a.title, coverMediaId: covers.get(a.slug) ?? null }));
+    .map((a) => ({ slug: a.slug, title: a.title, excerpt: a.excerpt, coverMediaId: covers.get(a.slug) ?? null }));
   // Signed-in reader → dashboard shell wrapping the SAME article (SEO/JSON-LD
   // unchanged); guest keeps the public shell. Session probe only when a cookie
   // was sent (zero calls for anonymous readers/crawlers).

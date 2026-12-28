@@ -11,7 +11,11 @@ import { escapeHtml } from "../design/components";
 
 // The shared styles/script/hash for the C panels live in photo-panel.ts; they
 // are re-exported here so the integrator can import from any C module.
-export { PANELS_C_CSS, PANELS_C_SCRIPT, PANELS_C_SCRIPT_HASH } from "./photo-panel";
+export {
+  PANELS_C_CSS,
+  PANELS_C_SCRIPT,
+  PANELS_C_SCRIPT_HASH,
+} from "./photo-panel";
 
 const EYE_SVG =
   '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -22,6 +26,10 @@ const CHECK_SVG =
 const ALERT_SVG =
   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
 
+function eyeToggle(inputId: string): string {
+  return `<button class="pc-eye" type="button" data-pc-eye data-shown="false" aria-label="Show password" aria-controls="${inputId}"><span class="pc-eye-on">${EYE_SVG}</span><span class="pc-eye-off">${EYE_OFF_SVG}</span></button>`;
+}
+
 export function renderPasswordPanel(opts?: { error?: string | null }): string {
   const error = opts?.error ?? null;
   const errorHtml = error
@@ -29,7 +37,9 @@ export function renderPasswordPanel(opts?: { error?: string | null }): string {
     : "";
 
   const bars = [0, 1, 2, 3, 4]
-    .map((i) => `<span class="pc-bar" data-pc-bar data-bar-index="${i}"></span>`)
+    .map(
+      (i) => `<span class="pc-bar" data-pc-bar data-bar-index="${i}"></span>`,
+    )
     .join("");
 
   return `<div>
@@ -39,13 +49,16 @@ export function renderPasswordPanel(opts?: { error?: string | null }): string {
       <form class="pc-form" method="post" action="/wall/profile/password">
         <div class="pc-field">
           <label class="pc-label" for="pc-pw-current">Current password</label>
-          <input class="pc-input" id="pc-pw-current" name="currentPassword" type="password" data-pc-pw autocomplete="current-password" maxlength="128" required>
+          <div class="pc-input-wrap">
+            <input class="pc-input" id="pc-pw-current" name="currentPassword" type="password" data-pc-pw autocomplete="current-password" maxlength="128" required>
+            ${eyeToggle("pc-pw-current")}
+          </div>
         </div>
         <div class="pc-field">
           <label class="pc-label" for="pc-pw-next">New password</label>
           <div class="pc-input-wrap">
             <input class="pc-input" id="pc-pw-next" name="newPassword" type="password" data-pc-pw autocomplete="new-password" minlength="12" maxlength="128" required>
-            <button class="pc-eye" type="button" data-pc-eye data-shown="false" aria-label="Show password" aria-controls="pc-pw-next pc-pw-current pc-pw-confirm"><span class="pc-eye-on">${EYE_SVG}</span><span class="pc-eye-off">${EYE_OFF_SVG}</span></button>
+            ${eyeToggle("pc-pw-next")}
           </div>
           <div class="pc-meter" data-pc-meter>
             <div class="pc-meter-bars" aria-hidden="true">${bars}</div>
@@ -54,7 +67,10 @@ export function renderPasswordPanel(opts?: { error?: string | null }): string {
         </div>
         <div class="pc-field">
           <label class="pc-label" for="pc-pw-confirm">Confirm new password</label>
-          <input class="pc-input" id="pc-pw-confirm" name="passwordConfirm" type="password" data-pc-pw autocomplete="new-password" minlength="12" maxlength="128" required>
+          <div class="pc-input-wrap">
+            <input class="pc-input" id="pc-pw-confirm" name="passwordConfirm" type="password" data-pc-pw autocomplete="new-password" minlength="12" maxlength="128" required>
+            ${eyeToggle("pc-pw-confirm")}
+          </div>
           <p class="pc-match" data-pc-match hidden>${CHECK_SVG} Both entries match</p>
         </div>
         <label class="pc-check">

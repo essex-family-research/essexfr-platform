@@ -1,4 +1,4 @@
-// BLOG_SCRIPT invariants (blog article popovers + related rotation,
+// BLOG_SCRIPT invariants (blog article popovers + related marquee,
 // brief §2/§3/§4): the shipped hash must be the base64 SHA-256 of the exact
 // script bytes, and the script must stay inside the same hygiene envelope as
 // GUEST_SCRIPT (no HTML injection sinks, no eval, no storage, no fetch, no
@@ -60,10 +60,14 @@ describe("blog script hygiene", () => {
     expect(BLOG_SCRIPT).toContain('.replace(" js ", " ")');
   });
 
-  it("wires figure popovers, term popovers and related rotation", () => {
+  it("wires figure popovers, term popovers and the related marquee", () => {
     expect(BLOG_SCRIPT).toContain('querySelectorAll(".fig")');
     expect(BLOG_SCRIPT).toContain('querySelectorAll(".tm")');
-    expect(BLOG_SCRIPT).toContain('querySelector("[data-related]")');
+    expect(BLOG_SCRIPT).toContain('querySelectorAll("[data-related]")');
+    expect(BLOG_SCRIPT).toContain('querySelector("[data-rel-track]")');
+    expect(BLOG_SCRIPT).toContain('querySelector("[data-rel-prev]")');
+    expect(BLOG_SCRIPT).toContain('querySelector("[data-rel-next]")');
+    expect(BLOG_SCRIPT).toContain('setAttribute("aria-hidden", "true")');
     expect(BLOG_SCRIPT).toContain('removeAttribute("hidden")');
     expect(BLOG_SCRIPT).toContain('setAttribute("aria-expanded", "true")');
     expect(BLOG_SCRIPT).toContain('event.key !== "Escape"');
@@ -72,21 +76,23 @@ describe("blog script hygiene", () => {
     expect(BLOG_SCRIPT).toContain("document.hidden");
   });
 
-  it("uses the agreed timers only: 300 ms leave grace (figure + term), 5 s related step", () => {
+  it("uses the agreed timers only: 300 ms leave grace (figure + term), 4 s touch settle", () => {
     // Named delay constants (no stray literal delays elsewhere).
     expect(BLOG_SCRIPT).toContain("var TERM_GRACE = 300;");
     expect(BLOG_SCRIPT).toContain("}, TERM_GRACE);");
     expect(BLOG_SCRIPT).toContain("var FIG_GRACE = 300;");
     expect(BLOG_SCRIPT).toContain("}, FIG_GRACE);");
-    expect(BLOG_SCRIPT).toContain("var STEP_MS = 5000;");
-    expect(BLOG_SCRIPT).toContain("}, STEP_MS);");
+    expect(BLOG_SCRIPT).toContain("var TOUCH_SETTLE_MS = 4000;");
+    expect(BLOG_SCRIPT).toContain("}, TOUCH_SETTLE_MS);");
     // The focusout flush runs on the next tick (0 ms).
     expect(BLOG_SCRIPT).toContain("}, 0);");
-    // The rotation interval uses the named constant (no magic numbers).
-    expect([...BLOG_SCRIPT.matchAll(/setInterval\s*\([^,]+,\s*(\d+)\s*\)/g)]).toEqual([]);
-    // Every setTimeout delay is a named grace/step constant (no magic numbers).
+    // The crawl runs on rAF with a named frame clamp — never setInterval.
+    expect(BLOG_SCRIPT).toContain("var FRAME_CLAMP_MS = 120;");
+    expect([...BLOG_SCRIPT.matchAll(/setInterval\s*\(/g)]).toEqual([]);
+    expect(BLOG_SCRIPT).toContain("requestAnimationFrame");
+    expect(BLOG_SCRIPT).toContain("cancelAnimationFrame");
+    // Every setTimeout delay is a named grace/settle constant (no magic numbers).
     expect([...BLOG_SCRIPT.matchAll(/setTimeout\s*\([^,]+,\s*(\d+)\s*\)/g)]).toEqual([]);
-    expect(BLOG_SCRIPT).toContain("clearInterval");
     expect(BLOG_SCRIPT).toContain("clearTimeout");
   });
 
@@ -114,7 +120,8 @@ describe("blog script hygiene", () => {
     expect(BLOG_SCRIPT).toContain("figLeaveTimer = null;");
   });
 
-  it("pauses the related rotation on hover, touch and hidden tab", () => {
+  it("pauses the related crawl on hover, focus, touch and hidden tab", () => {
+    expect(BLOG_SCRIPT).toContain('section.addEventListener("focusin"');
     expect(BLOG_SCRIPT).toContain('addEventListener("mouseenter", function () {');
     expect(BLOG_SCRIPT).toContain('addEventListener("mouseleave", function () {');
     expect(BLOG_SCRIPT).toContain('"touchstart"');

@@ -51,6 +51,14 @@ export interface DashboardPageOptions {
    */
   headExtra?: string;
   /**
+   * Signed-in /community (Discover) hides the brand logo everywhere in the
+   * chrome — desktop sidebar row, mobile top bar and the mobile drawer — so the
+   * nav moves up into the logo row and the FIRST nav item (Discover) sits on the
+   * same line as the collapse/close button. Every other dashboard page keeps the
+   * mockup's 44px logo. Guests never reach this renderer.
+   */
+  hideBrandLogo?: boolean;
+  /**
    * Wide content pages (Discover, My research, Write, blog article) carry their
    * own full-bleed `.page-section` + `.wrap` (1120px) layout. `wide` drops the
    * profile page's 840px centred column and the content-area padding so that
@@ -155,10 +163,10 @@ function displayNameOf(user: DashboardUser): string {
   return trimmed !== "" ? user.displayName : "Your name";
 }
 
-function handleHtml(user: DashboardUser, className: string): string {
+function handleHtml(user: DashboardUser, className: string, tag: "p" | "span" = "p"): string {
   const username = user.username;
   if (typeof username !== "string" || username.trim() === "") return "";
-  return `<p class="${className}">@${escapeHtml(username)}</p>`;
+  return `<${tag} class="${className}">@${escapeHtml(username)}</${tag}>`;
 }
 
 function accountMenuLabel(user: DashboardUser): string {
@@ -222,6 +230,7 @@ function renderSideInner(
   user: DashboardUser,
   activeNav: DashboardNav | null,
   variant: "side" | "drawer",
+  hideBrandLogo: boolean,
 ): string {
   const brandButton =
     variant === "side"
@@ -235,13 +244,16 @@ function renderSideInner(
           19,
           2,
         )}</button>`;
-  return `<div class="dash-side-inner">
+  const brandLogo = hideBrandLogo
+    ? ""
+    : `<a class="dash-logo" href="${escapeAttr(
+        COMMUNITY_HREF,
+      )}" aria-label="Essex Family Research home" title="Essex Family Research home"><img src="${escapeAttr(
+        LOGO_SRC,
+      )}" width="44" height="44" alt=""></a>`;
+  return `<div class="dash-side-inner${hideBrandLogo ? " dash-side-inner--nologo" : ""}">
 <div class="dash-brand">
-<a class="dash-logo" href="${escapeAttr(
-    COMMUNITY_HREF,
-  )}" aria-label="Essex Family Research home" title="Essex Family Research home"><img src="${escapeAttr(
-    LOGO_SRC,
-  )}" width="44" height="44" alt=""></a>
+${brandLogo}
 ${brandButton}
 </div>
 ${renderNav(activeNav)}
@@ -252,37 +264,37 @@ ${renderNav(activeNav)}
 <button type="button" class="dash-avatar-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(
     accountMenuLabel(user),
   )}">${renderAvatar(user, 40, 14)}</button>
+<button type="button" class="dash-user-meta" data-menu-toggle aria-haspopup="menu" aria-expanded="false"><span class="dash-user-name">${escapeHtml(displayNameOf(user))}</span>${handleHtml(user, "dash-user-handle", "span")}</button>
 ${renderAccountMenu("up", user)}
-</div>
-<div class="dash-user-meta">
-<p class="dash-user-name">${escapeHtml(displayNameOf(user))}</p>
-${handleHtml(user, "dash-user-handle")}
 </div>
 </div>
 </div>
 </div>`;
 }
 
-function renderDesktopSidebar(user: DashboardUser, activeNav: DashboardNav | null): string {
+function renderDesktopSidebar(user: DashboardUser, activeNav: DashboardNav | null, hideBrandLogo: boolean): string {
   return `<aside class="dash-side" data-dash-side>
-${renderSideInner(user, activeNav, "side")}
+${renderSideInner(user, activeNav, "side", hideBrandLogo)}
 </aside>`;
 }
 
 /* ---- mobile top bar (<1024px: burger + logo + avatar menu) ---- */
 
-function renderMobileBar(user: DashboardUser): string {
+function renderMobileBar(user: DashboardUser, hideBrandLogo: boolean): string {
+  const logo = hideBrandLogo
+    ? ""
+    : `<a class="dash-logo dash-logo--sm" href="${escapeAttr(
+        COMMUNITY_HREF,
+      )}" aria-label="Essex Family Research home"><img src="${escapeAttr(
+        LOGO_SRC,
+      )}" width="40" height="40" alt=""></a>`;
   return `<header class="dash-mobilebar">
 <button type="button" class="dash-iconbtn" data-drawer-open aria-expanded="false" aria-controls="dash-drawer" aria-label="Open menu">${icon(
     "menu",
     20,
     2,
   )}</button>
-<a class="dash-logo dash-logo--sm" href="${escapeAttr(
-    COMMUNITY_HREF,
-  )}" aria-label="Essex Family Research home"><img src="${escapeAttr(
-    LOGO_SRC,
-  )}" width="40" height="40" alt=""></a>
+${logo}
 <span class="dash-spacer"></span>
 <div class="dash-menu-anchor" data-menu-root>
 <button type="button" class="dash-avatar-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(
@@ -314,6 +326,7 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
   const headExtra =
     opts.headExtra !== undefined && opts.headExtra !== "" ? `\n${opts.headExtra}` : "";
   const wide = opts.wide === true;
+  const hideBrandLogo = opts.hideBrandLogo === true;
   const contentClass = wide ? "dash-content dash-content--wide" : "dash-content";
   const wrapClass = wide ? "dash-wrap dash-wrap--wide" : "dash-wrap";
 
@@ -330,15 +343,15 @@ ${DASHBOARD_CSS}${extraCss}
 <body${bodyClass}>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="dash-frame">
-${renderDesktopSidebar(opts.user, opts.activeNav)}
+${renderDesktopSidebar(opts.user, opts.activeNav, hideBrandLogo)}
 <div class="dash-main">
-${renderMobileBar(opts.user)}
+${renderMobileBar(opts.user, hideBrandLogo)}
 <main id="main" class="${contentClass}"><div class="${wrapClass}">${opts.main}</div></main>
 </div>
 </div>
 <div class="dash-overlay" data-drawer-overlay hidden></div>
 <aside class="dash-drawer" id="dash-drawer" data-drawer aria-label="Menu">
-${renderSideInner(opts.user, opts.activeNav, "drawer")}
+${renderSideInner(opts.user, opts.activeNav, "drawer", hideBrandLogo)}
 </aside>
 <script>${DASHBOARD_SCRIPT}</script>${extraScript}
 </body>
