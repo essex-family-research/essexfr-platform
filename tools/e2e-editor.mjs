@@ -588,6 +588,23 @@ async function ownerApproveAndPublish(page, engine, articleId) {
     })
     .catch(() => fail(`${engine}: OWNER review strip stayed visible after publish`));
   await saveShot(page, engine, "editor-owner-published-1440");
+
+  /* D10 (fix round 3): the in-session hide above is client state — the
+     AUTHOR can hide it either way. The server truth is what a FULL reload
+     boots from: this article now has 2 revisions with revision 2 approved,
+     and hasPendingRevision must compare the NEWEST revision against
+     approved_revision_id. The old EXISTS (any revision <> approved) query
+     answered true here, so the strip reappeared on every reload of a
+     PUBLISHED article with >= 2 revisions. */
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForEditor(page);
+  await page
+    .waitForFunction(() => document.getElementById("ed-owner-actions")?.hasAttribute("hidden") === true, null, {
+      timeout: 20000,
+    })
+    .catch(() => fail(`${engine}: OWNER review strip reappeared after reloading a PUBLISHED article (D10)`));
+  await saveShot(page, engine, "editor-owner-published-after-reload-1440");
+  console.log("strip stays hidden after publish reload (D10)");
 }
 
 async function listOwnArticles(request) {
