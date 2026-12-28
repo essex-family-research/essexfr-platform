@@ -99,6 +99,13 @@ input, textarea, select { font: inherit; color: inherit; }
   display: flex;
   min-height: 100vh;
   min-height: 100dvh;
+  /* ROOT CAUSE of the gray strip below the sidebar: the sidebar column is
+     viewport-tall + sticky, so on any page taller than the viewport the frame
+     showed through beneath it as the body grey. Painting the frame the
+     sidebar's own white keeps that strip the sidebar surface — no gray gap
+     below the sidebar on any page height, scroll position or full-page capture.
+     .dash-main re-paints the paper grey so the content column looks identical. */
+  background: var(--surface);
 }
 
 .dash-main {
@@ -106,6 +113,7 @@ input, textarea, select { font: inherit; color: inherit; }
   min-width: 0;
   display: flex;
   flex-direction: column;
+  background: var(--paper);
 }
 
 .dash-content {
@@ -152,6 +160,15 @@ input, textarea, select { font: inherit; color: inherit; }
     align-self: flex-start;
     width: 260px;
     flex: 0 0 260px;
+    /* ROOT CAUSE of the gray gap below the sidebar: this box was a lone
+       calc(100dvh - safe-top), so any environment where dvh is unsupported
+       treats the whole declaration as invalid, drops the height to auto and
+       collapses the sidebar to its content — avatar unpinned, gray showing
+       below. The 100vh pass first guarantees a viewport-tall sidebar
+       everywhere; 100dvh refines it to the dynamic viewport where available.
+       The column is viewport-tall + sticky (top-anchored, avatar at its foot),
+       which is exactly the box the contract measures against innerHeight. */
+    height: calc(100vh - var(--safe-top));
     height: calc(100dvh - var(--safe-top));
     transition: width 0.3s ease, flex-basis 0.3s ease;
   }
