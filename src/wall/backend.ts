@@ -4,6 +4,7 @@
 // value) and forwards only the headers the backend needs.
 
 import type { Env } from "../env";
+import { isAvatarTheme, type AvatarTheme } from "../dashboard/types";
 
 export function backendConfigured(env: Env | undefined): boolean {
   return Boolean(
@@ -81,6 +82,9 @@ export interface WallOwnerSummary {
   role: "OWNER";
   biography: string | null;
   hasAvatar: boolean;
+  /** Dashboard shell fields (studio 0021): handle + initials theme. */
+  username: string | null;
+  avatarTheme: AvatarTheme;
 }
 
 export type SessionCheck =
@@ -96,9 +100,22 @@ export async function checkSession(env: Env, request: Request): Promise<SessionC
     if (response.status === 401) return { kind: "anonymous" };
     if (response.status === 403) return { kind: "forbidden" };
     if (response.status !== 200) return { kind: "unavailable" };
-    const data = (await response.json()) as { owner?: WallOwnerSummary };
+    const data = (await response.json()) as {
+      owner?: Partial<WallOwnerSummary> & { avatarTheme?: unknown; username?: unknown };
+    };
     if (!data.owner?.authorId || data.owner.role !== "OWNER") return { kind: "unavailable" };
-    return { kind: "ok", owner: data.owner };
+    return {
+      kind: "ok",
+      owner: {
+        authorId: data.owner.authorId,
+        displayName: data.owner.displayName ?? "",
+        role: "OWNER",
+        biography: typeof data.owner.biography === "string" ? data.owner.biography : null,
+        hasAvatar: data.owner.hasAvatar === true,
+        username: typeof data.owner.username === "string" ? data.owner.username : null,
+        avatarTheme: isAvatarTheme(data.owner.avatarTheme) ? data.owner.avatarTheme : "wine",
+      },
+    };
   } catch {
     return { kind: "unavailable" };
   }
@@ -330,15 +347,26 @@ export async function verifySignup(
 }
 
 export type SessionAccess =
-  | { kind: "ok"; role: "OWNER" | "MEMBER"; displayName: string }
+  | {
+      kind: "ok";
+      role: "OWNER" | "MEMBER";
+      displayName: string;
+      /** Dashboard shell fields (studio 0021): handle + photo + theme. */
+      authorId: string;
+      username: string | null;
+      hasAvatar: boolean;
+      avatarTheme: AvatarTheme;
+    }
   | { kind: "anonymous" }
   | { kind: "forbidden" }
   | { kind: "unavailable" };
 
 /**
- * Role-aware session probe (`GET /api/wall/session`). Used only to pick a
- * truthful landing: OWNER → /wall, MEMBER → /wall/member. Owner data is never
- * returned here.
+ * Role-aware session probe (`GET /api/wall/session`). Used to pick a
+ * truthful landing (OWNER → /wall, MEMBER → /wall/member) AND — since studio
+ * 0021 — as the ONE session call that also yields the dashboard shell's user
+ * fields (username/avatarUrl/avatarTheme), so signed-in pages make no extra
+ * backend round-trip. Owner-only data is never returned here.
  */
 export async function fetchSession(env: Env, request: Request): Promise<SessionAccess> {
   if (!backendConfigured(env)) return { kind: "unavailable" };
@@ -347,12 +375,27 @@ export async function fetchSession(env: Env, request: Request): Promise<SessionA
     if (response.status === 401) return { kind: "anonymous" };
     if (response.status === 403) return { kind: "forbidden" };
     if (response.status !== 200) return { kind: "unavailable" };
-    const data = (await response.json()) as { role?: unknown; displayName?: unknown };
+    const data = (await response.json()) as {
+      role?: unknown;
+      displayName?: unknown;
+      authorId?: unknown;
+      username?: unknown;
+      hasAvatar?: unknown;
+      avatarTheme?: unknown;
+    };
     if ((data.role !== "OWNER" && data.role !== "MEMBER") || typeof data.displayName !== "string") {
       return { kind: "unavailable" };
     }
     if (data.displayName.trim() === "") return { kind: "unavailable" };
-    return { kind: "ok", role: data.role, displayName: data.displayName };
+    return {
+      kind: "ok",
+      role: data.role,
+      displayName: data.displayName,
+      authorId: typeof data.authorId === "string" ? data.authorId : "",
+      username: typeof data.username === "string" ? data.username : null,
+      hasAvatar: data.hasAvatar === true,
+      avatarTheme: isAvatarTheme(data.avatarTheme) ? data.avatarTheme : "wine",
+    };
   } catch {
     return { kind: "unavailable" };
   }
@@ -539,6 +582,14 @@ export interface ProfileData {
   role: "OWNER" | "MEMBER";
   deletionRequestedAt: string | null;
   deletionDueAt: string | null;
+  /**
+   * Dashboard onboarding fields (studio migration 0021). Optional so fixtures
+   * built before 0021 keep type-checking; fetchProfile ALWAYS fills both with
+   * the contract defaults (wine / false) when the studio omits or mangles
+   * them, so consumers only ever see the keys on a fetched snapshot.
+   */
+  avatarTheme?: AvatarTheme;
+  researchNotifications?: boolean;
 }
 
 export type ProfileFetch =
@@ -576,6 +627,10 @@ export async function fetchProfile(env: Env, request: Request): Promise<ProfileF
         hasAvatar: body.hasAvatar === true,
         avatarUrl: typeof body.avatarUrl === "string" ? body.avatarUrl : null,
         discoverable: body.discoverable,
+        // Older/partial backends may omit the 0021 fields — keep rendering
+        // (wine = the database default) instead of failing the snapshot.
+        avatarTheme: isAvatarTheme(body.avatarTheme) ? body.avatarTheme : "wine",
+        researchNotifications: body.researchNotifications === true,
         role: body.role,
         deletionRequestedAt:
           typeof body.deletionRequestedAt === "string" ? body.deletionRequestedAt : null,
@@ -739,4 +794,66 @@ export async function postDeletionCancel(env: Env, request: Request): Promise<Re
     origin: new URL(request.url).origin,
     json: {},
   });
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard onboarding (brief D / studio migration 0021): initials theme,
+// research notifications and the once-only first-login claim.
+// ---------------------------------------------------------------------------
+
+/** POST /api/wall/profile/avatar-theme — {avatarTheme: wine|forest|bronze|plum}. */
+export async function postAvatarTheme(
+  env: Env,
+  request: Request,
+  avatarTheme: AvatarTheme,
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/avatar-theme",
+    request,
+    origin: new URL(request.url).origin,
+    json: { avatarTheme },
+  });
+}
+
+/** POST /api/wall/profile/notifications — {researchNotifications: boolean}. */
+export async function postResearchNotifications(
+  env: Env,
+  request: Request,
+  researchNotifications: boolean,
+): Promise<Response> {
+  return callBackend(env, {
+    method: "POST",
+    path: "/api/wall/profile/notifications",
+    request,
+    origin: new URL(request.url).origin,
+    json: { researchNotifications },
+  });
+}
+
+/**
+ * POST /api/wall/first-login/claim with the session cookie issued by a
+ * successful sign-in. The studio answers {firstLogin:true} exactly once per
+ * account (atomic dashboard_onboarded_at claim); every failure maps to
+ * `false` here so a backend hiccup can never block or loop a login
+ * (contract D: fail -> false, không kẹt login).
+ */
+export async function claimFirstLogin(
+  env: Env,
+  cookieHeader: string | null,
+): Promise<boolean> {
+  if (!backendConfigured(env)) return false;
+  try {
+    const response = await callBackend(env, {
+      method: "POST",
+      path: "/api/wall/first-login/claim",
+      cookie: cookieHeader,
+      json: {},
+    });
+    if (response.status !== 200) return false;
+    const body = (await response.json()) as { firstLogin?: unknown };
+    return body.firstLogin === true;
+  } catch {
+    return false;
+  }
 }

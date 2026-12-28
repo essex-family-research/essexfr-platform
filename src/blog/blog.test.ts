@@ -248,7 +248,16 @@ describe("public blog reader", () => {
     expect(html).toContain('property="og:type" content="article"');
     expect(html).toContain('property="article:published_time" content="2026-12-20T10:00:00.000Z"');
     expect(html).toMatch(/\d+ min read/);
-    expect(calls.every((c) => c.headers.get("cookie") === null)).toBe(true);
+    // The PUBLIC content calls (article/list/discover) never forward the
+    // reader's cookie. Only the authenticated session probe (added for the
+    // signed-in dashboard shell) may carry it.
+    const publicCalls = calls.filter((c) => !c.url.includes("/api/wall/session"));
+    expect(publicCalls.length).toBeGreaterThan(0);
+    expect(publicCalls.every((c) => c.headers.get("cookie") === null)).toBe(true);
+    // The session probe, when made, carries the cookie by design.
+    for (const c of calls.filter((c) => c.url.includes("/api/wall/session"))) {
+      expect(c.headers.get("cookie")).toBe("owner=secret");
+    }
   });
 
   it("returns 404 for missing/private slugs and invalid paths, 503 when backend fails", async () => {

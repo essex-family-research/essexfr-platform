@@ -59,6 +59,8 @@ const OWNER: WallOwnerSummary = {
   role: "OWNER",
   biography: null,
   hasAvatar: false,
+  username: "ownerexample",
+  avatarTheme: "wine",
 };
 
 const SUMMARY: WallSummary = { all: 7, published: 3, private: 2, drafts: 1, pending: 1, integrityErrors: 0 };
