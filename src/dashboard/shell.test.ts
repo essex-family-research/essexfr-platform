@@ -268,6 +268,19 @@ describe("sidebar nav", () => {
     expect(DASHBOARD_CSS).toContain(".dash-side.is-collapsed {");
     expect(DASHBOARD_CSS).toContain("@media (min-width: 1024px)");
     expect(html).toContain("essexfr.dashboard.collapsed");
+    // Mockup parity (ported from a-shell): while collapsed the collapse
+    // button is hidden — no more 180deg-rotated glyph. Expanding stays
+    // reachable: a nav click expands first (shell-script wireCollapse).
+    expect(DASHBOARD_CSS).toContain(
+      ".dash-side.is-collapsed .dash-collapse-btn { display: none; }",
+    );
+    expect(DASHBOARD_CSS).not.toContain(
+      ".dash-side.is-collapsed .dash-collapse-btn svg { transform: rotate(180deg); }",
+    );
+    // Collapse glyph renders at 16px (was 18), mockup parity.
+    expect(html).toContain(
+      'title="Collapse sidebar"><svg viewBox="0 0 24 24" width="16" height="16"',
+    );
   });
 });
 

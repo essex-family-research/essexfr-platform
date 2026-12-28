@@ -244,6 +244,13 @@ describe("public blog reader", () => {
     // (within the QA round-2 band of 40–44%).
     expect(html).toContain(".blog-body h2 { font-size: clamp(24px, 4vw, 38px); margin: 32px 0 12px; clear: both; }");
     expect(html).toContain(".blog-body .fig--left { float: left; width: min(43%, 330px);");
+    // IMAGE DETAILS popover (ported from a-shell): the figure anchors it
+    // (position:relative) and with JS it floats over the prose 12px below
+    // the image instead of pushing the paragraph down.
+    expect(html).toContain(".blog-body .fig { position: relative; margin: 18px 0 20px; }");
+    expect(html).toContain(
+      "html.js .blog-body .fig-pop { position: absolute; left: 0; right: 0; top: calc(100% + 12px); margin-top: 0; z-index: 30; }",
+    );
     // References end matter: compact serif heading + burgundy kicker styles,
     // URLs only underlined on hover.
     expect(html).toContain(".blog-body .ref-h { font-family: var(--fonts-serif); font-size: clamp(20px, 2.2vw, 22px);");

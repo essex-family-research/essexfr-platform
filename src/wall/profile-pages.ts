@@ -686,7 +686,6 @@ export function renderProfilePage(profileIn: ProfileData, options: ProfilePageOp
   <div class="wrap">
     <p class="kicker">Your account</p>
     <h1>${escapeHtml(PROFILE_TITLE)}</h1>
-    <p class="hero-sub">Everything about your account in one place — your details, photo, sign-in and privacy. Changes save only when you press the button on each card.</p>
     ${banners.join("\n")}
     ${jumpNav}
     <div class="pf-layout">

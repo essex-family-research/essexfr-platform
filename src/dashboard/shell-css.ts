@@ -229,10 +229,11 @@ input, textarea, select { font: inherit; color: inherit; }
   justify-content: flex-start;
   gap: 12px;
 }
-/* The mockup hides this button once collapsed, but its collapse state lived
-   only in React state. The contract persists the state in localStorage, so
-   the button must stay reachable — rotated 180deg it reads as PanelLeftOpen. */
-.dash-side.is-collapsed .dash-collapse-btn svg { transform: rotate(180deg); }
+/* Mockup parity: hide the collapse button while the sidebar is collapsed
+   (mockup/App.tsx renders it only when expanded). The collapsed state is
+   persisted in localStorage, so expanding is still reachable: clicking any
+   nav link while collapsed expands the sidebar first (shell-script.ts). */
+.dash-side.is-collapsed .dash-collapse-btn { display: none; }
 
 /* nav */
 

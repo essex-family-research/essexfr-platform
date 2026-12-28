@@ -212,6 +212,11 @@ describe("GET /wall/profile — render", () => {
     expect(csp.split("script-src")[1] ?? "").not.toContain("unsafe-inline");
     expect(body).toContain("Profile &amp; settings");
     expect(body).toContain("never shown publicly");
+    // Ported from a-shell: the hero subtitle is gone — kicker + H1 stand
+    // alone above the notice banners and jump nav. (The same copy lives on
+    // in the dashboard profile panel's pf-head-desc — only the pf-hero
+    // subtitle instance is removed.)
+    expect(body).not.toContain('class="hero-sub">Everything about your account');
   });
 
   it("PROFILE_PAGE_EXTRA hash matches the served combined script byte-for-byte", () => {
