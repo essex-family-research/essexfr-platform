@@ -683,9 +683,17 @@ export function renderBlogArticlePage(
   const { article, citations, categories, tags } = data;
   const minutes = readingTime(article.bodyMarkdown);
   const fallbackDescription = `Research note by ${article.authorDisplayName} on Essex Family Research.`;
+  // Design: "public renderer meta description reads revision SEO/excerpt for
+  // member slugs, with curated override for curated slugs" — the revision's
+  // seo_description (surfaced by the studio reads) wins over the excerpt;
+  // an approved curated card still overrides everything.
+  const revisionSeo =
+    typeof article.seoDescription === "string" && article.seoDescription.trim() !== ""
+      ? article.seoDescription.trim()
+      : null;
   const description = legacy
     ? article.excerpt ?? fallbackDescription
-    : seoForSlug(article.slug)?.description ?? article.excerpt ?? fallbackDescription;
+    : seoForSlug(article.slug)?.description ?? revisionSeo ?? article.excerpt ?? fallbackDescription;
   const published = formatDate(article.publishedAt);
   const updated = formatDate(article.updatedAt);
   // v50 blog mode: image+caption pairs → figure components; curated first-

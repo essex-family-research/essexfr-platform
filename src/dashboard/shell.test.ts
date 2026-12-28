@@ -356,10 +356,10 @@ describe("ONE profile button pinned to the sidebar foot (V50-04 M3)", () => {
       expect(column, name).toMatch(
         /<button type="button" class="dash-profile-btn" data-menu-toggle[^>]*>[\s\S]*?dash-avatar[\s\S]*?class="dash-user-name">Michael Bui<\/span><span class="dash-user-handle">@michael123<\/span><\/span><\/button>/,
       );
-      // …and that button's accessible name carries every visible token (WCAG 2.5.3)
-      expect(column, name).toContain(
-        'aria-label="Account menu for Michael Bui MB @michael123"',
-      );
+      // …and that button's accessible name is derived from its own content:
+      // in-button sr-only context + every visible token (WCAG 2.5.3).
+      expect(column, name).toContain('<span class="dash-sr">Account menu for</span>');
+      expect(column, name).not.toMatch(/dash-profile-btn"[^>]*aria-label=/);
     }
   });
 
@@ -484,9 +484,7 @@ describe("account menu + empty notifications", () => {
     );
     expect(sidebarMenu).toContain('role="menuitem"><span class="dash-menu-ico">');
     expect(sidebarMenu).toContain("Sign Out");
-    expect(sidebarMenu).toContain(
-      'aria-label="Account menu for Michael Bui MB @michael123"',
-    );
+    expect(sidebarMenu).toContain('<span class="dash-sr">Account menu for</span>');
     expect(sidebarMenu).toContain(">Michael Bui</p>");
     expect(sidebarMenu).toContain(">@michael123</p>");
   });
@@ -568,9 +566,9 @@ describe("escaping", () => {
     expect(html).toContain(escapeHtml(nastyUser));
     // menu aria-label carries the escaped name + visible initials + @handle (WCAG 2.5.3)
     expect(html).toContain(
-      `aria-label="Account menu for ${escapeHtml(nastyName)} ${escapeHtml(
+      `aria-label="Account menu for ${escapeHtml(
         initialsOf(nastyName),
-      )} @${escapeHtml(nastyUser)}"`,
+      )} ${escapeHtml(nastyName)} @${escapeHtml(nastyUser)}"`,
     );
   });
 

@@ -14,7 +14,7 @@
  * drawer and mobile bar carry no logo/brand name, Discover sits on the top
  * row level with the wrap button, the collapsed 84px rail is icons-only with
  * the wrap button visually hidden, and the profile is ONE button
- * (.dash-profile-btn: avatar + name + handle) pinned to the sidebar foot.
+ * (avatar + name + handle) pinned to the sidebar foot.
  *
  * The mockup is Tailwind-based, so this file also carries the preflight-style
  * base (box-sizing, zeroed heading/paragraph margins, link/button resets) that
@@ -24,6 +24,12 @@
  */
 
 export const DASHBOARD_CSS = `[hidden] { display: none !important; }
+
+/* Visually hidden context line for the desktop profile button: the button
+   derives its accessible name from its OWN content (WCAG 2.5.3 / axe
+   label-content-name-mismatch cannot be satisfied by an aria-label whose
+   whitespace normalisation differs from the content's). */
+.dash-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 :root {
   --paper: #f5f5f7;

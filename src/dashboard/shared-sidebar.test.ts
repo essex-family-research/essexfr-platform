@@ -255,9 +255,10 @@ describe("ONE profile button (avatar + name + handle) opens the account menu", (
       expect(column, name).toMatch(
         /<div class="dash-menu-anchor" data-menu-root>\n<button type="button" class="dash-profile-btn" data-menu-toggle[^>]*>[\s\S]*?class="dash-avatar"[\s\S]*?class="dash-user-name">Michael Bui<\/span><span class="dash-user-handle">@michael123<\/span><\/span><\/button>\n<div class="dash-menu /,
       );
-      expect(column, name).toContain(
-        'aria-label="Account menu for Michael Bui MB @michael123"',
-      );
+      // Name comes from the button's own content (context line is in-button
+      // sr-only text, not an aria-label — axe normalisation).
+      expect(column, name).toContain('<span class="dash-sr">Account menu for</span>');
+      expect(column, name).not.toMatch(/dash-profile-btn"[^>]*aria-label=/);
     }
   });
 

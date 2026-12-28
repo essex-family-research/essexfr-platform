@@ -80,6 +80,8 @@ export interface BlogArticleDetail {
     slug: string;
     title: string;
     excerpt: string | null;
+    /** Revision SEO description (V50-04) — present on studio reads. */
+    seoDescription?: string;
     bodyMarkdown: string;
     authorDisplayName: string;
     revisionId: string;

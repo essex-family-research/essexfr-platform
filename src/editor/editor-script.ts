@@ -276,12 +276,19 @@ export const EDITOR_SCRIPT = `(function () {
         showXPathInStatusbar: false,
         autofocus: false,
         askBeforePasteHTML: false,
-        askBeforePasteFromWord: false
+        askBeforePasteFromWord: false,
+        placeholder: ""
       });
-      var again = q("ed-doc");
-      if (again) docEl = again;
-      docEl.addEventListener("input", onDocInput);
-      docEl.addEventListener("click", onDocClick);
+      // Jodit moves the content into its OWN visible .jodit-wysiwyg area and
+      // hides the source node — selection, serialization and every DOM write
+      // (figures, citations, terms, conflict reload) must target that area.
+      // Without the engine (bundle missing/blocked) docEl stays #ed-doc.
+      var area = editor && editor.editor && editor.editor.nodeType === 1 ? editor.editor : q("ed-doc");
+      if (area) {
+        docEl = area;
+        docEl.addEventListener("input", onDocInput);
+        docEl.addEventListener("click", onDocClick);
+      }
       if (editor && editor.events) editor.events.on("change", onDocInput);
       updateWords();
     } catch (err) {
@@ -897,6 +904,11 @@ export const EDITOR_SCRIPT = `(function () {
     saving = true;
     manualAck = manual === true;
     lastSaveAt = Date.now();
+    // Snapshot the edit flag at request start: an ack for THIS payload means
+    // Saved unless something changed while the request was in flight
+    // (markDirty re-sets it). Without this the ack sees dirty=true forever
+    // and re-schedules an endless 2 s save loop.
+    dirty = false;
     setSaveState("saving");
     fetch(API + state.articleId + "/working-copy", {
       method: "PUT",
@@ -1612,17 +1624,21 @@ export const EDITOR_SCRIPT = `(function () {
         "x-media-creator": meta.creator,
         "x-media-credit": meta.credit,
         "x-media-licence": meta.licence,
+        "x-media-source-url": meta.sourceUrl || "",
         "x-media-filename": file.name || "image"
       },
       body: form
     }).then(function (res) {
       res.text().then(function (text) {
         var data = parseJson(text);
-        if ((res.status === 200 || res.status === 201) && data && data.mediaId) {
+        // 409 = this author already uploaded these exact bytes — the server
+        // returns the existing mediaId, which is precisely what we need.
+        var reuse = res.status === 409 && data && data.code === "duplicate_media" && data.mediaId;
+        if ((res.status === 200 || res.status === 201 || reuse) && data && data.mediaId) {
           pendingFile = null;
           closeDlg(q("ed-dlg-image"));
           applyImageToArticle(data.mediaId, meta, data.width, data.height);
-          announce("Image added to the article.");
+          announce(reuse ? "You already uploaded this image — added it to the article." : "Image added to the article.");
           return;
         }
         if (res.status === 413) announce("That image is larger than 10 MiB.");
@@ -2136,7 +2152,9 @@ export const EDITOR_SCRIPT = `(function () {
       if (q("ed-source-id")) q("ed-source-id").value = existing.id;
     }
     existing.label = label;
-    existing.citationText = citation;
+    // citationText is required by the canonical source schema — an empty box
+    // falls back to the label (the panel/bibliography already treat it so).
+    existing.citationText = citation || label;
     if (url) existing.url = url;
     else delete existing.url;
     if (archive) existing.archiveRef = archive;
@@ -2329,4 +2347,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "X72iYoFfEHYJdAhXkwIyTIrdMG31jUNtN+eGq99sBEE=";
+export const EDITOR_SCRIPT_HASH = "ZY3KBvNirms60Dh3Qngt2ayUMpF4XpoNOPnXfDvYA74=";

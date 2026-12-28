@@ -184,10 +184,11 @@ function accountMenuLabel(user: DashboardUser): string {
   const username = typeof user.username === "string" ? user.username.trim() : "";
   // WCAG 2.5.3 (label in name): every VISIBLE token of the profile button —
   // the initials (or nothing, a photo avatar has alt=""), the name line and
-  // the @handle line — must appear in its accessible name as its own word, or
-  // axe's label-content-name-mismatch fires. A space keeps them clean words
-  // (parens would glue to the token).
-  const parts = ["Account menu for", name, initialsOf(user.displayName)];
+  // the @handle line — must appear in its accessible name, and the visible
+  // runs must stay CONTIGUOUS inside it (axe's label-content-name-mismatch
+  // failed when the initials split name and @handle). Visual order first:
+  // initials, name, handle.
+  const parts = ["Account menu for", initialsOf(user.displayName), name];
   if (username !== "") parts.push(`@${username}`);
   return parts.join(" ");
 }
@@ -274,9 +275,11 @@ ${renderNav(activeNav)}
 <hr class="dash-user-rule">
 <div class="dash-user-row">
 <div class="dash-menu-anchor" data-menu-root>
-<button type="button" class="dash-profile-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(
-    accountMenuLabel(user),
-  )}">${renderAvatar(user, 40, 14)}<span class="dash-profile-meta"><span class="dash-user-name">${escapeHtml(
+<button type="button" class="dash-profile-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false"><span class="dash-sr">Account menu for</span>${renderAvatar(
+    user,
+    40,
+    14,
+  )}<span class="dash-profile-meta"><span class="dash-user-name">${escapeHtml(
     displayNameOf(user),
   )}</span>${handleHtml(user, "dash-user-handle", "span")}</span></button>
 ${renderAccountMenu("up", user)}

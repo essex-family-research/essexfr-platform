@@ -1,0 +1,21 @@
+import { chromium } from "playwright";
+import crypto from "node:crypto";
+const ORIGIN = "http://127.0.0.1:8788";
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await ctx.newPage();
+await page.goto(`${ORIGIN}/wall/login`);
+await page.fill("#login-email", "rig_one@example.test");
+await page.fill("#login-password", "SyntheticRig!2026");
+await page.click("button[type=submit]");
+await page.waitForURL((u) => !u.pathname.startsWith("/wall/login"));
+await page.goto(`${ORIGIN}/editor/49b3752d-462f-4dcd-9cd3-2e662793145b`, { waitUntil: "domcontentloaded" });
+const html = await page.content();
+const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+scripts.forEach((s, i) => {
+  console.log(i, "len", s.length, "hash", crypto.createHash("sha256").update(s, "utf8").digest("base64"), "head:", JSON.stringify(s.slice(0, 60)));
+});
+const srcs = [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+console.log("src scripts:", srcs);
+console.log("csp:", await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content ?? "none"));
+await b.close();

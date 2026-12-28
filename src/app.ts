@@ -2920,24 +2920,27 @@ async function handleEditorProxy(request: Request, env: Env, url: URL): Promise<
   const contentType = request.headers.get("content-type") ?? "";
   let rawBody: Uint8Array | undefined;
   if (method === "POST" || method === "PUT") {
-    const lower = contentType.toLowerCase();
-    let cap: number;
-    if (lower.includes("application/json")) cap = EDITOR_JSON_MAX_BYTES;
-    else if (lower.includes("multipart/form-data")) cap = EDITOR_MEDIA_MAX_BYTES;
-    else {
-      return jsonResponse(
-        { code: "unsupported_media_type", message: "Unsupported content type." },
-        415,
-        PRIVATE_HEADERS,
-      );
-    }
     const declared = Number(request.headers.get("content-length") ?? "0");
-    if (Number.isFinite(declared) && declared > cap) {
-      return jsonResponse({ code: "payload_too_large", message: "Request body is too large." }, 413, PRIVATE_HEADERS);
-    }
-    rawBody = new Uint8Array(await request.arrayBuffer());
-    if (rawBody.byteLength > cap) {
-      return jsonResponse({ code: "payload_too_large", message: "Request body is too large." }, 413, PRIVATE_HEADERS);
+    const hasBody = contentType !== "" || (Number.isFinite(declared) && declared > 0);
+    if (hasBody) {
+      const lower = contentType.toLowerCase();
+      let cap: number;
+      if (lower.includes("application/json")) cap = EDITOR_JSON_MAX_BYTES;
+      else if (lower.includes("multipart/form-data")) cap = EDITOR_MEDIA_MAX_BYTES;
+      else {
+        return jsonResponse(
+          { code: "unsupported_media_type", message: "Unsupported content type." },
+          415,
+          PRIVATE_HEADERS,
+        );
+      }
+      if (Number.isFinite(declared) && declared > cap) {
+        return jsonResponse({ code: "payload_too_large", message: "Request body is too large." }, 413, PRIVATE_HEADERS);
+      }
+      rawBody = new Uint8Array(await request.arrayBuffer());
+      if (rawBody.byteLength > cap) {
+        return jsonResponse({ code: "payload_too_large", message: "Request body is too large." }, 413, PRIVATE_HEADERS);
+      }
     }
   }
   let backend: Response;
@@ -3151,7 +3154,9 @@ async function handleEditorPage(
     activeNav: "write",
     main: renderEditorMain(model),
     contentCss: EDITOR_CSS,
-    extraScript: `<script>${EDITOR_SCRIPT}</script>`,
+    // renderDashboardPage wraps extraScript in its own <script> tag — pass the
+    // raw script body so the CSP hash matches EDITOR_SCRIPT_HASH.
+    extraScript: EDITOR_SCRIPT,
   });
   return htmlResponse(html, 200, editorHeaders());
 }

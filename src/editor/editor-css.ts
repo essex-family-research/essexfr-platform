@@ -151,13 +151,16 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   font-family: Georgia, serif; font-size: 40px; line-height: 1.14; margin: 12px 0 14px; font-weight: 600;
 }
 .ed-root .dek { font-size: 18px; color: #515154; line-height: 1.5; }
-.ed-root .ed-dek-empty { color: #8e8e93; font-style: italic; font-size: 15px; }
+.ed-root .ed-dek-empty { color: #6e6e73; font-style: italic; font-size: 15px; }
 .ed-root .byline { display: flex; gap: 10px; align-items: center; margin: 22px 0 26px; color: #6e6e73; font-size: 13.5px; }
 .ed-root .byline .avatar {
   width: 34px; height: 34px; border-radius: 50%; background: var(--burgundy); color: #fff; display: grid;
   place-items: center; font-size: 12px; font-weight: 700;
 }
 .ed-root .byline b { color: #1d1d1f; }
+/* Jodit's empty-state placeholder ships #a5a5a5 (2.46:1) — keep it at the
+   palette's accessible grey (axe colour-contrast gate). */
+.ed-root .jodit-wysiwyg [data-ref="placeholder"] { color: #6e6e73 !important; }
 .ed-root .ed-doc { outline: none; }
 .ed-root .ed-doc:focus-visible { outline: none; }
 .ed-root .page p, .ed-root .ed-doc p { font-family: Georgia, serif; font-size: 17.5px; line-height: 1.72; margin-bottom: 18px; color: #242426; }
@@ -190,14 +193,14 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .panel .sub { font-size: 12.5px; color: #6e6e73; margin-bottom: 16px; line-height: 1.45; }
 .ed-root .card { border: 1px solid #e3e3e8; border-radius: 14px; padding: 14px; margin-bottom: 12px; background: #fff; }
 .ed-root .card h3 { font-size: 13px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 650; }
-.ed-root .card h3 span { color: #30a14e; font-size: 12px; }
+.ed-root .card h3 span { color: #1a7f37; font-size: 12px; }
 .ed-root .check { display: flex; gap: 9px; font-size: 13px; padding: 5px 0; color: #3a3a3c; align-items: flex-start; line-height: 1.4; }
 .ed-root .check i {
   width: 17px; height: 17px; border-radius: 50%; background: #e7f4ec; color: #1e7a3c; display: grid; place-items: center;
   font-size: 11px; flex: none; font-style: normal;
 }
 .ed-root .check.warn i { background: #fdf0e2; color: #b25e09; }
-.ed-root .check-detail { display: block; color: #8e8e93; font-size: 11.5px; }
+.ed-root .check-detail { display: block; color: #6e6e73; font-size: 11.5px; }
 .ed-root .seg { display: flex; background: #eeeef2; border-radius: 10px; padding: 3px; gap: 3px; }
 .ed-root .seg-btn { flex: 1; padding: 7px 0; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: #515154; }
 .ed-root .seg-btn[aria-pressed="true"] { background: #fff; color: #1d1d1f; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
@@ -214,7 +217,7 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .field input:focus-visible, .ed-root .field textarea:focus-visible, .ed-root .field select:focus-visible {
   outline: 2px solid var(--burgundy); outline-offset: 1px;
 }
-.ed-root .counter { font-size: 11.5px; color: #8e8e93; margin-top: 4px; }
+.ed-root .counter { font-size: 11.5px; color: #6e6e73; margin-top: 4px; }
 .ed-root .counter.is-bad { color: #b25e09; }
 .ed-root .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .ed-root .tag {
@@ -241,7 +244,7 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .panel-action:hover { border-color: var(--burgundy); color: var(--burgundy); }
 .ed-root .panel-action:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 1px; }
 .ed-root .panel-action svg { width: 14px; height: 14px; }
-.ed-root .panel-empty { font-size: 12.5px; color: #8e8e93; margin: 4px 0 8px; }
+.ed-root .panel-empty { font-size: 12.5px; color: #6e6e73; margin: 4px 0 8px; }
 .ed-root .og { border: 1px solid #e3e3e8; border-radius: 12px; overflow: hidden; }
 .ed-root .og img { width: 100%; height: 118px; object-fit: cover; display: block; }
 .ed-root .og div { padding: 10px 12px; }
@@ -262,6 +265,7 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .status {
   height: 32px; background: #fbfbfd; border-top: 1px solid #e3e3e8; display: flex; align-items: center; gap: 18px;
   padding: 0 14px; font-size: 12px; color: #6e6e73; flex: none;
+  overflow: hidden;
 }
 .ed-root .status .spacer { flex: 1; }
 .ed-root .ed-reading { font-size: 12px; color: #6e6e73; padding: 4px 8px; border-radius: 6px; }
@@ -318,6 +322,15 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   .ed-root .canvas { padding: 20px 14px 40px; }
   .ed-root .status { gap: 12px; }
   .ed-root .ed-words { white-space: nowrap; }
+}
+
+/* Compact status at phone width (design 390 row: words + save + zoom, no
+   horizontal page overflow): the zoom slider is the widest element — the
+   +/- buttons and the percentage stay — and the autosave line ellipsises. */
+@media (max-width: 480px) {
+  .ed-root .status { gap: 8px; }
+  .ed-root .ed-autosave { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ed-root .zbar { display: none; }
 }
 
 /* ---- touch targets: coarse pointers and phones/tablets ---- */
