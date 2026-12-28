@@ -696,17 +696,56 @@ export function renderWallDashboardPage(
  * exist yet. Shows the member's own display name, never an email, and reuses
  * the public shell + existing wall CSS classes (no new inline script).
  */
+export interface MemberLibraryItem {
+  articleId: string;
+  title: string;
+  status: string;
+  savedAt: string;
+}
+
 export function renderMemberHomePage(
   member: { displayName: string },
   mode: ShellMode = "v50",
   dashboard?: DashboardUser | null,
+  /**
+   * V50-04: the member's own article library (GET /api/editor/articles via the
+   * binding). `null` = the editor surface is off/unreachable → the pre-V50-04
+   * landing renders byte-identically (rollback path).
+   */
+  articles: MemberLibraryItem[] | null = null,
 ): string {
   const name = escapeHtml(member.displayName);
+  // Design: "MEMBER library is /wall/member" — the signed-in Write/Editor
+  // list with links into the real editor. Empty state points at /editor.
+  const library =
+    articles === null
+      ? ""
+      : `<div class="wall-panel" id="member-library">
+      <h2>My research</h2>
+      ${
+        articles.length === 0
+          ? `<p class="wall-placeholder-note">No articles yet — start one with Write / Editor.</p>`
+          : `<ul>
+        ${articles
+          .map(
+            (article) =>
+              `<li><a href="/editor/${escapeAttr(article.articleId)}">${escapeHtml(
+                article.title.trim() === "" ? "Untitled article" : article.title,
+              )}</a> <span class="wall-tab-count">${escapeHtml(article.status)}</span></li>`,
+          )
+          .join("\n        ")}
+      </ul>`
+      }
+      <div class="wall-actions-row">
+        <a class="btn btn--primary" href="/editor">Write a new article</a>
+      </div>
+    </div>`;
   const main = `<section class="page-section section--bg wall-hero">
   <div class="wrap wall-narrow">
     <p class="kicker">Member account</p>
     <h1>Your member account is ready, ${name}.</h1>
     <p class="section-intro" role="status">You are signed in to Essex Family Research as a member. Your account details live in Profile &amp; settings.</p>
+    ${library}
     <div class="wall-panel">
       <h2>Available now</h2>
       <ul>

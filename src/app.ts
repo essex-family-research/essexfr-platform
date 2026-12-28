@@ -154,6 +154,7 @@ import {
   renderImportPage,
   renderLoginPage,
   renderMemberHomePage,
+  type MemberLibraryItem,
   renderNewDraftPage,
   renderNotFoundPage,
   renderSetupPage,
@@ -913,7 +914,33 @@ async function handleMemberHome(request: Request, env: Env, mode: ShellMode): Pr
   if (access.role === "OWNER") {
     return redirectResponse("/wall", 302, privateHeaders(mode));
   }
-  return htmlResponse(renderMemberHomePage({ displayName: access.displayName }, mode, dashboardUserFromSession(access)), 200, dashboardHeaders(mode));
+  // V50-04: /wall/member IS the member library (design "MEMBER library is
+  // /wall/member"). With the editor gate off — or if the library fetch
+  // fails — the pre-V50-04 landing renders unchanged (rollback path).
+  let articles: MemberLibraryItem[] | null = null;
+  if (editorEnabled(env)) {
+    try {
+      const res = await callBackend(env, { path: "/api/editor/articles", request });
+      if (res.status === 200) {
+        const body = (await res.json()) as {
+          data?: { articles?: Array<{ articleId: string; title: string; status: string; savedAt: string }> };
+        };
+        articles = (body.data?.articles ?? []).map((article) => ({
+          articleId: article.articleId,
+          title: typeof article.title === "string" ? article.title : "",
+          status: typeof article.status === "string" ? article.status : "",
+          savedAt: typeof article.savedAt === "string" ? article.savedAt : "",
+        }));
+      }
+    } catch {
+      articles = null;
+    }
+  }
+  return htmlResponse(
+    renderMemberHomePage({ displayName: access.displayName }, mode, dashboardUserFromSession(access), articles),
+    200,
+    dashboardHeaders(mode),
+  );
 }
 
 async function handleForgot(request: Request, env: Env, mode: ShellMode): Promise<Response> {

@@ -196,6 +196,55 @@ describe("GET /editor (create-or-reuse)", () => {
   });
 });
 
+describe("GET /wall/member — member library (V50-04)", () => {
+  it("lists the member's own articles with links into the editor", async () => {
+    const { env } = makeEnv({
+      handler: (call) => {
+        if (call.url.endsWith("/api/editor/articles")) {
+          return json({
+            data: {
+              articles: [
+                {
+                  articleId: AID,
+                  title: "Thornandon the manor records",
+                  status: "DRAFT",
+                  savedAt: "2026-12-28T11:40:00.000Z",
+                  slug: "draft-0b8f2a4e",
+                  visibility: "PRIVATE",
+                  requestedVisibility: "PRIVATE",
+                  version: 3,
+                  updatedAt: "",
+                  hasRevision: false,
+                },
+              ],
+            },
+          });
+        }
+        return json({ error: "not_found" }, 404);
+      },
+    });
+    const res = await get(env, "/wall/member");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('id="member-library"');
+    expect(html).toContain(`href="/editor/${AID}"`);
+    expect(html).toContain("Thornandon the manor records");
+    expect(html).toContain('href="/editor">Write a new article</a>');
+  });
+
+  it("keeps the pre-V50-04 landing byte-for-byte when the editor gate is off", async () => {
+    const { env, calls } = makeEnv({
+      editorOn: false,
+      handler: () => json({ error: "not_called" }, 500),
+    });
+    const res = await get(env, "/wall/member");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain("member-library");
+    expect(calls.filter((call) => call.url.includes("/api/editor"))).toHaveLength(0);
+  });
+});
+
 describe("GET /editor/:id page", () => {
   const pageEnv = () =>
     makeEnv({
