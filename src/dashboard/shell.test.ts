@@ -138,6 +138,9 @@ describe("script hygiene", () => {
       "wireDrawer()",
       "is-collapsed",
       ".focus()",
+      // V50-04 M3: labelled expand control + empty-rail click expand.
+      "Expand sidebar",
+      "node === side && isCollapsed()",
     ];
     for (const marker of markers) {
       expect(DASHBOARD_SCRIPT, `marker ${marker}`).toContain(marker);
@@ -195,14 +198,18 @@ describe("document structure", () => {
     expect(page({ bodyClass: "auth-shell" })).toContain('<body class="auth-shell">');
   });
 
-  it("every svg is a 24x24 aria-hidden icon and the wood logo is used", () => {
+  it("every svg is a 24x24 aria-hidden icon and NO brand logo/brand name ever renders", () => {
     const svgs = html.match(/<svg[^>]*>/g) ?? [];
     expect(svgs.length).toBeGreaterThan(0);
     for (const svg of svgs) {
       expect(svg, svg).toContain('viewBox="0 0 24 24"');
       expect(svg, svg).toContain('aria-hidden="true"');
     }
-    expect(html).toContain('src="/logo-wood.svg"');
+    // V50-04 M3 brand-free default: no logo asset, no .dash-logo element and
+    // no brand-name link in the sidebar, the drawer or the mobile bar.
+    expect(html).not.toContain("/logo-wood.svg");
+    expect(html).not.toContain('aria-label="Essex Family Research home"');
+    expect(html).not.toContain("dash-logo");
     expect(html).not.toMatch(/[♡◯▱✕✓→]/);
     expect(html).not.toMatch(/href="#"/);
   });
@@ -268,11 +275,19 @@ describe("sidebar nav", () => {
     expect(DASHBOARD_CSS).toContain(".dash-side.is-collapsed {");
     expect(DASHBOARD_CSS).toContain("@media (min-width: 1024px)");
     expect(html).toContain("essexfr.dashboard.collapsed");
-    // Mockup parity (ported from a-shell): while collapsed the collapse
-    // button is hidden — no more 180deg-rotated glyph. Expanding stays
-    // reachable: a nav click expands first (shell-script wireCollapse).
-    expect(DASHBOARD_CSS).toContain(
-      ".dash-side.is-collapsed .dash-collapse-btn { display: none; }",
+    // V50-04 M3: while collapsed the wrap button is VISIBLE nowhere (mockup
+    // .side.mini .collapse{display:none}) but stays keyboard-reachable — a
+    // 1px-clipped, labelled "Expand sidebar" control that snaps back to its
+    // 36px slot on focus, so Enter/Space expands the rail. No rotated glyph.
+    const hidden =
+      DASHBOARD_CSS.match(
+        /\.dash-side\.is-collapsed \.dash-collapse-btn \{[^}]*\}/,
+      )?.[0] ?? "";
+    expect(hidden).toContain("clip: rect(0 0 0 0)");
+    expect(hidden).toContain("position: absolute");
+    expect(hidden).not.toContain("display: none");
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side\.is-collapsed \.dash-collapse-btn:focus \{[^}]*width: 36px[^}]*\}/,
     );
     expect(DASHBOARD_CSS).not.toContain(
       ".dash-side.is-collapsed .dash-collapse-btn svg { transform: rotate(180deg); }",
@@ -280,6 +295,120 @@ describe("sidebar nav", () => {
     // Collapse glyph renders at 16px (was 18), mockup parity.
     expect(html).toContain(
       'title="Collapse sidebar"><svg viewBox="0 0 24 24" width="16" height="16"',
+    );
+  });
+});
+
+describe("brand-free default on every signed-in page (V50-04 M3)", () => {
+  it("renders no logo and no brand name in the sidebar, drawer or mobile bar", () => {
+    const html = page();
+    expect(html).not.toContain("/logo-wood.svg");
+    expect(html).not.toContain('aria-label="Essex Family Research home"');
+    expect(html).not.toContain('class="dash-logo"');
+    expect(html).not.toContain('class="dash-logo dash-logo--sm"');
+    // Both columns (desktop sidebar + drawer) carry the bare top-row layout.
+    expect(
+      html.match(/class="dash-side-inner dash-side-inner--nologo"/g) ?? [],
+    ).toHaveLength(2);
+    expect(html).toContain("data-collapse");
+    expect(html).toContain("data-drawer-close");
+  });
+
+  it("hideBrandLogo is a deprecated no-op: every flag value renders the same bytes", () => {
+    const base = page();
+    expect(page({ hideBrandLogo: false })).toBe(base);
+    expect(page({ hideBrandLogo: true })).toBe(base);
+    expect(page({ hideBrandLogo: undefined })).toBe(base);
+  });
+
+  it("aligns Discover (first nav row) level with the wrap/close button", () => {
+    // Discover is the FIRST nav item and the nav has no top margin, so it
+    // occupies the sidebar's top row.
+    const side = region(page(), '<aside class="dash-side"', "</aside>");
+    expect(side.match(/data-nav-title="([^"]+)"/)?.[1]).toBe("Discover");
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side-inner--nologo \.dash-nav\s*\{\s*margin-top:\s*0;\s*\}/,
+    );
+    // The 36px wrap/close control is pinned top-right of that same row, its
+    // centre at 30 + 18 = 48px = the 56px nav link's centre (20 + 28).
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side-inner--nologo \.dash-brand\s*\{[^}]*position:\s*absolute;[^}]*top:\s*30px;[^}]*right:\s*16px;/,
+    );
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-drawer \.dash-side-inner--nologo \.dash-brand\s*\{\s*top:\s*calc\(30px \+ var\(--safe-top\)\);\s*\}/,
+    );
+  });
+});
+
+describe("ONE profile button pinned to the sidebar foot (V50-04 M3)", () => {
+  const html = page();
+  const side = region(html, '<aside class="dash-side"', "</aside>");
+  const drawer = region(html, '<aside class="dash-drawer"', "</aside>");
+
+  it("wraps avatar + name + @handle in a single data-menu-toggle button", () => {
+    for (const [name, column] of [
+      ["sidebar", side],
+      ["drawer", drawer],
+    ] as const) {
+      expect(column.match(/data-menu-toggle/g) ?? [], name).toHaveLength(1);
+      expect(column, name).not.toContain("dash-user-meta");
+      // avatar, name line and handle line are all INSIDE the one button
+      expect(column, name).toMatch(
+        /<button type="button" class="dash-profile-btn" data-menu-toggle[^>]*>[\s\S]*?dash-avatar[\s\S]*?class="dash-user-name">Michael Bui<\/span><span class="dash-user-handle">@michael123<\/span><\/span><\/button>/,
+      );
+      // …and that button's accessible name carries every visible token (WCAG 2.5.3)
+      expect(column, name).toContain(
+        'aria-label="Account menu for Michael Bui MB @michael123"',
+      );
+    }
+  });
+
+  it("opens the ONE account menu (View Profile / Notifications / Sign Out) from that button", () => {
+    expect(side.match(/data-menu-root/g) ?? []).toHaveLength(1);
+    expect(side).toContain("View Profile");
+    expect(side).toContain("Notifications");
+    expect(side).toContain("Sign Out");
+    expect(side).toMatch(
+      /dash-profile-btn" data-menu-toggle[\s\S]*?<\/button>\n<div class="dash-menu /,
+    );
+  });
+
+  it("pins the profile to the foot (margin-top:auto) and hides the text lines when collapsed", () => {
+    expect(DASHBOARD_CSS).toMatch(/\.dash-user\s*\{\s*margin-top:\s*auto;\s*\}/);
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-profile-btn\s*\{[^}]*display:\s*flex;[^}]*width:\s*100%;/,
+    );
+    // collapsed 84px rail: icons only — avatar centred, name/handle hidden
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side\.is-collapsed \.dash-profile-meta\s*\{\s*display:\s*none;\s*\}/,
+    );
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side\.is-collapsed \.dash-profile-btn\s*\{[^}]*justify-content:\s*center;/,
+    );
+  });
+});
+
+describe("collapsed rail expands by mouse and keyboard (V50-04 M3)", () => {
+  it("hides the wrap button visually while collapsed but keeps the labelled control focusable", () => {
+    // visually hidden = clipped, NOT display:none (display:none would remove
+    // it from the tab order and break Enter/Space expand).
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side\.is-collapsed \.dash-collapse-btn \{[^}]*clip: rect\(0 0 0 0\)[^}]*\}/,
+    );
+    expect(DASHBOARD_CSS).not.toMatch(
+      /\.dash-side\.is-collapsed \.dash-collapse-btn\s*\{[^}]*display:\s*none/,
+    );
+    // The script relabels it "Expand sidebar" while collapsed…
+    expect(DASHBOARD_SCRIPT).toContain('"Expand sidebar"');
+    // …and the empty-rail click path expands: the click walk reaches the
+    // sidebar itself only when no link/button/menu zone was hit.
+    expect(DASHBOARD_SCRIPT).toContain("node === side && isCollapsed()");
+    // interactive chrome never expands as a side effect
+    expect(DASHBOARD_SCRIPT).toContain('node.tagName === "A" || node.tagName === "BUTTON"');
+    expect(DASHBOARD_SCRIPT).toContain('getAttribute("data-menu-root")');
+    // a nav click still expands first, then navigates
+    expect(DASHBOARD_SCRIPT).toMatch(
+      /getAttribute\("data-nav-link"\)[\s\S]{0,120}applyCollapsed\(false, true\)/,
     );
   });
 });
@@ -355,7 +484,9 @@ describe("account menu + empty notifications", () => {
     );
     expect(sidebarMenu).toContain('role="menuitem"><span class="dash-menu-ico">');
     expect(sidebarMenu).toContain("Sign Out");
-    expect(sidebarMenu).toContain("aria-label=\"Account menu for Michael Bui MB\"");
+    expect(sidebarMenu).toContain(
+      'aria-label="Account menu for Michael Bui MB @michael123"',
+    );
     expect(sidebarMenu).toContain(">Michael Bui</p>");
     expect(sidebarMenu).toContain(">@michael123</p>");
   });
@@ -387,12 +518,15 @@ describe("account menu + empty notifications", () => {
 describe("mobile drawer + top bar", () => {
   const html = page();
 
-  it("renders the frosted top bar with burger wiring and the avatar menu", () => {
+  it("renders the frosted top bar with burger wiring and the avatar menu (brand-free)", () => {
     expect(html).toContain('<header class="dash-mobilebar">');
     expect(html).toContain(
       'data-drawer-open aria-expanded="false" aria-controls="dash-drawer" aria-label="Open menu"',
     );
-    expect(html).toContain('class="dash-logo dash-logo--sm"');
+    // V50-04 M3: the mobile bar is brand-free too — burger, spacer, avatar.
+    expect(html).not.toContain('class="dash-logo dash-logo--sm"');
+    expect(html).not.toContain("/logo-wood.svg");
+    expect(html).toContain('<span class="dash-spacer"></span>');
     expect(html).toContain('class="dash-menu dash-menu--down"');
   });
 
@@ -432,9 +566,11 @@ describe("escaping", () => {
     expect(html).not.toMatch(/<img src=x/);
     expect(html).toContain(escapeHtml(nastyName));
     expect(html).toContain(escapeHtml(nastyUser));
-    // menu aria-label carries the escaped name + visible initials (WCAG 2.5.3)
+    // menu aria-label carries the escaped name + visible initials + @handle (WCAG 2.5.3)
     expect(html).toContain(
-      `aria-label="Account menu for ${escapeHtml(nastyName)} ${escapeHtml(initialsOf(nastyName))}"`,
+      `aria-label="Account menu for ${escapeHtml(nastyName)} ${escapeHtml(
+        initialsOf(nastyName),
+      )} @${escapeHtml(nastyUser)}"`,
     );
   });
 
