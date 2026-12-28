@@ -211,7 +211,6 @@ describe("allowlists", () => {
       "/wall/signup",
       "/wall/import",
       "/wall/profile",
-      "/blog",
       "/",
     ]);
   });

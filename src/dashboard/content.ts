@@ -3,7 +3,7 @@
 //
 // Discover (/community), My research (/wall), Write/Editor + article detail +
 // import (/wall/articles/*, /wall/import), the member landing (/wall/member)
-// and the public blog article (/blog/:slug, session only) each build a `main`
+// and the public research article (/community/:slug, session only) each build a `main`
 // fragment plus a page stylesheet + optional page script. When the request is
 // signed in we render that SAME fragment inside the dashboard sidebar shell
 // instead of the public v50 shell — content, SEO and behaviour are unchanged;

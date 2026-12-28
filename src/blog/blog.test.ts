@@ -114,111 +114,48 @@ function defaultHandler(call: RecordedCall): Response {
   return new Response("not found", { status: 404 });
 }
 
-describe("public blog listing", () => {
-  it("renders hero, featured, latest cards, category chips and search without forwarding reader cookies", async () => {
+describe("blog URLs moved to /community", () => {
+  it("redirects /blog and the removed taxonomy listings to /community with zero backend calls", async () => {
     const { env, calls } = makeEnv(defaultHandler);
-    const res = await worker.fetch(
-      new Request(`${ORIGIN}/blog`, { headers: { cookie: "essexfr.session_token=owner-secret", authorization: "Bearer leak" } }),
-      env,
-    );
-    expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.get("cache-control")).not.toContain("private");
-    expect(res.headers.get("vary")).toBeNull();
-    expect(res.headers.get("x-robots-tag")).toContain("noindex");
-    expect(res.headers.get("content-security-policy")).toContain("script-src 'sha256-");
-    const html = await res.text();
-    expect(html).toContain("Research notes from the Essex archive");
-    expect(html).toContain("Featured research");
-    expect(html).toContain("Latest research");
-    expect(html).toContain("Synthetic public research &lt;note&gt;");
-    expect(html).toContain('href="/blog/synthetic-public-one"');
-    expect(html).toContain('href="/blog/category/synthetic-cat"');
-    expect(html).toContain('action="/blog"');
-    expect(html).toContain('name="robots" content="noindex, nofollow"');
-    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/blog"');
-    expect(html).toContain('property="og:url" content="https://www.essexfamilyresearch.org/blog"');
-    expect(html).not.toContain("preview.example");
-    // No reader credentials forwarded to the backend.
-    for (const call of calls) {
-      expect(call.headers.get("cookie")).toBeNull();
-      expect(call.headers.get("authorization")).toBeNull();
-      expect(call.headers.get("x-internal-secret")).toBe(SECRET);
+    for (const path of [
+      "/blog",
+      "/blog/",
+      "/blog?q=wills&category=synthetic-cat&page=2",
+      "/blog/category/synthetic-cat",
+      "/blog/tag/synthetic-tag",
+    ]) {
+      const res = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
+      expect(res.status, path).toBe(301);
+      expect(res.headers.get("location"), path).toBe("/community");
+      expect(res.headers.get("cache-control"), path).toBe("no-store");
+      expect(res.headers.get("x-robots-tag"), path).toContain("noindex");
     }
+    expect(calls).toHaveLength(0);
   });
 
-  it("routes category and tag views, marks the active chip and sets canonical", async () => {
-    const calls: string[] = [];
-    const { env } = makeEnv((call) => {
-      calls.push(call.url);
-      return defaultHandler(call);
-    });
-    const res = await worker.fetch(new Request(`${ORIGIN}/blog/category/synthetic-cat`), env);
-    expect(res.status).toBe(200);
-    const articlesUrl = calls.find((u) => u.includes("/api/public/articles")) ?? "";
-    expect(articlesUrl).toContain("category=synthetic-cat");
-    const html = await res.text();
-    expect(html).toContain('aria-current="page">Synthetic Cat');
-    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/blog/category/synthetic-cat"');
+  it("redirects /blog/:slug to /community/:slug and 404s malformed paths", async () => {
+    const { env, calls } = makeEnv(defaultHandler);
+    const res = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one`), env);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("/community/synthetic-public-one");
+    // Trailing-slash variant normalises before the move (router strips /+).
+    const slash = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one/`), env);
+    expect(slash.status).toBe(301);
+    expect(slash.headers.get("location")).toBe("/community/synthetic-public-one");
+    expect(calls).toHaveLength(0);
 
-    calls.length = 0;
-    const tag = await worker.fetch(new Request(`${ORIGIN}/blog/tag/synthetic-tag`), env);
-    expect(tag.status).toBe(200);
-    expect(calls.find((u) => u.includes("/api/public/articles")) ?? "").toContain("tag=synthetic-tag");
-    const tagHtml = await tag.text();
-    expect(tagHtml).toContain("Synthetic Tag");
-    expect(tagHtml).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/blog/tag/synthetic-tag"');
-    const bad = await worker.fetch(new Request(`${ORIGIN}/blog/category/NOT_A_SLUG`), env);
-    expect(bad.status).toBe(404);
+    expect((await worker.fetch(new Request(`${ORIGIN}/blog/NOT_A_SLUG`), env)).status).toBe(404);
+    expect((await worker.fetch(new Request(`${ORIGIN}/blog/a/b`), env)).status).toBe(404);
+    expect(calls).toHaveLength(0);
   });
 
-  it("passes search and pagination parameters through and builds preserved links", async () => {
-    let lastUrl = "";
-    const { env } = makeEnv((call) => {
-      if (call.url.includes("/api/public/articles")) {
-        lastUrl = call.url;
-        return Response.json({
-          data: {
-            articles: [ARTICLE_ONE],
-            pagination: { page: 2, limit: 12, total: 25, totalPages: 3, hasNext: true, hasPrev: true },
-            filters: { category: "synthetic-cat", tag: null, q: "wills" },
-          },
-        });
-      }
-      return defaultHandler(call);
-    });
-    const res = await worker.fetch(new Request(`${ORIGIN}/blog?q=wills&category=synthetic-cat&page=2`), env);
-    expect(res.status).toBe(200);
-    expect(lastUrl).toContain("q=wills");
-    expect(lastUrl).toContain("category=synthetic-cat");
-    expect(lastUrl).toContain("page=2");
-    const html = await res.text();
-    expect(html).not.toContain("Featured research");
-    expect(html).toContain("Page 2 of 3");
-    expect(html).toContain("rel=\"next\" href=\"/blog?page=3&amp;category=synthetic-cat&amp;q=wills\"");
-    expect(html).toContain("rel=\"prev\" href=\"/blog?category=synthetic-cat&amp;q=wills\"");
-    expect(html).toContain("Results for search “wills”");
-  });
-
-  it("shows an honest empty state and fails closed with 503 when the backend is unavailable", async () => {
-    const empty = makeEnv((call) => {
-      if (call.url.includes("/api/public/articles")) return listResponse([], { total: 0, totalPages: 0 });
-      return defaultHandler(call);
-    });
-    const res = await worker.fetch(new Request(`${ORIGIN}/blog`), empty.env);
-    expect(res.status).toBe(200);
-    expect(await res.text()).toContain("No published research matches this view yet.");
-
-    const down = makeEnv(() => {
-      throw new Error("down");
-    });
-    const res2 = await worker.fetch(new Request(`${ORIGIN}/blog`), down.env);
-    expect(res2.status).toBe(503);
-    expect(res2.headers.get("cache-control")).toBe("no-store");
-    expect(await res2.text()).toContain("Blog temporarily unavailable");
-
-    const noEnv = await worker.fetch(new Request(`${ORIGIN}/blog`));
-    expect(noEnv.status).toBe(503);
+  it("rejects non-GET/HEAD methods on moved blog URLs with 405 JSON", async () => {
+    const { env } = makeEnv(defaultHandler);
+    for (const path of ["/blog", "/blog/category/synthetic-cat", "/blog/synthetic-public-one"]) {
+      const res = await worker.fetch(new Request(`${ORIGIN}${path}`, { method: "POST" }), env);
+      expect(res.status, path).toBe(405);
+      await expect(res.json()).resolves.toEqual({ error: "method_not_allowed" });
+    }
   });
 });
 
@@ -226,11 +163,14 @@ describe("public blog reader", () => {
   it("renders safe markdown, citations, taxonomy, reading time and SEO tags", async () => {
     const { env, calls } = makeEnv(defaultHandler);
     const res = await worker.fetch(
-      new Request(`${ORIGIN}/blog/synthetic-public-one`, { headers: { cookie: "owner=secret" } }),
+      new Request(`${ORIGIN}/community/synthetic-public-one`, { headers: { cookie: "owner=secret" } }),
       env,
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).not.toContain("private");
+    expect(res.headers.get("vary")).toBeNull();
+    expect(res.headers.get("x-robots-tag")).toContain("noindex");
     const html = await res.text();
     expect(html).toContain("Synthetic public research &lt;note&gt;");
     expect(html).toContain("<h2>Heading</h2>");
@@ -244,10 +184,14 @@ describe("public blog reader", () => {
     expect(html).toContain("Synthetic Source &lt;One&gt;");
     expect(html).toContain("https://example.org/source");
     expect(html).toContain("Synthetic locator");
-    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/blog/synthetic-public-one"');
+    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/community/synthetic-public-one"');
     expect(html).toContain('property="og:type" content="article"');
     expect(html).toContain('property="article:published_time" content="2026-12-20T10:00:00.000Z"');
     expect(html).toMatch(/\d+ min read/);
+    expect(html).toContain('<a href="/community">Discover</a>');
+    expect(html).toContain('<a class="blog-back" href="/community">← Back to all research</a>');
+    expect(html).not.toContain('href="/blog');
+    expect(html).toContain('property="og:url" content="https://www.essexfamilyresearch.org/community/synthetic-public-one"');
     // The PUBLIC content calls (article/list/discover) never forward the
     // reader's cookie. Only the authenticated session probe (added for the
     // signed-in dashboard shell) may carry it.
@@ -258,25 +202,31 @@ describe("public blog reader", () => {
     for (const c of calls.filter((c) => c.url.includes("/api/wall/session"))) {
       expect(c.headers.get("cookie")).toBe("owner=secret");
     }
+    expect(calls.every((c) => c.headers.get("authorization") === null)).toBe(true);
+    expect(calls.every((c) => c.headers.get("x-internal-secret") === SECRET)).toBe(true);
   });
 
   it("returns 404 for missing/private slugs and invalid paths, 503 when backend fails", async () => {
     const { env } = makeEnv(defaultHandler);
-    const privateSlug = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-private-draft`), env);
+    const privateSlug = await worker.fetch(new Request(`${ORIGIN}/community/synthetic-private-draft`), env);
     expect(privateSlug.status).toBe(404);
     expect(await privateSlug.text()).toContain("Article not found");
-    expect((await worker.fetch(new Request(`${ORIGIN}/blog/NOT_A_SLUG`), env)).status).toBe(404);
-    expect((await worker.fetch(new Request(`${ORIGIN}/blog/a/b`), env)).status).toBe(404);
+    const invalidSlug = await worker.fetch(new Request(`${ORIGIN}/community/NOT_A_SLUG`), env);
+    expect(invalidSlug.status).toBe(404);
+    expect(await invalidSlug.text()).toContain("Page not found");
+    const multi = await worker.fetch(new Request(`${ORIGIN}/community/a/b`), env);
+    expect(multi.status).toBe(404);
+    expect(await multi.text()).toContain("Page not found");
 
     const down = makeEnv(() => new Response("err", { status: 500 }));
-    const res = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one`), down.env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community/synthetic-public-one`), down.env);
     expect(res.status).toBe(503);
     expect(await res.text()).toContain("Blog temporarily unavailable");
   });
 
   it("QA round 2: clamped H1, standfirst from the article summary, no red eyebrow (v50)", async () => {
     const { env } = makeEnv(defaultHandler);
-    const res = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community/synthetic-public-one`), env);
     const html = await res.text();
     // Eyebrow removed — the breadcrumb already orients the reader (v50 only;
     // legacy keeps it for Phase 1 byte-parity, see rollback.test.ts).
@@ -336,11 +286,12 @@ describe("sitemap, robots and public media", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-robots-tag")).toContain("noindex");
     const xml = await res.text();
-    expect(xml).toContain("<loc>https://www.essexfamilyresearch.org/blog</loc>");
-    expect(xml).toContain("<loc>https://www.essexfamilyresearch.org/blog/synthetic-public-one</loc>");
-    expect(xml).toContain("<loc>https://www.essexfamilyresearch.org/blog/synthetic-public-two</loc>");
-    expect(xml).toContain("<loc>https://www.essexfamilyresearch.org/blog/category/synthetic-cat</loc>");
-    expect(xml).toContain("<loc>https://www.essexfamilyresearch.org/blog/tag/synthetic-tag</loc>");
+    expect(xml).toContain("<loc>https://www.essexfamilyresearch.org/community</loc>");
+    expect(xml).toContain("<loc>https://www.essexfamilyresearch.org/community/synthetic-public-one</loc>");
+    expect(xml).toContain("<loc>https://www.essexfamilyresearch.org/community/synthetic-public-two</loc>");
+    expect(xml).not.toContain("/blog");
+    expect(xml).not.toContain("/blog/category/");
+    expect(xml).not.toContain("/blog/tag/");
     expect(xml).not.toContain("preview.example");
     expect(xml).not.toContain("synthetic-private-draft");
   });
@@ -430,15 +381,17 @@ describe("blog pages (legacy mode)", () => {
     expect(html).not.toContain("data-toast-demo");
   });
 
-  it("renders the blog list in the v50 shell by default", () => {
+  it("renders the blog list in the v50 shell by default, on the moved /community URLs", () => {
     const html = renderBlogListPage(legacyListProps);
     expect(html).toContain('class="pill-nav"');
     expect(html).toContain('data-mega-button="collections"');
     expect(html).not.toContain('class="menubar"');
     expect(html).toContain('<div class="toast-region"');
-    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/blog"');
+    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/community"');
     expect(html).toContain("Synthetic public research &lt;note&gt;");
-    expect(html).toContain('action="/blog"');
+    expect(html).toContain('action="/community"');
+    expect(html).toContain('href="/community/synthetic-public-one"');
+    expect(html).not.toContain('href="/blog');
     expect(html.match(/<script>/g) ?? []).toHaveLength(1);
   });
 });
@@ -446,7 +399,7 @@ describe("blog pages (legacy mode)", () => {
 describe("article SEO, social cards and related articles (brief §4/§6)", () => {
   it("emits og:image (absolute request origin), summary_large_image, tags and JSON-LD", async () => {
     const { env } = makeEnv(defaultHandler);
-    const res = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community/synthetic-public-one`), env);
     const html = await res.text();
     // Social image: the FIRST body image, absolute on the request origin so
     // crawlers can fetch it without auth (synthetic slug has no curated
@@ -475,13 +428,17 @@ describe("article SEO, social cards and related articles (brief §4/§6)", () =>
     const crumbs = ld.find((b) => b["@type"] === "BreadcrumbList") as
       | { itemListElement?: Array<{ position: number; name: string; item?: string }> }
       | undefined;
+    // JSON-LD breadcrumb mirrors the moved URLs: Home › Discover › … with
+    // items on essexfamilyresearch.org/community (no /blog left in v50).
     expect(crumbs?.itemListElement?.map((i) => i.name)).toEqual([
       "Home",
-      "Blog",
+      "Discover",
       "Synthetic Cat",
       "Synthetic public research <note>",
     ]);
-    // On-page breadcrumb: Home › Blog › … with the › chevron, plus the
+    expect(JSON.stringify(crumbs)).toContain("https://www.essexfamilyresearch.org/community");
+    expect(JSON.stringify(crumbs)).not.toContain("/blog");
+    // On-page breadcrumb: Home › Discover › … with the › chevron, plus the
     // article script in <head> and BOTH script hashes in the article CSP.
     expect(html).toContain(">Home</a>");
     expect(html).toContain("&rsaquo;");
@@ -515,13 +472,13 @@ describe("article SEO, social cards and related articles (brief §4/§6)", () =>
       }
       return new Response("not found", { status: 404 });
     });
-    const res = await worker.fetch(new Request(`${ORIGIN}/blog/synthetic-public-one`), env);
+    const res = await worker.fetch(new Request(`${ORIGIN}/community/synthetic-public-one`), env);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('id="related-heading"');
     expect(html).toContain('class="rel-thumb"');
     const related = html.slice(html.indexOf('<section class="blog-section-card" data-related'));
-    expect(related).not.toContain('href="/blog/synthetic-public-one"');
+    expect(related).not.toContain('href="/community/synthetic-public-one"');
     const shown = (related.match(/data-related-item>/g) ?? []).length;
     const hidden = (related.match(/data-related-item hidden>/g) ?? []).length;
     expect(shown).toBe(3);

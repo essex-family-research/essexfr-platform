@@ -75,15 +75,15 @@ describe("community rollback page (anonymous)", () => {
     expect(rollbackAnonymous).toContain("<title>Community — Essex Family Research</title>");
   });
 
-  it("links the Explore research CTA to the live /blog listing (DSC-01)", () => {
-    expect(rollbackAnonymous).toContain('<a class="btn btn--primary" href="/blog">Explore research ');
+  it("links the Explore research CTA to the live /community feed (DSC-01)", () => {
+    expect(rollbackAnonymous).toContain('<a class="btn btn--primary" href="/community">Explore research ');
     expect(rollbackAnonymous).toContain('viewBox="0 0 24 24" width="18" height="18"');
     expect(rollbackAnonymous).toContain('aria-hidden="true" focusable="false"');
   });
 
   it("shows the four live cards for anonymous visitors", () => {
     expect(rollbackAnonymous).toContain("What you can do now");
-    expect(rollbackAnonymous).toContain('<a href="/blog">Published research</a>');
+    expect(rollbackAnonymous).toContain('<a href="/community">Published research</a>');
     expect(rollbackAnonymous).toContain("Read research notes approved and published by the owner.");
     expect(rollbackAnonymous).toContain('<a href="/wall">My research</a>');
     expect(rollbackAnonymous).toContain('<a href="/wall/articles/new">Write / Editor</a>');
@@ -112,7 +112,7 @@ describe("community rollback page (signed-in owner)", () => {
     const body = bodyOf(rollbackOwner);
     expect(body).not.toContain('<a href="/wall/login">Sign in</a>');
     expect(body).not.toContain('href="/wall/login"');
-    expect(body).toContain('<a href="/blog">Published research</a>');
+    expect(body).toContain('<a href="/community">Published research</a>');
     expect(body).toContain('<a href="/wall">My research</a>');
     expect(body).toContain('<a href="/wall/articles/new">Write / Editor</a>');
   });
@@ -274,7 +274,7 @@ describe("community not-found page", () => {
       '<p class="section-intro" role="status">That community page is not available.</p>',
     );
     expect(notFound).toContain('<a class="btn btn--primary" href="/community">Back to Community</a>');
-    expect(notFound).toContain('<a class="btn btn--secondary" href="/blog">Read published research</a>');
+    expect(notFound).toContain('<a class="btn btn--secondary" href="/community">Read published research</a>');
     expect(notFound).toContain('content="noindex, nofollow"');
   });
 

@@ -93,8 +93,8 @@ describe("renderDropdownMenu", () => {
     id: "sort",
     label: "Sort",
     items: [
-      { label: "Newest first", href: "/blog?sort=new" },
-      { label: "Oldest first", href: "/blog?sort=old" },
+      { label: "Newest first", href: "/community?sort=new" },
+      { label: "Oldest first", href: "/community?sort=old" },
     ],
   };
 
@@ -120,8 +120,8 @@ describe("renderDropdownMenu", () => {
     expect(html.match(/role="menu"/g)).toHaveLength(1);
     expect(html.match(/role="menuitem"/g)).toHaveLength(options.items.length);
     expect(html.match(/tabindex="-1"/g)).toHaveLength(options.items.length);
-    expect(html).toContain('href="/blog?sort=new"');
-    expect(html).toContain('href="/blog?sort=old"');
+    expect(html).toContain('href="/community?sort=new"');
+    expect(html).toContain('href="/community?sort=old"');
     expect(html).toContain("Newest first");
     expect(html).toContain("Oldest first");
     expect(html).toContain('class="menu-chev"');

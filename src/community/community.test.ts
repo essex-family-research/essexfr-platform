@@ -160,7 +160,7 @@ describe("/community route (v50 default)", () => {
     expect(html).toContain('<aside class="dash-side"'); // dashboard sidebar
     expect(html).toContain("Owner Example"); // real session owner in the shell
     // Real card from the fake backend — no fabricated data on the platform.
-    expect(html).toContain('href="/blog/synthetic-route-card"');
+    expect(html).toContain('href="/community/synthetic-route-card"');
     expect(html).toContain("Synthetic route card");
     expect(html).not.toContain('class="kicker"'); // no red eyebrow on the feed
     for (const label of HIDDEN_LABELS) expect(html).not.toContain(label);
@@ -215,7 +215,7 @@ describe("/community route (v50 default)", () => {
       "/community/notes",
       "/community/activity",
       "/community/settings",
-      "/community/xyz",
+      "/community/NOT_A_SLUG",
       "/community/a/b",
     ];
     for (const path of paths) {

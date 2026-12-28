@@ -90,7 +90,7 @@ describe("v50 article render — community WebP images", () => {
     // Figure/term furniture untouched: popover markup and credits still there.
     expect(html).toContain('class="fig-kicker">IMAGE DETAILS<');
     expect(html).toContain("Christopher Hilton, CC BY-SA 2.0, via Wikimedia Commons");
-    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/blog/' + SLUG + '"');
+    expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/community/' + SLUG + '"');
     expect(html).toContain('name="robots" content="noindex, nofollow"');
     // Same-origin only: the page references NO off-origin image host in its
     // markup, which is what lets the CSP keep `img-src 'self'` unchanged

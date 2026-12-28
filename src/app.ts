@@ -318,7 +318,7 @@ function htmlResponse(html: string, status: number, headers: Record<string, stri
 
 // Redirects carry privateHeaders(mode) so a v50 redirect allows the shell
 // script hash and a legacy redirect is byte-identical to Phase 1 headers.
-function redirectResponse(location: string, status: 302 | 303, headers: Record<string, string>): Response {
+function redirectResponse(location: string, status: 301 | 302 | 303, headers: Record<string, string>): Response {
   return new Response(null, { status, headers: { ...headers, Location: location } });
 }
 
@@ -1980,15 +1980,11 @@ async function handleBlogSitemap(request: Request, env: Env): Promise<Response> 
   if (!publicBackendConfigured(env)) {
     return new Response("unavailable", { status: 503, headers: { ...PUBLIC_BLOG_HEADERS, "Content-Type": "text/plain; charset=utf-8" } });
   }
-  const [articles, categories, tags] = await Promise.all([
-    fetchAllPublicSummaries(env),
-    fetchCategories(env),
-    fetchTags(env),
-  ]);
-  if (!articles || !categories || !tags) {
+  const articles = await fetchAllPublicSummaries(env);
+  if (!articles) {
     return new Response("unavailable", { status: 503, headers: { ...PUBLIC_BLOG_HEADERS, "Content-Type": "text/plain; charset=utf-8" } });
   }
-  const xml = renderSitemapXml(articles, categories, tags);
+  const xml = renderSitemapXml(articles);
   return new Response(request.method === "HEAD" ? null : xml, {
     status: 200,
     headers: { ...PUBLIC_BLOG_HEADERS, "Content-Type": "application/xml; charset=utf-8" },
@@ -2672,23 +2668,55 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
 
   const wallPath = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
   // Community routes exist only in v50 mode; legacy falls through to the
-  // final Phase 1 JSON 404 at the bottom of this function.
+  // final Phase 1 JSON 404 at the bottom of this function. In v50, a single
+  // valid article slug under /community (<slug>) renders the public research
+  // reader (the /blog pages were removed and their URLs moved here).
   if (mode === "v50" && (wallPath === "/community" || wallPath.startsWith("/community/"))) {
+    const parts = wallPath.split("/").filter(Boolean).slice(1);
+    if (
+      parts.length === 1 &&
+      resolveCommunityRoute(parts) === null &&
+      parts[0].length <= 100 &&
+      SLUG_RE.test(parts[0])
+    ) {
+      return handleBlogArticle(request, env, parts[0], mode, url);
+    }
     return handleCommunity(request, env, wallPath, mode);
   }
-  if (wallPath === "/blog") return handleBlogList(request, env, url, mode);
+  // The /blog listing and taxonomy pages were removed in v50; old /blog URLs
+  // move to /community (/blog -> /community, /blog/:slug -> /community/:slug)
+  // with a PERMANENT 301 so crawlers re-index the community URLs (SEO cutover).
+  // With V50_SHELL=off the Phase 1 blog routes stay byte-identical (rollback).
+  const blogMoved = (location: string): Response => {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return jsonResponse({ error: "method_not_allowed" }, 405, PUBLIC_BLOG_HEADERS);
+    }
+    return redirectResponse(location, 301, publicBlogHeaders(mode));
+  };
+  if (wallPath === "/blog") {
+    if (mode === "v50") return blogMoved("/community");
+    return handleBlogList(request, env, url, mode);
+  }
   if (wallPath.startsWith("/blog/category/")) {
+    if (mode === "v50") return blogMoved("/community");
     const parts = wallPath.split("/").filter(Boolean);
     if (parts.length !== 3 || !SLUG_RE.test(parts[2])) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
     return handleBlogList(request, env, url, mode, { category: parts[2] });
   }
   if (wallPath.startsWith("/blog/tag/")) {
+    if (mode === "v50") return blogMoved("/community");
     const parts = wallPath.split("/").filter(Boolean);
     if (parts.length !== 3 || !SLUG_RE.test(parts[2])) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
     return handleBlogList(request, env, url, mode, { tag: parts[2] });
   }
   if (wallPath.startsWith("/blog/")) {
     const parts = wallPath.split("/").filter(Boolean);
+    if (mode === "v50") {
+      if (parts.length !== 2 || parts[1].length > 100 || !SLUG_RE.test(parts[1])) {
+        return jsonResponse({ error: "not_found", service: SERVICE_NAME }, 404, BASE_SECURITY_HEADERS);
+      }
+      return blogMoved(`/community/${parts[1]}`);
+    }
     if (parts.length !== 2) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
     return handleBlogArticle(request, env, parts[1], mode, url);
   }

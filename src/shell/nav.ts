@@ -251,7 +251,6 @@ export const INTERNAL_ALLOWLIST: readonly string[] = [
   SIGNUP_HREF,
   IMPORT_HREF,
   PROFILE_HREF,
-  "/blog",
   "/",
 ];
 
