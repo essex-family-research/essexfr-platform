@@ -1,10 +1,11 @@
 // GUEST_SCRIPT invariants (guest Discover /community, approved mockup
 // 2026-12-26): the shipped hash must be the base64 SHA-256 of the exact
 // script bytes, and the script must stay inside the agreed hygiene envelope
-// (no HTML injection sinks, no eval, no storage, fetch only against the
-// public discover proxy). The approved mockup explicitly asks for the
-// typing-loop placeholder, IntersectionObserver scroll reveal and the 3.6 s
-// slideshow interval — those three are allowed here and pinned below.
+// (no HTML injection sinks, no eval, fetch only against the public discover
+// proxy; storage limited to the ONE grid/list view key — brief gridlist
+// 2026-12-28). The approved mockup explicitly asks for the typing-loop
+// placeholder, IntersectionObserver scroll reveal and the 3.6 s slideshow
+// interval — those three are allowed here and pinned below.
 
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -39,7 +40,6 @@ describe("guest script hygiene", () => {
     ["location.hash", /location\.hash/],
     ["hashchange", /hashchange/],
     ["console.", /console\./],
-    ["localStorage", /localStorage/],
     ["sessionStorage", /sessionStorage/],
     ["document.cookie", /document\.cookie/],
     ["closing script tag", /<\/script>/],
@@ -51,6 +51,30 @@ describe("guest script hygiene", () => {
     for (const [label, pattern] of forbidden) {
       expect(GUEST_SCRIPT, `forbidden pattern ${label}`).not.toMatch(pattern);
     }
+  });
+
+  // brief gridlist 2026-12-28: the pre-sync Discover remembered the view
+  // choice in localStorage under `essexfr.discover.view` (no cookie) — the
+  // restored toggle uses that exact mechanism, scoped to that one key, so
+  // reloads keep grid/list for guests AND signed-in members.
+  it("remembers the grid/list view in localStorage under the pre-sync key, and that key only", () => {
+    expect(GUEST_SCRIPT).toContain('var VIEW_KEY = "essexfr.discover.view"');
+    expect(GUEST_SCRIPT).toContain("window.localStorage.getItem(VIEW_KEY)");
+    expect(GUEST_SCRIPT).toContain("window.localStorage.setItem(VIEW_KEY, view)");
+    // Restoring the stored mode on load = what makes reload persistence real.
+    expect(GUEST_SCRIPT).toContain("applyView(readStoredView())");
+    // Exactly the two storage calls above — nothing else is ever read/written.
+    const storageCalls = [...GUEST_SCRIPT.matchAll(/localStorage\.(\w+)\(([^)]*)\)/g)].map(
+      (match) => `${match[1]}(${match[2]})`,
+    );
+    expect(storageCalls.sort()).toEqual(["getItem(VIEW_KEY)", "setItem(VIEW_KEY, view)"]);
+    // Only "list" is stored/compared as a literal; "grid" is the default.
+    expect(GUEST_SCRIPT).toContain('window.localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid"');
+    // Cookies/session storage stay forbidden (the toggle is client-only).
+    expect(GUEST_SCRIPT).not.toContain("document.cookie");
+    // The toggle swaps the mode class + aria-pressed on BOTH buttons.
+    expect(GUEST_SCRIPT).toContain('results.classList.add("g-view-" + view)');
+    expect(GUEST_SCRIPT).toContain('buttons[i].setAttribute(\n        "aria-pressed"');
   });
 
   it("uses only the mockup timers: 3.6 s slideshow interval, 250 ms search debounce and the typing-loop delays", () => {

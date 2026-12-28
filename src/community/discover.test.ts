@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
-import { GUEST_SCRIPT_HASH } from "./guest-script";
+import { GUEST_SCRIPT, GUEST_SCRIPT_HASH } from "./guest-script";
 import { renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./pages";
 import type { DiscoverItem } from "../discovery/api";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
@@ -144,9 +144,48 @@ describe("Discover feed render — hero and search band (shared fragment)", () =
     expect(main).not.toMatch(/Most appreciated|relevance/i);
   });
 
-  it("has no grid/list toggle (the shared feed never grew the old burgundy control)", () => {
-    expect(main).not.toContain("data-discover-view");
-    expect(main).not.toContain("discover-viewtoggle");
+  // brief gridlist 2026-12-28: the pre-sync Discover's grid/list toggle is
+  // RESTORED for both audiences in this one shared fragment (was asserted
+  // absent in round 1 — the requirement changed with Michael 01:01).
+  it("renders BOTH grid/list view buttons (pre-sync markup) in the shared fragment", () => {
+    const member = mainOf(memberHtml(view({ items: [item()] })));
+    for (const markup of [main, member]) {
+      expect(markup).toContain('<div class="discover-viewtoggle" role="group" aria-label="View">');
+      expect(markup).toContain(
+        '<button type="button" class="discover-viewbtn" data-discover-view="grid" aria-pressed="true" aria-label="Grid view">',
+      );
+      expect(markup).toContain(
+        '<button type="button" class="discover-viewbtn" data-discover-view="list" aria-pressed="false" aria-label="List view">',
+      );
+      // Both glyphs are the pre-sync 18×18 stroke icons (4-square grid, rows list).
+      expect(markup).toContain('<rect x="3" y="3" width="7" height="7" rx="1"/>');
+      expect(markup).toContain('<line x1="8" y1="6" x2="21" y2="6"/>');
+      // Exactly two toggle buttons, no more.
+      expect(markup.match(/discover-viewbtn/g) ?? []).toHaveLength(2);
+    }
+    // Old position: right after the static "Sorted by Newest" label, above the results.
+    const sortAt = main.indexOf("Sorted by");
+    const toggleAt = main.indexOf("discover-viewtoggle");
+    const resultsAt = main.indexOf("data-discover-results");
+    expect(sortAt).toBeGreaterThanOrEqual(0);
+    expect(toggleAt).toBeGreaterThan(sortAt);
+    expect(resultsAt).toBeGreaterThan(toggleAt);
+    // The guest document and the dashboard page differ ONLY by the shell.
+    expect(member.indexOf("discover-viewtoggle")).toBeGreaterThanOrEqual(0);
+  });
+
+  it("starts in grid mode on the server and lets the script swap the mode class on the results container", () => {
+    const html = feedHtml(view({ items: [item()] }));
+    expect(html).toContain('<div class="g-results g-view-grid" id="discover-results" data-discover-results');
+    // The container carries the mode class; cards render inside it, so search /
+    // filter / load-more results follow the current mode with no re-render.
+    const start = html.indexOf('<div class="g-results');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const container = html.slice(start, html.indexOf(">", start) + 1);
+    expect(container).toBe(
+      '<div class="g-results g-view-grid" id="discover-results" data-discover-results data-kind="" data-facet="" aria-busy="false">',
+    );
+    expect(GUEST_SCRIPT).toContain('results.classList.add("g-view-" + view)');
   });
 });
 
@@ -216,6 +255,30 @@ describe("Discover feed render — cards (shared fragment, DSC-14)", () => {
     expect(slide).toContain('<span class="dots" aria-hidden="true">');
     expect(slide.match(/<img /g) ?? []).toHaveLength(2);
     expect(slide).toContain(' src="/media/33333333-3333-4333-8333-333333333333" alt="" loading="eager"');
+  });
+
+  // brief gridlist 2026-12-28: LIST mode shows every field off the SAME card
+  // markup (mode is pure CSS), including the shared label and slideshow.
+  it("list mode card carries image/slideshow, title, excerpt, author, category, shared label and the real link", () => {
+    const card = cardOf(
+      memberHtml(
+        view({
+          items: [
+            item({
+              mediaIds: [COVER_ID, "33333333-3333-4333-8333-333333333333"],
+              sharedBy: { displayName: "Synthetic Sharer", initials: "SS" },
+            }),
+          ],
+        }),
+      ),
+    );
+    // Media layer wraps the slideshow (both images + dots) for both modes.
+    expect(card).toContain('<div class="media"><img class="on" src="/media/22222222-2222-4222-8222-222222222222" alt="" decoding="async"><img src="/media/33333333-3333-4333-8333-333333333333" alt="" loading="eager" decoding="async"><div class="scrim"></div><span class="dots"');
+    expect(card).toContain("Shared with you · Synthetic Sharer");
+    expect(card).toContain("<p>A synthetic excerpt for the feed.</p>");
+    expect(card).toContain('<div class="meta"><span class="av" aria-hidden="true">SO</span><b>Synthetic Owner</b>');
+    expect(card).toContain('<a href="/community/synthetic-cover-card">Synthetic cover card</a>');
+    expect(card).toContain("Synthetic Surname"); // category chip (grid shows the same one)
   });
 
   it("renders the facet tag chip (Featured on the first card) and plain-text author", () => {

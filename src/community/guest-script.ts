@@ -11,8 +11,11 @@
  * `credentials: "same-origin"` (the signed-in page must send its session
  * cookie so live search returns the shared-with-me cards too — the
  * same-origin proxy routes cookie-less requests to the public endpoint) +
- * AbortController, no storage, no eval, no
- * hash routing, no console.
+ * AbortController, no eval, no
+ * hash routing, no console — and storage limited to ONE localStorage key,
+ * the grid/list view preference (`essexfr.discover.view`, the pre-sync
+ * Discover's exact mechanism and key; sessionStorage and document.cookie
+ * stay forbidden).
  *
  * Behaviour (approved mockup mockup-community.html):
  *  - typing-loop placeholder (cycles surname / parish / keyword / record
@@ -29,6 +32,11 @@
  *  - live search (250 ms debounce, Enter/button, abort superseded) against
  *    the same-origin public discovery proxy, honest empty/error states and
  *    cursor "Load more" — the no-JS page is a real GET form + real links;
+ *  - grid/list view toggle (restored for guest + signed-in): click swaps
+ *    `g-view-grid` / `g-view-list` on the results container (pure CSS mode,
+ *    so runtime-rendered cards follow it) + aria-pressed on both buttons,
+ *    and the choice is remembered in localStorage under the pre-sync key
+ *    `essexfr.discover.view` so a reload keeps it for guests and members;
  *  - Collections / Mysteries / burger / Themes <details> menus close on an
  *    outside click and on Escape.
  *
@@ -125,10 +133,64 @@ export const GUEST_SCRIPT = `(function () {
       reducedMotion = false;
     }
     initMenus();
+    wireViewToggle();
     initReveal();
     initTyping();
     wireSlides(document);
     wireDiscover();
+  }
+
+  /* ---------- grid / list view preference (localStorage, pre-sync key) ---- */
+
+  // The pre-sync Discover remembered this exact key in localStorage only
+  // (no cookie); keep the same mechanism so the choice survives a reload
+  // for guests and signed-in members alike.
+  var VIEW_KEY = "essexfr.discover.view";
+
+  function readStoredView() {
+    try {
+      return window.localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+    } catch (error) {
+      return "grid";
+    }
+  }
+
+  function saveView(view) {
+    try {
+      window.localStorage.setItem(VIEW_KEY, view);
+    } catch (error) {
+      // Storage unavailable (private mode): the toggle still works for this
+      // page view, it just will not survive a reload.
+    }
+  }
+
+  function applyView(view) {
+    var results = document.querySelector("[data-discover-results]");
+    if (results === null) {
+      return;
+    }
+    results.classList.remove("g-view-grid");
+    results.classList.remove("g-view-list");
+    results.classList.add("g-view-" + view);
+    var buttons = document.querySelectorAll("[data-discover-view]");
+    for (var i = 0; i < buttons.length; i += 1) {
+      buttons[i].setAttribute(
+        "aria-pressed",
+        buttons[i].getAttribute("data-discover-view") === view ? "true" : "false"
+      );
+    }
+  }
+
+  function wireViewToggle() {
+    var buttons = document.querySelectorAll("[data-discover-view]");
+    for (var i = 0; i < buttons.length; i += 1) {
+      buttons[i].addEventListener("click", function (event) {
+        var view = event.currentTarget.getAttribute("data-discover-view") === "list" ? "list" : "grid";
+        saveView(view);
+        applyView(view);
+      });
+    }
+    applyView(readStoredView());
   }
 
   /* ---------- <details> menus: outside click + Escape close ---------- */
@@ -620,6 +682,9 @@ export const GUEST_SCRIPT = `(function () {
       var featured = index === 0;
       var slide = images.length > 1;
       var card = el("article", "card rv" + (featured ? " feat" : "") + (slide ? " slide" : ""), null);
+      // Same media layer as the server render: images + scrim + dots in one
+      // box so grid mode fills the card and list mode shows the left column.
+      var media = el("div", "media", null);
       for (var i = 0; i < images.length; i += 1) {
         var img = document.createElement("img");
         img.setAttribute("src", mediaSrc(images[i]));
@@ -634,23 +699,24 @@ export const GUEST_SCRIPT = `(function () {
         if (slide && i === 0) {
           img.className = "on";
         }
-        card.appendChild(img);
+        media.appendChild(img);
       }
-      card.appendChild(el("div", "scrim", null));
+      media.appendChild(el("div", "scrim", null));
 
       var facets = item && item.facets && item.facets.length ? item.facets : [];
       var label = facets.length > 0 && typeof facets[0].label === "string" ? facets[0].label : "";
       var tagText = featured ? (label ? label + " · Featured" : "Featured") : label;
-      if (tagText) {
-        card.appendChild(el("span", "tag", tagText));
-      }
       if (slide) {
         var dots = el("span", "dots", null);
         dots.setAttribute("aria-hidden", "true");
         for (var d = 0; d < images.length; d += 1) {
           dots.appendChild(el("i", d === 0 ? "on" : "", null));
         }
-        card.appendChild(dots);
+        media.appendChild(dots);
+      }
+      card.appendChild(media);
+      if (tagText) {
+        card.appendChild(el("span", "tag", tagText));
       }
 
       var body = el("div", "bd", null);
@@ -856,4 +922,4 @@ export const GUEST_SCRIPT = `(function () {
 })();
 `;
 
-export const GUEST_SCRIPT_HASH = "WoM6PVi+W7B9Ai5ZDe+YDnW+QvfUIwkIdg/Q/Ws7eRo=";
+export const GUEST_SCRIPT_HASH = "zjMyMfCGIaB6DnOY3VJzQa231TP+noXjgQ8+umLvc24=";

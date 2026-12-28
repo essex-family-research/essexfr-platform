@@ -73,6 +73,14 @@ const BURGER_SVG =
   '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>';
 const SEARCH_SVG =
   '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>';
+/* Grid/list toggle glyphs — the EXACT 18×18 Lucide-style stroke SVGs the
+ * pre-sync Discover used (base b8f8425, src/community/pages.ts GRID_SVG /
+ * LIST_SVG), kept shape-for-shape; only the colour changed (see GUEST_CSS:
+ * active black, never burgundy — brief gridlist item 3). */
+const GRID_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>';
+const LIST_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
 
 /* -------------------------------------------------------------------------
  * Menubar (desktop nav + mobile burger)
@@ -254,7 +262,11 @@ function guestCard(item: DiscoverItem, index: number): string {
     item.excerpt !== null && item.excerpt !== "" ? `<p>${escapeHtml(item.excerpt)}</p>` : "";
   const minutes = guestReadingMinutes(item);
   const reading = minutes !== null ? `<span>· ${minutes} min read</span>` : "";
-  return `<article class="${classes}">${imgs}<div class="scrim"></div>${tagHtml}${dots}<div class="bd"><h3><a href="${href}">${escapeHtml(
+  // The media layer (slideshow images + scrim + dots) is its own box so the
+  // SAME markup works in both view modes: it absolutely fills the card in
+  // grid mode (identical to the mockup) and becomes the left image column of
+  // the horizontal list card in list mode (GUEST_CSS .g-view-list).
+  return `<article class="${classes}"><div class="media">${imgs}<div class="scrim"></div>${dots}</div>${tagHtml}<div class="bd"><h3><a href="${href}">${escapeHtml(
     item.title,
   )}</a></h3>${excerpt}<div class="meta"><span class="av" aria-hidden="true">${escapeHtml(
     item.author.initials,
@@ -309,7 +321,10 @@ function guestResults(view: DiscoverView, member: boolean): string {
     });
     more = `<p class="g-more"><a class="btn btn--dark" data-discover-more href="${escapeAttr(href)}">Load more research</a></p>`;
   }
-  return `<div class="g-results" id="discover-results" data-discover-results data-kind="${escapeAttr(
+  // `g-view-grid` is the server default; GUEST_SCRIPT swaps it to
+  // `g-view-list` when the reader previously chose list (localStorage, the
+  // pre-sync key). Both modes are pure CSS on this container.
+  return `<div class="g-results g-view-grid" id="discover-results" data-discover-results data-kind="${escapeAttr(
     view.kind ?? "",
   )}" data-facet="${escapeAttr(view.facet ?? "")}" aria-busy="false">
  <p class="g-status" data-discover-status role="status" aria-live="polite"></p>
@@ -318,9 +333,18 @@ function guestResults(view: DiscoverView, member: boolean): string {
 </div>`;
 }
 
+/** The pre-sync Discover grid/list view toggle (base b8f8425 pages.ts
+ *  toolsRow(): same group/button markup, same 48×48 pill buttons, same 18×18
+ *  glyphs, same place — right of "Sorted by Newest" — for BOTH audiences
+ *  (renderDiscoverMain is the shared fragment). Only the colour changed:
+ *  black/white/grey per Michael 01:02, never burgundy. */
+function guestViewToggle(): string {
+  return `<div class="discover-viewtoggle" role="group" aria-label="View"><button type="button" class="discover-viewbtn" data-discover-view="grid" aria-pressed="true" aria-label="Grid view">${GRID_SVG}</button><button type="button" class="discover-viewbtn" data-discover-view="list" aria-pressed="false" aria-label="List view">${LIST_SVG}</button></div>`;
+}
+
 function guestBand(view: DiscoverView, member: boolean): string {
   return `<section class="band"><div class="wrap">
- <div class="sec-head rv"><h2>Latest public research</h2><div class="sort">Sorted by <b>Newest</b></div></div>
+ <div class="sec-head rv"><h2>Latest public research</h2><div class="sec-tools"><div class="sort">Sorted by <b>Newest</b></div>${guestViewToggle()}</div></div>
  ${guestResults(view, member)}
 </div></section>`;
 }
