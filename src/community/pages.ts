@@ -183,10 +183,11 @@ export function renderCommunityPage(
     main: renderDiscoverMain(view, { member: true }),
     contentCss: GUEST_CSS,
     extraScript: GUEST_SCRIPT,
-    // Signed-in Discover hides the brand logo in the chrome (sidebar row,
-    // mobile top bar, drawer) and pulls the nav up onto that line, so
-    // Discover sits level with the collapse/close button.
-    hideBrandLogo: true,
+    // The dashboard shell is BRAND-FREE on every signed-in page since V50-04
+    // M3 (no logo/brand name in the sidebar, mobile bar or drawer), so
+    // Discover — the first nav item — sits level with the wrap/close button
+    // here exactly as on My research, Write/Editor, Blog and Profile. No
+    // per-page hideBrandLogo flag is needed any more.
   });
 }
 

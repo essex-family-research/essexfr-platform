@@ -214,6 +214,29 @@ describe("community feed page (discover-sync)", () => {
     expect(feed).toContain(">Sign in<");
   });
 
+  it("renders the brand-free shared sidebar: no logo, Discover first, ONE profile button", () => {
+    // V50-04 M3: the signed-in Discover shell is brand-free by default, the
+    // same chrome every signed-in page gets — no logo/brand name anywhere…
+    expect(feedMember).not.toContain("/logo-wood.svg");
+    expect(feedMember).not.toContain('aria-label="Essex Family Research home"');
+    expect(feedMember).not.toContain("dash-logo");
+    expect(
+      feedMember.match(/class="dash-side-inner dash-side-inner--nologo"/g) ?? [],
+    ).toHaveLength(2);
+    // …Discover is the top row of the sidebar (level with the wrap button)…
+    const start = feedMember.indexOf('<aside class="dash-side"');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const end = feedMember.indexOf("</aside>", start);
+    const side = feedMember.slice(start, end);
+    expect(side.match(/data-nav-title="([^"]+)"/)?.[1]).toBe("Discover");
+    // …and the foot carries ONE profile button (avatar + name + handle).
+    expect(side.match(/data-menu-toggle/g) ?? []).toHaveLength(1);
+    expect(side).toContain('class="dash-profile-btn"');
+    expect(side).not.toContain("dash-user-meta");
+    expect(side).toContain("View Profile");
+    expect(side).toContain("Sign Out");
+  });
+
   it("keeps hidden destination labels and mock words out of the feed", () => {
     for (const html of [feed, feedMember]) {
       for (const label of HIDDEN_SLOT_LABELS) {
