@@ -55,7 +55,7 @@ export const PROFILE_PAGE_EXTRA_SCRIPT = `${PROFILE_SCRIPT}\n${PANELS_C_SCRIPT}\
  * profile-page.test.ts so any drift in the three panel scripts fails the suite
  * (same convention as DASHBOARD_SCRIPT_HASH / PROFILE_SCRIPT_HASH).
  */
-export const PROFILE_PAGE_EXTRA_HASH = "ttM+QnR4IJOSt1U9rttWfEdDQKTIyb7cvLVX1Xlx9X0=";
+export const PROFILE_PAGE_EXTRA_HASH = "g0xQjLCJ5blIJla1N7NijODn+yStRqDaVYGhWgrKxNE=";
 
 export interface ProfilePageCspOptions {
   /** Reserved for future per-section trimming; unused today (always all three). */

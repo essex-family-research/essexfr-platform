@@ -58,7 +58,13 @@ export const PROFILE_SCRIPT = `(function () {
   }
 
   function updateRing() {
-    if (!ring) return;
+    /* BUG-1: the five inputs completeness() reads exist only inside the
+       Profile panel ([data-pf-form]); this same script is embedded on all six
+       ?section= pages, so on photo/email/password/privacy/delete every lookup
+       would return "" and score 1/6 (email alone) — clobbering the
+       server-rendered %. Without the profile form there is nothing live to
+       read, so keep exactly what the server rendered. */
+    if (!ring || !form) return;
     var pct = completeness();
     var arc = ring.querySelector("[data-pf-ring-arc]");
     var label = ring.querySelector("[data-pf-ring-label]");
@@ -130,7 +136,7 @@ export const PROFILE_SCRIPT = `(function () {
  * profile-pages.ts), so drift between the constant and the script fails the
  * suite.
  */
-export const PROFILE_SCRIPT_HASH = "ltTsx34KTWys0ZDuNi56GQcHJEQTjQ7aMf6q5c/Tv0o=";
+export const PROFILE_SCRIPT_HASH = "+KFEHwZEzS2Uo7Obdo5Kb44NVxggnkBUyRpEgT1ohOo=";
 
 // ---------------------------------------------------------------------------
 // Panel

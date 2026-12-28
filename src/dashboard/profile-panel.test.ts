@@ -356,3 +356,157 @@ describe("PROFILE_SCRIPT hash", () => {
     expect(PROFILE_SCRIPT).toContain("/^[a-zA-Z0-9_]{3,30}$/");
   });
 });
+
+// ---------------------------------------------------------------------------
+// BUG-1 regression: PROFILE_SCRIPT is embedded on ALL SIX ?section= pages
+// (one combined CSP hash), but the five inputs completeness() reads exist only
+// in the Profile panel. Executed anywhere else it used to score 1/6 (email
+// alone) and overwrite the server-rendered %/stroke — 17% on photo, email,
+// password, privacy and delete. These two cases run the REAL script bytes
+// against a minimal DOM, so the guard cannot drift out silently.
+// ---------------------------------------------------------------------------
+
+class FakeElement {
+  readonly tag: string;
+  readonly attrs: Record<string, string>;
+  readonly children: FakeElement[] = [];
+  readonly listeners: Record<string, Array<() => void>> = {};
+  readonly style: Record<string, string> = {};
+  value = "";
+  defaultValue = "";
+  type = "text";
+  textContent = "";
+
+  constructor(tag: string, attrs: Record<string, string> = {}) {
+    this.tag = tag;
+    this.attrs = { ...attrs };
+  }
+  append(...els: FakeElement[]): this {
+    this.children.push(...els);
+    return this;
+  }
+  getAttribute(name: string): string | null {
+    return name in this.attrs ? this.attrs[name] : null;
+  }
+  setAttribute(name: string, value: string): void {
+    this.attrs[name] = String(value);
+  }
+  removeAttribute(name: string): void {
+    delete this.attrs[name];
+  }
+  hasAttribute(name: string): boolean {
+    return name in this.attrs;
+  }
+  addEventListener(type: string, fn: () => void): void {
+    (this.listeners[type] ??= []).push(fn);
+  }
+  querySelector(sel: string): FakeElement | null {
+    return search(this, sel)[0] ?? null;
+  }
+  querySelectorAll(sel: string): FakeElement[] {
+    return search(this, sel);
+  }
+}
+
+function descendants(root: FakeElement): FakeElement[] {
+  return root.children.flatMap((child) => [child, ...descendants(child)]);
+}
+
+/** Matches the three selector shapes the script uses: [attr], tag, tag[attr]. */
+function matches(el: FakeElement, rawSel: string): boolean {
+  const sel = rawSel.trim();
+  const attrOnly = /^\[([^\]]+)\]$/.exec(sel);
+  if (attrOnly) return el.hasAttribute(attrOnly[1]);
+  const tagAttr = /^([a-z]+)\[([^\]]+)\]$/i.exec(sel);
+  if (tagAttr) return el.tag === tagAttr[1] && el.hasAttribute(tagAttr[2]);
+  return el.tag === sel;
+}
+
+function search(root: FakeElement, sel: string): FakeElement[] {
+  const sels = sel.split(",").map((s) => s.trim());
+  return descendants(root).filter((el) => sels.some((s) => matches(el, s)));
+}
+
+function fakeDocument(...roots: FakeElement[]) {
+  const all = roots.flatMap((r) => [r, ...descendants(r)]);
+  return {
+    querySelector: (sel: string) => all.find((el) => matches(el, sel)) ?? null,
+    getElementById: (id: string) =>
+      all.find((el) => el.getAttribute("id") === id) ?? null,
+  };
+}
+
+/** The server-rendered summary ring: a full account = 100% (offset 0). */
+function serverRing(): { ring: FakeElement; label: FakeElement; arc: FakeElement } {
+  const arc = new FakeElement("circle", { "data-pf-ring-arc": "" });
+  arc.style.strokeDashoffset = "0"; // renderProfileSummary offset for 100%
+  const label = new FakeElement("span", { "data-pf-ring-label": "" });
+  label.textContent = "100%";
+  const ring = new FakeElement("div", {
+    "data-pf-ring": "",
+    "data-pf-has-email": "true",
+  }).append(arc, label);
+  return { ring, label, arc };
+}
+
+function heading(): FakeElement {
+  const unsaved = new FakeElement("span", {
+    "data-pf-unsaved": "",
+    hidden: "",
+  });
+  return unsaved;
+}
+
+function runScript(doc: unknown): void {
+  new Function("document", PROFILE_SCRIPT)(doc);
+}
+
+describe("BUG-1 — completeness ring on non-profile sections", () => {
+  it("keeps the server-rendered 100% when the Profile form is absent", () => {
+    const { ring, label, arc } = serverRing();
+    const doc = fakeDocument(heading(), ring);
+    expect(doc.querySelector("[data-pf-form]")).toBeNull(); // ?section=email etc.
+
+    runScript(doc);
+
+    expect(label.textContent).toBe("100%"); // was 17% before the guard
+    expect(arc.style.strokeDashoffset).toBe("0");
+    expect(doc.querySelector("[data-pf-count]")).toBeNull(); // no profile panel
+    expect(doc.getElementById("pf-username")).toBeNull();
+  });
+
+  it("still owns the ring when the Profile form IS present", () => {
+    const { ring, label, arc } = serverRing();
+
+    const form = new FakeElement("form", { "data-pf-form": "" });
+    const field = (id: string, name: string, value: string): FakeElement => {
+      const el = new FakeElement(id === "pf-biography" ? "textarea" : "input", {
+        id,
+        name,
+      });
+      el.value = value;
+      return el;
+    };
+    form.append(
+      field("pf-display-name", "displayName", ""),
+      field("pf-username", "username", ""),
+      field("pf-phone", "phone", ""),
+      field("pf-address", "address", ""),
+      field("pf-biography", "biography", ""),
+    );
+    const count = new FakeElement("p", { "data-pf-count": "" });
+    count.textContent = "0/280";
+    const check = new FakeElement("span", { "data-pf-username-check": "" });
+
+    const doc = fakeDocument(heading(), ring, form, count, check);
+    expect(doc.querySelector("[data-pf-form]")).toBe(form);
+
+    runScript(doc);
+
+    // All five fields empty + email present = 1/6 = 17% (live profile panel).
+    expect(label.textContent).toBe("17%");
+    expect(Number(arc.style.strokeDashoffset)).toBeGreaterThan(0);
+    expect(count.textContent).toBe("0/280");
+    expect(check.hasAttribute("hidden")).toBe(true); // empty username invalid
+  });
+});

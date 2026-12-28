@@ -144,4 +144,30 @@ describe("renderDashboardProfilePage", () => {
     expect(digests).toContain(DASHBOARD_SCRIPT_HASH);
     expect(digests).toContain(PROFILE_PAGE_EXTRA_HASH);
   });
+
+  // BUG-1: the combined script runs on every section, but only the Profile
+  // panel carries the five inputs it reads — every other section must ship the
+  // server-rendered % and NO profile form (that absence is what updateRing()
+  // guards on, so the ring keeps the true value).
+  it("renders the full server % and no profile form on non-profile sections", () => {
+    const full: ProfileSnapshot = {
+      ...SNAPSHOT,
+      phone: "+1 555 010-0100",
+      address: "17 Synthetic Terrace, Essex",
+      biography: "Researching Essex families and parishes.",
+    };
+    for (const section of DASHBOARD_SECTIONS) {
+      const html = renderDashboardProfilePage(full, { section });
+      // Strip the two inline scripts: the combined panel script itself
+      // contains the literal "[data-pf-form]" selector it guards on.
+      const markup = html.replace(/<script>[\s\S]*?<\/script>/g, "");
+      expect(markup, section).toContain(">100%<"); // server-computed completeness
+      if (section === "profile") {
+        expect(markup, section).toContain("data-pf-form");
+      } else {
+        expect(markup, section).not.toContain("data-pf-form");
+        expect(markup, section).toContain('data-pf-ring-label');
+      }
+    }
+  });
 });
