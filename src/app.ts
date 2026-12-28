@@ -2996,6 +2996,8 @@ interface EditorDtoLike {
   status?: EditorModel["status"];
   checklist?: EditorModel["checklist"];
   byline?: EditorModel["byline"];
+  /** V50-04 fix round 2 (D3): a revision is waiting for OWNER approval. */
+  hasPendingRevision?: boolean;
 }
 
 async function handleEditorPage(
@@ -3140,6 +3142,7 @@ async function handleEditorPage(
     status: data.status ?? "DRAFT",
     checklist: data.checklist ?? { items: [], passed: 0, total: 11 },
     byline: data.byline ?? { authorName: access.displayName, minutesRead: 1 },
+    hasPendingRevision: data.hasPendingRevision === true,
     saveState: "saved",
     shareRecipients,
     facetOptions,

@@ -19,6 +19,18 @@
  *     buttons (If-Match CAS), not through raw API calls, and the strip then
  *     hides itself.
  *
+ * V50-04 fix round 2 additions (evidence/deepseek-qa.md):
+ *   - D1: a real Bulleted list is typed, autosaved and then read back after a
+ *     FULL editor reload — the canonical `{type, items: Run[][]}` block used to
+ *     crash SSR and paint an empty list on conflict reload;
+ *   - D4: the public slug's og:image is the APPROVED COVER with decoded
+ *     og:image:width/height, not the first inline body image;
+ *   - D5: axe on the editor reports NO nested-<main> landmark violations;
+ *   - D6: the OWNER session can actually SEE the member's figure in the review
+ *     editor (the /api/editor/media/ 404 exemption in consoleGate is gone);
+ *   - the drawer-open screenshot waits for `.is-open` + the CSS transition, so
+ *     the evidence really shows the drawer.
+ *
  * Evidence: screenshots in evidence/shots/, axe (serious/critical = 0),
  * console errors = 0, overflow scrollWidth <= innerWidth + 1 at
  * 390/834/1440 on Chromium AND WebKit.
@@ -47,8 +59,11 @@ const RECIPIENT = { email: "rig_two@example.test", password: "SyntheticRig!2026"
 const OUTSIDER = { email: "rig_three@example.test", password: "SyntheticRig!2026" };
 // The share dialog needs the RECIPIENT member's author UUID, which only exists
 // once this run's accounts are provisioned; the setup step reads it back from
-// identity.author and exports it (default = the V50-04 integrator run's row).
-const RECIPIENT_ID = process.env.RIG_RECIPIENT_ID || "512731d5-6b70-4b95-bdea-8460c6e05770";
+// identity.author and exports it. There is deliberately NO hardcoded default:
+// the old one pointed at a rig row from an earlier run that cleanup had since
+// deleted, so a forgotten env var shared to nobody and failed much later and
+// much more confusingly (QA D9).
+const RECIPIENT_ID = process.env.RIG_RECIPIENT_ID || "";
 // Controls restored from the mockup whose behaviour is not built yet — the
 // count PER ENGINE; every engine must click all of them.
 const SOON_COUNT = 60;
@@ -107,11 +122,10 @@ function watchConsole(page, label) {
  *     the remote preview R2, not the local miniflare copy (rig-created media
  *     all serve 200; the real preview has the objects);
  *   - the outsider's deliberate direct-slug 404 navigation;
- *   - the OWNER session's /api/editor/media/:id 404s: studio's working-media
- *     gateway is author-only by contract, so the member's figure images do not
- *     load for an OWNER reviewing the article (the article DTO itself reads
- *     fine and the review buttons work). Raised as a studio change request in
- *     evidence/fix1-report.md — platform does not own that route.
+ *   - NOTHING about the OWNER's review: fix round 2 opened studio's working-
+ *     media gateway to an OWNER session (evidence/fix2-report.md, D6), so a
+ *     member's figure now loads for the reviewer and any 404 on
+ *     /api/editor/media/ is a real regression to fail on.
  * Everything else fails the gate.
  */
 function consoleGate() {
@@ -131,11 +145,7 @@ function consoleGate() {
       // the rig's own sign-in pacing tripping Better Auth's /sign-in/email
       // limiter (5/60 s): login() backs off a full window and SUCCEEDS, and
       // no page JS depends on this POST;
-      !(f.status === 429 && f.path === "/wall/login") &&
-      // OWNER reviewer cannot read the member's working media: studio's
-      // GET /api/editor/media/:id is author-only (see the note above) —
-      // change request filed in evidence/fix1-report.md;
-      !(f.status === 404 && f.label.includes("/owner") && f.path.startsWith("/api/editor/media/")),
+      !(f.status === 429 && f.path === "/wall/login"),
   );
   return { jsErrors, unexpected };
 }
@@ -167,6 +177,16 @@ async function runAxe(page, label) {
   axeResults.push({ label, violations });
   if (blocking.length > 0) {
     fail(`axe ${label}: ${JSON.stringify(blocking)}`);
+  }
+  /* D5: the editor canvas used to be a SECOND top-level <main>, nested inside
+     the dashboard shell's <main id="main"> — three MODERATE landmark
+     violations on every editor page (the gate only counts serious/critical,
+     so they slipped through). The canvas is a <div> now; fail loudly if any
+     landmark rule comes back on an editor checkpoint. */
+  const isEditor = await page.evaluate(() => !!document.querySelector("[data-ed-root]"));
+  const landmarks = violations.filter((v) => v.id.startsWith("landmark-"));
+  if (isEditor && landmarks.length > 0) {
+    fail(`axe ${label}: landmark violations on an editor page (D5): ${JSON.stringify(landmarks)}`);
   }
   return violations;
 }
@@ -214,6 +234,69 @@ async function clickDoc(page) {
     return;
   }
   await page.locator("#ed-doc").click();
+}
+
+/**
+ * The document surface the rig can actually read. Jodit moves the content
+ * into its own visible `.jodit-wysiwyg` and keeps `#ed-doc` (the JSON source)
+ * hidden and only periodically synced — reading `#ed-doc` while typing returns
+ * a stale/empty snapshot, which is exactly how the first attempt at the D1
+ * probe produced `{"items":1,"text":""}`. Probe the same surface the rig types
+ * into, and use `textContent` (innerText is "" for a non-rendered node).
+ */
+const DOC_SURFACE = ".jodit-wysiwyg";
+
+async function readDocument(page) {
+  return page.evaluate((surface) => {
+    const root =
+      (document.querySelector(surface) && document.querySelector(surface).offsetParent !== null
+        ? document.querySelector(surface)
+        : null) || document.getElementById("ed-doc");
+    if (!root) return { blocks: [], items: 0, text: "" };
+    const ul = root.querySelector("ul");
+    const ol = root.querySelector("ol");
+    const list = ul || ol;
+    return {
+      blocks: Array.from(root.children).map((n) => n.tagName),
+      items: list ? list.querySelectorAll(":scope > li").length : 0,
+      text: list ? (list.textContent || "") : "",
+      hasList: !!list,
+    };
+  }, DOC_SURFACE);
+}
+
+/**
+ * Park the caret at the END OF THE LAST TEXT BLOCK (h1/h2/p/blockquote) of the
+ * visible surface, with focus genuinely inside the editable.
+ *
+ * `Control+End` does NOT move the caret in this engine — QA's own evidence
+ * already showed `insertCitation`'s "caret at the end of the long paragraph"
+ * landing in the MIDDLE of it (`w85[1]w86` in the published body). Clicking a
+ * block puts the caret at its geometric centre, and a subsequent Enter then
+ * SPLITS the paragraph mid-sentence, which is how a bulleted list first ate the
+ * tail of the last paragraph. Setting the DOM Range directly is deterministic
+ * and is a rig-side technique only — the shipped product code is untouched.
+ *
+ * Lists are deliberately skipped: the caret must not sit inside an <li>, or the
+ * figure inserted next would be nested in the list and dropped on serialise.
+ */
+async function caretAtTextEnd(page) {
+  await page.evaluate((surface) => {
+    const visible = document.querySelector(surface);
+    const host = visible && visible.offsetParent !== null ? visible : document.getElementById("ed-doc");
+    if (!host) return;
+    if (typeof host.focus === "function") host.focus();
+    const TEXT = ["H1", "H2", "P", "BLOCKQUOTE"];
+    const blocks = Array.from(host.children).filter((n) => TEXT.includes(n.tagName));
+    const target = blocks.length > 0 ? blocks[blocks.length - 1] : host;
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+    const sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }, DOC_SURFACE);
 }
 
 const root = (page) => page.locator("[data-ed-root]");
@@ -271,7 +354,7 @@ async function selectTab(page, id) {
   );
 }
 
-async function typeBody(page) {
+async function typeBody(page, engine) {
   await clickDoc(page);
   await page.keyboard.type("The Thornandon grant at war");
   await selectTab(page, "home");
@@ -301,11 +384,9 @@ async function addSource(page) {
 }
 
 async function insertCitation(page) {
-  // Caret at the end of the long paragraph first — the citation lands there
-  // (inside the visible Jodit area).
-  await clickDoc(page);
-  await page.keyboard.press("Control+End");
-  await page.keyboard.press("End");
+  // Park the caret at the END of the long body paragraph (Control+End does not
+  // move it in this engine — see caretAtTextEnd) so the citation lands there.
+  await caretAtTextEnd(page);
   await selectTab(page, "refs");
   await page.click('[data-act="insert-citation"]');
   await page.waitForSelector("#ed-dlg-cite input[name=ed-cite-pick]", { timeout: 5000 });
@@ -439,6 +520,29 @@ async function clickEveryPlaceholder(page, engine) {
 async function ownerApproveAndPublish(page, engine, articleId) {
   await page.goto(`${ORIGIN}/editor/${articleId}`, { waitUntil: "networkidle" });
   await waitForEditor(page);
+
+  /* D6: the reviewer must actually SEE the member's figure. studio's
+     GET /api/editor/media/:id now admits an OWNER session as well as the
+     author, and consoleGate no longer exempts a 404 there — so assert the
+     bytes, not just the absence of a console line. */
+  const ownerMedia = await page.evaluate(async () => {
+    const img = document.querySelector("[data-ed-root] figure.ed-figure img");
+    if (!img) return { ok: true, why: "no figure in this article" };
+    if (img.complete && img.naturalWidth > 0) return { ok: true, src: img.getAttribute("src") };
+    await new Promise((resolve) => {
+      img.addEventListener("load", resolve, { once: true });
+      img.addEventListener("error", resolve, { once: true });
+      setTimeout(resolve, 8000);
+    });
+    return { ok: img.naturalWidth > 0, src: img.getAttribute("src"), w: img.naturalWidth };
+  });
+  if (!ownerMedia.ok) {
+    fail(`${engine}: OWNER review cannot load the member's figure (${JSON.stringify(ownerMedia)})`);
+  } else {
+    console.log("owner sees member media:", ownerMedia.src ?? ownerMedia.why);
+  }
+  await saveShot(page, engine, "owner-review-media-1440");
+
   const strip = page.locator("#ed-owner-actions");
   if ((await strip.count()) === 0) {
     fail(`${engine}: OWNER review strip is missing from the OWNER DOM entirely`);
@@ -529,7 +633,7 @@ async function runEngine(browser, engine) {
   );
   const runSeo = `Synthetic rig SEO ${articleId.slice(0, 8)} — unique meta description long enough for the public gate.`;
   await page.fill("#ed-seo", runSeo);
-  await typeBody(page);
+  await typeBody(page, engine);
 
   /* ---- 3. autosave (debounced CAS PUT) bumps the server version ---- */
   const v0 = await currentVersion(page);
@@ -557,6 +661,62 @@ async function runEngine(browser, engine) {
   await addTopic(page);
   await waitVersionAbove(page, vBeforeMedia);
   await waitSaved(page);
+
+  /* ---- 4b. D1: a REAL bulleted list, autosaved and read back on reload ----
+     The canonical block is {type, items: Run[][]} (studio/src/editor/document.ts
+     rejects anything else). Before fix round 2 the platform render/client still
+     read `runs`, so this saved fine and then killed /editor/:id on SSR with
+     `TypeError: block.runs is not iterable` — and the conflict reload painted
+     an empty list, which the next autosave then persisted. The list is created
+     AFTER the citation and the figure so a caret sitting in the last <li> can
+     never swallow them; the caret simply stays in the list from here on. */
+  await selectTab(page, "home");
+  await caretAtTextEnd(page);
+  await page.keyboard.press("Enter");
+  await page.click('[data-act="list-bullet"]');
+  await page.keyboard.type("Manor court minute book, 1851");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Tithe map for the east wing");
+  const typedList = await readDocument(page);
+  if (typedList.items !== 2 || !typedList.text.includes("Manor court minute book, 1851")) {
+    fail(`${engine}: bulleted list did not take while typing: ${JSON.stringify(typedList)}`);
+  }
+  console.log("list typed:", JSON.stringify(typedList.blocks));
+
+  const vBeforeList = await currentVersion(page);
+  await waitVersionAbove(page, vBeforeList);
+  await waitSaved(page);
+  console.log("list autosaved, version", await currentVersion(page));
+
+  /* Full editor reload = the exact SSR path QA reproduced. */
+  await page.reload({ waitUntil: "networkidle" });
+  await waitForEditor(page);
+  const reloadedList = await readDocument(page);
+  if (!reloadedList.hasList) {
+    fail(`${engine}: bullet list vanished on editor reload (D1): ${JSON.stringify(reloadedList)}`);
+  } else if (reloadedList.items !== 2) {
+    fail(`${engine}: bullet list came back with ${reloadedList.items} items, want 2 (D1)`);
+  } else if (
+    !reloadedList.text.includes("Manor court minute book, 1851") ||
+    !reloadedList.text.includes("Tithe map for the east wing")
+  ) {
+    fail(`${engine}: bullet list lost its text on reload: ${JSON.stringify(reloadedList.text)}`);
+  }
+  await saveShot(page, engine, "editor-list-after-reload-1440");
+  console.log("list survived reload:", JSON.stringify(reloadedList.blocks));
+
+  // D4: the SSR state now carries the cover the member set in step 4.
+  const coverMediaId = await page.evaluate(() => {
+    try {
+      const state = JSON.parse(document.getElementById("ed-state")?.textContent ?? "{}");
+      return typeof state.coverMediaId === "string" && state.coverMediaId
+        ? state.coverMediaId
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  if (!coverMediaId) fail(`${engine}: cover was not persisted on the working copy (D4)`);
 
   /* ---- 5. ribbon tab screenshots (every tab) ---- */
   for (const tab of TABS) {
@@ -664,9 +824,13 @@ async function runEngine(browser, engine) {
 
   /* ---- 11. author edits, uploads a second image, resubmits (revision 2) ---- */
   await page.bringToFront();
-  await clickDoc(page);
-  await page.keyboard.press("Control+End");
+  await selectTab(page, "home");
+  await caretAtTextEnd(page);
   await page.keyboard.type(` ${REV2_MARKER} with more archive evidence words.`);
+  const FIGURE_IDS = "[data-ed-root] figure[data-ed-media]";
+  const figuresBefore = await page.$$eval(FIGURE_IDS, (els) =>
+    els.map((el) => el.getAttribute("data-ed-media")),
+  );
   const second = path.join("/tmp", `rig-img2-${engine}-${articleId}.png`);
   const bytes = fs.readFileSync(PNG);
   // Random bytes => a fresh sha256 every run: a fresh media id that is NOT
@@ -682,12 +846,20 @@ async function runEngine(browser, engine) {
     sourceUrl: "",
   });
   await waitSaved(page);
+  const figuresAfter = await page.$$eval(FIGURE_IDS, (els) =>
+    els.map((el) => el.getAttribute("data-ed-media")),
+  );
+  const secondMediaId = figuresAfter.find((id) => id && !figuresBefore.includes(id)) ?? null;
+  if (!secondMediaId) {
+    fail(
+      `${engine}: the second upload did not add a figure — before ${JSON.stringify(figuresBefore)} ` +
+        `after ${JSON.stringify(figuresAfter)}`,
+    );
+  } else if (figuresAfter.length !== figuresBefore.length + 1) {
+    // not fatal: an engine may reorder, but say so rather than stay silent
+    console.log("figure ids before/after:", JSON.stringify(figuresBefore), JSON.stringify(figuresAfter));
+  }
   await submitArticle(page, "PENDING_REVIEW"); // resubmit creates revision 2
-
-  const secondMediaId = await page
-    .locator("[data-ed-root] figure[data-ed-media]")
-    .last()
-    .getAttribute("data-ed-media");
 
   /* ---- 12. pinned recipient still sees revision 1; new media 404s ---- */
   await rpage.reload({ waitUntil: "networkidle" });
@@ -726,12 +898,33 @@ async function runEngine(browser, engine) {
     await saveShot(page, engine, "editor-390-checklist-open");
     await toggle.click();
   }
+  // Fix round 2 (QA §3.3): the old selector `#dash-drawer:not([hidden])` is
+  // true even while the drawer is CLOSED, so both drawer-open screenshots were
+  // taken mid-transition and showed only the overlay. Wait for the OPEN class
+  // and for the 0.3 s transform to settle before shooting.
   const burger = page.locator("[data-drawer-open]");
   if (await burger.isVisible()) {
     await burger.click();
-    await page.waitForSelector("[data-drawer][data-open], #dash-drawer.open, #dash-drawer:not([hidden])", { timeout: 5000 }).catch(() => {});
-    await saveShot(page, engine, "editor-390-drawer-open");
+    const drawerOpen = await page
+      .waitForSelector("#dash-drawer.is-open", { timeout: 5000 })
+      .catch(() => null);
+    if (!drawerOpen) {
+      fail(`${engine}: dashboard drawer never reached .is-open at 390`);
+    } else {
+      await page.waitForTimeout(450); // CSS: transform .3s on .dash-drawer
+      const drawerBox = await page.locator("#dash-drawer").boundingBox();
+      if (!drawerBox || Math.round(drawerBox.x) !== 0) {
+        fail(
+          `${engine}: drawer not parked at x=0 (got ${drawerBox ? Math.round(drawerBox.x) : "null"})`,
+        );
+      }
+      await saveShot(page, engine, "editor-390-drawer-open");
+    }
     await page.keyboard.press("Escape");
+    await page
+      .waitForSelector("#dash-drawer.is-open", { state: "detached", timeout: 5000 })
+      .catch(() => fail(`${engine}: Escape did not close the dashboard drawer`));
+    await page.waitForTimeout(350);
   }
   await page.setViewportSize(VIEWPORTS[1440]);
 
@@ -761,6 +954,25 @@ async function runEngine(browser, engine) {
     fail(`${engine}: meta description not from revision SEO (got "${metaDesc.slice(0, 90)}")`);
   }
   if (!/og:image/.test(html)) fail(`${engine}: og:image missing on public slug`);
+  /* D4: a member article's social card is the APPROVED COVER, and the
+     dimensions decoded at upload ride along as og:image:width/height. */
+  const ogImage = /<meta property="og:image" content="([^"]*)"/.exec(html)?.[1] ?? "";
+  const ogWidth = Number(/<meta property="og:image:width" content="(\d+)"/.exec(html)?.[1] ?? "0");
+  const ogHeight = Number(/<meta property="og:image:height" content="(\d+)"/.exec(html)?.[1] ?? "0");
+  if (!Number.isFinite(ogWidth) || ogWidth <= 0 || !Number.isFinite(ogHeight) || ogHeight <= 0) {
+    fail(
+      `${engine}: og:image:width/height missing or non-positive (got ${ogWidth}x${ogHeight}) — D4`,
+    );
+  }
+  if (!coverMediaId) {
+    fail(`${engine}: the article has no approved cover to card (D4)`);
+  } else if (!ogImage.endsWith(`/media/${coverMediaId}`)) {
+    fail(
+      `${engine}: og:image is not the approved cover (got "${ogImage}", want .../media/${coverMediaId}) — D4`,
+    );
+  } else {
+    console.log("og:image = approved cover", ogImage, `${ogWidth}x${ogHeight}`);
+  }
   if (!html.includes(REV2_MARKER)) {
     fail(`${engine}: public render missing revision 2 content`);
   }
@@ -780,6 +992,12 @@ async function runEngine(browser, engine) {
 async function main() {
   fs.mkdirSync(SHOTS, { recursive: true });
   if (!fs.existsSync(PNG)) throw new Error(`missing rig image ${PNG}`);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(RECIPIENT_ID)) {
+    throw new Error(
+      "RIG_RECIPIENT_ID must be the provisioned rig_two author UUID " +
+        "(SELECT author_id FROM identity.author … for rig_two@example.test)",
+    );
+  }
 
   const meta = {};
   for (const [name, type] of [
@@ -804,6 +1022,7 @@ async function main() {
       label: entry.label,
       violations: entry.violations.length,
       blocking: entry.violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
+      landmark: entry.violations.filter((v) => v.id.startsWith("landmark-")),
     })),
     consoleErrors,
     httpFails,
@@ -820,7 +1039,8 @@ async function main() {
   console.log("\n=== SUMMARY ===");
   console.log("screenshots:", shots.length);
   console.log("axe checkpoints:", axeResults.length,
-    "blocking:", axeResults.reduce((n, e) => n + e.violations.filter((v) => v.impact === "serious" || v.impact === "critical").length, 0));
+    "blocking:", axeResults.reduce((n, e) => n + e.violations.filter((v) => v.impact === "serious" || v.impact === "critical").length, 0),
+    "landmark:", axeResults.reduce((n, e) => n + e.violations.filter((v) => v.id.startsWith("landmark-")).length, 0));
   console.log("js console/page errors:", gate.jsErrors.length);
   console.log("unexpected http failures:", gate.unexpected.length,
     gate.unexpected.length ? JSON.stringify(gate.unexpected) : "");

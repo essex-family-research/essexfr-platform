@@ -68,7 +68,7 @@ export const EDITOR_SCRIPT = `(function () {
     imageMetadata: "Alt, licence and credit on every image",
     seo: "Search description (50–160 characters)",
     topics: "Topics chosen (1–10)",
-    secondImage: "Second image with a caption",
+    secondImage: "Second image with alt text",
     subheading: "Subheading (Heading 2) present",
     termCoverage: "Terms explained"
   };
@@ -673,10 +673,11 @@ export const EDITOR_SCRIPT = `(function () {
       else if (block.type === "numberList") el = document.createElement("ol");
       else el = document.createElement("p");
       if (el.tagName === "UL" || el.tagName === "OL") {
-        var runs = block.runs || [];
-        for (var j = 0; j < runs.length; j++) {
+        /* canonical list shape is items: Run[][] (D1) — one LI per item */
+        var items = block.items || [];
+        for (var j = 0; j < items.length; j++) {
           var li = document.createElement("li");
-          li.appendChild(buildRuns([runs[j]]));
+          li.appendChild(buildRuns(items[j] || []));
           el.appendChild(li);
         }
         if (!el.firstChild) el.appendChild(document.createElement("li")).appendChild(document.createElement("br"));
@@ -2595,7 +2596,9 @@ export const EDITOR_SCRIPT = `(function () {
     });
     window.setInterval(updateSavedText, SAVED_TICK_MS);
     setSaveState(state.saveState || "saved");
-    ownerReviewOpen = state.viewerRole === "OWNER" && state.status === "PENDING_REVIEW";
+    ownerReviewOpen = state.viewerRole === "OWNER" &&
+      (state.status === "PENDING_REVIEW" || state.hasPendingRevision === true) &&
+      state.status !== "ARCHIVED";
     syncOwnerActions();
     updateWords();
     updateCounters();
@@ -2612,4 +2615,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "gvK31d5HZJ239CKA6wLqjPno3bV4cEaVgmYq3Q5blAs=";
+export const EDITOR_SCRIPT_HASH = "+fo3a2uf8tS4RzsGw1BGMrPRnRf9whmb8gUauW0RgkA=";

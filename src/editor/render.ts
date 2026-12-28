@@ -2,8 +2,9 @@
  * V50-04 M4 — `renderEditorMain(model)` (design §Complete control inventory,
  * §Shell mobile engine, mockup `write-editor-mockup-v3.html`).
  *
- * Produces the `<main>` fragment the integrator wraps with
- * `renderDashboardContent`. The markup follows the approved mockup's title
+ * Produces the editor fragment the integrator wraps with
+ * `renderDashboardContent` (the shell owns the page's one `<main>`; the canvas
+ * below is a plain `<div>` — see canvasHtml). The markup follows the approved mockup's title
  * bar / 9 tabs / ribbon / canvas / right panel / status bar, but every button
  * is decided by the design inventory, never by the mockup picture:
  *
@@ -493,7 +494,10 @@ const CHECK_LABELS: Record<string, string> = {
   imageMetadata: "Alt, licence and credit on every image",
   seo: "Search description (50–160 characters)",
   topics: "Topics chosen (1–10)",
-  secondImage: "Second image with a caption",
+  // V50-04 fix round 2 (D9): the SQL check is `images >= 2` AND the SECOND
+  // IMAGE's alt text is non-empty (0023…up.sql), so the reader-facing label
+  // says alt text, not "caption" — the label and the rule now agree.
+  secondImage: "Second image with alt text",
   subheading: "Subheading (Heading 2) present",
   termCoverage: "Terms explained",
 };
@@ -638,11 +642,17 @@ function checklistItemHtml(item: EditorChecklistItem): string {
 
 /* ------------------------------------------------------------- sidecar: sources */
 
+/** Every run in a block, list blocks included (`items: Run[][]`, D1). */
+function blockRuns(block: EditorBlock): readonly EditorRun[] {
+  if ("runs" in block) return block.runs;
+  if ("items" in block) return block.items.flat();
+  return [];
+}
+
 function citationOrder(blocks: readonly EditorBlock[]): Map<string, number> {
   const order = new Map<string, number>();
   for (const block of blocks) {
-    if (block.type === "figure") continue;
-    for (const run of block.runs) {
+    for (const run of blockRuns(block)) {
       if (run.citationId && !order.has(run.citationId)) {
         order.set(run.citationId, order.size + 1);
       }
@@ -704,6 +714,13 @@ function blockHtml(block: EditorBlock, order: Map<string, number>): string {
       block.caption,
     )}</figcaption></figure>`;
   }
+  // Lists carry `items: Run[][]` — one <li> per item (canonical schema, D1).
+  if ("items" in block) {
+    const tag = block.type === "bulletList" ? "ul" : "ol";
+    const items = block.items.map((item) => `<li>${inlineRuns(item, order) || "<br>"}</li>`).join("");
+    return `<${tag}>${items || `<li><br></li>`}</${tag}>`;
+  }
+  if (!("runs" in block)) return "<p><br></p>";
   const inner = inlineRuns(block.runs, order) || "<br>";
   switch (block.type) {
     case "heading1":
@@ -712,10 +729,6 @@ function blockHtml(block: EditorBlock, order: Map<string, number>): string {
       return `<h2>${inner}</h2>`;
     case "quote":
       return `<blockquote>${inner}</blockquote>`;
-    case "bulletList":
-      return `<ul>${block.runs.map((run) => `<li>${inlineRuns([run], order) || "<br>"}</li>`).join("")}</ul>`;
-    case "numberList":
-      return `<ol>${block.runs.map((run) => `<li>${inlineRuns([run], order) || "<br>"}</li>`).join("")}</ol>`;
     case "paragraph":
     default:
       return `<p>${inner}</p>`;
@@ -859,7 +872,12 @@ function canvasHtml(model: EditorModel, order: Map<string, number>): string {
   const summary = model.summary
     ? escapeHtml(model.summary)
     : `<span class="ed-dek-empty">Add a 40–300 character summary in Discover &amp; sharing.</span>`;
-  return `<main class="canvas" id="ed-canvas">
+  // V50-04 fix round 2 (D5): this used to be a second top-level <main>, nested
+  // inside the dashboard shell's `<main id="main">`, which produced three axe
+  // landmark violations (landmark-main-is-top-level / -no-duplicate-main /
+  // -unique) on every editor page. The shell owns the one page landmark; the
+  // canvas is a plain container.
+  return `<div class="canvas" id="ed-canvas">
    <article class="page" id="ed-page">
     ${kicker}
     <h1 id="ed-h1">${escapeHtml(model.title || "Untitled article")}</h1>
@@ -876,7 +894,7 @@ function canvasHtml(model: EditorModel, order: Map<string, number>): string {
     )}</div>
     ${bibliographyHtml(model, order)}
    </article>
-  </main>`;
+  </div>`;
 }
 
 /* ------------------------------------------------------------ status bar */
@@ -961,11 +979,22 @@ function conflictHtml(): string {
  */
 function ownerReviewHtml(model: EditorModel): string {
   if (model.viewerRole !== "OWNER") return "";
-  const visible = model.status === "PENDING_REVIEW";
+  // V50-04 fix round 2 (D3): a member's resubmit on an already-PUBLISHED
+  // article keeps `status = PUBLISHED` (0023 editor_submit_revision), so
+  // keying the strip on status alone left the OWNER with no way to approve the
+  // new revision from the editor. `hasPendingRevision` says a revision is
+  // waiting; ARCHIVED never can be (approve answers 409).
+  const pendingNew =
+    model.hasPendingRevision && model.status !== "ARCHIVED" && model.status !== "PENDING_REVIEW";
+  const visible =
+    model.status === "ARCHIVED" ? false : model.status === "PENDING_REVIEW" || model.hasPendingRevision;
+  const note = pendingNew
+    ? "You are reviewing this article as Owner — a new revision is waiting for approval."
+    : "You are reviewing this article as Owner — it is waiting for review.";
   return `<div class="ed-review" id="ed-owner-actions" role="group" aria-label="Owner review"${
     visible ? "" : " hidden"
   }>
- <p class="ed-review-note">You are reviewing this article as Owner — it is waiting for review.</p>
+ <p class="ed-review-note">${escapeHtml(note)}</p>
  <div class="ed-review-actions"><button type="button" class="ed-review-btn" data-act="owner-approve">Approve</button><button type="button" class="ed-review-btn ed-review-btn--go" data-act="owner-publish">Publish</button></div>
 </div>`;
 }
@@ -1154,6 +1183,7 @@ export function renderEditorMain(model: EditorModel): string {
     shareRecipients: model.shareRecipients,
     facetOptions: model.facetOptions,
     byline: model.byline,
+    hasPendingRevision: model.hasPendingRevision,
     viewerRole: model.viewerRole,
   };
   return `<div class="ed-root" data-ed-root data-article-id="${escapeAttr(model.articleId)}" data-version="${escapeAttr(

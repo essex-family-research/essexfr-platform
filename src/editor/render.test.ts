@@ -88,7 +88,11 @@ const BLOCKS: EditorBlock[] = [
       { text: "manor", termId: "33333333-3333-4333-8333-333333333333" },
     ],
   },
-  { type: "bulletList", runs: [{ text: "one" }, { text: "two" }] },
+  // V50-04 fix round 2 (D1): the canonical list shape is `items: Run[][]`
+  // (studio/src/editor/document.ts rejects anything else). The old fixture
+  // used a flat `runs` array, which is exactly why the suite never caught the
+  // SSR `TypeError: block.runs is not iterable`.
+  { type: "bulletList", items: [[{ text: "one" }], [{ text: "two" }]] },
   { type: "quote", runs: [{ text: "parish note" }] },
   {
     type: "figure",
@@ -165,6 +169,7 @@ function makeModel(overrides: Partial<EditorModel> = {}): EditorModel {
     ],
     facetOptions: [{ id: "9c1f0c52-0000-4000-8000-000000000001", label: "Essex" }],
     discoverCardHtml: "",
+    hasPendingRevision: false,
     viewerRole: "MEMBER",
     ...overrides,
   };
@@ -342,7 +347,10 @@ describe("renderEditorMain content and panel", () => {
   const html = renderEditorMain(makeModel());
 
   it("renders the canvas article with kicker, title, dek, byline and contenteditable body", () => {
-    expect(html).toContain('<main class="canvas" id="ed-canvas">');
+    // D5: the canvas is NOT a second <main> — the dashboard shell owns the
+    // page's single top-level landmark (axe landmark-no-duplicate-main).
+    expect(html).toContain('<div class="canvas" id="ed-canvas">');
+    expect(html).not.toContain("<main");
     expect(html).toContain('id="ed-h1"');
     expect(html).toContain("Thornandon the manor records");
     expect(html).toContain('id="ed-doc" contenteditable="true"');
@@ -364,6 +372,63 @@ describe("renderEditorMain content and panel", () => {
     expect(html).toContain('src="/api/editor/media/6f5f0000-0000-4000-8000-000000000000"');
     expect(html).toContain("<figcaption>east wing, 1891</figcaption>");
     expect(html).toContain('<span class="term" data-ed-term="33333333-3333-4333-8333-333333333333">manor</span>');
+  });
+
+  // V50-04 fix round 2 (D1): the canonical list shape is `{type, items: Run[][]}`.
+  // Before this, renderEditorMain read `block.runs` and threw
+  // `TypeError: block.runs is not iterable`, so /editor/:id died on SSR for any
+  // article that had ever saved a Bulleted/Numbered list.
+  it("renders list blocks from the canonical `items` shape and numbers their citations", () => {
+    const cited = "44444444-4444-4444-8444-444444444444";
+    const html = renderEditorMain(
+      makeModel({
+        document: {
+          schemaVersion: 1,
+          blocks: [
+            { type: "heading1", runs: [{ text: "Lists" }] },
+            {
+              type: "bulletList",
+              items: [
+                [
+                  {
+                    text: "first",
+                    marks: ["bold"],
+                    citationId: cited,
+                    link: "https://example.org/l",
+                    termId: "33333333-3333-4333-8333-333333333333",
+                  },
+                ],
+                [{ text: "second", marks: ["italic"] }],
+              ],
+            },
+            { type: "numberList", items: [[{ text: "alpha" }], [{ text: "beta" }]] },
+          ],
+        },
+        sources: [
+          {
+            id: cited,
+            label: "List source",
+            citationText: "A source cited only inside a list",
+            url: "https://example.org/list",
+          },
+        ],
+      }),
+    );
+    expect(html).toContain("<ul><li>");
+    expect(html).toContain("<ol><li>alpha</li><li>beta</li></ol>");
+    expect(html).toContain('<strong>first');
+    expect(html).toContain('<a href="https://example.org/l" rel="noopener noreferrer">');
+    expect(html).toContain('<span class="term" data-ed-term="33333333-3333-4333-8333-333333333333">');
+    // citationOrder walks items too — a citation used ONLY in a list still
+    // gets a number and a generated bibliography entry.
+    expect(html).toContain('data-ed-cite="44444444-4444-4444-8444-444444444444" contenteditable="false">[1]<');
+    expect(html).toContain('data-ed-bib="44444444-4444-4444-8444-444444444444"');
+    const order = citationOrder([
+      { type: "heading1", runs: [{ text: "Lists" }] },
+      { type: "bulletList", items: [[{ text: "first", citationId: cited }], [{ text: "second" }]] },
+    ]);
+    expect([...order.values()]).toEqual([1]);
+    expect(html).not.toContain("undefined");
   });
 
   it("numbers citations by first use and generates the bibliography from cited sources only", () => {
@@ -519,6 +584,7 @@ describe("renderEditorMain status bar, dialogs and state", () => {
         "coverMediaId",
         "facetIds",
         "facetOptions",
+        "hasPendingRevision",
         "images",
         "requestedVisibility",
         "saveState",
@@ -670,6 +736,51 @@ describe("renderEditorMain OWNER review strip and honest notice", () => {
       expect(at, status).toBeGreaterThan(0);
       expect(html.slice(html.lastIndexOf("<", at), html.indexOf(">", at)), status).toContain("hidden");
     }
+  });
+
+  // V50-04 fix round 2 (D3): a resubmit on an already-PUBLISHED article keeps
+  // status = PUBLISHED, so the strip has to key off hasPendingRevision too —
+  // otherwise the OWNER had no in-editor way to approve the new revision.
+  it("opens the OWNER strip on a PUBLISHED article that has a pending revision", () => {
+    const html = renderEditorMain(
+      makeModel({ viewerRole: "OWNER", status: "PUBLISHED", hasPendingRevision: true }),
+    );
+    const at = html.indexOf('id="ed-owner-actions"');
+    expect(at).toBeGreaterThan(0);
+    expect(html.slice(html.lastIndexOf("<", at), html.indexOf(">", at))).not.toContain("hidden");
+    expect(html).toContain("a new revision is waiting for approval");
+    expect(html).toContain('data-act="owner-approve"');
+    expect(html).toContain('data-act="owner-publish"');
+  });
+
+  it("keeps the strip hidden on a PUBLISHED article with no pending revision, and on ARCHIVED", () => {
+    const published = renderEditorMain(
+      makeModel({ viewerRole: "OWNER", status: "PUBLISHED", hasPendingRevision: false }),
+    );
+    const at = published.indexOf('id="ed-owner-actions"');
+    expect(published.slice(published.lastIndexOf("<", at), published.indexOf(">", at))).toContain("hidden");
+
+    const archived = renderEditorMain(
+      makeModel({ viewerRole: "OWNER", status: "ARCHIVED", hasPendingRevision: true }),
+    );
+    const archAt = archived.indexOf('id="ed-owner-actions"');
+    expect(
+      archived.slice(archived.lastIndexOf("<", archAt), archived.indexOf(">", archAt)),
+    ).toContain("hidden");
+  });
+
+  it("never opens the strip for a MEMBER even with a pending revision", () => {
+    const member = renderEditorMain(
+      makeModel({ viewerRole: "MEMBER", status: "PUBLISHED", hasPendingRevision: true }),
+    );
+    expect(member).not.toContain('id="ed-owner-actions"');
+  });
+
+  it("ships hasPendingRevision in the hidden state JSON the client script reads", () => {
+    const html = renderEditorMain(
+      makeModel({ viewerRole: "OWNER", status: "PUBLISHED", hasPendingRevision: true }),
+    );
+    expect(html).toContain('&quot;hasPendingRevision&quot;:true');
   });
 
   it("ships viewerRole in the hidden state JSON the client script reads", () => {

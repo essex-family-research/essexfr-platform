@@ -43,6 +43,7 @@ const MINIMAL_MODEL: EditorModel = {
   shareRecipients: [],
   facetOptions: [],
   discoverCardHtml: "",
+  hasPendingRevision: false,
   viewerRole: "MEMBER",
 };
 
@@ -388,13 +389,16 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     expect(EDITOR_SCRIPT).toContain('data.code === "article_not_approved"');
     expect(EDITOR_SCRIPT).toContain("Approve the revision first, then publish it.");
     expect(EDITOR_SCRIPT).toContain("function syncOwnerActions()");
-    expect(EDITOR_SCRIPT).toContain('state.viewerRole === "OWNER" && state.status === "PENDING_REVIEW"');
+    // V50-04 fix round 2 (D3): a resubmit on a PUBLISHED article keeps
+    // status = PUBLISHED, so the strip also keys off hasPendingRevision.
+    expect(EDITOR_SCRIPT).toContain('state.status === "PENDING_REVIEW" || state.hasPendingRevision === true');
     expect(EDITOR_SCRIPT).toContain('q("ed-owner-actions")');
     expect(EDITOR_SCRIPT).toContain('strip.setAttribute("hidden", "")');
     // two explicit actions: Approve opens/keeps the strip and disables itself,
-    // Publish is what closes it (approve_revision already flips the row to
-    // PUBLISHED, so hiding on status alone would strand the Publish button)
-    expect(EDITOR_SCRIPT).toContain('ownerReviewOpen = state.viewerRole === "OWNER" && state.status === "PENDING_REVIEW"');
+    // Publish is what closes it (approving no longer publishes — the public
+    // projection stays frozen until Publish, so hiding on status alone would
+    // strand the Publish button)
+    expect(EDITOR_SCRIPT).toContain('ownerReviewOpen = state.viewerRole === "OWNER"');
     expect(EDITOR_SCRIPT).toContain('ownerReviewOpen = true');
     expect(EDITOR_SCRIPT).toContain('ownerReviewOpen = false');
     expect(EDITOR_SCRIPT).toContain("function markOwnerApproved()");
@@ -451,5 +455,214 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     expect(EDITOR_SCRIPT).toContain('findAttr(event.target, "data-tab", root)');
     expect(EDITOR_SCRIPT).toContain('findAttr(event.target, "data-vis", root)');
     expect(EDITOR_SCRIPT).toContain("function onClick(event)");
+  });
+});
+
+/* --------------------------------------------------------------------------
+ * V50-04 fix round 2 (D1) — conflict reload of a LIST block.
+ *
+ * `renderBlocks` is what re-draws the server copy when the reader hits
+ * "Reload server copy" after a 409. It used to read `block.runs`, which the
+ * canonical schema never produces for bulletList/numberList
+ * (`{type, items: Run[][]}` — studio/src/editor/document.ts rejects anything
+ * else), so a reload painted the list empty and the very next autosave
+ * overwrote it. This test runs the SHIPPED function bodies against a minimal
+ * DOM: the exact code that ships in the page, no reimplementation.
+ * ------------------------------------------------------------------------ */
+
+interface MiniNode {
+  nodeType: number;
+  tagName: string;
+  childNodes: MiniNode[];
+  attrs: Record<string, string>;
+  /** assigned as a plain property by the shipped code (el.className = "term") */
+  className: string;
+  data: string;
+  parentNode: MiniNode | null;
+  readonly firstChild: MiniNode | null;
+  textContent: string;
+  appendChild<T extends MiniNode>(child: T): T;
+  removeChild(child: MiniNode): MiniNode;
+  setAttribute(name: string, value: string): void;
+  getAttribute(name: string): string | null;
+}
+
+function makeNode(nodeType: number, tagName: string, data = ""): MiniNode {
+  const node: MiniNode = {
+    nodeType,
+    // the shipped code compares against UPPER-CASE tags (el.tagName === "UL")
+    tagName: tagName.toUpperCase(),
+    childNodes: [],
+    attrs: {},
+    className: "",
+    data,
+    parentNode: null,
+    get firstChild() {
+      return this.childNodes.length > 0 ? this.childNodes[0] : null;
+    },
+    /** DOM semantics: setting textContent replaces every child with one text node. */
+    get textContent(): string {
+      return node.nodeType === 3
+        ? node.data
+        : node.childNodes
+            .map((child) => (child.nodeType === 3 ? child.data : child.textContent))
+            .join("");
+    },
+    set textContent(value: string) {
+      const text = String(value ?? "");
+      if (node.nodeType === 3) {
+        node.data = text;
+        return;
+      }
+      node.childNodes = [];
+      if (text !== "") node.childNodes.push(makeNode(3, "#text", text));
+    },
+    appendChild<T extends MiniNode>(child: T): T {
+      if (child.nodeType === 11) {
+        // a DocumentFragment contributes its children, not itself
+        for (const grandchild of [...child.childNodes]) node.appendChild(grandchild);
+        return child;
+      }
+      if (child.parentNode) {
+        const at = child.parentNode.childNodes.indexOf(child);
+        if (at >= 0) child.parentNode.childNodes.splice(at, 1);
+      }
+      child.parentNode = node;
+      node.childNodes.push(child);
+      return child;
+    },
+    removeChild(child: MiniNode): MiniNode {
+      const at = node.childNodes.indexOf(child);
+      if (at >= 0) node.childNodes.splice(at, 1);
+      child.parentNode = null;
+      return child;
+    },
+    setAttribute(name: string, value: string): void {
+      node.attrs[name] = String(value);
+    },
+    getAttribute(name: string): string | null {
+      return name in node.attrs ? node.attrs[name] : null;
+    },
+  };
+  return node;
+}
+
+const VOID_TAGS = new Set(["br", "img", "input", "hr"]);
+
+function serializeMini(node: MiniNode): string {
+  if (node.nodeType === 3) return node.data;
+  const attrs =
+    (node.className ? ` class="${node.className}"` : "") +
+    Object.entries(node.attrs)
+      .map(([name, value]) => ` ${name}="${value}"`)
+      .join("");
+  const tag = node.tagName.toLowerCase();
+  const children = node.childNodes.map(serializeMini).join("");
+  return VOID_TAGS.has(tag) ? `<${tag}${attrs}>` : `<${tag}${attrs}>${children}</${tag}>`;
+}
+
+/** Run the shipped `clearEl` + `buildRuns` + `buildFigure` + `renderBlocks`. */
+function reloadServerCopy(blocks: unknown[]): string {
+  const clearStart = EDITOR_SCRIPT.indexOf("function clearEl(el)");
+  const clearEnd = EDITOR_SCRIPT.indexOf("\n", clearStart);
+  const buildStart = EDITOR_SCRIPT.indexOf("function buildRuns(runs) {");
+  const buildEnd = EDITOR_SCRIPT.indexOf("/* ---- citations:", buildStart);
+  expect(clearStart, "clearEl must ship").toBeGreaterThan(-1);
+  expect(clearStart).toBeLessThan(clearEnd);
+  expect(buildStart, "buildRuns must ship").toBeGreaterThan(-1);
+  expect(buildEnd, "renderBlocks block must end at the citations marker").toBeGreaterThan(
+    buildStart,
+  );
+  const source =
+    EDITOR_SCRIPT.slice(clearStart, clearEnd) +
+    "\n" +
+    EDITOR_SCRIPT.slice(buildStart, buildEnd);
+
+  const docEl = makeNode(1, "div");
+  const miniDocument = {
+    createElement: (tag: string) => makeNode(1, tag),
+    createTextNode: (text: string) => makeNode(3, "#text", String(text ?? "")),
+    createDocumentFragment: () => makeNode(11, "#fragment"),
+  };
+  // eslint-disable-next-line no-new-func -- test-only: runs our own shipped source
+  const run = new Function(
+    "document",
+    "docEl",
+    "blocks",
+    "var MEDIA_API = '/api/editor/media';\n" +
+      "function citationOrderMap() { return {}; }\n" +
+      source +
+      "\nrenderBlocks(blocks);\nreturn docEl;",
+  );
+  const root = run(miniDocument, docEl, { schemaVersion: 1, blocks }) as MiniNode;
+  return root.childNodes.map(serializeMini).join("");
+}
+
+describe("EDITOR_SCRIPT conflict reload renders the canonical document (D1)", () => {
+  it("rebuilds bulletList/numberList from `items: Run[][]` instead of crashing or drawing them empty", () => {
+    const html = reloadServerCopy([
+      { type: "heading1", runs: [{ text: "Lists" }] },
+      {
+        type: "bulletList",
+        items: [
+          [
+            {
+              text: "first",
+              marks: ["bold"],
+              link: "https://example.org/a",
+              termId: "33333333-3333-4333-8333-333333333333",
+            },
+          ],
+          [{ text: "second", marks: ["italic"] }],
+        ],
+      },
+      { type: "numberList", items: [[{ text: "alpha" }], [{ text: "beta" }]] },
+      { type: "paragraph", runs: [{ text: "tail" }] },
+    ]);
+
+    expect(html).toContain("<h1><span>Lists</span></h1>");
+    // the pre-fix behaviour was an EMPTY list (block.runs is undefined) —
+    // which the next autosave then persisted, losing the member's items.
+    expect(html).toContain("<ul>");
+    expect(html).toContain("<li>");
+    expect(html).toContain("<strong>first</strong>");
+    expect(html).toContain('<a href="https://example.org/a" rel="noopener noreferrer">');
+    expect(
+      html,
+    ).toContain(
+      '<span class="term" data-ed-term="33333333-3333-4333-8333-333333333333">' +
+        "<strong>first</strong></span>",
+    );
+    expect(html).toContain("<em>second</em>");
+    expect(html).toContain("<ol><li><span>alpha</span></li><li><span>beta</span></li></ol>");
+    expect(html).toContain("<p><span>tail</span></p>");
+    expect(html).not.toContain("<li><br></li>");
+    // exactly two <li> per list — items, never a flat run array
+    expect((html.match(/<li>/g) ?? [])).toHaveLength(4);
+  });
+
+  it("keeps marks, links and figures intact through the same reload path", () => {
+    const html = reloadServerCopy([
+      {
+        type: "paragraph",
+        runs: [{ text: "see", marks: ["underline", "strike"], link: "https://example.org/b" }],
+      },
+      {
+        type: "figure",
+        mediaId: "6f5f0000-0000-4000-8000-000000000000",
+        caption: "east wing, 1891",
+        alignment: "left",
+      },
+    ]);
+    expect(html).toContain('<a href="https://example.org/b" rel="noopener noreferrer">');
+    // marks nest in the shipped order: underline outside, strike inside
+    expect(html).toContain("<s><u>see</u></s>");
+    expect(html).toContain('src="/api/editor/media/6f5f0000-0000-4000-8000-000000000000"');
+    expect(html).toContain("<figcaption>east wing, 1891</figcaption>");
+    expect(html).toContain('data-ed-align="left"');
+  });
+
+  it("renders an empty document as a single empty paragraph, never as an empty list", () => {
+    expect(reloadServerCopy([])).toBe("<p><br></p>");
   });
 });

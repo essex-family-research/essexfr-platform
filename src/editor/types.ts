@@ -21,18 +21,29 @@ export interface EditorRun {
   termId?: string;
 }
 
-export type EditorTextBlockType =
-  | "paragraph"
-  | "heading1"
-  | "heading2"
-  | "quote"
-  | "bulletList"
-  | "numberList";
+/**
+ * V50-04 fix round 2 (D1) — the canonical list shape is `{type, items: Run[][]}`
+ * everywhere (design §Data; `studio/src/editor/document.ts` is the authority
+ * and rejects any other key). Lists used to be modelled as a text block with a
+ * flat `runs` array, so SSR reload crashed with
+ * `TypeError: block.runs is not iterable` on any article that had saved a
+ * bulleted/numbered list, and the client's conflict reload drew them empty.
+ */
+export type EditorTextBlockType = "paragraph" | "heading1" | "heading2" | "quote";
 
 export interface EditorTextBlock {
   type: EditorTextBlockType;
-  /** 1–50 runs for lists; ordinary text blocks carry ≥1 run. */
+  /** ≥1 run. */
   runs: EditorRun[];
+}
+
+export type EditorListBlockType = "bulletList" | "numberList";
+
+/** Lists are arrays of run arrays — 1..50 items (design: "1–50 run arrays"). */
+export interface EditorListBlock {
+  type: EditorListBlockType;
+  /** 1..50 list items, each a non-empty run array. */
+  items: EditorRun[][];
 }
 
 export type EditorFigureAlignment = "left" | "right" | "full";
@@ -44,7 +55,7 @@ export interface EditorFigureBlock {
   alignment: EditorFigureAlignment;
 }
 
-export type EditorBlock = EditorTextBlock | EditorFigureBlock;
+export type EditorBlock = EditorTextBlock | EditorListBlock | EditorFigureBlock;
 
 export interface EditorDocument {
   schemaVersion: 1;
@@ -169,6 +180,13 @@ export interface EditorModel {
   status: EditorStatus;
   checklist: EditorChecklist;
   byline: EditorByline;
+  /**
+   * V50-04 fix round 2 (D3): the newest `editorial.article_revision` is not
+   * the approved one — a revision is waiting for OWNER approval. On a
+   * PUBLISHED article a member's resubmit keeps `status = PUBLISHED`, so this
+   * (and not `status`) is what tells the review strip there is work to do.
+   */
+  hasPendingRevision: boolean;
 
   /* M4 extras (task-plan row M4) */
   saveState: EditorSaveState;
