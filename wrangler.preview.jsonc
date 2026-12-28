@@ -9,7 +9,7 @@
   // redeploy). V50-02 discovery flag: preview sees the /community Discover
   // feed + public discovery proxies (rollback = set "off" and redeploy).
   // Plain vars, no secrets, no route/domain change.
-  "vars": { "V50_SHELL": "on", "V50_DISCOVERY": "on" },
+  "vars": { "V50_SHELL": "on", "V50_DISCOVERY": "on", "V50_EDITOR": "on" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

@@ -246,16 +246,16 @@ describe("aria-current rules", () => {
     expect(body).not.toContain('aria-current="page"');
   });
 
-  it(" /wall/articles/new marks the editor link page and My research inactive", () => {
+  it(" /editor marks the editor link page and My research inactive", () => {
     const html = page({
       context: "app",
-      currentPath: "/wall/articles/new",
+      currentPath: "/editor",
       active: "community",
       owner: null,
     });
     const sidebar = region(html, "<aside", "</aside>");
     expect(currentAnchors(sidebar)).toEqual([
-      { href: "/wall/articles/new", value: "page" },
+      { href: "/editor", value: "page" },
     ]);
     expect(sidebar).toContain('class="sidebar-link" href="/wall"');
     expect(sidebar).not.toMatch(/href="\/wall"[^>]*aria-current/);

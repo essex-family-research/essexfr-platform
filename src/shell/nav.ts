@@ -55,7 +55,10 @@ export const CONTACT_HREF = "https://essexfr.org/contact";
 /* ---- Live Worker routes used by shell links. ---- */
 export const COMMUNITY_HREF = "/community";
 export const WALL_HREF = "/wall";
-export const EDITOR_HREF = "/wall/articles/new";
+// V50-04: the sidebar "Write / Editor" row points at the real editor page
+// (gate V50_EDITOR; rollback = flag off → /editor answers 404 and the legacy
+// owner /wall/articles/new flow stays reachable from My research).
+export const EDITOR_HREF = "/editor";
 export const LOGIN_HREF = "/wall/login";
 export const SIGNUP_HREF = "/wall/signup";
 export const IMPORT_HREF = "/wall/import";

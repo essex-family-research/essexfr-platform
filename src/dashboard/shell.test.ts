@@ -221,7 +221,7 @@ describe("sidebar nav", () => {
     for (const [label, href] of [
       ["Discover", "/community"],
       ["My research", "/wall"],
-      ["Write / Editor", "/wall/articles/new"],
+      ["Write / Editor", "/editor"],
     ] as const) {
       expect(html, `label ${label}`).toContain(`data-nav-title="${label}"`);
       expect(html, `href ${href}`).toContain(`href="${href}"`);
@@ -237,7 +237,7 @@ describe("sidebar nav", () => {
       const expected: Record<string, string> = {
         discover: "/community",
         research: "/wall",
-        write: "/wall/articles/new",
+        write: "/editor",
       };
       // The nav renders twice — desktop sidebar + mobile drawer — and each
       // column marks its one active link.

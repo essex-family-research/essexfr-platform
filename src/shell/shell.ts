@@ -180,7 +180,8 @@ function renderPillList(active: ShellPageOptions["active"], path: string): strin
 /** One active slot only: community -> Discover, editor path -> editor, wall* -> research. */
 function activeSidebarId(path: string): SidebarSlotId | null {
   if (path === "/community" || path.startsWith("/community/")) return "discover";
-  if (path === "/wall/articles/new") return "editor";
+  // V50-04: the Write / Editor slot lives at /editor (and /editor/:id).
+  if (path === "/editor" || path.startsWith("/editor/")) return "editor";
   if (path === "/wall/profile") return "settings";
   if (path === "/wall" || path.startsWith("/wall/")) return "my-research";
   return null;

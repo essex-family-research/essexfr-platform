@@ -18,6 +18,12 @@
 
 export const SHELL_SCRIPT_HASH = "ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=";
 
+// The other two inline scripts of the /editor/* page (V50-04): the dashboard
+// shell script and M4's EDITOR_SCRIPT. Kept here so editorCsp() is the one
+// place that knows the full editor script-src list.
+import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell-script";
+import { EDITOR_SCRIPT_HASH } from "../editor/editor-script";
+
 export const LEGACY_CSP_HASH = "LuVRGmJs5/sUJqUt/rgc0ypG8BOORAkgtJ1VCzMgi28=";
 
 export function cspHeader(hash: string): string {
@@ -70,4 +76,26 @@ export function v50Csp(
 
 export function legacyCsp(): string {
   return cspHeader(LEGACY_CSP_HASH);
+}
+
+/* -------------------------------------------------------------------------
+ * Editor page CSP — Gate 0 delta (design "Gate 0 before M4"), V50-04.
+ * The ONLY header on /editor/* pages while V50_EDITOR is on; legacy and
+ * Discover headers stay byte-identical. Delta vs the v50 baseline:
+ *   script-src + 'self' (same-origin /editor/vendor/jodit.min.js) and the
+ *     page's inline hashes (shell + dashboard + editor) — never unsafe-inline
+ *   style-src + 'self' (vendor jodit.min.css), keeps 'unsafe-inline'
+ *   img-src    + blob: (local FileReader previews)
+ *   connect-src added 'self' (autosave fetch; default-src is 'none')
+ *   object-src added 'none' (explicit, as the design requires)
+ *   default-src / form-action / base-uri / frame-ancestors unchanged.
+ * ---------------------------------------------------------------------- */
+export function editorCsp(): string {
+  return (
+    "default-src 'none'; " +
+    `script-src 'self' 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${DASHBOARD_SCRIPT_HASH}' 'sha256-${EDITOR_SCRIPT_HASH}'; ` +
+    "style-src 'self' 'unsafe-inline'; img-src 'self' blob:; " +
+    "connect-src 'self'; object-src 'none'; " +
+    "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+  );
 }

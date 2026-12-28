@@ -1,5 +1,5 @@
 // Regression — Discover (/community), My research (/wall), Write / Editor
-// (/wall/articles/new) and Profile & settings (/wall/profile) must share the
+// (/editor) and Profile & settings (/wall/profile) must share the
 // SAME dashboard sidebar chrome. The content pages append the public design
 // system AFTER DASHBOARD_CSS; without the chrome isolation guard its bare
 // element rules restyle the sidebar (fallback font stack, 1.65 line-height,
@@ -144,7 +144,7 @@ describe("shared dashboard sidebar across Discover / My research / Write / Profi
     const expected: Record<string, string> = {
       Discover: "/community",
       "My research": "/wall",
-      "Write / Editor": "/wall/articles/new",
+      "Write / Editor": "/editor",
     };
     for (const [name, href] of Object.entries(expected)) {
       const side = sidebarOf(PAGES[name]());

@@ -28,8 +28,9 @@
  *    409 pauses autosave + conflict banner (reload/copy keeps local data),
  *    429 obeys numeric Retry-After, fetch keepalive on visibilitychange/
  *    pagehide; server acknowledgement alone sets Saved.
- *  - media: file picker -> POST /api/editor/media -> licence/credit form ->
- *    figure insert; sources/citations/bibliography numbering by first use;
+ *  - media: file picker -> licence/credit/alt dialog FIRST -> multipart
+ *    POST /api/editor/media with x-media-* attribution headers -> figure
+ *    insert; sources/citations/bibliography numbering by first use;
  *    terms, topics (facets), server checklist, Discover preview card,
  *    share/visibility/submit lifecycle, word count + minutes, zoom 75-150,
  *    reader view, mobile checklist disclosure focus management.
@@ -450,9 +451,7 @@ export const EDITOR_SCRIPT = `(function () {
             li = li.nextElementSibling;
           }
           if (itemRuns.length) {
-            var merged = [];
-            for (var i = 0; i < itemRuns.length; i++) merged.push(itemRuns[i][0]);
-            blocks.push({ type: tag === "UL" ? "bulletList" : "numberList", runs: merged });
+            blocks.push({ type: tag === "UL" ? "bulletList" : "numberList", items: itemRuns });
           }
           return;
         }
@@ -718,6 +717,22 @@ export const EDITOR_SCRIPT = `(function () {
     span.textContent = state.summary + (state.summary ? " · " : "") + "essexfr.org";
     wrap.appendChild(title);
     wrap.appendChild(span);
+    if (state.facetIds.length) {
+      var topics = [];
+      for (var t = 0; t < state.facetIds.length; t++) {
+        var label = null;
+        for (var f = 0; f < state.facetOptions.length; f++) {
+          if (state.facetOptions[f].id === state.facetIds[t]) { label = state.facetOptions[f].label; break; }
+        }
+        if (label) topics.push(label);
+      }
+      if (topics.length) {
+        var tags = document.createElement("span");
+        tags.className = "og-topics";
+        tags.textContent = topics.join(", ");
+        wrap.appendChild(tags);
+      }
+    }
     box.appendChild(wrap);
   }
   function updateDiscover() {
@@ -1461,6 +1476,8 @@ export const EDITOR_SCRIPT = `(function () {
       previewImg.setAttribute("src", MEDIA_API + "/" + encodeURIComponent(mediaId));
       previewImg.setAttribute("alt", "");
       preview.removeAttribute("hidden");
+    } else if (preview) {
+      preview.setAttribute("hidden", "");
     }
     if (q("ed-image-alt")) q("ed-image-alt").value = img ? img.alt : "";
     if (q("ed-image-title")) q("ed-image-title").value = img ? img.title : "";
@@ -1469,6 +1486,76 @@ export const EDITOR_SCRIPT = `(function () {
     if (q("ed-image-licence")) q("ed-image-licence").value = img ? img.licence : "OWN_WORK";
     if (q("ed-image-source")) q("ed-image-source").value = img && img.sourceUrl ? img.sourceUrl : "";
     openDlg(q("ed-dlg-image"), true);
+  }
+
+  /* Read + validate the image attribution dialog (design imageMetadata
+     blocker: every attached image needs alt, title, creator, credit,
+     licence and the https-source rule). Returns null after showing the
+     dialog error. */
+  function imageDialogValues() {
+    var dlg = q("ed-dlg-image");
+    var alt = q("ed-image-alt") ? q("ed-image-alt").value.trim() : "";
+    var title = q("ed-image-title") ? q("ed-image-title").value.trim() : "";
+    var creator = q("ed-image-creator") ? q("ed-image-creator").value.trim() : "";
+    var credit = q("ed-image-credit") ? q("ed-image-credit").value.trim() : "";
+    var licence = q("ed-image-licence") ? q("ed-image-licence").value : "OWN_WORK";
+    var sourceUrl = q("ed-image-source") ? q("ed-image-source").value.trim() : "";
+    if (!alt) { dlgError(dlg, "Alt text is required for every image."); return null; }
+    if (!title) { dlgError(dlg, "A title is required for every image."); return null; }
+    if (!creator) { dlgError(dlg, "A creator is required for every image."); return null; }
+    if (!credit) { dlgError(dlg, "A credit line is required for every image."); return null; }
+    if (LICENSES.indexOf(licence) === -1) { dlgError(dlg, "Choose one of the allowed licences."); return null; }
+    if (licence !== "OWN_WORK" && sourceUrl && sourceUrl.indexOf("https://") !== 0) {
+      dlgError(dlg, "The source URL must start with https://.");
+      return null;
+    }
+    if (licence !== "OWN_WORK" && !sourceUrl) {
+      dlgError(dlg, "A source URL is required unless the licence is Own work.");
+      return null;
+    }
+    var meta = { alt: alt, title: title, creator: creator, credit: credit, licence: licence };
+    if (sourceUrl) meta.sourceUrl = sourceUrl;
+    return meta;
+  }
+
+  /* Persist the attribution into the working-copy images[] sidecar and
+     insert/update the figure block (used after an upload AND when editing
+     an existing figure's metadata). */
+  function applyImageToArticle(mediaId, meta, width, height) {
+    var image = imageByMedia(mediaId);
+    if (!image) {
+      if (state.images.length >= 30) { announce("This article already has 30 images."); return; }
+      image = { mediaId: mediaId, alt: meta.alt, title: meta.title, creator: meta.creator, credit: meta.credit, licence: meta.licence };
+      state.images.push(image);
+    }
+    image.alt = meta.alt;
+    image.title = meta.title;
+    image.creator = meta.creator;
+    image.credit = meta.credit;
+    image.licence = meta.licence;
+    if (meta.sourceUrl) image.sourceUrl = meta.sourceUrl;
+    else delete image.sourceUrl;
+    if (!isNaN(parseInt(width, 10)) && parseInt(width, 10) > 0) image.width = parseInt(width, 10);
+    if (!isNaN(parseInt(height, 10)) && parseInt(height, 10) > 0) image.height = parseInt(height, 10);
+    var editingFigure =
+      !!currentFigure &&
+      !!docEl &&
+      docEl.contains(currentFigure) &&
+      currentFigure.getAttribute("data-ed-media") === mediaId;
+    if (editingFigure) {
+      var cap = currentFigure.querySelector("figcaption");
+      if (cap) cap.textContent = meta.title || meta.alt;
+      var img = currentFigure.querySelector("img");
+      if (img) img.setAttribute("alt", meta.alt);
+      markDirty();
+      updateDiscover();
+    } else {
+      insertFigure(mediaId, meta.title || meta.alt);
+    }
+    refreshTopics();
+    markDirty();
+    updateDiscover();
+    announce("Image details saved.");
   }
   function openOutlineDialog() {
     var list = q("ed-outline-list");
@@ -1503,7 +1590,9 @@ export const EDITOR_SCRIPT = `(function () {
     openDlg(q("ed-dlg-card"), false);
   }
 
-  /* ---- media upload (multipart, then licence/credit form, then figure) ---- */
+  /* ---- media upload: metadata dialog FIRST, then multipart POST with the
+     x-media-* attribution headers, then figure insert ---- */
+  var pendingFile = null;
   function pickPicture() {
     savedRange = saveRange();
     if (fileInput) fileInput.click();
@@ -1512,20 +1601,32 @@ export const EDITOR_SCRIPT = `(function () {
     announce("Uploading image…");
     var form = new FormData();
     form.append("file", file, file.name || "image");
+    var meta = imageDialogValues();
+    if (!meta) return; // validation failed inside the dialog
     fetch(MEDIA_API, {
       method: "POST",
       credentials: "same-origin",
+      headers: {
+        "x-media-alt": meta.alt,
+        "x-media-title": meta.title,
+        "x-media-creator": meta.creator,
+        "x-media-credit": meta.credit,
+        "x-media-licence": meta.licence,
+        "x-media-filename": file.name || "image"
+      },
       body: form
     }).then(function (res) {
       res.text().then(function (text) {
         var data = parseJson(text);
         if ((res.status === 200 || res.status === 201) && data && data.mediaId) {
-          openImageDialog(data.mediaId, data.width, data.height);
-          announce("Image uploaded — add its alt text, credit and licence.");
+          pendingFile = null;
+          closeDlg(q("ed-dlg-image"));
+          applyImageToArticle(data.mediaId, meta, data.width, data.height);
+          announce("Image added to the article.");
           return;
         }
         if (res.status === 413) announce("That image is larger than 10 MiB.");
-        else if (res.status === 422) announce("The server rejected that image — use JPEG, PNG or WebP.");
+        else if (res.status === 422) announce("The server rejected that image — check the licence and source URL.");
         else if (res.status === 401) announce("Your session has expired — sign in again.");
         else if (res.status === 429) announce("Upload limit reached — try again later.");
         else announce("Upload failed — try again.");
@@ -1722,7 +1823,11 @@ export const EDITOR_SCRIPT = `(function () {
         var okType = file.type === "image/jpeg" || file.type === "image/png" || file.type === "image/webp";
         if (!okType) { announce("Please choose a JPEG, PNG or WebP image."); return; }
         if (file.size > MAX_MEDIA_BYTES) { announce("That image is larger than 10 MiB."); return; }
-        uploadMedia(file);
+        // Dialog-first: collect alt/title/creator/credit/licence, then the
+        // confirm button uploads the file with the x-media-* headers.
+        pendingFile = file;
+        openImageDialog("", "", "");
+        announce("Add the alt text, credit and licence, then save to upload.");
       });
     }
     var toggle = q("ed-check-toggle");
@@ -1957,57 +2062,22 @@ export const EDITOR_SCRIPT = `(function () {
   function actImageSave() {
     var dlg = q("ed-dlg-image");
     var mediaId = q("ed-image-media") ? q("ed-image-media").value : "";
-    if (!mediaId) { dlgError(dlg, "Upload an image first."); return; }
-    var alt = q("ed-image-alt") ? q("ed-image-alt").value.trim() : "";
-    var title = q("ed-image-title") ? q("ed-image-title").value.trim() : "";
-    var creator = q("ed-image-creator") ? q("ed-image-creator").value.trim() : "";
-    var credit = q("ed-image-credit") ? q("ed-image-credit").value.trim() : "";
-    var licence = q("ed-image-licence") ? q("ed-image-licence").value : "OWN_WORK";
-    var sourceUrl = q("ed-image-source") ? q("ed-image-source").value.trim() : "";
-    if (!alt) { dlgError(dlg, "Alt text is required for every image."); return; }
-    if (LICENSES.indexOf(licence) === -1) { dlgError(dlg, "Choose one of the allowed licences."); return; }
-    if (licence !== "OWN_WORK" && sourceUrl && sourceUrl.indexOf("https://") !== 0) {
-      dlgError(dlg, "The source URL must start with https://.");
+    var meta = imageDialogValues();
+    if (!meta) return;
+    if (mediaId) {
+      // Existing image: persist attribution + update/insert the figure.
+      var wEl = q("ed-image-width");
+      var hEl = q("ed-image-height");
+      closeDlg(dlg);
+      applyImageToArticle(mediaId, meta, wEl ? wEl.value : "", hEl ? hEl.value : "");
       return;
     }
-    if (licence !== "OWN_WORK" && !sourceUrl) {
-      dlgError(dlg, "A source URL is required unless the licence is Own work.");
+    // New image: the file has not been uploaded yet — go now (dialog-first).
+    if (!pendingFile) {
+      dlgError(dlg, "Choose a JPEG, PNG or WebP image first.");
       return;
     }
-    var image = imageByMedia(mediaId);
-    if (!image) {
-      if (state.images.length >= 30) { dlgError(dlg, "This article already has 30 images."); return; }
-      image = { mediaId: mediaId, alt: alt, title: title, creator: creator, credit: credit, licence: licence };
-      state.images.push(image);
-    }
-    image.alt = alt;
-    image.title = title;
-    image.creator = creator;
-    image.credit = credit;
-    image.licence = licence;
-    if (sourceUrl) image.sourceUrl = sourceUrl;
-    else delete image.sourceUrl;
-    var w = q("ed-image-width") ? parseInt(q("ed-image-width").value, 10) : 0;
-    var h = q("ed-image-height") ? parseInt(q("ed-image-height").value, 10) : 0;
-    if (!isNaN(w) && w > 0) image.width = w;
-    if (!isNaN(h) && h > 0) image.height = h;
-    var editingFigure =
-      !!currentFigure &&
-      !!docEl &&
-      docEl.contains(currentFigure) &&
-      currentFigure.getAttribute("data-ed-media") === mediaId;
-    closeDlg(dlg);
-    if (editingFigure) {
-      var cap = currentFigure.querySelector("figcaption");
-      if (cap) cap.textContent = title || alt;
-      var img = currentFigure.querySelector("img");
-      if (img) img.setAttribute("alt", alt);
-      markDirty();
-      updateDiscover();
-    } else {
-      insertFigure(mediaId, title || alt);
-    }
-    announce("Image details saved.");
+    uploadMedia(pendingFile);
   }
 
   function actAddSource() { openSourceDialog(null); }
@@ -2259,4 +2329,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "ihfn95+Cj+C3WK64XYCM1rxwNg4Sk77TdwzeZnmk7sI=";
+export const EDITOR_SCRIPT_HASH = "X72iYoFfEHYJdAhXkwIyTIrdMG31jUNtN+eGq99sBEE=";
