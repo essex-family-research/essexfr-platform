@@ -271,6 +271,62 @@ describe("sidebar nav", () => {
   });
 });
 
+describe("sidebar full height (regression)", () => {
+  /** The balanced {...} block whose selector text starts at index `from`. */
+  function blockFrom(css: string, from: number): string {
+    const open = css.indexOf("{", from);
+    expect(open, "missing { after selector").toBeGreaterThan(from);
+    let depth = 0;
+    for (let j = open; j < css.length; j++) {
+      if (css[j] === "{") depth++;
+      else if (css[j] === "}") {
+        depth--;
+        if (depth === 0) return css.slice(from, j + 1);
+      }
+    }
+    throw new Error("unbalanced CSS block");
+  }
+
+  it("the frame is at least a full dynamic viewport tall", () => {
+    expect(DASHBOARD_CSS).toMatch(/\.dash-frame\s*\{[^}]*min-height:\s*100vh/);
+    expect(DASHBOARD_CSS).toMatch(/\.dash-frame\s*\{[^}]*min-height:\s*100dvh/);
+  });
+
+  it("the frame below the sticky sidebar is the sidebar's white, never body gray", () => {
+    // The strip beneath the viewport-tall sticky sidebar must be white so no
+    // gray gap appears on any page height / scroll / full-page capture.
+    expect(DASHBOARD_CSS).toMatch(/\.dash-frame\s*\{[^}]*background:\s*var\(--surface\)/);
+    // ...and the content column re-paints the paper grey so it looks identical.
+    expect(DASHBOARD_CSS).toMatch(/\.dash-main\s*\{[^}]*background:\s*var\(--paper\)/);
+  });
+
+  it("the desktop sidebar is a viewport-tall sticky box anchored at the top", () => {
+    // The >=1024 rule (distinguished from the base display:none rule).
+    const start = DASHBOARD_CSS.indexOf(".dash-side {\n    display: block;");
+    expect(start, "desktop .dash-side rule missing").toBeGreaterThanOrEqual(0);
+    const block = blockFrom(DASHBOARD_CSS, start);
+    expect(block).toContain("position: sticky");
+    expect(block).toContain("top: var(--safe-top)");
+    expect(block).toContain("align-self: flex-start");
+    // Viewport-tall: a 100vh fallback first so dvh-unsupported environments do
+    // not drop the whole declaration and collapse the sidebar to content height.
+    expect(block).toContain("height: calc(100vh - var(--safe-top))");
+    expect(block).toContain("height: calc(100dvh - var(--safe-top))");
+    // Still collapses to 84px alongside the 260px expanded width.
+    expect(DASHBOARD_CSS).toContain("width: 260px");
+    expect(DASHBOARD_CSS).toContain(".dash-side.is-collapsed {");
+  });
+
+  it("the avatar footer is pinned to the foot of the sidebar", () => {
+    expect(DASHBOARD_CSS).toMatch(/\.dash-user\s*\{\s*margin-top:\s*auto;\s*\}/);
+  });
+
+  it("the shared inner keeps its white surface for both sidebar and drawer", () => {
+    expect(DASHBOARD_CSS).toMatch(/\.dash-side-inner\s*\{[^}]*background:\s*var\(--surface\)/);
+    expect(DASHBOARD_CSS).toContain(".dash-drawer .dash-side-inner");
+  });
+});
+
 describe("account menu + empty notifications", () => {
   const html = page();
   const sidebarMenu = region(html, '<aside class="dash-side"', "</aside>");
