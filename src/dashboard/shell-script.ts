@@ -108,8 +108,15 @@ export const DASHBOARD_SCRIPT = `(function () {
 
   /* ---- 2. account menus ([data-menu-root]) ---- */
 
-  function menuToggleFor(root) {
-    return root.querySelector("[data-menu-toggle]");
+  function menuTogglesFor(root) {
+    return root.querySelectorAll("[data-menu-toggle]");
+  }
+
+  function setMenuExpanded(root, expanded) {
+    var toggles = menuTogglesFor(root);
+    for (var i = 0; i < toggles.length; i++) {
+      toggles[i].setAttribute("aria-expanded", expanded ? "true" : "false");
+    }
   }
 
   function menuListFor(root) {
@@ -125,8 +132,8 @@ export const DASHBOARD_SCRIPT = `(function () {
   }
 
   function menuIsOpen(root) {
-    var toggle = menuToggleFor(root);
-    return !!toggle && toggle.getAttribute("aria-expanded") === "true";
+    var toggles = menuTogglesFor(root);
+    return toggles.length > 0 && toggles[0].getAttribute("aria-expanded") === "true";
   }
 
   function notifHide(root) {
@@ -137,19 +144,19 @@ export const DASHBOARD_SCRIPT = `(function () {
   }
 
   function menuShow(root) {
-    var toggle = menuToggleFor(root);
+    var toggles = menuTogglesFor(root);
     var menu = menuListFor(root);
-    if (!toggle || !menu) return;
+    if (!toggles.length || !menu) return;
     menu.hidden = false;
-    toggle.setAttribute("aria-expanded", "true");
+    setMenuExpanded(root, true);
   }
 
   function menuHide(root) {
-    var toggle = menuToggleFor(root);
+    var toggles = menuTogglesFor(root);
     var menu = menuListFor(root);
-    if (!toggle || !menu) return;
+    if (!toggles.length || !menu) return;
     menu.hidden = true;
-    toggle.setAttribute("aria-expanded", "false");
+    setMenuExpanded(root, false);
     notifHide(root);
   }
 
@@ -174,41 +181,47 @@ export const DASHBOARD_SCRIPT = `(function () {
   }
 
   function wireMenu(root) {
-    var toggle = menuToggleFor(root);
+    var toggles = menuTogglesFor(root);
     var menu = menuListFor(root);
-    if (!toggle || !menu) return;
+    if (!toggles.length || !menu) return;
+    var lastToggle = toggles[0];
 
-    function openMenu(focusLast) {
+    function openMenu(focusLast, origin) {
+      if (origin) lastToggle = origin;
       closeAllMenus();
       menuShow(root);
       menuFocusItem(menu, focusLast ? -1 : 0);
     }
 
-    toggle.addEventListener("click", function () {
-      if (menuIsOpen(root)) {
-        menuHide(root);
-        return;
-      }
-      openMenu(false);
-    });
+    function wireMenuToggle(toggle) {
+      toggle.addEventListener("click", function () {
+        if (menuIsOpen(root)) {
+          menuHide(root);
+          return;
+        }
+        openMenu(false, toggle);
+      });
 
-    toggle.addEventListener("keydown", function (event) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        openMenu(event.key === "ArrowUp");
-        event.preventDefault();
-        return;
-      }
-      if (keyIs(event, "Escape") && menuIsOpen(root)) {
-        menuHide(root);
-        event.preventDefault();
-      }
-    });
+      toggle.addEventListener("keydown", function (event) {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          openMenu(event.key === "ArrowUp", toggle);
+          event.preventDefault();
+          return;
+        }
+        if (keyIs(event, "Escape") && menuIsOpen(root)) {
+          menuHide(root);
+          event.preventDefault();
+        }
+      });
+    }
+
+    for (var i = 0; i < toggles.length; i++) wireMenuToggle(toggles[i]);
 
     menu.addEventListener("keydown", function (event) {
       var items = menuItemsFor(menu);
       if (keyIs(event, "Escape")) {
         menuHide(root);
-        toggle.focus();
+        lastToggle.focus();
         event.preventDefault();
         return;
       }
@@ -256,7 +269,7 @@ export const DASHBOARD_SCRIPT = `(function () {
     root.addEventListener("focusout", function (event) {
       if (!menuIsOpen(root)) return;
       var next = event.relatedTarget;
-      if (!next || !root.contains(next)) menuHide(root);
+      if (next && !root.contains(next)) menuHide(root);
     });
   }
 
@@ -352,4 +365,4 @@ export const DASHBOARD_SCRIPT = `(function () {
  * edit that forgets to update this constant fails the suite — same pattern as
  * src/shell/script-hash.ts SHELL_SCRIPT_HASH.
  */
-export const DASHBOARD_SCRIPT_HASH = "jqZgAre/BhoTVyYnET+Xz2pNklto9wm/S8mJBdJdHTY=";
+export const DASHBOARD_SCRIPT_HASH = "fbeLiRoa4gak66EOum0meLB924GZ72J3SA60dEDh31U=";

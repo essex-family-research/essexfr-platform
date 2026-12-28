@@ -690,6 +690,10 @@ export function renderCommunityPage(
       main: discoverMain(view),
       contentCss: COMMUNITY_CSS,
       extraScript: DISCOVER_SCRIPT,
+      // Signed-in Discover hides the brand logo in the chrome (sidebar row,
+      // mobile top bar, drawer) and pulls the nav up onto that line, so
+      // Discover sits level with the collapse/close button.
+      hideBrandLogo: true,
     });
   }
   return renderShellPage({

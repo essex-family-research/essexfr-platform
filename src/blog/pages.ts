@@ -13,6 +13,11 @@ import { renderDashboardContent } from "../dashboard/content";
 import type { DashboardUser } from "../dashboard/types";
 import { renderMarkdown } from "../research/markdown";
 import { BLOG_SCRIPT } from "./article-script";
+import {
+  RELATED_CSS,
+  renderRelatedArticles,
+  type RelatedArticle,
+} from "./related-articles";
 import { seoForSlug } from "./article-seo";
 import { FIGURE_DIMS_BY_MEDIA_ID, MEDIA_SRC_BY_ID, ogWebpUrl } from "../media/community-webp";
 import { termsForSlug } from "./article-terms";
@@ -24,6 +29,8 @@ import type {
   BlogListResult,
   BlogTaxonomy,
 } from "./api";
+
+export type { RelatedArticle } from "./related-articles";
 
 /** Canonical production origin (Master Directive §8.3). Preview only noindex. */
 export const CANONICAL_ORIGIN = "https://www.essexfamilyresearch.org";
@@ -93,14 +100,16 @@ const BLOG_CSS = `
 /* Clear floats before the sections that follow the article body. */
 .blog-body::after { content: ""; display: table; clear: both; }
 
-/* --- Figure component (2026-12-27 polish): image alternates left/right,
-   text wraps around it; overlay shows ONLY the image title near the bottom;
-   the white IMAGE DETAILS popover opens BELOW the image (12px gap). --- */
+/* --- Figure component: figures float alongside a substantive following
+   paragraph; short text runs instead use a wide editorial image above the
+   prose, avoiding an awkward empty column. Popover opens BELOW the image
+   (12px gap). --- */
 .blog-body .fig { position: relative; margin: 18px 0 20px; }
 /* QA round 2: figure ≈ 40–44% of the text measure so prose keeps a comfortable
    column beside it (43% of the 760px article measure ≈ 327px). */
 .blog-body .fig--left { float: left; width: min(43%, 330px); margin: 8px 26px 16px 0; }
 .blog-body .fig--right { float: right; width: min(43%, 330px); margin: 8px 0 16px 26px; }
+.blog-body .fig--wide { clear: both; width: min(78%, 590px); margin: 24px auto; }
 .blog-body .fig-btn { display: block; position: relative; width: 100%; padding: 0; border: 0; margin: 0; background: none; cursor: pointer; border-radius: var(--radius-fig); font: inherit; color: inherit; overflow: hidden; }
 .blog-body .fig-btn img { display: block; width: 100%; height: auto; border-radius: var(--radius-fig); }
 .blog-body .fig-btn:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 3px; }
@@ -152,26 +161,14 @@ html:not(.js) .blog-body .fig-pop[hidden] { display: block; }
 .blog-section-card h2 { font-size: var(--type-h3); margin-bottom: 12px; }
 .blog-back { display: inline-flex; min-height: 44px; align-items: center; }
 
-/* --- Related articles: 3 at a time rotating over the other 9; round
-   thumbnails + 2-line title; modern card feel with a light hover lift;
-   horizontal scroll row on mobile. --- */
-.rel-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.rel-item[hidden] { display: none; }
-.rel-item a { display: flex; align-items: center; gap: 13px; min-height: 44px; padding: 10px 12px; border-radius: 16px; text-decoration: none; color: inherit; transition: transform 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease; }
-.rel-item a:hover { transform: translateY(-2px); background: var(--colors-tile); }
-.rel-item a:focus-visible { outline: 2px solid var(--colors-accent); outline-offset: 2px; }
-.rel-thumb { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: none; background: var(--colors-tile); }
-.rel-title { font-weight: 600; font-size: 15.5px; line-height: 1.35; color: var(--colors-title); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rel-item a:hover .rel-title { color: var(--colors-accent); }
-@media (max-width: 767px) {
-  .rel-list { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x proximity; padding-bottom: 6px; }
-  .rel-item { flex: 0 0 auto; width: min(260px, 72vw); scroll-snap-align: start; }
-  .rel-item a { background: var(--colors-tile); }
-}
+/* --- Related Articles: ONE reusable component — markup, styles and crawl
+   behaviour live in ./related-articles.ts (image-card marquee that crawls
+   on desktop, stacked thumbnail rows on mobile). --- */
+${RELATED_CSS}
 
 /* --- Figures stack full-width on phones (no dead whitespace, no overflow). --- */
 @media (max-width: 640px) {
-  .blog-body .fig--left, .blog-body .fig--right { float: none; width: 100%; margin: 18px 0; }
+  .blog-body .fig--left, .blog-body .fig--right, .blog-body .fig--wide { float: none; width: 100%; margin: 18px 0; }
 }
 `;
 
@@ -361,7 +358,7 @@ function renderBlogShell(
     currentPath: options.path,
     main: options.main,
     extraCss: BLOG_CSS,
-    // Popovers / related rotation script — allowed by v50Csp([BLOG_SCRIPT_HASH])
+    // Popovers / related crawl script — allowed by v50Csp([BLOG_SCRIPT_HASH])
     // on the article route only (app.ts blogHtml).
     headExtra: articleScript,
   });
@@ -598,12 +595,6 @@ function firstBodyImage(bodyMarkdown: string): { src: string; alt: string } | nu
   return { src: match[2], alt: match[1] };
 }
 
-export interface RelatedArticle {
-  slug: string;
-  title: string;
-  coverMediaId?: string | null;
-}
-
 export interface BlogArticlePageOptions {
   mode?: ShellMode;
   /**
@@ -615,26 +606,6 @@ export interface BlogArticlePageOptions {
   related?: readonly RelatedArticle[];
   /** Signed-in dashboard user → dashboard shell (contract §Integrator). */
   dashboard?: DashboardUser | null;
-}
-
-function renderRelatedSection(related: readonly RelatedArticle[]): string {
-  if (related.length === 0) return "";
-  const items = related
-    .map((item, index) => {
-      const hidden = index >= 3 ? " hidden" : "";
-      const thumb =
-        typeof item.coverMediaId === "string" && item.coverMediaId.length > 0
-          ? `<img class="rel-thumb" src="/media/${escapeAttr(item.coverMediaId)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-          : "";
-      return `<li class="rel-item" data-related-item${hidden}><a href="/community/${escapeAttr(
-        item.slug,
-      )}">${thumb}<span class="rel-title">${escapeHtml(item.title)}</span></a></li>`;
-    })
-    .join("");
-  return `<section class="blog-section-card" data-related aria-labelledby="related-heading">
-    <h2 id="related-heading">Related articles</h2>
-    <ul class="rel-list">${items}</ul>
-  </section>`;
 }
 
 function articleJsonLd(options: {
@@ -721,6 +692,7 @@ export function renderBlogArticlePage(
     ? renderMarkdown(article.bodyMarkdown)
     : renderMarkdown(article.bodyMarkdown, {
         figures: true,
+        adaptiveFigureLayout: true,
         terms: termsForSlug(article.slug),
         autolink: true,
         normalizeHeadings: true,
@@ -781,7 +753,7 @@ export function renderBlogArticlePage(
   }
   crumbs.push({ label: article.title });
 
-  const relatedHtml = legacy ? "" : renderRelatedSection(opts.related ?? []);
+  const relatedHtml = legacy ? "" : renderRelatedArticles(opts.related ?? []);
   const jsonLd = legacy
     ? undefined
     : articleJsonLd({

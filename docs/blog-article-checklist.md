@@ -5,8 +5,9 @@ before writing, integrating, QA-ing or publishing a blog article, so every
 article meets the standard without being asked twice.
 
 The platform already ENFORCES most of this layout/SEO automatically (renderer
-+ curated data, since branch `feat/discover-slideshow-blog-polish`). Your job
-is to feed it the right inputs and run the checks at the bottom.
+
+- curated data, since branch `feat/discover-slideshow-blog-polish`). Your job
+  is to feed it the right inputs and run the checks at the bottom.
 
 ---
 
@@ -39,7 +40,7 @@ is to feed it the right inputs and run the checks at the bottom.
       keeps one `h1` and never skips a heading level).
 - [ ] End matter, in this order, verbatim section names:
       `## Editorial verification notes` then `## Independent supporting
-      sources` with numbered live URLs — the renderer stops tagging terms at
+    sources` with numbered live URLs — the renderer stops tagging terms at
       that point and autolinks the URLs.
 - [ ] Reference markers in prose are written `[1]`, `[2]`… (rendered as a
       burgundy superscript).
@@ -75,9 +76,11 @@ For every article these are automatic; spot-check them on the preview:
 - [ ] Breadcrumb is `Home › Blog › …` (chevron ›, grey, left, no eyebrow
       repeat); sections are separated by background, never by rules.
 - [ ] References block: left-aligned, compact, `[n]` burgundy, links live.
-- [ ] **Related Articles** at the end: 3 at a time rotating through the
-      other published articles, pauses on hover/touch, round thumbnails +
-      titles, horizontal row on mobile.
+- [ ] **Related Articles** at the end: ONE reusable component
+      (`src/blog/related-articles.ts` — markup + CSS + script): continuous
+      crawl that rests on hover/focus/touch/hidden tab (reduced-motion stays
+      static), image cards with cover + summary on desktop, stacked
+      thumbnail rows with prev/next buttons on mobile.
 
 ## 4. Discover card (slideshow)
 

@@ -31,6 +31,7 @@ export const DASHBOARD_CSS = `[hidden] { display: none !important; }
   --field: #f5f5f7;
   --green: #34c759;
   --safe-top: env(safe-area-inset-top, 0px);
+  --dash-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", "Helvetica Neue", sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -40,7 +41,7 @@ body {
   padding-top: var(--safe-top);
   background: var(--paper);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-family: var(--dash-font);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
@@ -71,6 +72,42 @@ button {
 }
 input, textarea, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--wine); outline-offset: 2px; }
+/* ROOT CAUSE of the sidebar looking different on Discover / My research /
+   Write / Editor than on Profile & settings: signed-in CONTENT pages
+   (src/dashboard/content.ts) append the public design system AFTER this
+   stylesheet, and its bare element rules (body font-family/size/line-height,
+   p margins, img, :focus-visible) are meant for the content column but also
+   cascade into the shell chrome — different font stack, 1.65 line-height,
+   1em paragraph gaps and a lowered avatar on those pages only. The chrome
+   re-asserts its own base with class specificity, which outranks those later
+   bare element selectors regardless of injection order, so the SAME sidebar /
+   drawer / mobile bar / account menu renders identically on every dashboard
+   page and matches Profile & settings pixel-for-pixel. */
+.dash-side,
+.dash-side-inner,
+.dash-drawer,
+.dash-mobilebar,
+.dash-menu {
+  font-family: var(--dash-font);
+  font-size: 16px;
+  line-height: normal;
+  color: var(--ink);
+  overflow-wrap: normal;
+  -webkit-text-size-adjust: auto;
+  text-size-adjust: auto;
+}
+.dash-side-inner p,
+.dash-drawer p,
+.dash-mobilebar p,
+.dash-menu p { margin: 0; }
+.dash-side-inner img,
+.dash-drawer img,
+.dash-mobilebar img,
+.dash-menu img { max-width: none; height: auto; }
+.dash-side-inner :focus-visible,
+.dash-drawer :focus-visible,
+.dash-mobilebar :focus-visible,
+.dash-menu :focus-visible { outline: 2px solid var(--wine); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
@@ -204,6 +241,7 @@ input, textarea, select { font: inherit; color: inherit; }
   border-radius: 50%;
   overflow: hidden;
   background: var(--surface);
+  color: var(--ink);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.1);
   transition: opacity 0.15s ease;
 }
@@ -234,6 +272,30 @@ input, textarea, select { font: inherit; color: inherit; }
    persisted in localStorage, so expanding is still reachable: clicking any
    nav link while collapsed expands the sidebar first (shell-script.ts). */
 .dash-side.is-collapsed .dash-collapse-btn { display: none; }
+
+/* Signed-in /community hides the brand logo (rendered as .dash-side-inner
+   --nologo with no .dash-logo in the sidebar, the drawer or the mobile bar),
+   so the nav takes over the logo row: Discover becomes the FIRST line of the
+   sidebar while the collapse/close button stays pinned to the top-right of that
+   same line — their CENTRES match exactly (nav link = 10px pad + 36px icon + 10px
+   = 56px tall, so it starts 20px down and its centre is at 48px; the 36px button
+   is pinned at 20 + (56-36)/2 = 30px, centre 48px). The drawer repeats the
+   calculation because its content starts below the safe-area inset. */
+.dash-side-inner--nologo {
+  position: relative;
+}
+.dash-side-inner--nologo .dash-brand {
+  position: absolute;
+  top: 30px;
+  right: 16px;
+  padding: 0;
+}
+.dash-drawer .dash-side-inner--nologo .dash-brand {
+  top: calc(30px + var(--safe-top));
+}
+.dash-side-inner--nologo .dash-nav {
+  margin-top: 0;
+}
 
 /* nav */
 
@@ -307,6 +369,13 @@ input, textarea, select { font: inherit; color: inherit; }
 .dash-side.is-collapsed .dash-user-row { flex-direction: column; }
 
 .dash-menu-anchor { position: relative; }
+.dash-user-row .dash-menu-anchor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
 
 .dash-avatar-btn {
   display: block;
@@ -315,10 +384,16 @@ input, textarea, select { font: inherit; color: inherit; }
 }
 .dash-avatar-btn:hover { opacity: 0.85; }
 
-.dash-user-meta { flex: 1 1 auto; min-width: 0; }
+.dash-user-meta {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
 .dash-side.is-collapsed .dash-user-meta { display: none; }
 
 .dash-user-name {
+  display: block;
   font-size: 14px;
   font-weight: 600;
   overflow: hidden;
@@ -328,6 +403,7 @@ input, textarea, select { font: inherit; color: inherit; }
 }
 
 .dash-user-handle {
+  display: block;
   font-size: 12px;
   color: var(--muted);
   overflow: hidden;

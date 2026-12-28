@@ -244,6 +244,7 @@ describe("public blog reader", () => {
     // (within the QA round-2 band of 40–44%).
     expect(html).toContain(".blog-body h2 { font-size: clamp(24px, 4vw, 38px); margin: 32px 0 12px; clear: both; }");
     expect(html).toContain(".blog-body .fig--left { float: left; width: min(43%, 330px);");
+    expect(html).toContain(".blog-body .fig--wide { clear: both; width: min(78%, 590px);");
     // IMAGE DETAILS popover (ported from a-shell): the figure anchors it
     // (position:relative) and with JS it floats over the prose 12px below
     // the image instead of pushing the paragraph down.
@@ -255,10 +256,15 @@ describe("public blog reader", () => {
     // URLs only underlined on hover.
     expect(html).toContain(".blog-body .ref-h { font-family: var(--fonts-serif); font-size: clamp(20px, 2.2vw, 22px);");
     expect(html).toContain(".blog-body .ref-h + ol a { color: var(--colors-accent); text-decoration: none;");
-    // Related: 3 columns, 56px round thumbs, 2-line titles, hover lift.
-    expect(html).toContain("grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }");
-    expect(html).toContain(".rel-thumb { width: 56px; height: 56px; border-radius: 50%;");
-    expect(html).toContain(".rel-item a:hover { transform: translateY(-2px);");
+    // Related: ONE component — eyebrow + serif heading + arrow nav; image
+    // cards (grid areas) on desktop, stacked thumbnail rows under 768px.
+    expect(html).toContain(".rel-eyebrow { margin: 0 0 6px;");
+    expect(html).toContain(
+      'grid-template-areas: "title title" ". ." "desc cta";',
+    );
+    expect(html).toContain(
+      ".rel-track { flex-direction: column; overflow-x: hidden; overflow-y: auto;",
+    );
     // Term popover: max 340px, thumbnail parked right of the explanation.
     expect(html).toContain("width: min(340px, calc(100vw - 48px))");
     expect(html).toContain(".tm-thumb { grid-column: 2; grid-row: 3;");
@@ -459,14 +465,15 @@ describe("article SEO, social cards and related articles (brief §4/§6)", () =>
     expect(csp.match(/'sha256-/g)?.length).toBe(2);
   });
 
-  it("renders a Related Articles block of the other articles with covers, first 3 visible", async () => {
-    // Five published articles → four related items; the server shows the
-    // first 3 and hides the rest for the client rotation window.
+  it("renders the Related Articles component with covers and summaries, nothing hidden server-side", async () => {
+    // Five published articles → four related items; ALL render server-side —
+    // the client marquee clones them itself for the seamless loop.
     const siblings = [3, 4, 5].map((n) => ({
       ...ARTICLE_TWO,
       articleId: `a${n}`,
       slug: `synthetic-public-${n}`,
       title: `Synthetic sibling ${n}`,
+      excerpt: `Sibling summary ${n}.`,
     }));
     const { env } = makeEnv((call) => {
       const url = call.url;
@@ -483,12 +490,17 @@ describe("article SEO, social cards and related articles (brief §4/§6)", () =>
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('id="related-heading"');
-    expect(html).toContain('class="rel-thumb"');
-    const related = html.slice(html.indexOf('<section class="blog-section-card" data-related'));
+    expect(html).toContain('class="rel-img"');
+    expect(html).toContain("Continue exploring");
+    expect(html).toContain("data-rel-prev");
+    expect(html).toContain("data-rel-next");
+    const start = html.indexOf('<section class="rel" data-related');
+    expect(start).toBeGreaterThan(-1);
+    const related = html.slice(start, html.indexOf("</section>", start));
     expect(related).not.toContain('href="/community/synthetic-public-one"');
-    const shown = (related.match(/data-related-item>/g) ?? []).length;
-    const hidden = (related.match(/data-related-item hidden>/g) ?? []).length;
-    expect(shown).toBe(3);
-    expect(hidden).toBe(1);
+    expect(related).toContain("Sibling summary 3.");
+    // Nothing is hidden server-side: 4 related articles → 4 visible cards.
+    expect((related.match(/data-related-item>/g) ?? []).length).toBe(4);
+    expect(related).not.toContain(" hidden");
   });
 });

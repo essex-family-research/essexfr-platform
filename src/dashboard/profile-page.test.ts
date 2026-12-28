@@ -55,12 +55,17 @@ describe("PROFILE_PAGE_EXTRA_HASH", () => {
   it("matches the combined three-panel script byte-for-byte", () => {
     const combined = `${PROFILE_SCRIPT}\n${PANELS_C_SCRIPT}\n${PANELS_D_SCRIPT}`;
     expect(combined).toBe(PROFILE_PAGE_EXTRA_SCRIPT);
-    const digest = createHash("sha256").update(PROFILE_PAGE_EXTRA_SCRIPT, "utf8").digest("base64");
+    const digest = createHash("sha256")
+      .update(PROFILE_PAGE_EXTRA_SCRIPT, "utf8")
+      .digest("base64");
     expect(digest).toBe(PROFILE_PAGE_EXTRA_HASH);
   });
 
   it("lists the shell hash and the combined panel hash for the CSP", () => {
-    expect(profilePageScriptHashes()).toEqual([DASHBOARD_SCRIPT_HASH, PROFILE_PAGE_EXTRA_HASH]);
+    expect(profilePageScriptHashes()).toEqual([
+      DASHBOARD_SCRIPT_HASH,
+      PROFILE_PAGE_EXTRA_HASH,
+    ]);
   });
 });
 
@@ -79,24 +84,41 @@ describe("renderDashboardProfilePage", () => {
       expect(html, section).toContain("Profile &amp; settings");
       expect(html, section).toContain('class="pf-pills"');
       expect(html, section).toContain(`?section=${section}`);
-      // exactly one active pill (aria-current) for the active section
-      const active = html.match(/class="pf-pill is-active"[^>]*aria-current="page"/g) ?? [];
-      expect(active, section).toHaveLength(1);
+      // exactly one active pill (aria-current) for the active section — except
+      // "photo", which is no longer a pill: it opens as the summary dialog.
+      const active =
+        html.match(/class="pf-pill is-active"[^>]*aria-current="page"/g) ?? [];
+      expect(active, section).toHaveLength(section === "photo" ? 0 : 1);
+    }
+  });
+
+  it("renders the photo dialog closed everywhere and open on the photo section", () => {
+    for (const section of DASHBOARD_SECTIONS) {
+      const html = renderDashboardProfilePage(SNAPSHOT, { section });
+      expect(html, section).toContain("data-pf-photo-modal");
+      expect(html, section).toContain('role="dialog"');
+      if (section === "photo") {
+        expect(html, section).not.toContain("data-pf-photo-modal hidden");
+      } else {
+        expect(html, section).toContain("data-pf-photo-modal hidden");
+      }
     }
   });
 
   it("renders only the selected panel's form action", () => {
-    expect(renderDashboardProfilePage(SNAPSHOT, { section: "profile" })).toContain(
-      'action="/wall/profile"',
-    );
-    expect(renderDashboardProfilePage(SNAPSHOT, { section: "privacy" })).toContain(
-      'action="/wall/profile/privacy"',
-    );
-    expect(renderDashboardProfilePage(SNAPSHOT, { section: "password" })).toContain(
-      'action="/wall/profile/password"',
-    );
+    expect(
+      renderDashboardProfilePage(SNAPSHOT, { section: "profile" }),
+    ).toContain('action="/wall/profile"');
+    expect(
+      renderDashboardProfilePage(SNAPSHOT, { section: "privacy" }),
+    ).toContain('action="/wall/profile/privacy"');
+    expect(
+      renderDashboardProfilePage(SNAPSHOT, { section: "password" }),
+    ).toContain('action="/wall/profile/password"');
     // profile section must not leak the other panels' forms
-    const profile = renderDashboardProfilePage(SNAPSHOT, { section: "profile" });
+    const profile = renderDashboardProfilePage(SNAPSHOT, {
+      section: "profile",
+    });
     expect(profile).not.toContain('action="/wall/profile/privacy"');
     expect(profile).not.toContain('action="/wall/profile/delete"');
   });
@@ -108,7 +130,9 @@ describe("renderDashboardProfilePage", () => {
     });
     expect(withNotice).toContain('class="pf-notice"');
     expect(withNotice).toContain("Profile saved. Your details are up to date.");
-    const without = renderDashboardProfilePage(SNAPSHOT, { section: "profile" });
+    const without = renderDashboardProfilePage(SNAPSHOT, {
+      section: "profile",
+    });
     expect(without).not.toContain('class="pf-notice"');
   });
 
@@ -126,7 +150,7 @@ describe("renderDashboardProfilePage", () => {
       ...SNAPSHOT,
       displayName: '"><script>alert(1)</script>',
       username: null,
-      biography: '<img src=x onerror=alert(1)>',
+      biography: "<img src=x onerror=alert(1)>",
       email: 'a"@b.com<script>',
     };
     for (const section of DASHBOARD_SECTIONS) {
@@ -139,8 +163,12 @@ describe("renderDashboardProfilePage", () => {
   it("emits exactly two inline scripts (shell + combined panels)", () => {
     const html = renderDashboardProfilePage(SNAPSHOT, { section: "email" });
     expect(html.match(/<script>/g) ?? []).toHaveLength(2);
-    const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-    const digests = bodies.map((b) => createHash("sha256").update(b, "utf8").digest("base64"));
+    const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+      (m) => m[1],
+    );
+    const digests = bodies.map((b) =>
+      createHash("sha256").update(b, "utf8").digest("base64"),
+    );
     expect(digests).toContain(DASHBOARD_SCRIPT_HASH);
     expect(digests).toContain(PROFILE_PAGE_EXTRA_HASH);
   });
@@ -166,7 +194,7 @@ describe("renderDashboardProfilePage", () => {
         expect(markup, section).toContain("data-pf-form");
       } else {
         expect(markup, section).not.toContain("data-pf-form");
-        expect(markup, section).toContain('data-pf-ring-label');
+        expect(markup, section).toContain("data-pf-ring-label");
       }
     }
   });

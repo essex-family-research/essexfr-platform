@@ -16,15 +16,19 @@
  *    figure and the overlay popover without it snapping shut;
  *  - term popovers: same open/close rules, with the same short grace period
  *    so the pointer can travel into the popover;
- *  - Related Articles: shows 3 of the other articles at a time and rotates
- *    the window every 5 s, paused while hovered/touched and while the tab is
- *    hidden; prefers-reduced-motion never rotates (first 3 stay put).
+ *  - Related Articles (script body from ./related-articles): the track
+ *    crawls continuously and rests while hovered/focused/touched and while
+ *    the tab is hidden; prefers-reduced-motion never crawls.
  *
- * Written as one plain-string template (no backslashes, backticks or
+ * BLOG_SCRIPT = POPOVER_SCRIPT + RELATED_SCRIPT (the Related Articles
+ * component's own self-contained IIFE from ./related-articles) — both
+ * plain-string template bodies (no backslashes, backticks or
  * template placeholders inside) so the CSP hash covers exactly what ships.
  */
 
-export const BLOG_SCRIPT = `(function () {
+import { RELATED_SCRIPT } from "./related-articles";
+
+const POPOVER_SCRIPT = `(function () {
   "use strict";
 
   var root = document.documentElement;
@@ -77,7 +81,6 @@ export const BLOG_SCRIPT = `(function () {
     try {
       initFigures();
       initTerms();
-      initRelated();
     } catch (error) {
       // Never strand hidden photo credits: drop the js marker so every
       // IMAGE DETAILS block falls back to its static, visible form.
@@ -328,84 +331,10 @@ export const BLOG_SCRIPT = `(function () {
       }
     }
   });
-
-  /* ---------- Related Articles: 3 at a time, rotating, pausable ---------- */
-
-  function initRelated() {
-    var section = document.querySelector("[data-related]");
-    if (section === null) {
-      return;
-    }
-    var items = section.querySelectorAll("[data-related-item]");
-    if (items.length === 0) {
-      return;
-    }
-    var WINDOW = 3;
-    var STEP_MS = 5000;
-    var start = 0;
-    var timer = null;
-    var paused = false;
-
-    function apply() {
-      for (var i = 0; i < items.length; i += 1) {
-        var offset = (i - start + items.length) % items.length;
-        if (offset < WINDOW) {
-          items[i].removeAttribute("hidden");
-        } else {
-          items[i].setAttribute("hidden", "");
-        }
-      }
-    }
-
-    function canRun() {
-      return !reducedMotion && !paused && !document.hidden && items.length > WINDOW;
-    }
-
-    function halt() {
-      if (timer !== null) {
-        clearInterval(timer);
-        timer = null;
-      }
-    }
-
-    function play() {
-      if (timer !== null || !canRun()) {
-        return;
-      }
-      timer = setInterval(function () {
-        start = (start + WINDOW) % items.length;
-        apply();
-      }, STEP_MS);
-    }
-
-    section.addEventListener("mouseenter", function () {
-      paused = true;
-      halt();
-    });
-    section.addEventListener("mouseleave", function () {
-      paused = false;
-      play();
-    });
-    section.addEventListener(
-      "touchstart",
-      function () {
-        paused = true;
-        halt();
-      },
-      { passive: true }
-    );
-    document.addEventListener("visibilitychange", function () {
-      if (document.hidden) {
-        halt();
-      } else {
-        play();
-      }
-    });
-
-    apply();
-    play();
-  }
 })();
 `;
 
-export const BLOG_SCRIPT_HASH = "III7bIThuEDnZ/+w5Wri9jtrFdJYWFgyGMNnoLBwy7U=";
+/** Popovers + the Related Articles component script, shipped as ONE inline tag. */
+export const BLOG_SCRIPT = [POPOVER_SCRIPT, RELATED_SCRIPT].join("\n");
+
+export const BLOG_SCRIPT_HASH = "HC1eK/srb+Fw3sMmGh5kurJVSOqSiZYay0SbuRPVh/k=";

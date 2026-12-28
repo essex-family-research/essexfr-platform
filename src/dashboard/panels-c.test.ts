@@ -11,6 +11,7 @@ import {
   PANELS_C_CSS,
   PANELS_C_SCRIPT,
   PANELS_C_SCRIPT_HASH,
+  renderPhotoDialog,
   renderPhotoPanel,
 } from "./photo-panel";
 import { renderEmailPanel } from "./email-panel";
@@ -38,7 +39,9 @@ function snapshot(overrides: Partial<ProfileSnapshot> = {}): ProfileSnapshot {
 
 describe("PANELS_C script + css", () => {
   it("PANELS_C_SCRIPT_HASH is the base64 SHA-256 of PANELS_C_SCRIPT", () => {
-    const digest = createHash("sha256").update(PANELS_C_SCRIPT, "utf8").digest("base64");
+    const digest = createHash("sha256")
+      .update(PANELS_C_SCRIPT, "utf8")
+      .digest("base64");
     expect(digest).toBe(PANELS_C_SCRIPT_HASH);
   });
 
@@ -53,9 +56,16 @@ describe("PANELS_C script + css", () => {
   });
 
   it("script covers the three behaviours the contract asks for", () => {
-    expect(PANELS_C_SCRIPT).toContain("data-pc-photo-save"); // photo preview/convert
+    expect(PANELS_C_SCRIPT).toContain("data-pc-photo-form"); // photo preview/convert
+    expect(PANELS_C_SCRIPT).toContain("data-pf-photo-modal"); // centred photo dialog
+    expect(PANELS_C_SCRIPT).toContain("data-pc-edit-toggle"); // Edit menu trigger
+    expect(PANELS_C_SCRIPT).toContain("data-pc-edit-menu"); // Edit menu
+    expect(PANELS_C_SCRIPT).toContain("data-pc-choose-file"); // local file picker
+    expect(PANELS_C_SCRIPT).toContain("data-pc-use-saved"); // saved R2 avatar
+    expect(PANELS_C_SCRIPT).toContain("photoForm.submit()"); // auto-submit on pick
     expect(PANELS_C_SCRIPT).toContain("data-pc-toggle-form"); // toggle submit
     expect(PANELS_C_SCRIPT).toContain("data-pc-eye"); // eye toggle
+    expect(PANELS_C_SCRIPT).toContain('querySelectorAll("[data-pc-eye]")'); // one toggle per field
     expect(PANELS_C_SCRIPT).toContain("Very strong"); // strength labels
     expect(PANELS_C_SCRIPT).toContain("#ff3b30");
     expect(PANELS_C_SCRIPT).toContain("#ff9500");
@@ -76,10 +86,38 @@ describe("renderPhotoPanel", () => {
     expect(html).toContain('enctype="multipart/form-data"');
     expect(html).toContain('name="avatar"');
     expect(html).toContain('accept="image/jpeg,image/png,image/webp"');
-    expect(html).toContain("Save photo");
     // Mockup's dead-end copy must be gone — uploads are real now.
     expect(html).not.toContain("aren't available");
     expect(html).not.toContain("are not available");
+    // The old lede and the verbose privacy hint are removed.
+    expect(html).not.toContain("Add a photo of you");
+    expect(html).not.toContain("your browser converts it privately");
+    // The native file input UI, its tooltip, the no-file popover and the
+    // explicit Save button are all gone — the Edit menu drives uploads.
+    expect(html).not.toContain(
+      "The system support JPEG, PNG or WebP up to 8 MB",
+    );
+    expect(html).not.toContain("No file chosen");
+    expect(html).not.toContain("Choose File");
+    expect(html).not.toContain("Save photo");
+    // The simplified Edit menu is present.
+    expect(html).toContain("data-pc-edit-toggle");
+    expect(html).toContain("Use saved avatar");
+    expect(html).toContain("Choose from computer");
+    expect(html).toContain("No saved avatar yet");
+  });
+
+  it("enables the saved-avatar menu item only when a photo exists", () => {
+    const without = renderPhotoPanel(snapshot({ avatarUrl: null }));
+    expect(without).toContain("data-pc-use-saved disabled");
+    expect(without).toContain("No saved avatar yet");
+
+    const withPhoto = renderPhotoPanel(
+      snapshot({ avatarUrl: "/wall/avatar/abc-123" }),
+    );
+    expect(withPhoto).toContain("data-pc-use-saved");
+    expect(withPhoto).not.toContain("data-pc-use-saved disabled");
+    expect(withPhoto).toContain("Stored in R2");
   });
 
   it("shows 128px avatar with initials when there is no photo", () => {
@@ -95,7 +133,7 @@ describe("renderPhotoPanel", () => {
       snapshot({ avatarUrl: "/wall/avatar/abc-123" }),
     );
     expect(html).toContain('src="/wall/avatar/abc-123"');
-    expect(html).toContain('data-pc-avatar-initials hidden');
+    expect(html).toContain("data-pc-avatar-initials hidden");
     expect(html).toContain('formaction="/wall/profile/avatar/delete"');
     expect(html).toContain("Remove photo");
   });
@@ -120,7 +158,9 @@ describe("renderPhotoPanel", () => {
   });
 
   it("renders the error banner escaped", () => {
-    const html = renderPhotoPanel(snapshot(), { error: 'That photo <script>"x"</script> is bad' });
+    const html = renderPhotoPanel(snapshot(), {
+      error: 'That photo <script>"x"</script> is bad',
+    });
     expect(html).toContain('role="alert"');
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script>");
@@ -133,10 +173,33 @@ describe("renderPhotoPanel", () => {
         avatarUrl: '/x" onerror="alert(1)',
       }),
     );
-    expect(html).not.toContain('<img src=x');
+    expect(html).not.toContain("<img src=x");
     expect(html).not.toContain('onerror="alert(1)"');
     expect(html).toContain("&lt;");
     expect(html).toContain("&quot;");
+  });
+});
+
+describe("renderPhotoDialog", () => {
+  it("renders a centred dialog closed by default with an X close control", () => {
+    const html = renderPhotoDialog(snapshot());
+    expect(html).toContain("data-pf-photo-modal hidden");
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain("data-pf-photo-close");
+    expect(html).toContain('aria-label="Close"');
+    // Full Photo panel functionality lives inside the dialog.
+    expect(html).toContain("Edit");
+    expect(html).toContain("Initial colour");
+  });
+
+  it("opens on the photo section and surfaces its error", () => {
+    const html = renderPhotoDialog(snapshot(), {
+      open: true,
+      error: "That photo is too large.",
+    });
+    expect(html).not.toContain("data-pf-photo-modal hidden");
+    expect(html).toContain("That photo is too large.");
   });
 });
 
@@ -204,7 +267,7 @@ describe("renderEmailPanel", () => {
   });
 
   it("renders the error banner and escapes user-controlled values", () => {
-    const html = renderEmailPanel(snapshot({ email: 'a+b<x>@example.com' }), {
+    const html = renderEmailPanel(snapshot({ email: "a+b<x>@example.com" }), {
       error: "That code is not correct <b>or</b> expired.",
     });
     expect(html).toContain('role="alert"');
@@ -239,16 +302,21 @@ describe("renderPasswordPanel", () => {
     }
   });
 
-  it("renders the eye toggle and the hidden match confirmation", () => {
+  it("renders an eye toggle on every password field and the hidden match confirmation", () => {
     const html = renderPasswordPanel();
-    expect(html).toContain("data-pc-eye");
+    expect(html.match(/data-pc-eye/g)).toHaveLength(3);
+    for (const id of ["pc-pw-current", "pc-pw-next", "pc-pw-confirm"]) {
+      expect(html).toContain(`aria-controls="${id}"`);
+    }
     expect(html).toContain('aria-label="Show password"');
-    expect(html).toContain('data-pc-match hidden');
+    expect(html).toContain("data-pc-match hidden");
     expect(html).toContain("Both entries match");
   });
 
   it("renders the error banner escaped", () => {
-    const html = renderPasswordPanel({ error: 'That password is not <script>alert(1)</script>.' });
+    const html = renderPasswordPanel({
+      error: "That password is not <script>alert(1)</script>.",
+    });
     expect(html).toContain('role="alert"');
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script>alert(1)</script>");

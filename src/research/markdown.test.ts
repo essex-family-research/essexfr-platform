@@ -126,6 +126,20 @@ Closing paragraph.`;
     expect(second).toContain('id="fig-pop-2"');
   });
 
+  it("uses a wide editorial figure when too little prose follows for a useful float", () => {
+    const short = renderMarkdown(`## A section\n\n![Chelmsford Cathedral from the east](/media/${id})\n\n${caption}\n\nA short note.`, {
+      figures: true,
+      adaptiveFigureLayout: true,
+    });
+    expect(short).toContain('class="fig fig--wide"');
+
+    const wrapped = renderMarkdown(`![Chelmsford Cathedral from the east](/media/${id})\n\n${caption}\n\n${Array.from({ length: 60 }, () => "Prose").join(" ")}`, {
+      figures: true,
+      adaptiveFigureLayout: true,
+    });
+    expect(wrapped).toContain('class="fig fig--left"');
+  });
+
   it("fixes the article-01 from_the_eat source-URL typo inside the parsed caption", () => {
     const html = renderMarkdown(`![Chelmsford Cathedral from the east](/media/${id})\n\n${caption}`, {
       figures: true,

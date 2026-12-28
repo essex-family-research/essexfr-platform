@@ -154,19 +154,21 @@ describe("renderProfileSummary", () => {
     expect(html).toContain(">50%");
   });
 
-  it("labels an OWNER and shows the about text when present", () => {
+  it("labels an OWNER and never renders the biography in the summary card", () => {
     const html = renderProfileSummary(
       snapshot({ role: "OWNER", biography: "Essex wills &amp; probate." }),
     );
     expect(html).toContain("Owner");
     expect(html).not.toContain(">Member<");
-    expect(html).toContain("Essex wills &amp;amp; probate.");
+    expect(html).not.toContain("pf-summary-about");
+    expect(html).not.toContain("Essex wills");
   });
 
-  it("links the camera button to ?section=photo", () => {
+  it("links the camera button to ?section=photo and tags it as the dialog trigger", () => {
     const html = renderProfileSummary(snapshot());
     expect(html).toContain('href="?section=photo"');
     expect(html).toContain('aria-label="Change photo"');
+    expect(html).toContain("data-pf-photo-trigger");
   });
 
   it("falls back to placeholders when name/username are empty", () => {
@@ -190,7 +192,8 @@ describe("renderProfileSummary", () => {
     expect(html).not.toContain("<img src=x");
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
-    expect(html).toContain("&lt;b&gt;bio&lt;/b&gt;");
+    expect(html).not.toContain("<b>bio</b>"); // biography never renders in the card
+    expect(html).not.toContain("&lt;b&gt;bio&lt;/b&gt;");
     // avatarUrl is attribute-escaped, never breaks out of the src attribute.
     expect(html).not.toMatch(/src="\" onerror=/);
   });
@@ -203,11 +206,13 @@ describe("renderProfileSummary", () => {
 });
 
 describe("renderSectionPills", () => {
-  it("renders all six sections as ?section= links", () => {
+  it("renders the five settings sections as ?section= links (no Photo tab)", () => {
     const html = renderSectionPills("profile");
-    for (const id of ["profile", "photo", "email", "password", "privacy", "delete"]) {
+    for (const id of ["profile", "email", "password", "privacy", "delete"]) {
       expect(html).toContain(`href="?section=${id}"`);
     }
+    expect(html).not.toContain("?section=photo");
+    expect(html).not.toContain(">Photo<");
     expect(html).toContain('aria-label="Settings sections"');
   });
 
@@ -222,7 +227,7 @@ describe("renderSectionPills", () => {
   it("uses the mockup labels, including Delete account", () => {
     const html = renderSectionPills("delete");
     expect(html).toContain("Delete account");
-    expect(html).toContain("Photo");
+    expect(html).not.toContain(">Photo<");
     expect(html).toContain("Privacy");
   });
 });
