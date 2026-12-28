@@ -29,9 +29,9 @@ export interface DashboardContentOptions {
   activeNav: DashboardNav;
   /** The page's own `<main>` inner markup (already built by its renderer). */
   main: string;
-  /** Page-specific stylesheet (COMMUNITY_CSS / WALL_CSS / BLOG_CSS …). */
+  /** Page-specific stylesheet (GUEST_CSS on Discover / WALL_CSS / BLOG_CSS …). */
   contentCss: string;
-  /** Page script (DISCOVER_SCRIPT / BLOG_SCRIPT …), emitted as the 2nd <script>. */
+  /** Page script (GUEST_SCRIPT on Discover / BLOG_SCRIPT …), emitted as the 2nd <script>. */
   extraScript?: string;
   /** Extra head markup after <style> (e.g. the blog article's <script>). */
   headExtra?: string;

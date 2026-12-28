@@ -43,11 +43,13 @@ import {
   type RelatedArticle,
 } from "./blog/pages";
 import { renderCommunityNotFoundPage, renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./community/pages";
-import { DISCOVER_SCRIPT_HASH } from "./community/discover-script";
 import { renderGuestCommunityPage } from "./community/guest";
 import { GUEST_SCRIPT_HASH } from "./community/guest-script";
 import {
   fetchDiscover,
+  fetchMemberArticle,
+  fetchMemberDiscover,
+  fetchMemberMedia,
   fetchPublicFacets,
   isFacetKind,
   publicDiscoverConfigured,
@@ -1937,8 +1939,29 @@ async function handleBlogArticle(
   }
   if (!publicBackendConfigured(env)) return blogHtml(renderBlogErrorPage("unavailable", mode), mode, 503);
   if (slug.length > 100 || !SLUG_RE.test(slug)) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
+  // Session probe FIRST when a cookie was sent (zero calls for anonymous
+  // readers/crawlers). Signed-in readers get the session-scoped article read
+  // (brief discover-sync): public posts read identically to the guest path;
+  // a post shared with them (or their own) resolves in the dashboard shell;
+  // anyone else's post and every unknown slug answer the same 404 the guest
+  // endpoint gives — existence is never leaked and there is no login
+  // redirect that would reveal the slug.
+  let dashboard: DashboardUser | null = null;
+  if (request.headers.get("cookie")) {
+    const access = await fetchSession(env, request);
+    if (access.kind === "ok") dashboard = dashboardUserFromSession(access);
+  }
+  const articlePromise = dashboard
+    ? fetchMemberArticle(env, request, slug).then((result) => {
+        // null = stale session / backend trouble → fall back to the public
+        // read (200 for a public post, 404 for a private one the session may
+        // no longer see). 404 from the member read is final.
+        if (result === null) return fetchBlogArticle(env, slug);
+        return result.status === 200 ? { status: 200, data: result.data } : { status: result.status };
+      })
+    : fetchBlogArticle(env, slug);
   const [result, list, discover] = await Promise.all([
-    fetchBlogArticle(env, slug),
+    articlePromise,
     fetchBlogList(env, { page: 1, limit: 24 }),
     discoveryEnabled(env)
       ? fetchDiscover(env, { limit: 24 })
@@ -1946,9 +1969,10 @@ async function handleBlogArticle(
   ]);
   if (result.status === 404) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
   if (result.status !== 200 || !result.data) return blogHtml(renderBlogErrorPage("unavailable", mode), mode, 503);
-  // Related Articles: the other published articles (up to 9 today), with
+  // Related Articles: the other PUBLISHED articles (up to 9 today), with
   // cover thumbnails from the same public discovery feed the Discover page
-  // uses — honest API data only, never sample cards.
+  // uses — honest API data only, never sample cards, and never another
+  // member's shared (non-public) post: related sources stay public-only.
   const covers = new Map<string, string>();
   if (discover.status === 200 && discover.data) {
     for (const item of discover.data.items) {
@@ -1961,13 +1985,9 @@ async function handleBlogArticle(
     .filter((a) => a.slug !== slug)
     .map((a) => ({ slug: a.slug, title: a.title, excerpt: a.excerpt, coverMediaId: covers.get(a.slug) ?? null }));
   // Signed-in reader → dashboard shell wrapping the SAME article (SEO/JSON-LD
-  // unchanged); guest keeps the public shell. Session probe only when a cookie
-  // was sent (zero calls for anonymous readers/crawlers).
-  let dashboard: DashboardUser | null = null;
-  if (request.headers.get("cookie")) {
-    const access = await fetchSession(env, request);
-    if (access.kind === "ok") dashboard = dashboardUserFromSession(access);
-  }
+  // unchanged); guest keeps the public shell. Shared (non-public) posts render
+  // noindex like every preview page and are only reachable through the
+  // session-scoped read above (guest/crawler → 404).
   const html = renderBlogArticlePage(result.data, { mode, origin: url.origin, related, dashboard });
   const hashes = mode === "v50" ? (dashboard ? [DASHBOARD_SCRIPT_HASH, BLOG_SCRIPT_HASH] : [BLOG_SCRIPT_HASH]) : [];
   return blogHtml(html, mode, 200, hashes);
@@ -2058,7 +2078,17 @@ async function handlePublicMedia(request: Request, env: Env, mediaId: string): P
     return jsonResponse({ error: "unavailable" }, 503, { "Cache-Control": "no-store" });
   }
   try {
-    const backend = await fetchPublicMedia(env, mediaId);
+    // Session-scoped read first when a cookie was sent (brief discover-sync):
+    // covers images attached to a post shared with this member; a stale
+    // session (401/403) and cookie-less readers fall back to the public
+    // gateway, whose membership check (current public revision) is a subset
+    // of the member check. 404 passes through — existence stays hidden.
+    let backend: Response | null = request.headers.get("cookie")
+      ? await fetchMemberMedia(env, request, mediaId)
+      : null;
+    if (backend === null || backend.status === 401 || backend.status === 403) {
+      backend = await fetchPublicMedia(env, mediaId);
+    }
     if (backend.status === 200) {
       const headers = new Headers({
         "Cache-Control": "no-store",
@@ -2322,6 +2352,47 @@ async function handleArticleAction(
   }
 }
 
+/**
+ * POST /wall/articles/:id/share — the minimal real share action (brief
+ * discover-sync): the signed-in author shares THIS article with a member by
+ * email through the session-scoped studio endpoint
+ * (`POST /api/discover/shares`, cookie forwarded). Studio validates: article
+ * belongs to the session author (else 404), recipient is an ACTIVE verified
+ * member (else 404 `recipient_not_found`), no self-share (422), no duplicate
+ * (409 `already_shared`). Success/error redirects back to the article detail
+ * with the shared notice/error banner — no fake button, no local state.
+ */
+async function handleArticleShare(
+  request: Request,
+  env: Env,
+  articleId: string,
+  mode: ShellMode,
+): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
+  if (!isSameOriginPost(request)) return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  if (!UUID_RE.test(articleId)) return htmlResponse(renderNotFoundPage({ mode }), 404, privateHeaders(mode));
+  const gate = await gateSession(env, request, mode);
+  if (!gate.ok) return gate.response;
+  const { form, tooLarge } = await readForm(request, 4096);
+  if (tooLarge) return redirectArticle(articleId, mode, null, "payload_too_large");
+  const recipientEmail = (form?.get("recipientEmail") ?? "").trim();
+  if (recipientEmail.length === 0) return redirectArticle(articleId, mode, null, "invalid_input");
+  try {
+    const response = await callBackend(env, {
+      method: "POST",
+      path: "/api/discover/shares",
+      request,
+      json: { articleId, recipientEmail },
+    });
+    if (response.status >= 200 && response.status < 300) return redirectArticle(articleId, mode, "shared");
+    if (response.status === 401) return redirectResponse("/wall/login", 303, privateHeaders(mode));
+    if (response.status === 503) return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+    return redirectArticle(articleId, mode, null, await errorCodeOf(response));
+  } catch {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+}
+
 async function handleWallMedia(request: Request, env: Env, mediaId: string, mode: ShellMode): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
@@ -2476,8 +2547,11 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   // Guests (no valid session) get the approved guest Discover page: a
   // standalone document (no app sidebar) that ships ONE inline script
   // (GUEST_SCRIPT in <head>), so its CSP lists only the guest hash plus
-  // connect-src 'self' for the same-origin public discovery fetch.
-  // Signed-in members/owners get the DASHBOARD shell + Discover feed.
+  // connect-src 'self' for the same-origin discovery fetch.
+  // Signed-in members/owners get the SAME Discover page (same hero, search,
+  // chips, cards — renderDiscoverMain + GUEST_CSS + GUEST_SCRIPT) wrapped in
+  // the DASHBOARD shell: the sidebar/mobile drawer is the only difference
+  // plus no Sign in / Create account (brief discover-sync 2026-12-28).
   const guest = dashboardUser === null;
   const feedHeaders: Record<string, string> = guest
     ? {
@@ -2486,10 +2560,11 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
       }
     : {
         ...privateHeaders(mode),
-        // connect-src 'self' lets the Discover script fetch the same-origin
-        // proxy; hashes cover the dashboard shell script + the Discover client.
+        // connect-src 'self' lets the (shared) Discover script fetch the
+        // same-origin proxy; hashes cover the dashboard shell script + the
+        // shared guest/Discover client script.
         "Content-Security-Policy": cspHeaderHashes(
-          [DASHBOARD_SCRIPT_HASH, DISCOVER_SCRIPT_HASH],
+          [DASHBOARD_SCRIPT_HASH, GUEST_SCRIPT_HASH],
           { connectSelf: true },
         ),
       };
@@ -2516,8 +2591,21 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   }
 
   const { q, kind, facet, cursor } = parsed.params;
+  const query = { q, kind, facet, cursor, limit: 12 };
+  // Signed-in reads the session-scoped feed (public + posts shared with this
+  // member, brief discover-sync); guests keep the cookie-free public call.
+  // A 401/403 from the member read means the session the route just probed
+  // went stale mid-request — fall back to the honest public feed rather than
+  // failing the page.
+  const discoverPromise = guest
+    ? fetchDiscover(env, query)
+    : fetchMemberDiscover(env, request, query).then((result) =>
+        result.status === 401 || result.status === 403
+          ? fetchDiscover(env, query)
+          : result,
+      );
   const [discover, themeFacets] = await Promise.all([
-    fetchDiscover(env, { q, kind, facet, cursor, limit: 12 }),
+    discoverPromise,
     fetchPublicFacets(env, "THEME"),
   ]);
 
@@ -2554,13 +2642,19 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
 }
 
 // ---------------------------------------------------------------------------
-// Public discovery JSON proxies (V502-R8): GET|HEAD /api/public/discover and
-// /api/public/facets, v50 + V50_DISCOVERY on only. One binding call with the
-// internal secret and allowlisted query params — no cookie, no origin, no
-// authorization, no forwarded client headers. Backend 200/400/404/422 pass
-// through; anything else (and any throw) maps to 503; unconfigured binding
-// answers 503 without calling. Off / legacy paths fall through to the Phase 1
-// JSON 404 at the bottom of handleRequest.
+// Discovery JSON proxies (V502-R8 + brief discover-sync): GET|HEAD
+//   /api/public/discover, /api/public/facets  — cookie-free public reads, one
+//     binding call with the internal secret and allowlisted query params, no
+//     client headers forwarded (unchanged);
+//   /api/discover  — the path the shared client script calls. With no session
+//     cookie it is rewritten to /api/public/discover server-side (guests get
+//     the exact public feed). With a session cookie the reader's cookie IS
+//     forwarded (only this route ever forwards it) so the studio can resolve
+//     the session and return the member feed — public + posts shared with
+//     this member; a stale session (401/403) falls back to the public feed.
+// Backend 200/400/404/422 pass through; anything else (and any throw) maps
+// to 503; unconfigured binding answers 503 without calling. Off / legacy
+// paths fall through to the Phase 1 JSON 404 at the bottom of handleRequest.
 // ---------------------------------------------------------------------------
 
 const DISCOVER_PROXY_HEADERS: Record<string, string> = {
@@ -2582,6 +2676,7 @@ function discoverJson(body: unknown, status: number): Response {
 
 const DISCOVER_PARAM_ALLOWLIST: Record<string, readonly string[]> = {
   "/api/public/discover": ["q", "kind", "facet", "sort", "cursor", "limit"],
+  "/api/discover": ["q", "kind", "facet", "sort", "cursor", "limit"],
   "/api/public/facets": ["kind"],
 };
 
@@ -2591,6 +2686,48 @@ async function handleDiscoverProxy(request: Request, env: Env, url: URL): Promis
   }
   if (!publicDiscoverConfigured(env) || !env.EDITORIAL_STUDIO || !env.INTERNAL_BINDING_SECRET) {
     return discoverJson({ error: { code: "unavailable", message: "Search is temporarily unavailable." } }, 503);
+  }
+  // Session-scoped member SUB-paths (discover-sync): /api/discover/articles/
+  // and /api/discover/media/ are forwarded verbatim with the reader's cookie
+  // when present. Statuses pass through honestly — 401 (no/stale session) and
+  // 403 reach the client unchanged so the permission matrix is observable;
+  // anything else maps to 503 like every other proxy path. POST (share
+  // creation) is never proxied to the browser: the UI posts through
+  // /wall/articles/:id/share, which is same-origin-checked server-side.
+  if (url.pathname.startsWith("/api/discover/")) {
+    try {
+      const headers = new Headers();
+      headers.set("x-internal-secret", env.INTERNAL_BINDING_SECRET);
+      headers.set("accept", "application/json");
+      const cookie = request.headers.get("cookie");
+      if (cookie) headers.set("cookie", cookie);
+      const backend = await env.EDITORIAL_STUDIO.fetch(
+        new Request(`https://editorial-studio.internal${url.pathname}`, { method: "GET", headers }),
+      );
+      if ([200, 400, 401, 403, 404, 422].includes(backend.status)) {
+        // Relay the backend's own content type (JSON answers AND media bytes:
+        // the media sub-path streams image/* through here) plus the framing
+        // headers; never buffer images as text.
+        const headers: Record<string, string> = { ...DISCOVER_PROXY_HEADERS };
+        const backendType = backend.headers.get("content-type") ?? "";
+        // JSON answers keep the proxy's canonical charset-ful type; anything
+        // else (image/* media bytes) relays verbatim.
+        headers["Content-Type"] = backendType.startsWith("application/json")
+          ? DISCOVER_JSON_TYPE
+          : backendType || DISCOVER_JSON_TYPE;
+        for (const name of ["content-length", "content-disposition"]) {
+          const value = backend.headers.get(name);
+          if (value) headers[name] = value;
+        }
+        return new Response(backend.status === 204 ? null : backend.body, {
+          status: backend.status,
+          headers,
+        });
+      }
+      return discoverJson({ error: { code: "unavailable", message: "Search is temporarily unavailable." } }, 503);
+    } catch {
+      return discoverJson({ error: { code: "unavailable", message: "Search is temporarily unavailable." } }, 503);
+    }
   }
   const allowlist = DISCOVER_PARAM_ALLOWLIST[url.pathname] ?? [];
   const params = new URLSearchParams();
@@ -2606,16 +2743,36 @@ async function handleDiscoverProxy(request: Request, env: Env, url: URL): Promis
     params.set(name, value);
   }
   const qs = params.toString();
-  const path = `${url.pathname}${qs ? `?${qs}` : ""}`;
+  // Member path: with a session cookie the cookie is forwarded (the ONLY
+  // route that forwards it) so the studio returns public + shared-with-me;
+  // cookie-less (guests, expired sessions) it is rewritten to the public
+  // endpoint — byte-identical to the guest feed.
+  const clientCookie = request.headers.get("cookie");
+  let pathname = url.pathname;
+  if (pathname === "/api/discover" && !clientCookie) pathname = "/api/public/discover";
+  const path = `${pathname}${qs ? `?${qs}` : ""}`;
   try {
     // Like blog/api publicCall: internal secret + accept only; never forward
-    // the client's cookie, origin or authorization.
+    // the client's origin or authorization. The cookie is forwarded ONLY for
+    // the member path above, and only when actually present.
     const headers = new Headers();
     headers.set("x-internal-secret", env.INTERNAL_BINDING_SECRET);
     headers.set("accept", "application/json");
-    const backend = await env.EDITORIAL_STUDIO.fetch(
+    if (pathname === "/api/discover" && clientCookie) headers.set("cookie", clientCookie);
+    let backend = await env.EDITORIAL_STUDIO.fetch(
       new Request(`https://editorial-studio.internal${path}`, { method: "GET", headers }),
     );
+    // Stale session (the route-level session probe and the studio's own
+    // resolution raced): fall back to the public feed instead of erroring.
+    if (pathname === "/api/discover" && (backend.status === 401 || backend.status === 403)) {
+      const publicPath = `/api/public/discover${qs ? `?${qs}` : ""}`;
+      const publicHeaders = new Headers();
+      publicHeaders.set("x-internal-secret", env.INTERNAL_BINDING_SECRET);
+      publicHeaders.set("accept", "application/json");
+      backend = await env.EDITORIAL_STUDIO.fetch(
+        new Request(`https://editorial-studio.internal${publicPath}`, { method: "GET", headers: publicHeaders }),
+      );
+    }
     if (backend.status === 200 || backend.status === 400 || backend.status === 404 || backend.status === 422) {
       const body = await backend.text();
       // Phase 1 semantics: HEAD carries the same body as GET.
@@ -2639,7 +2796,10 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   if (
     mode === "v50" &&
     discoveryEnabled(env) &&
-    (url.pathname === "/api/public/discover" || url.pathname === "/api/public/facets")
+    (url.pathname === "/api/public/discover" ||
+      url.pathname === "/api/public/facets" ||
+      url.pathname === "/api/discover" ||
+      url.pathname.startsWith("/api/discover/"))
   ) {
     return handleDiscoverProxy(request, env, url);
   }
@@ -2748,6 +2908,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     const articleId = parts[2] ?? "";
     if (parts.length === 3) return handleArticleDetail(request, env, url, articleId, mode);
     if (parts.length === 4 && parts[3] === "submit-review") return handleArticleAction(request, env, articleId, "submit-review", mode);
+    if (parts.length === 4 && parts[3] === "share") return handleArticleShare(request, env, articleId, mode);
     if (parts.length === 4 && parts[3] === "publish") return handleArticleAction(request, env, articleId, "publish", mode);
     if (parts.length === 4 && parts[3] === "revoke") return handleArticleAction(request, env, articleId, "revoke", mode);
     if (parts.length === 4 && parts[3] === "archive") return handleArticleAction(request, env, articleId, "archive", mode);

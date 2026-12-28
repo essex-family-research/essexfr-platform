@@ -405,3 +405,132 @@ describe("public submission ingress (Bearer service token)", () => {
     expect(big.status).toBe(413);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Share with a member — discover-sync 2026-12-28                      */
+/* ------------------------------------------------------------------ */
+
+describe("share with a member (discover-sync)", () => {
+  it("renders the real share form on the v50 detail page", async () => {
+    const { env } = makeEnv((call) => sessionOk(call) ?? Response.json({ data: detail() }, { status: 200 }));
+    const res = await worker.fetch(new Request(`${ORIGIN}/wall/articles/${ARTICLE_ID}`, { headers: cookie() }), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain(`action="/wall/articles/${ARTICLE_ID}/share"`);
+    expect(html).toContain('name="recipientEmail" type="email"');
+    expect(html).toContain("Share with member");
+    expect(html).toContain("Shared with you");
+  });
+
+  it("POSTs the email to the session-scoped studio endpoint and redirects with the shared notice", async () => {
+    let payload: unknown = null;
+    const { env, calls } = makeEnv((call) => {
+      const s = sessionOk(call);
+      if (s) return s;
+      if (call.url.includes("/api/discover/shares")) {
+        payload = JSON.parse(call.body ?? "{}");
+        return Response.json({ data: { shareId: "99999999-9999-4999-8999-999999999999" } }, { status: 201 });
+      }
+      return Response.json({ data: detail() }, { status: 200 });
+    });
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/wall/articles/${ARTICLE_ID}/share`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN, ...cookie() },
+        body: new URLSearchParams({ recipientEmail: "member@synthetic.invalid" }).toString(),
+      }),
+      env,
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`/wall/articles/${ARTICLE_ID}?notice=shared`);
+    expect(payload).toMatchObject({ articleId: ARTICLE_ID, recipientEmail: "member@synthetic.invalid" });
+    const shareCall = calls.find((c) => c.url.endsWith("/api/discover/shares") && c.method === "POST");
+    expect(shareCall).toBeDefined();
+    // Session-scoped: the reader's cookie rides along; no bearer/origin spoofing.
+    expect(shareCall?.headers.get("cookie")).toBe(cookie().cookie);
+    expect(shareCall?.headers.get("x-internal-secret")).toBe(SECRET);
+    expect(shareCall?.headers.get("authorization")).toBeNull();
+  });
+
+  it("maps studio validation codes to the banner and empty input without a backend call", async () => {
+    const cases: ReadonlyArray<[string, number, string]> = [
+      [JSON.stringify({ error: { code: "already_shared", message: "x" } }), 409, "already_shared"],
+      [JSON.stringify({ error: { code: "recipient_not_found", message: "x" } }), 404, "recipient_not_found"],
+      [JSON.stringify({ error: { code: "not_found", message: "x" } }), 404, "not_found"],
+      [JSON.stringify({ error: { code: "invalid_input", message: "x" } }), 422, "invalid_input"],
+    ];
+    for (const [body, status, code] of cases) {
+      const { env, calls } = makeEnv((call) => {
+        const s = sessionOk(call);
+        if (s) return s;
+        if (call.url.includes("/api/discover/shares")) return new Response(body, { status });
+        return Response.json({ data: detail() }, { status: 200 });
+      });
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/wall/articles/${ARTICLE_ID}/share`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN, ...cookie() },
+          body: new URLSearchParams({ recipientEmail: "member@synthetic.invalid" }).toString(),
+        }),
+        env,
+      );
+      expect(res.status, code).toBe(303);
+      expect(res.headers.get("location"), code).toBe(`/wall/articles/${ARTICLE_ID}?error=${code}`);
+      expect(calls.filter((c) => c.url.includes("/api/discover/shares")).length, code).toBe(1);
+    }
+
+    // Empty email never reaches the backend.
+    const { env, calls } = makeEnv((call) => sessionOk(call) ?? Response.json({ data: detail() }, { status: 200 }));
+    const empty = await worker.fetch(
+      new Request(`${ORIGIN}/wall/articles/${ARTICLE_ID}/share`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN, ...cookie() },
+        body: new URLSearchParams({ recipientEmail: "  " }).toString(),
+      }),
+      env,
+    );
+    expect(empty.status).toBe(303);
+    expect(empty.headers.get("location")).toBe(`/wall/articles/${ARTICLE_ID}?error=invalid_input`);
+    expect(calls.filter((c) => c.url.includes("/api/discover/shares"))).toHaveLength(0);
+  });
+
+  it("rejects cross-origin and anonymous share posts before calling the backend", async () => {
+    const { env, calls } = makeEnv((call) =>
+      call.url.endsWith("/api/wall/me")
+        ? Response.json({ error: "unauthorized" }, { status: 401 })
+        : Response.json({ data: detail() }, { status: 200 }),
+    );
+    const cross = await worker.fetch(
+      new Request(`${ORIGIN}/wall/articles/${ARTICLE_ID}/share`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example", ...cookie() },
+        body: new URLSearchParams({ recipientEmail: "member@synthetic.invalid" }).toString(),
+      }),
+      env,
+    );
+    expect(cross.status).toBe(403);
+    expect(calls.filter((c) => c.url.includes("/api/discover/shares"))).toHaveLength(0);
+
+    const anon = await worker.fetch(
+      new Request(`${ORIGIN}/wall/articles/${ARTICLE_ID}/share`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
+        body: new URLSearchParams({ recipientEmail: "member@synthetic.invalid" }).toString(),
+      }),
+      env,
+    );
+    expect(anon.status).toBe(303);
+    expect(anon.headers.get("location")).toBe("/wall/login");
+
+    const badId = await worker.fetch(
+      new Request(`${ORIGIN}/wall/articles/not-a-uuid/share`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN, ...cookie() },
+        body: new URLSearchParams({ recipientEmail: "member@synthetic.invalid" }).toString(),
+      }),
+      env,
+    );
+    expect(badId.status).toBe(404);
+    expect(calls.filter((c) => c.url.includes("/api/discover/shares"))).toHaveLength(0);
+  });
+});

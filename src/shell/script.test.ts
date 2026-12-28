@@ -46,19 +46,21 @@ describe("script hash and CSP", () => {
     expect(v50Csp()).not.toContain(LEGACY_CSP_HASH);
   });
 
-  it("pins DISCOVER_SCRIPT_HASH to the base64 SHA-256 of DISCOVER_SCRIPT", async () => {
-    const { DISCOVER_SCRIPT, DISCOVER_SCRIPT_HASH } = await import("../community/discover-script");
-    expect(sha256Base64(DISCOVER_SCRIPT)).toBe(DISCOVER_SCRIPT_HASH);
+  it("pins GUEST_SCRIPT_HASH to the base64 SHA-256 of GUEST_SCRIPT (the ONE Discover client script)", async () => {
+    // discover-sync: GUEST_SCRIPT serves guest AND signed-in /community
+    // (the old burgundy DISCOVER_SCRIPT is gone).
+    const { GUEST_SCRIPT, GUEST_SCRIPT_HASH } = await import("../community/guest-script");
+    expect(sha256Base64(GUEST_SCRIPT)).toBe(GUEST_SCRIPT_HASH);
   });
 
   it("v50Csp([hash]) lists both hashes while v50Csp() stays single-hash", async () => {
-    const { DISCOVER_SCRIPT_HASH } = await import("../community/discover-script");
-    const two = v50Csp([DISCOVER_SCRIPT_HASH]);
-    expect(two).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${DISCOVER_SCRIPT_HASH}'`);
+    const { GUEST_SCRIPT_HASH } = await import("../community/guest-script");
+    const two = v50Csp([GUEST_SCRIPT_HASH]);
+    expect(two).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${GUEST_SCRIPT_HASH}'`);
     expect(two.split("script-src")[1]?.match(/sha256-/g)).toHaveLength(2);
     // The no-arg form is byte-identical to the single-shell-hash header.
     expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
-    expect(v50Csp()).not.toContain(DISCOVER_SCRIPT_HASH);
+    expect(v50Csp()).not.toContain(GUEST_SCRIPT_HASH);
   });
 
   it("signup-three-steps: signup script hash lists beside the shell hash on /wall/signup only", async () => {

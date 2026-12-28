@@ -7,9 +7,15 @@
  * (`cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true })`).
  * guest-script.test.ts recomputes the hash from this exact string and pins
  * the hygiene rules: DOM APIs only (createElement / textContent /
- * setAttribute — never innerHTML), fetch only to /api/public/discover with
- * `credentials: "omit"` + AbortController, no storage, no eval, no
- * hash routing, no console.
+ * setAttribute — never innerHTML), fetch only to /api/discover with
+ * `credentials: "same-origin"` (the signed-in page must send its session
+ * cookie so live search returns the shared-with-me cards too — the
+ * same-origin proxy routes cookie-less requests to the public endpoint) +
+ * AbortController, no eval, no
+ * hash routing, no console — and storage limited to ONE localStorage key,
+ * the grid/list view preference (`essexfr.discover.view`, the pre-sync
+ * Discover's exact mechanism and key; sessionStorage and document.cookie
+ * stay forbidden).
  *
  * Behaviour (approved mockup mockup-community.html):
  *  - typing-loop placeholder (cycles surname / parish / keyword / record
@@ -26,6 +32,16 @@
  *  - live search (250 ms debounce, Enter/button, abort superseded) against
  *    the same-origin public discovery proxy, honest empty/error states and
  *    cursor "Load more" — the no-JS page is a real GET form + real links;
+ *  - runtime-rendered cards (search + load more, grid + list) use the SAME
+ *    tag rules as the server render: an item with sharedBy leads with
+ *    "Shared with you · <sharer>" (twin of guestCardTag, qa BUG-1); the
+ *    unfiltered JS empty state drops the guest "Create account" CTA when the
+ *    results container carries data-member="true" (qa BUG-2);
+ *  - grid/list view toggle (restored for guest + signed-in): click swaps
+ *    `g-view-grid` / `g-view-list` on the results container (pure CSS mode,
+ *    so runtime-rendered cards follow it) + aria-pressed on both buttons,
+ *    and the choice is remembered in localStorage under the pre-sync key
+ *    `essexfr.discover.view` so a reload keeps it for guests and members;
  *  - Collections / Mysteries / burger / Themes <details> menus close on an
  *    outside click and on Escape.
  *
@@ -81,6 +97,24 @@ export const GUEST_SCRIPT = `(function () {
     var file = WEBP_FILE[id];
     return file ? "/media/community/" + file : "/media/" + id;
   }
+
+  /* ---------- dynamic card tag — the twin of guestCardTag (guest.ts) ------ */
+
+  // Tag chip text for a card built at RUNTIME (live search + Load more; both
+  // grid and list — the mode is pure CSS on the container). Exactly the same
+  // rules as the server's guestCardTag: a card carrying item.sharedBy leads
+  // with "Shared with you · <sharer>" (+ the first facet label), then
+  // " · Featured" on the first card; public cards never say "Shared with
+  // you". qa-verdict BUG-1 (2026-12-28): the dynamic path used to drop
+  // item.sharedBy, so a search-rebuilt shared card lost its label.
+  function cardTagText(item, featured) {
+    var facets = item && item.facets && item.facets.length ? item.facets : [];
+    var facetLabel = facets.length > 0 && typeof facets[0].label === "string" ? facets[0].label : "";
+    var shared = item && item.sharedBy ? "Shared with you · " + item.sharedBy.displayName : "";
+    var label = shared ? (facetLabel ? shared + " · " + facetLabel : shared) : facetLabel;
+    if (featured) return label ? label + " · Featured" : "Featured";
+    return label;
+  }
   var MAX_IMAGES = 4;
   var reducedMotion = false;
   var revealObserver = null;
@@ -122,10 +156,64 @@ export const GUEST_SCRIPT = `(function () {
       reducedMotion = false;
     }
     initMenus();
+    wireViewToggle();
     initReveal();
     initTyping();
     wireSlides(document);
     wireDiscover();
+  }
+
+  /* ---------- grid / list view preference (localStorage, pre-sync key) ---- */
+
+  // The pre-sync Discover remembered this exact key in localStorage only
+  // (no cookie); keep the same mechanism so the choice survives a reload
+  // for guests and signed-in members alike.
+  var VIEW_KEY = "essexfr.discover.view";
+
+  function readStoredView() {
+    try {
+      return window.localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+    } catch (error) {
+      return "grid";
+    }
+  }
+
+  function saveView(view) {
+    try {
+      window.localStorage.setItem(VIEW_KEY, view);
+    } catch (error) {
+      // Storage unavailable (private mode): the toggle still works for this
+      // page view, it just will not survive a reload.
+    }
+  }
+
+  function applyView(view) {
+    var results = document.querySelector("[data-discover-results]");
+    if (results === null) {
+      return;
+    }
+    results.classList.remove("g-view-grid");
+    results.classList.remove("g-view-list");
+    results.classList.add("g-view-" + view);
+    var buttons = document.querySelectorAll("[data-discover-view]");
+    for (var i = 0; i < buttons.length; i += 1) {
+      buttons[i].setAttribute(
+        "aria-pressed",
+        buttons[i].getAttribute("data-discover-view") === view ? "true" : "false"
+      );
+    }
+  }
+
+  function wireViewToggle() {
+    var buttons = document.querySelectorAll("[data-discover-view]");
+    for (var i = 0; i < buttons.length; i += 1) {
+      buttons[i].addEventListener("click", function (event) {
+        var view = event.currentTarget.getAttribute("data-discover-view") === "list" ? "list" : "grid";
+        saveView(view);
+        applyView(view);
+      });
+    }
+    applyView(readStoredView());
   }
 
   /* ---------- <details> menus: outside click + Escape close ---------- */
@@ -522,6 +610,7 @@ export const GUEST_SCRIPT = `(function () {
         link.className = "btn btn--dark";
         link.setAttribute("href", "/community");
         link.textContent = "Show Latest";
+        box.appendChild(link);
       } else {
         box.appendChild(el("h3", "", "Public research is just getting started."));
         box.appendChild(
@@ -531,11 +620,17 @@ export const GUEST_SCRIPT = `(function () {
             "No research notes have been published publicly yet. When Essex researchers share their work, it will appear here."
           )
         );
-        link.className = "btn";
-        link.setAttribute("href", "/wall/signup");
-        link.textContent = "Create account";
+        // data-member on the server-rendered results container: on a
+        // signed-in page the JS empty state must NEVER add the guest auth
+        // CTA (mirrors guestEmptySite(member) server-side — qa-verdict
+        // BUG-2, 2026-12-28). Guests keep their Create account button.
+        if (results.getAttribute("data-member") !== "true") {
+          link.className = "btn";
+          link.setAttribute("href", "/wall/signup");
+          link.textContent = "Create account";
+          box.appendChild(link);
+        }
       }
-      box.appendChild(link);
       results.appendChild(box);
     }
 
@@ -617,6 +712,9 @@ export const GUEST_SCRIPT = `(function () {
       var featured = index === 0;
       var slide = images.length > 1;
       var card = el("article", "card rv" + (featured ? " feat" : "") + (slide ? " slide" : ""), null);
+      // Same media layer as the server render: images + scrim + dots in one
+      // box so grid mode fills the card and list mode shows the left column.
+      var media = el("div", "media", null);
       for (var i = 0; i < images.length; i += 1) {
         var img = document.createElement("img");
         img.setAttribute("src", mediaSrc(images[i]));
@@ -631,23 +729,24 @@ export const GUEST_SCRIPT = `(function () {
         if (slide && i === 0) {
           img.className = "on";
         }
-        card.appendChild(img);
+        media.appendChild(img);
       }
-      card.appendChild(el("div", "scrim", null));
+      media.appendChild(el("div", "scrim", null));
 
-      var facets = item && item.facets && item.facets.length ? item.facets : [];
-      var label = facets.length > 0 && typeof facets[0].label === "string" ? facets[0].label : "";
-      var tagText = featured ? (label ? label + " · Featured" : "Featured") : label;
-      if (tagText) {
-        card.appendChild(el("span", "tag", tagText));
-      }
+      // Same tag as the server render (guestCardTag): shared label + facet +
+      // Featured — never facet-only on an item that carries sharedBy.
+      var tagText = cardTagText(item, featured);
       if (slide) {
         var dots = el("span", "dots", null);
         dots.setAttribute("aria-hidden", "true");
         for (var d = 0; d < images.length; d += 1) {
           dots.appendChild(el("i", d === 0 ? "on" : "", null));
         }
-        card.appendChild(dots);
+        media.appendChild(dots);
+      }
+      card.appendChild(media);
+      if (tagText) {
+        card.appendChild(el("span", "tag", tagText));
       }
 
       var body = el("div", "bd", null);
@@ -748,9 +847,9 @@ export const GUEST_SCRIPT = `(function () {
       setStatus("Searching…");
       // Same page size as the server render (12) so the first page and the
       // Load more cursor line up; limit stays out of the visible URL.
-      fetch("/api/public/discover?" + (baseParams ? baseParams + "&" : "") + "limit=12", {
+      fetch("/api/discover?" + (baseParams ? baseParams + "&" : "") + "limit=12", {
         signal: own.signal,
-        credentials: "omit",
+        credentials: "same-origin",
         headers: { accept: "application/json" }
       })
         .then(handleResponse)
@@ -789,9 +888,9 @@ export const GUEST_SCRIPT = `(function () {
       controller = own;
       setBusy(true);
       setStatus("Searching…");
-      fetch("/api/public/discover?" + query, {
+      fetch("/api/discover?" + query, {
         signal: own.signal,
-        credentials: "omit",
+        credentials: "same-origin",
         headers: { accept: "application/json" }
       })
         .then(handleResponse)
@@ -853,4 +952,4 @@ export const GUEST_SCRIPT = `(function () {
 })();
 `;
 
-export const GUEST_SCRIPT_HASH = "P48oVVshyfecRLwCtbVMUwwWU43+MeFkwU0s2tdHnvc=";
+export const GUEST_SCRIPT_HASH = "rngUnZaVuIdIE4f9MsPDeYllD1ExmME+e19uR8hk7AM=";

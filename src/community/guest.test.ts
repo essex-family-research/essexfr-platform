@@ -439,6 +439,53 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
     expect(reds).toEqual(["#8b071c"]);
   });
 
+  // brief gridlist 2026-12-28 (Michael 01:02): the restored grid/list
+  // toggle is BLACK in every state — no burgundy/wine on the control or its
+  // icons (which follow currentColor).
+  it("styles the restored grid/list toggle black: active black/white, inactive white/grey, hover grey, black focus ring", () => {
+    const rules = GUEST_CSS.split("}")
+      .filter((rule) => rule.includes("discover-viewbtn") || rule.includes("discover-viewtoggle"))
+      .map((rule) => rule + "}");
+    expect(rules.length).toBeGreaterThanOrEqual(4); // container + base + hover + focus + active
+    for (const rule of rules) {
+      expect(rule).not.toMatch(/#8b071c/i);
+      expect(rule).not.toMatch(/#(?:c00|d00|b00|a00|9b0|8b0)[0-9a-f]{0,3}\b/i);
+      expect(rule).not.toMatch(/--colors-accent|burgundy|wine/i);
+    }
+    const control = rules.join("");
+    expect(control).toContain(".discover-viewbtn{"); // 48×48 touch target pill
+    expect(control).toContain("min-width:48px;min-height:48px");
+    expect(control).toContain("background:#fff;color:#3f3f44"); // inactive: white pill, dark-grey glyph
+    expect(control).toContain("background:#e7e7ea;color:#1d1d1f"); // hover: light grey
+    expect(control).toContain("outline:2px solid #1d1d1f;outline-offset:2px"); // focus ring, black
+    expect(control).toContain('aria-pressed="true"]{background:#000;color:#fff'); // active: black, white glyph
+    // Icons are stroke=currentColor — the control owns every colour.
+    expect(GUEST_CSS).not.toMatch(/discover-viewbtn[^}]*\bsvg\b/i);
+  });
+
+  it("defines LIST mode as pure CSS on the results container (single column of horizontal row cards)", () => {
+    expect(GUEST_CSS).toContain(".g-view-list .grid{grid-template-columns:1fr}");
+    expect(GUEST_CSS).toContain(
+      ".g-view-list .card,.g-view-list .card.feat{grid-column:auto;aspect-ratio:auto;min-height:200px;display:grid;grid-template-columns:220px minmax(0,1fr);background:#fff;border-radius:20px;",
+    );
+    // The media layer (slideshow images + scrim + dots) fills the card in
+    // grid mode and becomes the relative left column in list mode.
+    expect(GUEST_CSS).toContain(".card .media{position:absolute;inset:0}");
+    expect(GUEST_CSS).toContain(".g-view-list .media{position:relative;align-self:stretch;min-height:0;background:#1d1d1f}");
+    expect(GUEST_CSS).toContain(".g-view-list .card .bd{position:static;background:none;color:#1d1d1f;");
+    // Dark-card text flips to dark-on-white in list mode.
+    expect(GUEST_CSS).toContain(".g-view-list .card h3 a{color:#1d1d1f}");
+    expect(GUEST_CSS).toContain(".g-view-list .card p{color:#5f5f64;");
+    expect(GUEST_CSS).toContain(".g-view-list .meta b{color:#1d1d1f}");
+    // Shared/facet chip stays legible: solid black in list mode.
+    expect(GUEST_CSS).toContain(".g-view-list .tag{background:#1d1d1f;color:#fff;");
+    // Phones stack the row card: 16:10 image band above the text, and the
+    // section head wraps so the toggle never overflows a 390px viewport.
+    expect(GUEST_CSS).toContain("@media(max-width:767px){");
+    expect(GUEST_CSS).toContain(".g-view-list .media{aspect-ratio:16/10}");
+    expect(GUEST_CSS).toContain("@media(max-width:760px){.sec-head{flex-wrap:wrap;gap:10px}.sec-tools{width:100%;justify-content:space-between}}");
+  });
+
   it("keeps the mockup's search bar, focus ring and card anatomy numbers", () => {
     expect(GUEST_CSS).toContain("border:1.5px solid #c9c9cf;border-radius:980px");
     expect(GUEST_CSS).toContain(".search:focus-within{border-color:#86868b;box-shadow:0 0 0 4px rgba(29,29,31,.06)}");
@@ -661,28 +708,38 @@ describe("GET /community as a guest", () => {
     }
   });
 
-  it("keeps the signed-in member on the V50-02 feed (guest page never served with a valid session)", async () => {
-    const { env } = makeEnv((call) => {
+  it("wraps the SAME guest Discover page in the dashboard shell for a valid session (discover-sync)", async () => {
+    const { env, calls } = makeEnv((call) => {
       if (call.url.includes("/api/wall/session")) {
         return Response.json(
           { role: "OWNER", displayName: "Owner Example", authorId: "11111111-1111-4111-8111-111111111111", username: "ownerexample", hasAvatar: false, avatarTheme: "wine" },
           { status: 200 },
         );
       }
-      if (call.url.includes("/api/public/discover")) return Response.json({ items: [], nextCursor: null }, { status: 200 });
+      // Signed-in reads the SESSION-scoped feed (public + shared-with-me).
+      if (call.url.includes("/api/discover")) return Response.json({ items: [], nextCursor: null }, { status: 200 });
       if (call.url.includes("/api/public/facets")) return Response.json({ data: { facets: [] } }, { status: 200 });
       return new Response("nope", { status: 404 });
     });
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: { cookie: "essexfr.session_token=s" } }), env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain("<h1>Find research that helps yours.</h1>");
-    expect(html).toContain('<aside class="dash-side"'); // dashboard shell
-    expect(html).toContain('class="discover-empty"');
-    expect(html).not.toContain("<h1>Discover</h1>");
+    // SAME hero + empty state as the guest document…
+    expect(html).toContain("<h1>Discover</h1>");
+    expect(html).toContain('<div class="g-empty">');
+    expect(html).toContain('role="search" data-discover-form');
+    // …plus the dashboard shell, minus the guest menubar and auth CTAs.
+    expect(html).toContain('<aside class="dash-side"');
+    expect(html).not.toContain('<header class="bar">');
+    expect(html).not.toContain(">Create account<");
+    expect(html).not.toContain(">Sign in<");
+    expect(html).not.toContain("Find research that helps yours.");
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain(DASHBOARD_SCRIPT_HASH);
-    expect(csp).not.toContain(GUEST_SCRIPT_HASH);
+    expect(csp).toContain(GUEST_SCRIPT_HASH); // the ONE shared Discover script
+    // The feed came from the member endpoint, never the cookie-free public one.
+    expect(calls.some((call) => call.url.includes("/api/discover"))).toBe(true);
+    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(false);
   });
 });
 

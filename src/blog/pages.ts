@@ -613,7 +613,8 @@ function articleJsonLd(options: {
   title: string;
   description: string;
   image: SeoImage | null;
-  publishedAt: string;
+  /** null = a non-public (shared) post: datePublished is omitted, never faked. */
+  publishedAt: string | null;
   updatedAt: string;
   authorName: string;
   categoryNames: readonly string[];
@@ -653,7 +654,6 @@ function articleJsonLd(options: {
     headline: options.title,
     description: options.description,
     inLanguage: "en-GB",
-    datePublished: options.publishedAt,
     dateModified: options.updatedAt,
     author: { "@type": "Person", name: options.authorName },
     publisher: {
@@ -662,6 +662,9 @@ function articleJsonLd(options: {
       logo: { "@type": "ImageObject", url: `${CANONICAL_ORIGIN}/logo-wood.svg` },
     },
   };
+  // Published posts carry datePublished; a non-public (shared) post has no
+  // public date and never gets a fabricated one (brief discover-sync).
+  if (options.publishedAt) post.datePublished = options.publishedAt;
   if (options.image) post.image = [options.image.url];
   if (options.categoryNames.length > 0) post.articleSection = [...options.categoryNames];
   return [post, breadcrumb];
@@ -789,7 +792,7 @@ export function renderBlogArticlePage(
       ${legacy ? `<p class="kicker">Research note</p>\n      ` : ""}<h1>${escapeHtml(article.title)}</h1>
       <p class="blog-article-meta">
         <span>${escapeHtml(article.authorDisplayName)}</span>
-        <span>Published <time datetime="${escapeAttr(article.publishedAt)}">${escapeHtml(published)}</time></span>
+        ${published ? `<span>Published <time datetime="${escapeAttr(article.publishedAt ?? "")}">${escapeHtml(published)}</time></span>` : ""}
         ${updated && updated !== published ? `<span>Updated <time datetime="${escapeAttr(article.updatedAt)}">${escapeHtml(updated)}</time></span>` : ""}
         <span>${escapeHtml(String(minutes))} min read</span>
       </p>

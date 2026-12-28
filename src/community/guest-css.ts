@@ -87,7 +87,26 @@ h2{font-size:30px;font-weight:700;letter-spacing:-.018em}
    color-contrast 4.5:1 on the #f5f5f7 band (was 4.26 mid-reveal, 4.66 at
    rest — no margin); same hue family as the mockup grey. */
 .sort{font-size:14.5px;color:#5f5f64}.sort b{color:#1d1d1f}
+/* platform (grid/list): section-head right side = the static sort label PLUS
+   the restored grid/list view toggle (pre-sync Discover position: straight
+   after "Sorted by Newest"). */
+.sec-tools{display:flex;align-items:center;justify-content:flex-end;gap:14px;flex-wrap:wrap}
+/* platform (grid/list): the view toggle, BLACK per Michael 01:02 — active =
+   black pill + white glyph, inactive = white pill + dark-grey glyph, hover =
+   light grey, focus = black ring. The control (and its icons, which follow
+   currentColor) uses only black/white/grey — no accent colour on it in any
+   state (guest.test.ts pins the sheet's one red hex to the Create-account
+   button style). */
+.discover-viewtoggle{display:inline-flex;gap:8px}
+.discover-viewbtn{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;padding:8px;border-radius:980px;background:#fff;color:#3f3f44;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.08);transition:background-color .2s ease,color .2s ease,box-shadow .2s ease}
+.discover-viewbtn:hover{background:#e7e7ea;color:#1d1d1f}
+.discover-viewbtn:focus{outline:2px solid #1d1d1f;outline-offset:2px}
+.discover-viewbtn[aria-pressed="true"]{background:#000;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+/* platform (grid/list): the card's media layer (slideshow images + scrim +
+   dots) is its own box — absolutely filling the card in grid mode, exactly
+   as before this wrapper existed. */
+.card .media{position:absolute;inset:0}
 .card.feat{grid-column:span 2;aspect-ratio:auto;min-height:340px}
 .card.feat h3{font-size:30px;max-width:520px}
 .card.feat p{max-width:480px}
@@ -157,8 +176,44 @@ footer b{color:#333336}
  .g-themes-menu{position:fixed;left:12px;right:12px;top:auto;bottom:16px;transform:none;min-width:0}
  .g-empty,.g-error{padding:44px 22px}.g-empty h3,.g-error h3{font-size:25px}
 }
+/* platform (discover-sync): INSIDE the dashboard shell the hero's viewport
+   bleed (50vw from a sidebar-shifted centre) overflows the page to the right
+   (measured 1570px > 1440px). The wash stays anchored to the main region
+   instead — same image, same gradient, zero horizontal overflow. Guest pages
+   are unaffected (selector only matches inside .dash-main). */
+@media(min-width:761px){.dash-main .hero{isolation:isolate}.dash-main .hero::before{left:0;right:0}}
 /* platform: very narrow phones (<=400px) — keeps the longest typing hint
    ("Keyword — “wills 1650”") inside the input so the placeholder is never
    truncated at 360px. */
 @media(max-width:400px){.search input{font-size:15px}}
+/* ---------------------------------------------------------------------- *
+ * platform (grid/list, brief 2026-12-28): LIST MODE.
+ * #discover-results.g-view-list = one column of horizontal row cards
+ * (220px image column left, text right; stacked under 768px). Same markup,
+ * same 2-image slideshow + dots, same tag/author/title/excerpt/href as grid
+ * — mode is pure CSS, so search/filter/load-more cards rendered at runtime
+ * follow the current mode automatically.
+ * ---------------------------------------------------------------------- */
+.g-view-list .grid{grid-template-columns:1fr}
+.g-view-list .card,.g-view-list .card.feat{grid-column:auto;aspect-ratio:auto;min-height:200px;display:grid;grid-template-columns:220px minmax(0,1fr);background:#fff;border-radius:20px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+/* Cover-less card: no image column, the text spans the full row. */
+.g-view-list .card:not(:has(img)){grid-template-columns:minmax(0,1fr)}
+.g-view-list .media{position:relative;align-self:stretch;min-height:0;background:#1d1d1f}
+.g-view-list .media:not(:has(img)){display:none}
+.g-view-list .card .bd{position:static;background:none;color:#1d1d1f;padding:20px 22px;gap:6px;justify-content:center}
+.g-view-list .card h3{font-size:22px;text-shadow:none}
+.g-view-list .card.feat h3{font-size:22px;max-width:none}
+.g-view-list .card h3 a{color:#1d1d1f}
+.g-view-list .card p{color:#5f5f64;text-shadow:none;max-width:none;-webkit-line-clamp:3}
+.g-view-list .tag{background:#1d1d1f;color:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}
+.g-view-list .meta{color:#5f5f64}
+.g-view-list .meta b{color:#1d1d1f}
+.g-view-list .av{background:#1d1d1f;color:#fff}
+/* Phones: the row card stacks — 16:10 image band on top, text below; the
+   section head wraps so the toggle never overflows the 390px viewport. */
+@media(max-width:767px){
+ .g-view-list .card,.g-view-list .card.feat{grid-template-columns:minmax(0,1fr);min-height:0}
+ .g-view-list .media{aspect-ratio:16/10}
+}
+@media(max-width:760px){.sec-head{flex-wrap:wrap;gap:10px}.sec-tools{width:100%;justify-content:space-between}}
 `;
