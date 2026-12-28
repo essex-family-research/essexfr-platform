@@ -1,0 +1,356 @@
+// EDITOR_SCRIPT invariants (V50-04 M4): the pinned CSP hash must be the
+// base64 SHA-256 of the exact shipped bytes; the body stays inside the
+// SHELL/BLOG hygiene envelope (no HTML sinks, no eval, no storage, no
+// sendBeacon, no backslash/backtick/placeholder); autosave obeys the frozen
+// client rules (1.5 s debounce, >=2 s gap, If-Match, 409 pause, 429
+// Retry-After, keepalive on pagehide/visibilitychange); the engine runs the
+// Gate 0 frozen Jodit config; and every data-act renderEditorMain emits has a
+// handler — except Version history, which is visibly disabled on purpose.
+
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { CHECK_LABELS, renderEditorMain } from "./render";
+import { EDITOR_SCRIPT, EDITOR_SCRIPT_HASH } from "./editor-script";
+import type { EditorModel } from "./types";
+import { v50Csp, SHELL_SCRIPT_HASH } from "../shell/script-hash";
+
+function sha256Base64(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("base64");
+}
+
+const MINIMAL_MODEL: EditorModel = {
+  articleId: "0b8f2a4e-1c3d-4f6a-9b21-7f0a2c5d9e11",
+  version: 7,
+  savedAt: "2026-12-28T11:40:00.000Z",
+  title: "T",
+  summary: "",
+  seoDescription: "",
+  document: { schemaVersion: 1, blocks: [] },
+  sources: [],
+  images: [],
+  terms: [],
+  facetIds: [],
+  categoryIds: [],
+  tags: [],
+  coverMediaId: null,
+  requestedVisibility: "PRIVATE",
+  visibility: "PRIVATE",
+  status: "DRAFT",
+  checklist: { items: [], passed: 0, total: 11 },
+  byline: { authorName: "Michael J", minutesRead: 1 },
+  saveState: "saved",
+  shareRecipients: [],
+  facetOptions: [],
+  discoverCardHtml: "",
+};
+
+describe("EDITOR_SCRIPT hash and CSP", () => {
+  it("pins EDITOR_SCRIPT_HASH to the base64 SHA-256 of the exact script", () => {
+    expect(sha256Base64(EDITOR_SCRIPT)).toBe(EDITOR_SCRIPT_HASH);
+    expect(EDITOR_SCRIPT_HASH).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+  });
+
+  it("is a plain template literal body: no backslashes, backticks or template placeholders", () => {
+    expect(EDITOR_SCRIPT).not.toContain(String.fromCharCode(92));
+    expect(EDITOR_SCRIPT).not.toContain(String.fromCharCode(96));
+    expect(EDITOR_SCRIPT).not.toContain("${");
+  });
+
+  it("serves beside the shell hash in the editor CSP without unsafe-inline", () => {
+    const csp = v50Csp([EDITOR_SCRIPT_HASH]);
+    expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${EDITOR_SCRIPT_HASH}'`);
+    expect(csp.match(/sha256-/g)).toHaveLength(2);
+    expect(csp.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
+  });
+
+  it("parses as JavaScript with the pinned bytes (node --check equivalent)", () => {
+    expect(() => new Function(EDITOR_SCRIPT)).not.toThrow();
+  });
+});
+
+describe("EDITOR_SCRIPT hygiene", () => {
+  const forbidden: ReadonlyArray<[string, RegExp]> = [
+    ["innerHTML", /innerHTML/],
+    ["outerHTML", /outerHTML/],
+    ["insertAdjacentHTML", /insertAdjacentHTML/],
+    ["document.write", /document\.write/],
+    ["eval", /(^|[^A-Za-z0-9_$])eval([^A-Za-z0-9_$]|$)/],
+    ["Function(", /(^|[^A-Za-z0-9_$])Function\s*\(/],
+    ["XMLHttpRequest", /XMLHttpRequest/],
+    ["WebSocket", /WebSocket/],
+    ["sendBeacon", /sendBeacon/],
+    ["localStorage", /localStorage/],
+    ["sessionStorage", /sessionStorage/],
+    ["document.cookie", /document\.cookie/],
+    ["console.", /console\./],
+    ["location.hash", /location\.hash/],
+    ["hashchange", /hashchange/],
+    ["closing script tag", /<\/script>/],
+    ["template interpolation", /\$\{/],
+    ["unsafe-inline", /unsafe-inline/],
+    ["dangerouslySetInnerHTML", /dangerouslySetInnerHTML/],
+  ];
+
+  it("contains no forbidden tokens (DOM sinks, eval, storage, beacon, console)", () => {
+    for (const [label, pattern] of forbidden) {
+      expect(EDITOR_SCRIPT, `forbidden pattern ${label}`).not.toMatch(pattern);
+    }
+  });
+
+  it("uses same-origin fetch as its only network API (connect-src 'self')", () => {
+    expect(EDITOR_SCRIPT).toContain("fetch(");
+    expect(EDITOR_SCRIPT).not.toMatch(/fetch\s*\(\s*["']https?:/);
+  });
+
+  it("boots defensively: guards the root and the hidden state JSON before anything else", () => {
+    expect(EDITOR_SCRIPT.indexOf('document.querySelector("[data-ed-root]")')).toBeGreaterThan(0);
+    expect(EDITOR_SCRIPT.indexOf('if (!root) return;')).toBeLessThan(EDITOR_SCRIPT.indexOf("JSON.parse"));
+    expect(EDITOR_SCRIPT).toContain("DOMContentLoaded");
+  });
+});
+
+describe("EDITOR_SCRIPT autosave contract (handoff §PUT)", () => {
+  it("pins the frozen client timing constants", () => {
+    expect(EDITOR_SCRIPT).toContain("var DEBOUNCE_MS = 1500;");
+    expect(EDITOR_SCRIPT).toContain("var MIN_GAP_MS = 2000;");
+    expect(EDITOR_SCRIPT).toContain("var RETRY_ERROR_MS = 5000;");
+  });
+
+  it("PUTs the working copy with mandatory If-Match and the frozen payload subset", () => {
+    expect(EDITOR_SCRIPT).toContain('"/working-copy"');
+    expect(EDITOR_SCRIPT).toContain('method: "PUT"');
+    expect(EDITOR_SCRIPT).toContain('"If-Match": etag()');
+    expect(EDITOR_SCRIPT).toContain(`return '"' + state.version + '"';`);
+    for (const key of [
+      "title",
+      "summary",
+      "seoDescription",
+      "document",
+      "sources",
+      "images",
+      "terms",
+      "facetIds",
+      "categoryIds",
+      "tags",
+      "coverMediaId",
+    ]) {
+      expect(EDITOR_SCRIPT, `payload key ${key}`).toContain(key + ":");
+    }
+    // requestedVisibility must never ride on a save
+    expect(EDITOR_SCRIPT).not.toContain("requestedVisibility: state.requestedVisibility,");
+    expect(EDITOR_SCRIPT).toMatch(/payload\(\)[\s\S]*coverMediaId: state\.coverMediaId/);
+  });
+
+  it("treats 409 as a paused autosave with reload/copy recovery and local data kept", () => {
+    expect(EDITOR_SCRIPT).toContain("if (status === 409)");
+    expect(EDITOR_SCRIPT).toContain("enterConflict(data)");
+    expect(EDITOR_SCRIPT).toContain('conflictEl.removeAttribute("hidden")');
+    expect(EDITOR_SCRIPT).toContain("Reloaded the server copy.");
+    expect(EDITOR_SCRIPT).toContain("copyLocalChanges");
+    expect(EDITOR_SCRIPT).toContain("navigator.clipboard");
+    expect(EDITOR_SCRIPT).toContain("if (conflict) return;");
+    // server version travels in the conflict body
+    expect(EDITOR_SCRIPT).toContain("data.currentVersion");
+  });
+
+  it("obeys a numeric Retry-After on 429 before the next attempt", () => {
+    expect(EDITOR_SCRIPT).toContain("if (status === 429)");
+    expect(EDITOR_SCRIPT).toContain('res.headers.get("Retry-After")');
+    expect(EDITOR_SCRIPT).toContain("rateLimitAt = Date.now() + wait * 1000");
+    expect(EDITOR_SCRIPT).toContain('setSaveState("rate-limited")');
+    expect(EDITOR_SCRIPT).toContain("saveTimer = window.setTimeout(runSave, rateLimitAt - now)");
+  });
+
+  it("keeps local data on 422/4xx, retries only 5xx, and sets Saved on server ack alone", () => {
+    expect(EDITOR_SCRIPT).toContain("if (status === 422)");
+    expect(EDITOR_SCRIPT).toContain("data.fields");
+    expect(EDITOR_SCRIPT).toContain("if (status >= 500)");
+    expect(EDITOR_SCRIPT).toContain('setSaveState("saved")');
+    expect(EDITOR_SCRIPT).toContain('setSaveState("saving")');
+    expect(EDITOR_SCRIPT).toContain('setSaveState("dirty")');
+    expect(EDITOR_SCRIPT).toMatch(/status === 200 && data[\s\S]{0,700}setSaveState\("saved"\)/);
+  });
+
+  it("flushes with fetch keepalive on pagehide/visibilitychange and never sendBeacon", () => {
+    expect(EDITOR_SCRIPT).toContain('window.addEventListener("pagehide", flushKeepalive)');
+    expect(EDITOR_SCRIPT).toContain('document.addEventListener("visibilitychange"');
+    expect(EDITOR_SCRIPT).toContain("if (document.hidden) flushKeepalive()");
+    expect(EDITOR_SCRIPT).toContain("keepalive: keepalive === true");
+    expect(EDITOR_SCRIPT).not.toContain("sendBeacon");
+  });
+
+  it("serialises the edited document to canonical JSON (schemaVersion 1, block types)", () => {
+    expect(EDITOR_SCRIPT).toContain("schemaVersion: 1");
+    for (const type of ["paragraph", "heading1", "heading2", "quote", "bulletList", "numberList", "figure"]) {
+      expect(EDITOR_SCRIPT, `block type ${type}`).toContain(`"${type}"`);
+    }
+    // non-https links are dropped at serialise time
+    expect(EDITOR_SCRIPT).toContain('href.indexOf("https://") === 0');
+  });
+});
+
+describe("EDITOR_SCRIPT engine, history and ribbon", () => {
+  it("loads the vendored Jodit with the Gate 0 frozen config and suppresses its chrome", () => {
+    expect(EDITOR_SCRIPT).toContain('"/editor/vendor/jodit.min.js"');
+    expect(EDITOR_SCRIPT).toContain('"/editor/vendor/jodit.min.css"');
+    expect(EDITOR_SCRIPT).toContain('sourceEditor: "area"');
+    expect(EDITOR_SCRIPT).toContain("beautifyHTML: false");
+    expect(EDITOR_SCRIPT).toContain("iframe: false");
+    expect(EDITOR_SCRIPT).toContain("toolbar: false");
+    expect(EDITOR_SCRIPT).toContain("statusbar: false");
+    // no CDN escapes
+    expect(EDITOR_SCRIPT).not.toContain("cdnjs");
+    expect(EDITOR_SCRIPT).not.toContain("fonts.googleapis");
+    // plain contenteditable fallback when the bundle cannot load
+    expect(EDITOR_SCRIPT).toContain("window.Jodit");
+    expect(EDITOR_SCRIPT).toContain('exec(back ? "undo" : "redo")');
+  });
+
+  it("drives undo/redo through the engine history", () => {
+    expect(EDITOR_SCRIPT).toContain("editor.history.undo()");
+    expect(EDITOR_SCRIPT).toContain("editor.history.redo()");
+    expect(EDITOR_SCRIPT).toContain('"undo": actUndo');
+    expect(EDITOR_SCRIPT).toContain('"redo": actRedo');
+  });
+
+  it("switches nine tabs with roving tabindex and arrow/Home/End keys", () => {
+    expect(EDITOR_SCRIPT).toContain('"[role=tab]"');
+    expect(EDITOR_SCRIPT).toContain('btn.setAttribute("aria-selected"');
+    expect(EDITOR_SCRIPT).toContain("btn.tabIndex = on ? 0 : -1");
+    for (const key of ["ArrowRight", "ArrowLeft", "Home", "End"]) {
+      expect(EDITOR_SCRIPT, `tab key ${key}`).toContain(`"${key}"`);
+    }
+    expect(EDITOR_SCRIPT).toContain("ribbonPanels[i].hidden = !on");
+    expect(EDITOR_SCRIPT).toContain("data-tab");
+  });
+
+  it("counts Unicode whitespace words and recomputes read minutes as max(1, ceil(w/200))", () => {
+    expect(EDITOR_SCRIPT).toContain("function countWords(text)");
+    expect(EDITOR_SCRIPT).toContain("var WS_CODES = [9, 10, 11, 12, 13, 32, 160,");
+    expect(EDITOR_SCRIPT).toContain("String.fromCharCode");
+    expect(EDITOR_SCRIPT).toContain("Math.max(1, Math.ceil(words / 200))");
+    expect(EDITOR_SCRIPT).toContain('wordsEl.textContent = words + " words"');
+    expect(EDITOR_SCRIPT).toContain('" words"');
+  });
+});
+
+describe("EDITOR_SCRIPT panel features (media, sources, terms, topics, checklist, preview)", () => {
+  it("uploads media over multipart POST then collects licence/credit metadata", () => {
+    expect(EDITOR_SCRIPT).toContain('MEDIA_API = "/api/editor/media"');
+    expect(EDITOR_SCRIPT).toContain('method: "POST"');
+    expect(EDITOR_SCRIPT).toContain("new FormData()");
+    expect(EDITOR_SCRIPT).toContain('form.append("file", file');
+    expect(EDITOR_SCRIPT).toContain('file.type === "image/jpeg"');
+    expect(EDITOR_SCRIPT).toContain('file.type === "image/png"');
+    expect(EDITOR_SCRIPT).toContain('file.type === "image/webp"');
+    expect(EDITOR_SCRIPT).toContain("var MAX_MEDIA_BYTES = 10485760;");
+    expect(EDITOR_SCRIPT).toContain('q("ed-image-licence")');
+    expect(EDITOR_SCRIPT).toContain("LICENSES.indexOf(licence)");
+    expect(EDITOR_SCRIPT).toContain("A source URL is required unless the licence is Own work.");
+    expect(EDITOR_SCRIPT).toContain("function insertFigure(mediaId, caption)");
+  });
+
+  it("keeps sources, citations and the bibliography in first-use order", () => {
+    expect(EDITOR_SCRIPT).toContain("function citationOrderMap()");
+    expect(EDITOR_SCRIPT).toContain('q("ed-bibliography")');
+    expect(EDITOR_SCRIPT).toContain('setAttribute("data-ed-cite", picked.value)');
+    expect(EDITOR_SCRIPT).toContain("refreshCitations()");
+    expect(EDITOR_SCRIPT).toContain("Add an HTTPS URL or an archive reference.");
+    expect(EDITOR_SCRIPT).toContain("state.sources.length >= 50");
+    // removing a source also strips its inline markers
+    expect(EDITOR_SCRIPT).toContain('sups[s].getAttribute("data-ed-cite") === id');
+  });
+
+  it("supports terms, topics from published facets, and the server checklist", () => {
+    expect(EDITOR_SCRIPT).toContain("function wrapTerm(range, id)");
+    expect(EDITOR_SCRIPT).toContain('q("ed-dlg-term")');
+    expect(EDITOR_SCRIPT).toContain("state.terms.length >= 30");
+    expect(EDITOR_SCRIPT).toContain('name = "ed-topic-pick"');
+    expect(EDITOR_SCRIPT).toContain("picked.length > 10");
+    expect(EDITOR_SCRIPT).toContain("state.facetOptions");
+    expect(EDITOR_SCRIPT).toContain("function renderChecklist(checklist)");
+    expect(EDITOR_SCRIPT).toContain('q("ed-check-score")');
+    // checklist ids + labels mirror render.ts exactly (server stays the source of truth)
+    for (const [id, label] of Object.entries(CHECK_LABELS)) {
+      expect(EDITOR_SCRIPT, `checklist id ${id}`).toContain(id + ":");
+      expect(EDITOR_SCRIPT, `checklist label ${id}`).toContain('"' + label + '"');
+    }
+    expect(EDITOR_SCRIPT).not.toMatch(/passed\s*[:=]\s*8/);
+    expect(EDITOR_SCRIPT).not.toContain("total: 10");
+  });
+
+  it("updates the Discover preview card, visibility intent and the share dialog", () => {
+    expect(EDITOR_SCRIPT).toContain("function updateDiscover()");
+    expect(EDITOR_SCRIPT).toContain('q("ed-discover-card")');
+    expect(EDITOR_SCRIPT).toContain("essexfr.org");
+    for (const key of [
+      "PRIVATE|PRIVATE",
+      "SHARED|SHARED",
+      "PUBLIC|PUBLIC",
+      "PRIVATE|SHARED",
+      "PRIVATE|PUBLIC",
+      "SHARED|PRIVATE",
+      "SHARED|PUBLIC",
+      "PUBLIC|PRIVATE",
+      "PUBLIC|SHARED",
+    ]) {
+      expect(EDITOR_SCRIPT, `visibility copy ${key}`).toContain('"' + key + '"');
+    }
+    expect(EDITOR_SCRIPT).toContain('"/visibility"');
+    expect(EDITOR_SCRIPT).toContain("JSON.stringify({ mode: mode })");
+    expect(EDITOR_SCRIPT).toContain('"/shares"');
+    expect(EDITOR_SCRIPT).toContain("JSON.stringify({ recipientId: recipientId })");
+    expect(EDITOR_SCRIPT).toContain('method: "DELETE"');
+    expect(EDITOR_SCRIPT).toContain("UUID_RE.test(value)");
+    expect(EDITOR_SCRIPT).toContain('"/submit"');
+    expect(EDITOR_SCRIPT).toContain('withSaved(submitArticle)');
+  });
+
+  it("manages the mobile checklist disclosure and dialog focus (aria-expanded, focus heading)", () => {
+    expect(EDITOR_SCRIPT).toContain('q("ed-check-toggle")');
+    expect(EDITOR_SCRIPT).toContain('toggle.setAttribute("aria-expanded", "true")');
+    expect(EDITOR_SCRIPT).toContain('toggle.setAttribute("aria-expanded", "false")');
+    expect(EDITOR_SCRIPT).toContain("heading.focus()");
+    expect(EDITOR_SCRIPT).toContain('q("ed-panel-heading")');
+    expect(EDITOR_SCRIPT).toContain("toggle.focus()");
+    expect(EDITOR_SCRIPT).toContain('panel.classList.add("is-open")');
+    expect(EDITOR_SCRIPT).toContain("showModal");
+  });
+
+  it("wires zoom 75–150, reader view, find, spelling and Ctrl/Cmd+S", () => {
+    expect(EDITOR_SCRIPT).toContain("Math.min(150, Math.max(75");
+    expect(EDITOR_SCRIPT).toContain("page.style.zoom");
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-reader", "on")');
+    expect(EDITOR_SCRIPT).toContain("window.find(");
+    expect(EDITOR_SCRIPT).toContain("docEl.spellcheck = spellOn");
+    expect(EDITOR_SCRIPT).toContain('key === "S"');
+    expect(EDITOR_SCRIPT).toContain("manualSave()");
+  });
+});
+
+describe("EDITOR_SCRIPT covers the render inventory", () => {
+  const html = renderEditorMain(MINIMAL_MODEL);
+  const acts = [...html.matchAll(/data-act="([a-z0-9-]+)"/g)].map((m) => m[1]);
+
+  it("extracts the acts the fragment emits", () => {
+    expect(acts.length).toBeGreaterThan(45);
+    expect(new Set(acts).size).toBeGreaterThan(50); // 61 K controls + the disabled D act
+  });
+
+  it("has a handler key for every act except the disabled Version history", () => {
+    for (const act of new Set(acts)) {
+      if (act === "version-history") continue;
+      expect(EDITOR_SCRIPT, `no handler for ${act}`).toContain(`"${act}":`);
+    }
+    expect(EDITOR_SCRIPT).not.toContain('"version-history":');
+    expect(EDITOR_SCRIPT).toContain('actEl.getAttribute("aria-disabled") === "true"');
+  });
+
+  it("routes tabs, acts and visibility intent through one delegated click handler", () => {
+    expect(EDITOR_SCRIPT).toContain('root.addEventListener("click", onClick)');
+    expect(EDITOR_SCRIPT).toContain('findAttr(event.target, "data-act", root)');
+    expect(EDITOR_SCRIPT).toContain('findAttr(event.target, "data-tab", root)');
+    expect(EDITOR_SCRIPT).toContain('findAttr(event.target, "data-vis", root)');
+    expect(EDITOR_SCRIPT).toContain("function onClick(event)");
+  });
+});
