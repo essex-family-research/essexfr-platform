@@ -89,14 +89,13 @@ export const PROFILE_CSS = `
   --green: #34c759;
 }
 
-/* Heading: breadcrumb + H1 + description + unsaved dot */
+/* Heading: breadcrumb + H1 + unsaved dot */
 .pf-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .pf-head-main { min-width: 0; }
 .pf-crumb { margin: 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .pf-crumb-sep { margin: 0 4px; color: #c7c7cc; }
 .pf-crumb strong { color: var(--ink); font-weight: 600; }
 .pf-head h1 { margin: 4px 0 0; font-size: clamp(1.8rem, 5vw, 2.6rem); font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; color: var(--ink); }
-.pf-head-desc { margin: 8px 0 0; max-width: 36rem; font-size: 15px; line-height: 1.625; color: var(--muted); }
 .pf-unsaved { display: inline-flex; align-items: center; gap: 6px; padding-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--wine); }
 .pf-unsaved[hidden] { display: none; }
 .pf-unsaved-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--wine); flex: none; }
@@ -207,7 +206,6 @@ export function renderProfileHeading(opts: { dirty?: boolean } = {}): string {
       <div class="pf-head-main">
         <p class="pf-crumb">Account <span class="pf-crumb-sep">/</span> <strong>Profile &amp; settings</strong></p>
         <h1>Profile &amp; settings</h1>
-        <p class="pf-head-desc">Everything about your account in one place — your details, photo, sign-in and privacy. Changes save only when you press the button on each card.</p>
       </div>
       <span class="pf-unsaved" data-pf-unsaved role="status"${dirty ? "" : " hidden"}><span class="pf-unsaved-dot" aria-hidden="true"></span>Unsaved changes</span>
     </div>`;
@@ -252,7 +250,7 @@ export function renderProfileSummary(p: ProfileSnapshot): string {
             </svg>
             <span class="pf-ring-label" data-pf-ring-label>${pct}%</span>
           </div>
-          <p class="pf-ring-caption">Profile completeness</p>
+          <p class="pf-ring-caption">Completeness</p>
         </div>
       </div>
     </section>`;

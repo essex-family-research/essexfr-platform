@@ -123,12 +123,13 @@ describe("USERNAME_RE", () => {
 });
 
 describe("renderProfileHeading", () => {
-  it("renders the breadcrumb, H1 and description", () => {
+  it("renders the breadcrumb and H1 without the old description", () => {
     const html = renderProfileHeading();
     expect(html).toContain("Account");
     expect(html).toContain("Profile &amp; settings");
     expect(html).toContain("<h1>Profile &amp; settings</h1>");
-    expect(html).toContain("Changes save only when you press the button");
+    expect(html).not.toContain("pf-head-desc");
+    expect(html).not.toContain("Everything about your account in one place");
   });
 
   it("hides the unsaved dot by default and shows it when dirty", () => {
@@ -148,7 +149,7 @@ describe("renderProfileSummary", () => {
     expect(html).toContain("Michael Bui");
     expect(html).toContain("@michael123");
     expect(html).toContain("Member");
-    expect(html).toContain("Profile completeness");
+    expect(html).toContain("Completeness");
     expect(html).toContain('data-pf-ring-label');
     // Default snapshot: name + username + email = 3/6 checks = 50%.
     expect(html).toContain(">50%");
