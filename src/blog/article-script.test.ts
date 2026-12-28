@@ -72,18 +72,46 @@ describe("blog script hygiene", () => {
     expect(BLOG_SCRIPT).toContain("document.hidden");
   });
 
-  it("uses the agreed timers only: 300 ms term-leave grace, 5 s related step", () => {
+  it("uses the agreed timers only: 300 ms leave grace (figure + term), 5 s related step", () => {
     // Named delay constants (no stray literal delays elsewhere).
     expect(BLOG_SCRIPT).toContain("var TERM_GRACE = 300;");
     expect(BLOG_SCRIPT).toContain("}, TERM_GRACE);");
+    expect(BLOG_SCRIPT).toContain("var FIG_GRACE = 300;");
+    expect(BLOG_SCRIPT).toContain("}, FIG_GRACE);");
     expect(BLOG_SCRIPT).toContain("var STEP_MS = 5000;");
     expect(BLOG_SCRIPT).toContain("}, STEP_MS);");
     // The focusout flush runs on the next tick (0 ms).
     expect(BLOG_SCRIPT).toContain("}, 0);");
     // The rotation interval uses the named constant (no magic numbers).
     expect([...BLOG_SCRIPT.matchAll(/setInterval\s*\([^,]+,\s*(\d+)\s*\)/g)]).toEqual([]);
+    // Every setTimeout delay is a named grace/step constant (no magic numbers).
+    expect([...BLOG_SCRIPT.matchAll(/setTimeout\s*\([^,]+,\s*(\d+)\s*\)/g)]).toEqual([]);
     expect(BLOG_SCRIPT).toContain("clearInterval");
     expect(BLOG_SCRIPT).toContain("clearTimeout");
+  });
+
+  it("defers figure close with a leave grace so the pointer can reach the popover link", () => {
+    // The overlay .fig-pop sits 12px below the .fig border-box, so the figure
+    // mouseleave must SCHEDULE the close (same pattern as .tm-pop) instead of
+    // hiding the popover the instant the pointer enters the gap.
+    const figLeave = BLOG_SCRIPT.match(
+      /fig\.addEventListener\("mouseleave", function \(\) \{[\s\S]*?\}\);/
+    );
+    expect(figLeave).not.toBeNull();
+    expect(figLeave?.[0]).toContain("scheduleFigureClose();");
+    expect(figLeave?.[0]).not.toContain("setFigureOpen(fig, false)");
+    // Re-entry (mouseenter / focusin / click all go through setFigureOpen
+    // open) cancels the pending timer, so no timer leaks when the pointer
+    // arrives or when a different figure opens.
+    expect(BLOG_SCRIPT).toContain("clearTimeout(figLeaveTimer);");
+    expect([...BLOG_SCRIPT.matchAll(/clearTimeout\(figLeaveTimer\)/g)].length).toBeGreaterThanOrEqual(2);
+    // The timer closes only when the figure is neither hovered (the popover
+    // is a DOM child of .fig, so :hover covers it) nor focused — keyboard
+    // and touch paths are unchanged.
+    expect(BLOG_SCRIPT).toContain(
+      'if (fig !== null && !fig.matches(":hover") && !contains(document.activeElement, fig)) {'
+    );
+    expect(BLOG_SCRIPT).toContain("figLeaveTimer = null;");
   });
 
   it("pauses the related rotation on hover, touch and hidden tab", () => {
