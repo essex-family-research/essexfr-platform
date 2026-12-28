@@ -10,6 +10,15 @@
  *   private → OWNER approve + publish → Discover/public slug live with the
  *   revision SEO description.
  *
+ * V50-04 fix round 1 additions:
+ *   - every mockup ribbon control restored this round is clicked and must show
+ *     the honest "This feature will be completed in the next step." notice
+ *     (60 of them, across all nine tabs);
+ *   - the MEMBER never sees the OWNER review strip;
+ *   - the OWNER approves + publishes THROUGH the editor's Approve / Publish
+ *     buttons (If-Match CAS), not through raw API calls, and the strip then
+ *     hides itself.
+ *
  * Evidence: screenshots in evidence/shots/, axe (serious/critical = 0),
  * console errors = 0, overflow scrollWidth <= innerWidth + 1 at
  * 390/834/1440 on Chromium AND WebKit.
@@ -36,7 +45,15 @@ const OWNER = { email: "owner-synthetic@example.test", password: "SyntheticRig!2
 const AUTHOR = { email: "rig_one@example.test", password: "SyntheticRig!2026" };
 const RECIPIENT = { email: "rig_two@example.test", password: "SyntheticRig!2026" };
 const OUTSIDER = { email: "rig_three@example.test", password: "SyntheticRig!2026" };
-const RECIPIENT_ID = "512731d5-6b70-4b95-bdea-8460c6e05770";
+// The share dialog needs the RECIPIENT member's author UUID, which only exists
+// once this run's accounts are provisioned; the setup step reads it back from
+// identity.author and exports it (default = the V50-04 integrator run's row).
+const RECIPIENT_ID = process.env.RIG_RECIPIENT_ID || "512731d5-6b70-4b95-bdea-8460c6e05770";
+// Controls restored from the mockup whose behaviour is not built yet — the
+// count PER ENGINE; every engine must click all of them.
+const SOON_COUNT = 60;
+const ENGINE_COUNT = 2;
+const SOON_NOTICE = "This feature will be completed in the next step.";
 
 const VIEWPORTS = {
   390: { width: 390, height: 844 },
@@ -46,6 +63,7 @@ const VIEWPORTS = {
 const TABS = ["file", "home", "insert", "design", "layout", "refs", "review", "view", "research"];
 
 const issues = [];
+let placeholderTotal = 0;
 const shots = [];
 const consoleErrors = [];
 const axeResults = [];
@@ -88,7 +106,12 @@ function watchConsole(page, label) {
  *   - 503 on /media/* = LOCAL RIG ONLY: pre-existing dev media bytes live in
  *     the remote preview R2, not the local miniflare copy (rig-created media
  *     all serve 200; the real preview has the objects);
- *   - the outsider's deliberate direct-slug 404 navigation.
+ *   - the outsider's deliberate direct-slug 404 navigation;
+ *   - the OWNER session's /api/editor/media/:id 404s: studio's working-media
+ *     gateway is author-only by contract, so the member's figure images do not
+ *     load for an OWNER reviewing the article (the article DTO itself reads
+ *     fine and the review buttons work). Raised as a studio change request in
+ *     evidence/fix1-report.md — platform does not own that route.
  * Everything else fails the gate.
  */
 function consoleGate() {
@@ -108,7 +131,11 @@ function consoleGate() {
       // the rig's own sign-in pacing tripping Better Auth's /sign-in/email
       // limiter (5/60 s): login() backs off a full window and SUCCEEDS, and
       // no page JS depends on this POST;
-      !(f.status === 429 && f.path === "/wall/login"),
+      !(f.status === 429 && f.path === "/wall/login") &&
+      // OWNER reviewer cannot read the member's working media: studio's
+      // GET /api/editor/media/:id is author-only (see the note above) —
+      // change request filed in evidence/fix1-report.md;
+      !(f.status === 404 && f.label.includes("/owner") && f.path.startsWith("/api/editor/media/")),
   );
   return { jsErrors, unexpected };
 }
@@ -355,26 +382,108 @@ async function shareWithRecipient(page) {
   await page.waitForSelector(`#ed-share-list [data-recipient-id="${RECIPIENT_ID}"]`, { timeout: 30000 });
 }
 
-async function fetchDto(request, articleId) {
-  const res = await request.get(`${ORIGIN}/api/editor/articles/${articleId}`);
-  if (res.status() !== 200) throw new Error(`GET dto ${res.status()}`);
-  return res.json();
+/** Clear the visible notice so the next placeholder click proves its own copy. */
+async function clearNotice(page) {
+  await page.evaluate(() => {
+    const toast = document.getElementById("ed-toast");
+    if (toast) {
+      toast.setAttribute("hidden", "");
+      toast.textContent = "";
+    }
+  });
 }
 
-async function ownerApproveAndPublish(request, articleId) {
-  const dto = await fetchDto(request, articleId);
-  const version = String(dto.version);
-  const approve = await request.post(`${ORIGIN}/api/editor/articles/${articleId}/approve`, {
-    headers: { origin: ORIGIN, "if-match": `"${version}"`, "content-type": "application/json" },
-    data: {},
-  });
-  if (approve.status() !== 200) throw new Error(`approve ${approve.status()}: ${await approve.text()}`);
-  const publish = await request.post(`${ORIGIN}/api/editor/articles/${articleId}/publish`, {
-    headers: { origin: ORIGIN, "if-match": `"${version}"`, "content-type": "application/json" },
-    data: {},
-  });
-  if (publish.status() !== 200) throw new Error(`publish ${publish.status()}: ${await publish.text()}`);
-  return publish.json();
+/**
+ * Every ribbon control marked data-soon="true" must answer with the honest
+ * notice — no silent button, no fake result. Walks ALL nine tabs so the whole
+ * restored inventory is exercised, and returns how many were clicked.
+ */
+async function clickEveryPlaceholder(page, engine) {
+  let clicked = 0;
+  for (const tab of TABS) {
+    await selectTab(page, tab);
+    const soon = page.locator('.ribbons > .ribbon:not([hidden]) button[data-soon="true"]');
+    const count = await soon.count();
+    for (let i = 0; i < count; i += 1) {
+      await clearNotice(page);
+      const target = soon.nth(i);
+      await target.click();
+      const shown = await page
+        .waitForFunction(
+          (notice) => {
+            const toast = document.getElementById("ed-toast");
+            return !!toast && !toast.hasAttribute("hidden") && (toast.textContent || "") === notice;
+          },
+          SOON_NOTICE,
+          { timeout: 5000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      if (!shown) {
+        const name = ((await target.getAttribute("aria-label")) || (await target.innerText()) || "").trim();
+        fail(`${engine}: placeholder ${tab}[${i}] "${name}" did not show the notice`);
+      }
+      clicked += 1;
+    }
+  }
+  await clearNotice(page);
+  return clicked;
+}
+
+/**
+ * OWNER review: open the article in the editor and drive the REAL Approve +
+ * Publish buttons (POST …/approve then …/publish, both with the page's own
+ * If-Match ETag). Replaces the integrator run's raw-API helper — this round is
+ * about those buttons existing in the UI.
+ */
+async function ownerApproveAndPublish(page, engine, articleId) {
+  await page.goto(`${ORIGIN}/editor/${articleId}`, { waitUntil: "networkidle" });
+  await waitForEditor(page);
+  const strip = page.locator("#ed-owner-actions");
+  if ((await strip.count()) === 0) {
+    fail(`${engine}: OWNER review strip is missing from the OWNER DOM entirely`);
+    return;
+  }
+  if (!(await strip.isVisible())) {
+    fail(`${engine}: OWNER does not see the Approve/Publish strip on an In review article`);
+    return;
+  }
+  await saveShot(page, engine, "editor-owner-review-1440");
+
+  await page.click('[data-act="owner-approve"]');
+  await page
+    .waitForFunction(
+      () => (document.getElementById("ed-live")?.textContent ?? "").indexOf("Revision approved.") !== -1,
+      null,
+      { timeout: 45000 },
+    )
+    .catch(() => fail(`${engine}: Approve button gave no "Revision approved." acknowledgement`));
+
+  await page.click('[data-act="owner-publish"]');
+  await page
+    .waitForFunction(
+      () =>
+        (document.getElementById("ed-live")?.textContent ?? "").indexOf("Published — the article is live.") !== -1,
+      null,
+      { timeout: 45000 },
+    )
+    .catch(() => fail(`${engine}: Publish button gave no publish acknowledgement`));
+
+  await page
+    .waitForFunction(
+      () => document.querySelector("[data-ed-root]")?.getAttribute("data-status") === "PUBLISHED",
+      null,
+      { timeout: 20000 },
+    )
+    .catch(() => fail(`${engine}: status never reached PUBLISHED through the editor buttons`));
+
+  // the strip must hide itself once the article leaves "in review"
+  await page
+    .waitForFunction(() => document.getElementById("ed-owner-actions")?.hasAttribute("hidden") === true, null, {
+      timeout: 10000,
+    })
+    .catch(() => fail(`${engine}: OWNER review strip stayed visible after publish`));
+  await saveShot(page, engine, "editor-owner-published-1440");
 }
 
 async function listOwnArticles(request) {
@@ -458,6 +567,30 @@ async function runEngine(browser, engine) {
   await saveShot(page, engine, "editor-publish-panel-1440");
   await axeAndOverflow(page, `${engine} editor ribbon 1440`);
 
+  /* ---- 5b. every restored mockup control answers honestly (fix round 1) ---- */
+  const placeholders = await clickEveryPlaceholder(page, engine);
+  placeholderTotal += placeholders;
+  console.log("placeholder controls answered:", placeholders);
+  if (placeholders !== SOON_COUNT) {
+    fail(`${engine}: clicked ${placeholders} placeholder controls, expected ${SOON_COUNT}`);
+  }
+  // one of them on camera, notice visible, and axe/overflow over that state
+  await selectTab(page, "review");
+  await clearNotice(page);
+  await page.locator('.ribbons > .ribbon:not([hidden]) button[data-soon="true"]').first().click();
+  await page.waitForFunction(
+    (notice) => {
+      const toast = document.getElementById("ed-toast");
+      return !!toast && !toast.hasAttribute("hidden") && (toast.textContent || "") === notice;
+    },
+    SOON_NOTICE,
+    { timeout: 5000 },
+  );
+  await saveShot(page, engine, "editor-placeholder-notice-1440");
+  await axeAndOverflow(page, `${engine} editor placeholder notice 1440`);
+  await clearNotice(page);
+  await selectTab(page, "home");
+
   /* ---- 6. sidebar wrap open/co + profile menu ----
      The wrap control is state-aware (label "Collapse sidebar" when expanded,
      "Expand sidebar" when collapsed) and gets 1px-clipped while collapsed —
@@ -483,6 +616,11 @@ async function runEngine(browser, engine) {
   /* ---- 7. PUBLIC intent + submit revision 1 ---- */
   await setVisibility(page, "PUBLIC");
   await submitArticle(page, "PENDING_REVIEW");
+  // fix round 1: the OWNER review strip is OWNER-only markup — a MEMBER
+  // session must not even have it in the DOM while the article is In review.
+  if ((await page.locator("#ed-owner-actions").count()) > 0) {
+    fail(`${engine}: MEMBER session has the OWNER review strip in its DOM`);
+  }
   await saveShot(page, engine, "editor-after-submit-1440");
 
   /* ---- 8. share pins the current (first) revision ---- */
@@ -602,8 +740,9 @@ async function runEngine(browser, engine) {
   const ownerPage = await octx2.newPage();
   watchConsole(ownerPage, `${engine}/owner`);
   await login(ownerPage, OWNER);
-  await ownerApproveAndPublish(ownerPage.request, articleId);
-  console.log("owner approved + published");
+  // fix round 1: through the editor's own Approve + Publish buttons (If-Match)
+  await ownerApproveAndPublish(ownerPage, engine, articleId);
+  console.log("owner approved + published through the editor buttons");
 
   /* ---- 15. public: Discover + slug page with revision SEO ---- */
   const gctx = await browser.newContext({ viewport: VIEWPORTS[1440], ignoreHTTPSErrors: true });
@@ -668,6 +807,10 @@ async function main() {
     })),
     consoleErrors,
     httpFails,
+    placeholders: placeholderTotal,
+    placeholdersPerEngine: SOON_COUNT,
+    expectedPlaceholders: SOON_COUNT * ENGINE_COUNT,
+    soonNotice: SOON_NOTICE,
     gate,
     overflow: overflowResults,
     issues,
@@ -684,9 +827,23 @@ async function main() {
   console.log("expected http noise (local-rig media 503 + outsider 404):",
     httpFails.length - gate.unexpected.length);
   console.log("overflow checks:", overflowResults.length, "failed:", overflowResults.filter((o) => !o.ok).length);
+  console.log(
+    "placeholder notices shown:",
+    placeholderTotal,
+    "of",
+    SOON_COUNT * ENGINE_COUNT,
+    `(${SOON_COUNT} per engine x ${ENGINE_COUNT} engines)`,
+  );
   console.log("issues:", issues.length);
   if (gate.jsErrors.length > 0) console.log(JSON.stringify(gate.jsErrors, null, 2));
-  if (issues.length > 0 || gate.jsErrors.length > 0 || gate.unexpected.length > 0) process.exitCode = 1;
+  if (
+    issues.length > 0 ||
+    gate.jsErrors.length > 0 ||
+    gate.unexpected.length > 0 ||
+    placeholderTotal !== SOON_COUNT * ENGINE_COUNT
+  ) {
+    process.exitCode = 1;
+  }
 }
 
 main().catch((err) => {

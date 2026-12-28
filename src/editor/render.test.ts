@@ -1,19 +1,25 @@
-// renderEditorMain invariants (V50-04 M4): the fragment must follow the
-// approved mockup skeleton (title bar / 9 tabs / ribbon / canvas / right
-// panel / status bar), render every K control the design inventory marks
-// working, never render a C control, keep Version history visibly disabled,
-// escape all model strings, number citations by first use and ship the
-// hidden state JSON + mobile disclosure the client script wires up.
+// renderEditorMain invariants (V50-04 M4 + fix round 1): the fragment must
+// follow the approved mockup skeleton (title bar / 9 tabs / ribbon / canvas /
+// right panel / status bar), render the COMPLETE mockup v3 control inventory
+// in the mockup's own tabs and groups — the not-yet-built ones visibly marked
+// data-soon="true" rather than dropped (Michael 13:19 MST), keep Version
+// history visibly disabled, give an OWNER the real Approve/Publish strip only
+// on an article in review, escape all model strings, number citations by first
+// use and ship the hidden state JSON + mobile disclosure the client script
+// wires up.
 
 import { describe, expect, it } from "vitest";
 import {
   CHECK_LABELS,
+  SOON_TEXT,
   autosaveText,
   citationOrder,
+  humanChecklistDetail,
   renderEditorMain,
   savedText,
   statusLabel,
 } from "./render";
+import { RIBBON_INVENTORY, SOON_RIBBON_ACTS } from "./ribbon-inventory";
 import type { EditorBlock, EditorChecklistItem, EditorModel } from "./types";
 
 function checklistItem(
@@ -25,18 +31,46 @@ function checklistItem(
   return { id, passed, blocking, detail };
 }
 
+/* Raw details exactly as editorial._editor_checklist (migration 0023) emits
+   them — the assertions below prove renderEditorMain turns each one into a
+   sentence a reader can follow instead of "length=0 / words=0 headings=0". */
 const CHECKLIST_ITEMS: EditorChecklistItem[] = [
-  checklistItem("title", true, true, "12/120"),
-  checklistItem("summary", false, true, "18/40"),
-  checklistItem("body", true, true, "642 words, 2 headings"),
-  checklistItem("source", true, true, "2 cited"),
+  checklistItem("title", true, true, "length=43"),
+  checklistItem("summary", false, true, "length=18"),
+  checklistItem("body", true, true, "words=642 headings=2"),
+  checklistItem("source", true, true, "sources=2 cited=2"),
   checklistItem("cover", false, true, "missing"),
-  checklistItem("imageMetadata", true, true, "1/1"),
-  checklistItem("seo", true, true, "84/160"),
-  checklistItem("topics", true, true, "3/10"),
-  checklistItem("secondImage", false, false, "1/2"),
-  checklistItem("subheading", false, false, "no heading2"),
-  checklistItem("termCoverage", true, false, "2 used"),
+  checklistItem("imageMetadata", true, true, "images=1"),
+  checklistItem("seo", true, true, "length=84"),
+  checklistItem("topics", true, true, "facets=3 missing=0"),
+  checklistItem("secondImage", false, false, "images=1"),
+  checklistItem("subheading", false, false, "heading2=0"),
+  checklistItem("termCoverage", true, false, "terms=2"),
+];
+
+/** (id, raw SQL detail) → the sentence the reader must see. */
+const HUMAN_DETAILS: ReadonlyArray<[string, string, string]> = [
+  ["title", "length=0", "No title yet — 1 to 120 characters allowed."],
+  ["title", "length=43", "43 of 120 characters."],
+  ["summary", "length=18", "18 of 300 characters — 40 or more needed."],
+  ["body", "words=0 headings=0", "0 words, 0 headings — 100 words and 1 heading needed."],
+  ["body", "words=642 headings=2", "642 words, 2 headings — 100 words and 1 heading needed."],
+  ["source", "sources=0 cited=0", "0 sources saved, 0 cited in the text."],
+  ["source", "sources=1 cited=1", "1 source saved, 1 cited in the text."],
+  ["cover", "missing", "No cover image attached yet."],
+  ["cover", "present", "Your cover image is set."],
+  ["imageMetadata", "images=0", "0 images checked for alt, licence and credit."],
+  ["seo", "length=0", "0 of 160 characters — 50 or more needed."],
+  ["topics", "facets=0 missing=0", "No topics chosen yet — pick 1 to 10."],
+  ["topics", "facets=3 missing=0", "3 topics chosen."],
+  ["topics", "facets=3 missing=2", "3 topics chosen (2 no longer published)."],
+  ["secondImage", "images=1", "1 image attached — a second one with alt text is suggested."],
+  ["subheading", "heading2=0", "No Heading 2 subheading yet."],
+  ["subheading", "heading2=2", "2 Heading 2 subheadings."],
+  ["termCoverage", "terms=0", "No glossary terms explained yet."],
+  ["termCoverage", "terms=2", "2 terms explained."],
+  // an unrecognised detail must fall through untouched, never render blank
+  ["body", "something new from SQL", "something new from SQL"],
 ];
 
 const BLOCKS: EditorBlock[] = [
@@ -131,50 +165,16 @@ function makeModel(overrides: Partial<EditorModel> = {}): EditorModel {
     ],
     facetOptions: [{ id: "9c1f0c52-0000-4000-8000-000000000001", label: "Essex" }],
     discoverCardHtml: "",
+    viewerRole: "MEMBER",
     ...overrides,
   };
 }
 
-const K_ACTS = [
-  "save-now",
-  "back-to-research",
+/** `data-act` controls that live outside the ribbon (title/status/panel/dialogs). */
+const CHROME_ACTS = [
   "undo",
   "redo",
-  "bold",
-  "italic",
-  "underline",
-  "strike",
-  "list-bullet",
-  "list-number",
-  "block-quote",
-  "block-normal",
-  "block-h1",
-  "block-h2",
-  "find",
-  "check",
-  "pictures",
-  "insert-quote",
-  "insert-link",
-  "theme-editorial",
-  "cover-image",
-  "card-preview",
-  "figure-left",
-  "figure-full",
-  "reader-view",
-  "accessibility",
-  "insert-citation",
-  "find-source",
-  "bibliography",
-  "spelling",
-  "reading",
-  "outline",
-  "sources-panel",
-  "checklist",
-  "zoom-100",
-  "define-term",
-  "image-licence",
-  "discover-card",
-  "seo-check",
+  "version-history",
   "share",
   "publish",
   "overflow",
@@ -186,7 +186,63 @@ const K_ACTS = [
   "zoom-out",
   "conflict-reload",
   "conflict-copy",
+  "find-next",
+  "link-apply",
+  "link-remove",
+  "cite-insert",
+  "cover-set",
+  "term-save",
+  "image-save",
+  "source-save",
+  "topics-save",
+  "share-add",
+  "share-remove",
+  "dlg-close",
 ] as const;
+
+/** The whole opening tag of the first element carrying `data-act`. */
+function actTag(doc: string, act: string): string {
+  const at = doc.indexOf(`data-act="${act}"`);
+  if (at < 0) return "";
+  const start = doc.lastIndexOf("<", at);
+  const end = doc.indexOf(">", at);
+  return start < 0 || end < 0 ? "" : doc.slice(start, end + 1);
+}
+
+/** The whole element (opening tag + children) of the first `data-act` match. */
+function actElement(doc: string, act: string): string {
+  const at = doc.indexOf(`data-act="${act}"`);
+  if (at < 0) return "";
+  const start = doc.lastIndexOf("<", at);
+  const openEnd = doc.indexOf(">", at);
+  if (start < 0 || openEnd < 0) return "";
+  const open = doc.slice(start, openEnd + 1);
+  const tag = /^<([a-z]+)/.exec(open)?.[1] ?? "button";
+  const close = doc.indexOf(`</${tag}>`, openEnd);
+  return close < 0 ? open : doc.slice(start, close + tag.length + 3);
+}
+
+/** Text an assistive technology would read for that control. */
+function actName(doc: string, act: string): string {
+  const element = actElement(doc, act);
+  const labelled = /aria-label="([^"]*)"/.exec(element);
+  if (labelled) return labelled[1];
+  return element
+    .replace(/<[^>]*>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+}
+
+/** The markup of one ribbon tab panel (tabs are emitted in RIBBON_TABS order). */
+function ribbonPanel(doc: string, tab: string): string {
+  const start = doc.indexOf(`id="ed-ribbon-${tab}"`);
+  if (start < 0) return "";
+  const next = doc.indexOf('id="ed-ribbon-', start + 1);
+  return doc.slice(start, next < 0 ? doc.length : next);
+}
 
 describe("renderEditorMain skeleton", () => {
   const html = renderEditorMain(makeModel());
@@ -237,59 +293,41 @@ describe("renderEditorMain skeleton", () => {
     expect(html).toContain('id="ed-tabs" role="tablist"');
   });
 
-  it("renders every K control from the design inventory with a data-act", () => {
-    for (const act of K_ACTS) {
-      expect(html, `missing K act ${act}`).toContain(`data-act="${act}"`);
+  it("renders the COMPLETE mockup v3 ribbon inventory, in the mockup's tab and group", () => {
+    expect(RIBBON_INVENTORY.length).toBe(98);
+    for (const entry of RIBBON_INVENTORY) {
+      const where = `${entry.tab} / ${entry.group} / ${entry.label} (${entry.act})`;
+      const panel = ribbonPanel(html, entry.tab);
+      expect(panel, `no panel for tab ${entry.tab}`).not.toBe("");
+      expect(panel, `missing group label ${where}`).toContain(`<div class="glabel">${entry.group}</div>`);
+      expect(panel, `missing control ${where}`).toContain(`data-act="${entry.act}"`);
+      expect(html, `missing label ${where}`).toContain(entry.label);
+      const tag = actTag(html, entry.act);
+      expect(tag.includes('data-soon="true"'), `wrong soon flag on ${where}`).toBe(entry.soon);
+      // never a dead control: every entry is a real <button>/<a> with a name
+      expect(tag, `not a control ${where}`).toMatch(/^<(button|a)\b/);
+      expect(actName(html, entry.act), `no accessible name ${where}`).not.toBe("");
     }
   });
 
-  it("never renders C (cut) controls from the mockup", () => {
-    for (const cut of [
-      ">Paste<",
-      ">Cut<",
-      "Clipboard",
-      "Footnote",
-      "AI assist",
-      "Dictate",
-      ">Documents<",
-      "Family tree",
-      "Timeline",
-      ">Place<",
-      ">Table<",
-      "Modern",
-      ">Archive<",
-      "Margins",
-      "Columns",
-      "Page size",
-      "Wrap text",
-      "Record image",
-      ">Archive ref<",
-      "Verify links",
-      "Readability",
-      "AI review",
-      "Comments",
-      "Suggesting",
-      "Accept changes",
-      ">Versions<",
-      ">Compare<",
-      "Print layout",
-      "Web layout",
-      "Fit page",
-      ">Person<",
-      ">Parish<",
-      "Date check",
-      "Historic map",
-      "Transcribe",
-      "Summarise",
-      "Fact check",
-      "Duplicate check",
-      "Share preview",
-      "EssexFR compact",
-      "English (UK)",
-      "Page 1 of 1",
-    ]) {
-      expect(html, `C control leaked: ${cut}`).not.toContain(cut);
+  it("marks exactly the not-yet-built ribbon controls data-soon and nothing else", () => {
+    const soonActs = [...html.matchAll(/data-act="([a-z0-9-]+)"[^>]*data-soon="true"/g)].map((m) => m[1]);
+    expect(new Set(soonActs)).toEqual(new Set(SOON_RIBBON_ACTS));
+    expect(soonActs).toHaveLength(SOON_RIBBON_ACTS.length);
+    for (const act of CHROME_ACTS) expect(actTag(html, act)).not.toContain('data-soon="true"');
+  });
+
+  it("renders every non-ribbon data-act control too", () => {
+    for (const act of CHROME_ACTS) {
+      expect(html, `missing chrome act ${act}`).toContain(`data-act="${act}"`);
     }
+  });
+
+  it("keeps the two status-bar strings the model cannot honestly render out", () => {
+    // No pagination and no language selection exist in the editor model, so
+    // these mockup status labels stay absent (they are text, not buttons).
+    expect(html).not.toContain("Page 1 of 1");
+    expect(html).not.toContain("English (UK)");
   });
 
   it("has no W logo, sidebar or title-bar avatar (brand-free shared shell owns them)", () => {
@@ -365,11 +403,31 @@ describe("renderEditorMain content and panel", () => {
       expect(html, `checklist label ${id}`).toContain(label);
     }
     expect(html).toContain('data-blocking="true"');
-    expect(html.match(/data-blocking="true"/g)).toHaveLength(8); // cover/seo/topics block Public only among blockers? no — 8 blocking rows in fixture
-    expect(html).toContain('class="check-detail">18/40<');
+    expect(html.match(/data-blocking="true"/g)).toHaveLength(8); // 8 blocking rows in the fixture
+    // the raw SQL detail never reaches the reader — a sentence does
+    expect(html).toContain('class="check-detail">18 of 300 characters — 40 or more needed.<');
+    expect(html).toContain('class="check-detail">642 words, 2 headings — 100 words and 1 heading needed.<');
+    expect(html).toContain('class="check-detail">No cover image attached yet.<');
     expect(html).toContain("Failed: </span>");
     expect(html).toContain("Passed: </span>");
     expect(html.match(/class="check( warn)?"/g)).toHaveLength(11);
+    // and no machine detail leaks through
+    expect(html).not.toMatch(/check-detail">length=/);
+    expect(html).not.toMatch(/check-detail">words=/);
+    expect(html).not.toMatch(/check-detail">facets=/);
+    expect(html).not.toMatch(/check-detail">images=/);
+    expect(html).not.toMatch(/check-detail">heading2=/);
+    expect(html).not.toMatch(/check-detail">terms=/);
+    expect(html).not.toMatch(/check-detail">sources=/);
+  });
+
+  it("turns every SQL checklist detail into a reader sentence (and never blanks one)", () => {
+    for (const [id, raw, sentence] of HUMAN_DETAILS) {
+      expect(humanChecklistDetail(id, raw), `${id}: ${raw}`).toBe(sentence);
+    }
+    expect(humanChecklistDetail("title", "")).toBe("");
+    expect(humanChecklistDetail("title", undefined)).toBe("");
+    expect(SOON_TEXT).toBe("This feature will be completed in the next step.");
   });
 
   it("renders the Discover card preview with cover, title and summary", () => {
@@ -474,6 +532,7 @@ describe("renderEditorMain status bar, dialogs and state", () => {
         "terms",
         "title",
         "version",
+        "viewerRole",
         "visibility",
       ].sort(),
     );
@@ -575,5 +634,55 @@ describe("renderEditorMain escaping and sidecar helpers", () => {
     expect(html).toContain(">Draft</span>");
     expect(html).not.toContain("undefined");
     expect(html).not.toContain('src="/api/editor/media/null"');
+  });
+});
+
+describe("renderEditorMain OWNER review strip and honest notice", () => {
+  it("never shows Approve/Publish to a MEMBER session", () => {
+    const member = renderEditorMain(makeModel({ viewerRole: "MEMBER", status: "PENDING_REVIEW" }));
+    expect(member).not.toContain('id="ed-owner-actions"');
+    expect(member).not.toContain('data-act="owner-approve"');
+    expect(member).not.toContain('data-act="owner-publish"');
+    expect(member).toContain('data-viewer-role="MEMBER"');
+  });
+
+  it("shows the real Approve + Publish buttons to an OWNER while the article is in review", () => {
+    const owner = renderEditorMain(makeModel({ viewerRole: "OWNER", status: "PENDING_REVIEW" }));
+    const at = owner.indexOf('id="ed-owner-actions"');
+    expect(at).toBeGreaterThan(0);
+    expect(owner.slice(owner.lastIndexOf("<", at), owner.indexOf(">", at))).not.toContain("hidden");
+    expect(owner).toContain('data-act="owner-approve"');
+    expect(owner).toContain('data-act="owner-publish"');
+    expect(owner).toContain(">Approve</button>");
+    expect(owner).toContain(">Publish</button>");
+    expect(owner).toContain('data-viewer-role="OWNER"');
+    expect(owner).toContain('aria-label="Owner review"');
+    // both are marked real (no data-soon) — they call the live routes
+    for (const act of ["owner-approve", "owner-publish"]) {
+      expect(actTag(owner, act)).not.toContain('data-soon="true"');
+    }
+  });
+
+  it("keeps the OWNER strip in the markup but hidden once the status moves on", () => {
+    for (const status of ["DRAFT", "PUBLISHED", "ARCHIVED"] as const) {
+      const html = renderEditorMain(makeModel({ viewerRole: "OWNER", status }));
+      const at = html.indexOf('id="ed-owner-actions"');
+      expect(at, status).toBeGreaterThan(0);
+      expect(html.slice(html.lastIndexOf("<", at), html.indexOf(">", at)), status).toContain("hidden");
+    }
+  });
+
+  it("ships viewerRole in the hidden state JSON the client script reads", () => {
+    const owner = renderEditorMain(makeModel({ viewerRole: "OWNER", status: "PENDING_REVIEW" }));
+    expect(owner).toContain('&quot;viewerRole&quot;:&quot;OWNER&quot;');
+    expect(owner).toContain('&quot;status&quot;:&quot;PENDING_REVIEW&quot;');
+    const member = renderEditorMain(makeModel({ viewerRole: "MEMBER" }));
+    expect(member).toContain('&quot;viewerRole&quot;:&quot;MEMBER&quot;');
+  });
+
+  it("renders the visible polite notice used by the not-yet-built controls", () => {
+    const html = renderEditorMain(makeModel());
+    expect(html).toContain('class="ed-toast" id="ed-toast" role="status" aria-live="polite" hidden');
+    expect(html).not.toContain(SOON_TEXT); // shown on demand, never baked into the page
   });
 });

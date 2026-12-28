@@ -176,4 +176,12 @@ export interface EditorModel {
   facetOptions: EditorFacetOption[];
   /** Trusted SSR fragment of the real Discover card renderer (integrator). */
   discoverCardHtml: string;
+  /**
+   * UI-only (V50-04 fix round 1): the role of the session that opened the
+   * page, read from `fetchSession` — never from the frozen DTO, which has no
+   * role field. Only `OWNER` ever receives the in-editor Approve/Publish
+   * review strip (design §lifecycle: approve + publish are OWNER-only,
+   * enforced again server-side by `editor_owner_approve`/`_publish`).
+   */
+  viewerRole: "OWNER" | "MEMBER";
 }

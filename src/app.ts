@@ -3146,6 +3146,10 @@ async function handleEditorPage(
     // renderEditorMain falls back to its own SSR card (saved title/summary/
     // cover) when this is empty — trusted integrator fragment slot.
     discoverCardHtml: "",
+    // UI-only: the reviewing role of THIS session (frozen DTO has no role).
+    // Only an OWNER ever receives the in-editor Approve/Publish strip; the
+    // studio re-checks the role on POST /approve + /publish regardless.
+    viewerRole: access.role,
   };
 
   const html = renderDashboardContent({

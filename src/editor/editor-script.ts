@@ -23,6 +23,12 @@
  *    plain contenteditable execCommand fallback if the vendor bundle fails.
  *  - ribbon: 9 tabs with roving-tabindex arrow/Home/End keys, K handlers for
  *    every data-act renderEditorMain emits (version-history is D — no handler).
+ *    The complete mockup v3 inventory is rendered; controls whose behaviour is
+ *    not built yet carry data-soon="true" and answer `actSoon` with one honest
+ *    notice (SOON_TEXT) instead of doing nothing or faking a result.
+ *  - OWNER review: an OWNER opening an article that is waiting for review gets
+ *    the real Approve + Publish buttons (POST /approve + /publish, If-Match);
+ *    the strip is absent from MEMBER pages and hides itself once published.
  *  - undo/redo through the selected engine history; IME is one unit (engine).
  *  - autosave: 1.5 s debounce, >=2 s between saves, If-Match CAS,
  *    409 pauses autosave + conflict banner (reload/copy keeps local data),
@@ -66,6 +72,119 @@ export const EDITOR_SCRIPT = `(function () {
     subheading: "Subheading (Heading 2) present",
     termCoverage: "Terms explained"
   };
+
+  /* V50-04 fix round 1 — the honest notice shown by every ribbon control whose
+     behaviour is not built yet (render.ts marks them data-soon="true"). */
+  var SOON_TEXT = "This feature will be completed in the next step.";
+  var SOON_MS = 4000;
+  var soonTimer = null;
+  function showToast(msg) {
+    var toast = q("ed-toast");
+    if (!toast) { announce(msg); return; }
+    toast.textContent = msg;
+    toast.removeAttribute("hidden");
+    if (soonTimer) window.clearTimeout(soonTimer);
+    soonTimer = window.setTimeout(function () {
+      toast.setAttribute("hidden", "");
+      toast.textContent = "";
+    }, SOON_MS);
+  }
+  function actSoon() { showToast(SOON_TEXT); }
+
+  /* ---- checklist detail: SQL machine string -> a sentence a reader follows.
+     Same logic as humanChecklistDetail in render.ts (editor-script.test.ts
+     extracts this copy and runs it over render.ts's fixture table); the
+     markers let the test pull it back out. Keep this body free of backslash,
+     backtick and template placeholders — EDITOR_SCRIPT hygiene gate. ---- */
+  /* checklist-human:start */
+  function digitsAfter(text, key) {
+    var at = text.indexOf(key);
+    if (at < 0) return null;
+    var end = at + key.length;
+    while (end < text.length && text.charCodeAt(end) >= 48 && text.charCodeAt(end) <= 57) end += 1;
+    if (end === at + key.length) return null;
+    return { value: parseInt(text.slice(at + key.length, end), 10), rest: text.slice(end) };
+  }
+  function humanChecklistDetail(id, detail) {
+    var raw = detail === null || detail === undefined ? "" : String(detail);
+    if (raw === "") return raw;
+    var a, b;
+    switch (id) {
+      case "title":
+        a = digitsAfter(raw, "length=");
+        if (a && a.rest === "") {
+          return a.value === 0 ? "No title yet — 1 to 120 characters allowed." : a.value + " of 120 characters.";
+        }
+        break;
+      case "summary":
+        a = digitsAfter(raw, "length=");
+        if (a && a.rest === "") return a.value + " of 300 characters — 40 or more needed.";
+        break;
+      case "seo":
+        a = digitsAfter(raw, "length=");
+        if (a && a.rest === "") return a.value + " of 160 characters — 50 or more needed.";
+        break;
+      case "body":
+        a = digitsAfter(raw, "words=");
+        b = a ? digitsAfter(a.rest, "headings=") : null;
+        if (a && b && b.rest === "") {
+          return a.value + " " + (a.value === 1 ? "word" : "words") + ", " + b.value + " " +
+            (b.value === 1 ? "heading" : "headings") + " — 100 words and 1 heading needed.";
+        }
+        break;
+      case "source":
+        a = digitsAfter(raw, "sources=");
+        b = a ? digitsAfter(a.rest, "cited=") : null;
+        if (a && b && b.rest === "") {
+          return a.value + " " + (a.value === 1 ? "source" : "sources") + " saved, " +
+            b.value + " cited in the text.";
+        }
+        break;
+      case "cover":
+        if (raw === "present") return "Your cover image is set."
+        if (raw === "missing") return "No cover image attached yet.";
+        return raw;
+      case "imageMetadata":
+        a = digitsAfter(raw, "images=");
+        if (a && a.rest === "") {
+          return a.value + " " + (a.value === 1 ? "image" : "images") +
+            " checked for alt, licence and credit.";
+        }
+        break;
+      case "topics":
+        a = digitsAfter(raw, "facets=");
+        b = a ? digitsAfter(a.rest, "missing=") : null;
+        if (a && b && b.rest === "") {
+          if (a.value === 0) return "No topics chosen yet — pick 1 to 10.";
+          return a.value + " " + (a.value === 1 ? "topic" : "topics") + " chosen" +
+            (b.value === 0 ? "." : " (" + b.value + " no longer published).");
+        }
+        break;
+      case "secondImage":
+        a = digitsAfter(raw, "images=");
+        if (a && a.rest === "") {
+          return a.value + " " + (a.value === 1 ? "image" : "images") +
+            " attached — a second one with alt text is suggested.";
+        }
+        break;
+      case "subheading":
+        a = digitsAfter(raw, "heading2=");
+        if (a && a.rest === "") {
+          if (a.value === 0) return "No Heading 2 subheading yet.";
+          return a.value + " Heading 2 " + (a.value === 1 ? "subheading" : "subheadings") + ".";
+        }
+        break;
+      case "termCoverage":
+        a = digitsAfter(raw, "terms=");
+        if (a && a.rest === "") {
+          if (a.value === 0) return "No glossary terms explained yet.";
+          return a.value + " " + (a.value === 1 ? "term" : "terms") + " explained.";
+        }
+        break;
+    }
+    return raw;
+  }
+  /* checklist-human:end */
 
   var VIS_TEXT = {
     "PRIVATE|PRIVATE": "Only you can see this article.",
@@ -778,7 +897,7 @@ export const EDITOR_SCRIPT = `(function () {
       body.appendChild(document.createTextNode(CHECK_LABELS[item.id] || item.id));
       var detail = document.createElement("span");
       detail.className = "check-detail";
-      detail.textContent = item.detail;
+      detail.textContent = humanChecklistDetail(item.id, item.detail);
       body.appendChild(detail);
       row.appendChild(mark);
       row.appendChild(body);
@@ -841,7 +960,84 @@ export const EDITOR_SCRIPT = `(function () {
     root.setAttribute("data-status", state.status);
     var label = q("ed-state-label");
     if (label) label.textContent = statusLabelText(state.status);
+    syncOwnerActions();
   }
+
+  /* ---- V50-04 fix round 1: the OWNER review strip (Approve + Publish) ----
+     render.ts only emits #ed-owner-actions for an OWNER session, so a MEMBER
+     page has nothing to toggle. The strip opens for an article that is waiting
+     for review. Approving flips the article to PUBLISHED in the database
+     (publishing.approve_revision), but this round's contract is the design's
+     TWO explicit actions — Approve then Publish — so the strip stays open
+     after Approve (Approve is then disabled as already done) and only closes
+     once Publish has run or the page is reloaded on a finished article.
+     Both buttons hit the real POST /approve and /publish routes with the same
+     If-Match CAS the autosave uses; the studio re-checks the OWNER role. */
+  var ownerReviewOpen = false;
+  function syncOwnerActions() {
+    var strip = q("ed-owner-actions");
+    if (!strip) return;
+    if (state.viewerRole === "OWNER" && ownerReviewOpen) strip.removeAttribute("hidden");
+    else strip.setAttribute("hidden", "");
+  }
+  function markOwnerApproved() {
+    var btn = root.querySelector('[data-act="owner-approve"]');
+    if (!btn) return;
+    btn.setAttribute("aria-disabled", "true");
+    btn.setAttribute("title", "This revision is already approved.");
+    addClass(btn, "is-disabled");
+  }
+  function ownerAction(action, okMessage) {
+    withSaved(function () {
+      fetch(API + state.articleId + "/" + action, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "If-Match": etag() }
+      }).then(function (res) {
+        res.text().then(function (text) {
+          var data = parseJson(text);
+          var code = res.status;
+          if (code === 200 || code === 201) {
+            if (data) {
+              if (typeof data.version !== "undefined") {
+                state.version = data.version;
+                root.setAttribute("data-version", String(state.version));
+              }
+              if (data.status) state.status = data.status;
+              if (data.visibility) state.visibility = data.visibility;
+              if (data.requestedVisibility) state.requestedVisibility = data.requestedVisibility;
+              if (data.savedAt) state.savedAt = data.savedAt;
+            }
+            if (action === "approve") {
+              ownerReviewOpen = true;
+              markOwnerApproved();
+            } else {
+              ownerReviewOpen = false;
+            }
+            updateSegs();
+            renderVisState();
+            updateStatusLabel();
+            announce(okMessage);
+            return;
+          }
+          if (code === 409) {
+            if (data && data.code === "article_not_approved") {
+              announce("Approve the revision first, then publish it.");
+              return;
+            }
+            if (data && typeof data.currentVersion !== "undefined") { enterConflict(data); return; }
+            announce("The article changed on the server — reload and try again.");
+            return;
+          }
+          handleLifecycleResponse(res, data, okMessage);
+        });
+      }, function () {
+        announce("Could not reach the review service — check your connection.");
+      });
+    });
+  }
+  function actOwnerApprove() { ownerAction("approve", "Revision approved."); }
+  function actOwnerPublish() { ownerAction("publish", "Published — the article is live."); }
 
   /* ---- autosave: debounce 1.5 s, >=2 s gap, If-Match CAS, 409/429/keepalive ---- */
   function payload() {
@@ -2203,6 +2399,9 @@ export const EDITOR_SCRIPT = `(function () {
 
   /* ---- the K inventory: every data-act renderEditorMain emits ---- */
   var ACTS = {
+    /* OWNER review strip (V50-04 fix round 1) — real routes, If-Match CAS */
+    "owner-approve": actOwnerApprove,
+    "owner-publish": actOwnerPublish,
     "save-now": actSaveNow,
     "back-to-research": actBackToResearch,
     "undo": actUndo,
@@ -2264,7 +2463,71 @@ export const EDITOR_SCRIPT = `(function () {
     "overflow": actOverflow,
     "dlg-close": actDlgClose,
     "conflict-reload": actConflictReload,
-    "conflict-copy": actConflictCopy
+    "conflict-copy": actConflictCopy,
+    /* Ribbon controls restored from the mockup whose behaviour is not built
+       yet (data-soon="true"): visible, focusable, and honest about it — they
+       answer SOON_TEXT instead of sitting dead or faking a result. The full
+       per-button list is evidence/button-inventory.md. */
+    "paste": actSoon,
+    "cut": actSoon,
+    "copy": actSoon,
+    "font-family": actSoon,
+    "font-size": actSoon,
+    "subscript": actSoon,
+    "superscript": actSoon,
+    "font-color": actSoon,
+    "highlight": actSoon,
+    "align-left": actSoon,
+    "align-center": actSoon,
+    "align-right": actSoon,
+    "align-justify": actSoon,
+    "outdent": actSoon,
+    "indent": actSoon,
+    "line-spacing": actSoon,
+    "documents": actSoon,
+    "map": actSoon,
+    "family-tree": actSoon,
+    "timeline": actSoon,
+    "place": actSoon,
+    "table": actSoon,
+    "footnote": actSoon,
+    "ai-assist": actSoon,
+    "dictate": actSoon,
+    "theme-modern": actSoon,
+    "theme-archive": actSoon,
+    "colour-burgundy": actSoon,
+    "colour-ink": actSoon,
+    "colour-green": actSoon,
+    "colour-blue": actSoon,
+    "colour-ochre": actSoon,
+    "margins": actSoon,
+    "columns": actSoon,
+    "page-size": actSoon,
+    "wrap-text": actSoon,
+    "citation-style": actSoon,
+    "citation-numbering": actSoon,
+    "record-image": actSoon,
+    "archive-ref": actSoon,
+    "verify-links": actSoon,
+    "readability": actSoon,
+    "ai-review": actSoon,
+    "comments": actSoon,
+    "suggesting": actSoon,
+    "accept-changes": actSoon,
+    "versions": actSoon,
+    "compare": actSoon,
+    "print-layout": actSoon,
+    "web-layout": actSoon,
+    "fit-page": actSoon,
+    "person": actSoon,
+    "parish": actSoon,
+    "date-check": actSoon,
+    "historic-map": actSoon,
+    "transcribe": actSoon,
+    "summarise": actSoon,
+    "fact-check": actSoon,
+    "duplicate-check": actSoon,
+    "share-preview": actSoon
   };
 
   function actFigureLeft() { actFigureAlign("left"); }
@@ -2332,6 +2595,8 @@ export const EDITOR_SCRIPT = `(function () {
     });
     window.setInterval(updateSavedText, SAVED_TICK_MS);
     setSaveState(state.saveState || "saved");
+    ownerReviewOpen = state.viewerRole === "OWNER" && state.status === "PENDING_REVIEW";
+    syncOwnerActions();
     updateWords();
     updateCounters();
     updateDek();
@@ -2347,4 +2612,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "ZY3KBvNirms60Dh3Qngt2ayUMpF4XpoNOPnXfDvYA74=";
+export const EDITOR_SCRIPT_HASH = "gvK31d5HZJ239CKA6wLqjPno3bV4cEaVgmYq3Q5blAs=";

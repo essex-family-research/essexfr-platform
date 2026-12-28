@@ -115,3 +115,48 @@ describe("EDITOR_CSS feature styles", () => {
     expect(EDITOR_CSS).toContain(".ed-root .panel-title:focus-visible");
   });
 });
+
+describe("EDITOR_CSS V50-04 fix round 1 (visual QA)", () => {
+  it("lets the Styles tile size to its label so nothing truncates or overlaps", () => {
+    expect(EDITOR_CSS).toContain(".ed-root .styles { display: flex; gap: 6px; flex-wrap: wrap; }");
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.style \{[^}]*width: auto;/);
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.style \{[^}]*height: auto;/);
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.style \{[^}]*min-height: 56px;/);
+    // no fixed 98px box that ellipsised "Heading 1" to "Headi…"
+    const styleRule = /\.ed-root \.style \{([^}]*)\}/.exec(EDITOR_CSS)?.[1] ?? "";
+    expect(styleRule).toContain("width: auto;");
+    expect(styleRule).not.toMatch(/(^|[^-])width: 98px;/);
+    expect(styleRule).not.toContain("white-space: nowrap;");
+    expect(EDITOR_CSS).toContain(".ed-root .style b {");
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.style b \{[^}]*line-height: 1\.25;/);
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.style span \{[^}]*line-height: 1\.3;/);
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.style span \{[^}]*display: block;/);
+  });
+
+  it("removes Jodit's boxed chrome so an empty article is not a grey rectangle", () => {
+    expect(EDITOR_CSS).toContain(".ed-root .jodit-container,");
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.jodit-container:not\(\.jodit_inline\) \{[^}]*border: 0 !important;/);
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.jodit-container \.jodit-workplace \{[^}]*border: 0 !important;/);
+    expect(EDITOR_CSS).toMatch(/\.ed-root \.jodit-wysiwyg \{ padding: 0 !important;/);
+    expect(EDITOR_CSS).toContain("background: transparent !important");
+  });
+
+  it("styles the OWNER review strip, the swatches, the select chips and the notice", () => {
+    expect(EDITOR_CSS).toContain(".ed-root .ed-review {");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-review-btn");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-review-btn--go");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-toast {");
+    expect(EDITOR_CSS).toContain(".ed-root .swatches {");
+    expect(EDITOR_CSS).toContain(".ed-root .swatch {");
+    expect(EDITOR_CSS).toContain(".ed-root .select {");
+    expect(EDITOR_CSS).toContain(".ed-root .sm .sm-a--ink");
+  });
+
+  it("gives the restored controls 44px touch targets on coarse pointers", () => {
+    const block = EDITOR_CSS.slice(EDITOR_CSS.indexOf("(pointer: coarse)"));
+    expect(block).toMatch(/\.ed-root \.select \{ min-height: 44px;/);
+    expect(block).toMatch(/\.ed-root \.swatch \{ width: 44px; height: 44px;/);
+    expect(block).toMatch(/\.ed-root \.ed-review-btn \{ min-height: 44px;/);
+    expect(block).toMatch(/\.ed-root \.style \{ min-height: 56px;/);
+  });
+});

@@ -110,22 +110,52 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   font-size: 11.5px; min-width: 52px; text-align: center;
 }
 .ed-root .big:hover, .ed-root .sm:hover { background: #e8e8ed; }
-.ed-root .big:focus-visible, .ed-root .sm:focus-visible, .ed-root .style:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 1px; }
+.ed-root .big:focus-visible, .ed-root .sm:focus-visible, .ed-root .style:focus-visible,
+.ed-root .select:focus-visible, .ed-root .swatch:focus-visible, .ed-root .ed-review-btn:focus-visible {
+  outline: 2px solid var(--burgundy); outline-offset: 1px;
+}
 .ed-root .big svg { width: 22px; height: 22px; }
 .ed-root .sm { min-width: 30px; height: 28px; border-radius: 6px; display: inline-grid; place-items: center; font-size: 13px; padding: 0 6px; }
 .ed-root .sm[aria-pressed="true"] { background: #e3d5d8; color: var(--burgundy); }
 .ed-root .sm--wide { display: inline-flex; gap: 6px; padding: 0 8px; width: auto; }
+/* Font row: the two mockup letter-A buttons carry their own colour, so they
+   need their own box model inside the 28px grid cell. */
+.ed-root .sm .sm-a { display: inline-block; line-height: 1; }
+.ed-root .sm .sm-a--ink { color: var(--burgundy); font-weight: 700; }
+.ed-root .sm .sm-a--mark { background: #fde68a; padding: 0 3px; }
 .ed-root .rows { display: flex; flex-direction: column; gap: 2px; }
-.ed-root .row-inline { display: flex; gap: 2px; }
-.ed-root .styles { display: flex; gap: 6px; }
+.ed-root .row-inline { display: flex; gap: 2px; flex-wrap: wrap; }
+/* Mockup select chip (font family/size, citation style) as a button. */
+.ed-root .select {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
+  border: 1px solid #d8d8de; background: #fff; border-radius: 6px; font-size: 13px;
+  color: #1d1d1f; white-space: nowrap;
+}
+.ed-root .select:hover { border-color: var(--burgundy); }
+.ed-root .styles { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Style tile: sized by its content so "Heading 1" is never ellipsised to
+   "Headi…", and the sub-label stays inside the card instead of colliding with
+   the group label underneath (QA note from Muse Spark, V50-04 fix round 1). */
 .ed-root .style {
-  width: 98px; white-space: nowrap; height: 56px; background: #fff; border: 1px solid #dedee4; border-radius: 8px;
-  padding: 7px 9px; text-align: left;
+  width: auto; min-width: 98px; height: auto; min-height: 56px;
+  background: #fff; border: 1px solid #dedee4; border-radius: 8px;
+  padding: 7px 9px; text-align: left; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
 }
 .ed-root .style:hover { border-color: var(--burgundy); }
-.ed-root .style b { display: block; font-family: Georgia, serif; overflow: hidden; text-overflow: ellipsis; }
-.ed-root .style span { font-size: 10.5px; color: #6e6e73; }
+.ed-root .style b {
+  display: block; font-family: Georgia, serif; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ed-root .style span {
+  display: block; font-size: 10.5px; line-height: 1.3; color: #6e6e73;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .ed-root .style.on { border-color: var(--burgundy); box-shadow: inset 0 0 0 1px var(--burgundy); }
+/* Design → Colours: the five mockup swatches (icon-free, so the accessible
+   name lives on aria-label). */
+.ed-root .swatches { display: flex; gap: 6px; padding-top: 8px; }
+.ed-root .swatch { width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .12); }
 
 /* ---- conflict banner ---- */
 .ed-root .ed-conflict {
@@ -138,6 +168,36 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   background: #fff; border: 1px solid #d8b06a; border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 13px;
 }
 .ed-root .ed-conflict-actions button:hover { border-color: var(--burgundy); color: var(--burgundy); }
+
+/* ---- OWNER review strip (Approve + Publish on an article in review) ---- */
+.ed-root .ed-review {
+  background: #f4ecef; border-bottom: 1px solid #e6d5da; padding: 10px 16px;
+  display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+}
+.ed-root .ed-review-note { margin: 0; font-size: 13px; color: #4a2a30; }
+.ed-root .ed-review-actions { display: flex; gap: 8px; }
+.ed-root .ed-review-btn {
+  border: 1px solid var(--burgundy); background: #fff; color: var(--burgundy);
+  border-radius: 999px; padding: 7px 16px; font-weight: 600; font-size: 13px;
+}
+.ed-root .ed-review-btn:hover { background: var(--burgundy); color: #fff; }
+.ed-root .ed-review-btn--go { background: var(--burgundy); color: #fff; }
+.ed-root .ed-review-btn--go:hover { background: #5f1722; }
+/* Approve is disabled once the revision is approved — Publish stays live. */
+.ed-root .ed-review-btn.is-disabled,
+.ed-root .ed-review-btn[aria-disabled="true"] {
+  background: #f0e7ea; border-color: #cfa9b2; color: #7c6167; cursor: default;
+}
+.ed-root .ed-review-btn.is-disabled:hover { background: #f0e7ea; color: #7c6167; }
+
+/* ---- honest notice for ribbon controls that are not built yet ---- */
+.ed-root .ed-toast {
+  position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%);
+  z-index: 40; max-width: min(560px, 92vw); text-align: center;
+  background: #1d1d1f; color: #fff; border-radius: 999px;
+  padding: 10px 18px; font-size: 13.5px; line-height: 1.4;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .24);
+}
 
 /* ---- workspace ---- */
 .ed-root .work { flex: 1 1 auto; display: flex; min-height: 0; align-items: stretch; }
@@ -161,6 +221,18 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 /* Jodit's empty-state placeholder ships #a5a5a5 (2.46:1) — keep it at the
    palette's accessible grey (axe colour-contrast gate). */
 .ed-root .jodit-wysiwyg [data-ref="placeholder"] { color: #6e6e73 !important; }
+/* Jodit boxes its workplace (.jodit-container 1px #dadada + a workplace border
+   + 8px on .jodit-wysiwyg). On the design's continuous white page that reads as
+   an empty grey rectangle around a fresh article and insets the body ~9px from
+   the headline above it (Muse Spark, V50-04 fix round 1). Drop the chrome;
+   the !important flags are required because jodit.min.css is appended to
+   <head> at runtime, i.e. AFTER this sheet. */
+.ed-root .jodit-container,
+.ed-root .jodit-container:not(.jodit_inline) {
+  border: 0 !important; background: transparent !important; border-radius: 0 !important;
+}
+.ed-root .jodit-container .jodit-workplace { border: 0 !important; background: transparent !important; }
+.ed-root .jodit-wysiwyg { padding: 0 !important; }
 .ed-root .ed-doc { outline: none; }
 .ed-root .ed-doc:focus-visible { outline: none; }
 .ed-root .page p, .ed-root .ed-doc p { font-family: Georgia, serif; font-size: 17.5px; line-height: 1.72; margin-bottom: 18px; color: #242426; }
@@ -341,7 +413,10 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   .ed-root .big { min-width: 60px; min-height: 44px; padding: 8px; }
   .ed-root .sm { min-width: 44px; height: 44px; }
   .ed-root .sm--wide { min-height: 44px; }
-  .ed-root .style { height: 56px; min-width: 98px; }
+  .ed-root .style { min-height: 56px; min-width: 98px; }
+  .ed-root .select { min-height: 44px; }
+  .ed-root .swatch { width: 44px; height: 44px; }
+  .ed-root .ed-review-btn { min-height: 44px; }
   .ed-root .seg-btn { min-height: 44px; }
   .ed-root .src-btn { width: 44px; height: 44px; }
   .ed-root .panel-action { min-height: 44px; }

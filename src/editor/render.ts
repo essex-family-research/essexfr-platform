@@ -67,6 +67,20 @@ const ICONS: Record<string, string> = {
   trash:
     '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>',
   edit: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
+  // Icon vocabulary for the mockup controls restored in V50-04 fix round 1 —
+  // paths copied verbatim from write-editor-mockup-v3.html's icon table.
+  paste:
+    '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
+  copy:
+    '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+  table: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  tree: '<circle cx="12" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M12 7.5V12m0 0-6 4.5M12 12l6 4.5"/>',
+  ai: '<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  pin: '<path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
 };
 
 function iconSvg(name: string): string {
@@ -99,43 +113,81 @@ function group(label: string, inner: string): string {
   return `<div class="group"><div class="grow">${inner}</div><div class="glabel">${escapeHtml(label)}</div></div>`;
 }
 
-/** K control, large mockup tile. */
-function big(act: string, icon: string, label: string): string {
-  return `<button type="button" class="big" data-act="${escapeAttr(act)}">${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
+/**
+ * V50-04 fix round 1 (Michael 13:19 MST — "keep every button exactly as the
+ * mockup, finish the incomplete parts later"): every control the mockup draws
+ * is rendered, in its original tab and group. Controls whose behaviour is not
+ * built yet are marked `data-soon="true"` and answer one honest notice instead
+ * of sitting dead or faking a result. The notice copy is English because the
+ * whole editor surface ships in English (Michael's quoted wording:
+ * "Tính năng này sẽ được hoàn thiện ở bước tiếp theo").
+ */
+const SOON_TEXT = "This feature will be completed in the next step.";
+const soonAttr = (soon: boolean | undefined): string => (soon ? ' data-soon="true"' : "");
+
+/** Large mockup tile. */
+function big(act: string, icon: string, label: string, soon?: boolean): string {
+  return `<button type="button" class="big" data-act="${escapeAttr(act)}"${soonAttr(soon)}>${iconSvg(
+    icon,
+  )}<span>${escapeHtml(label)}</span></button>`;
 }
 
-/** K control, small icon/letter button (with an accessible name). */
-function sm(act: string, innerHtml: string, label: string, pressed?: boolean): string {
-  return `<button type="button" class="sm" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}"${
-    pressed === undefined ? "" : ` aria-pressed="${pressed ? "true" : "false"}"`
-  }>${innerHtml}</button>`;
+/** Small icon/letter button (with an accessible name). */
+function sm(act: string, innerHtml: string, label: string, pressed?: boolean, soon?: boolean): string {
+  return `<button type="button" class="sm" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(
+    label,
+  )}" title="${escapeAttr(label)}"${pressed === undefined ? "" : ` aria-pressed="${pressed ? "true" : "false"}"`}${soonAttr(
+    soon,
+  )}>${innerHtml}</button>`;
 }
 
 /** Small button that also shows its text (mockup's inline Find/Check rows). */
-function smWide(act: string, icon: string, label: string): string {
-  return `<button type="button" class="sm sm--wide" data-act="${escapeAttr(act)}">${iconSvg(
+function smWide(act: string, icon: string, label: string, soon?: boolean): string {
+  return `<button type="button" class="sm sm--wide" data-act="${escapeAttr(act)}"${soonAttr(soon)}>${iconSvg(
     icon,
   )}<span>${escapeHtml(label)}</span></button>`;
 }
 
 /** Style tile (Styles group / Editorial theme). */
-function styleTile(act: string, title: string, sub: string, opts: { on?: boolean; sample?: string } = {}): string {
+function styleTile(act: string, title: string, sub: string, opts: { on?: boolean; sample?: string; soon?: boolean } = {}): string {
   return `<button type="button" class="style${opts.on ? " on" : ""}" data-act="${escapeAttr(
     act,
-  )}" aria-pressed="${opts.on ? "true" : "false"}"><b${opts.sample ? ` style="${opts.sample}"` : ""}>${escapeHtml(
-    title,
-  )}</b><span>${escapeHtml(sub)}</span></button>`;
+  )}" aria-pressed="${opts.on ? "true" : "false"}"${soonAttr(opts.soon)}><b${
+    opts.sample ? ` style="${opts.sample}"` : ""
+  }>${escapeHtml(title)}</b><span>${escapeHtml(sub)}</span></button>`;
+}
+
+/** Mockup `.select` chip (font family/size, citation style) as a real button. */
+function selectChip(act: string, label: string, soon = true): string {
+  return `<button type="button" class="select" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(
+    label,
+  )}" title="${escapeAttr(label)}"${soonAttr(soon)}><span>${escapeHtml(label)}</span></button>`;
+}
+
+/** Mockup's round colour swatch (no visible text — needs its own name). */
+function swatch(act: string, hex: string, name: string, chosen: boolean): string {
+  return `<button type="button" class="swatch" data-act="${escapeAttr(act)}" data-soon="true" aria-label="${escapeAttr(
+    `Accent colour ${name}`,
+  )}" title="${escapeAttr(name)}" aria-pressed="${chosen ? "true" : "false"}" style="background:${escapeAttr(
+    hex,
+  )}${chosen ? ";box-shadow:0 0 0 2px #fff,0 0 0 4px #7a1f2b" : ""}"></button>`;
 }
 
 /**
- * Ribbon content per tab — K controls only. Cut (C) mockup controls are
- * absent: Clipboard (native), subscript/super/colour/highlight, alignment/
- * indent/line-spacing, Documents/Map/Family tree/Timeline/Place/Table,
- * Footnote, AI assist/Dictate, Modern/Archive themes, colour swatches,
- * Margins/Columns/Page size/Wrap text, citation style selects, Record image/
- * Archive ref/Verify links, Readability/AI review/collaboration/Versions/
- * Compare, Print/Web layout/Fit page, Person/Parish/Date check/Historic map,
- * Transcribe/Summarise/Fact check/Duplicate check, Share preview.
+ * Ribbon content per tab — the COMPLETE mockup v3 inventory, in the mockup's
+ * own tabs and groups (Michael 13:19 MST: "keep every button exactly as the
+ * mockup, finish the incomplete parts later").
+ *
+ * Two kinds of control, told apart by `data-soon`:
+ *   - real  → `data-act` has a working handler in EDITOR_SCRIPT (Jodit exec,
+ *              dialog, panel, zoom, lifecycle…);
+ *   - soon  → `data-soon="true"` and the same `data-act` maps to `actSoon`,
+ *              which shows the honest notice SOON_TEXT. Never silent, never a
+ *              fake result.
+ * The exact per-button classification lives in evidence/button-inventory.md.
+ *
+ * The mockup's File tab carries no ribbon (its tab button is inert), so the
+ * platform keeps its own two real File actions.
  */
 function ribbonFor(tabId: string): string {
   switch (tabId) {
@@ -152,20 +204,63 @@ function ribbonFor(tabId: string): string {
     case "home":
       return (
         group(
+          "Clipboard",
+          big("paste", "paste", "Paste", true) +
+            `<div class="rows"><div class="row-inline">${smWide("cut", "cut", "Cut", true)}${smWide(
+              "copy",
+              "copy",
+              "Copy",
+              true,
+            )}</div></div>`,
+        ) +
+        group(
           "Font",
-          `<div class="rows"><div class="row-inline">${sm("bold", "<b>B</b>", "Bold")}${sm(
-            "italic",
-            "<i>I</i>",
-            "Italic",
-          )}${sm("underline", "<u>U</u>", "Underline")}${sm("strike", "<s>S</s>", "Strikethrough")}</div></div>`,
+          `<div class="rows"><div class="row-inline">${selectChip("font-family", "Georgia")}${selectChip(
+            "font-size",
+            "17.5",
+          )}</div><div class="row-inline">${sm("bold", "<b>B</b>", "Bold")}${sm("italic", "<i>I</i>", "Italic")}${sm(
+            "underline",
+            "<u>U</u>",
+            "Underline",
+          )}${sm("strike", "<s>S</s>", "Strikethrough")}${sm(
+            "subscript",
+            "x<sub>2</sub>",
+            "Subscript x2",
+            undefined,
+            true,
+          )}${sm("superscript", "x<sup>2</sup>", "Superscript x2", undefined, true)}${sm(
+            "font-color",
+            '<span class="sm-a sm-a--ink">A</span>',
+            "Text colour (A)",
+            undefined,
+            true,
+          )}${sm("highlight", '<span class="sm-a sm-a--mark">A</span>', "Highlight (A)", undefined, true)}</div></div>`,
         ) +
         group(
           "Paragraph",
-          `<div class="rows"><div class="row-inline">${sm(
-            "list-bullet",
-            iconSvg("list"),
-            "Bulleted list",
-          )}${sm("list-number", iconSvg("num"), "Numbered list")}</div><div class="row-inline">${sm(
+          `<div class="rows"><div class="row-inline">${sm("align-left", "☰", "Align left (☰)", undefined, true)}${sm(
+            "align-center",
+            "☰",
+            "Align centre (☰)",
+            undefined,
+            true,
+          )}${sm("align-right", "☰", "Align right (☰)", undefined, true)}${sm(
+            "align-justify",
+            "☰",
+            "Justify (☰)",
+            undefined,
+            true,
+          )}${sm("list-bullet", iconSvg("list"), "Bulleted list")}${sm(
+            "list-number",
+            iconSvg("num"),
+            "Numbered list",
+          )}</div><div class="row-inline">${sm("outdent", "⇤", "Decrease indent (⇤)", undefined, true)}${sm(
+            "indent",
+            "⇥",
+            "Increase indent (⇥)",
+            undefined,
+            true,
+          )}${sm("line-spacing", "↕", "Line spacing (↕)", undefined, true)}${sm(
             "block-quote",
             iconSvg("quote"),
             "Quote",
@@ -183,28 +278,79 @@ function ribbonFor(tabId: string): string {
             { sample: "font-size:16px;color:#7a1f2b" },
           )}${styleTile("block-quote", "Quote", "Pull quote", { sample: "font-style:italic" })}</div>`,
         ) +
-        group("Editing", `<div class="rows"><div class="row-inline">${smWide("find", "search", "Find")}${smWide(
-          "check",
-          "check",
-          "Check",
-        )}</div></div>`)
+        group(
+          "Editing",
+          `<div class="rows"><div class="row-inline">${smWide("find", "search", "Find")}${smWide(
+            "check",
+            "check",
+            "Check",
+          )}</div></div>`,
+        )
       );
     case "insert":
       return (
-        group("Media", big("pictures", "img", "Pictures")) +
-        group("Text", big("insert-quote", "quote", "Quote") + big("insert-link", "link", "Link"))
+        group(
+          "Media",
+          big("pictures", "img", "Pictures") + big("documents", "doc", "Documents", true) + big("map", "map", "Map", true),
+        ) +
+        group(
+          "Research blocks",
+          big("family-tree", "tree", "Family tree", true) +
+            big("timeline", "cal", "Timeline", true) +
+            big("place", "pin", "Place", true) +
+            big("table", "table", "Table", true),
+        ) +
+        group(
+          "Text",
+          big("insert-quote", "quote", "Quote") +
+            big("insert-link", "link", "Link") +
+            big("footnote", "book", "Footnote", true),
+        ) +
+        group("Smart", big("ai-assist", "ai", "AI assist", true) + big("dictate", "mic", "Dictate", true))
       );
     case "design":
       return (
         group(
           "Article theme",
-          `<div class="styles">${styleTile("theme-editorial", "Editorial", "Serif · burgundy", { on: true })}</div>`,
+          `<div class="styles">${styleTile("theme-editorial", "Editorial", "Serif · burgundy", {
+            on: true,
+          })}${styleTile("theme-modern", "Modern", "Sans · black", { soon: true })}${styleTile(
+            "theme-archive",
+            "Archive",
+            "Classic record",
+            { soon: true },
+          )}</div>`,
         ) +
-        group("Cover", big("cover-image", "img", "Cover image") + big("card-preview", "eye", "Card preview"))
+        group("Cover", big("cover-image", "img", "Cover image") + big("card-preview", "eye", "Card preview")) +
+        group(
+          "Colours",
+          `<div class="swatches">${swatch("colour-burgundy", "#7a1f2b", "Burgundy", true)}${swatch(
+            "colour-ink",
+            "#1d1d1f",
+            "Ink",
+            false,
+          )}${swatch("colour-green", "#31572c", "Green", false)}${swatch(
+            "colour-blue",
+            "#1d4e89",
+            "Blue",
+            false,
+          )}${swatch("colour-ochre", "#8a5a19", "Ochre", false)}</div>`,
+        )
       );
     case "layout":
       return (
-        group("Images", big("figure-left", "img", "Left / right") + big("figure-full", "img", "Full width")) +
+        group(
+          "Page",
+          big("margins", "doc", "Margins", true) +
+            big("columns", "doc", "Columns", true) +
+            big("page-size", "doc", "Page size", true),
+        ) +
+        group(
+          "Images",
+          big("wrap-text", "img", "Wrap text", true) +
+            big("figure-left", "img", "Left / right") +
+            big("figure-full", "img", "Full width"),
+        ) +
         group("Reading", big("reader-view", "eye", "Reader view") + big("accessibility", "check", "Accessibility"))
       );
     case "refs":
@@ -214,24 +360,78 @@ function ribbonFor(tabId: string): string {
           big("insert-citation", "book", "Insert citation") +
             big("find-source", "search", "Find source") +
             big("bibliography", "doc", "Bibliography"),
+        ) +
+        group(
+          "Style",
+          `<div class="rows"><div class="row-inline">${selectChip("citation-style", "EssexFR compact")}${selectChip(
+            "citation-numbering",
+            "Numbered [1] [2] [3]",
+          )}</div></div>`,
+        ) +
+        group(
+          "Evidence",
+          big("record-image", "img", "Record image", true) +
+            big("archive-ref", "pin", "Archive ref", true) +
+            big("verify-links", "check", "Verify links", true),
         )
       );
     case "review":
-      return group("Proofing", big("spelling", "check", "Spelling"));
+      return (
+        group(
+          "Proofing",
+          big("spelling", "check", "Spelling") +
+            big("readability", "search", "Readability", true) +
+            big("ai-review", "ai", "AI review", true),
+        ) +
+        group(
+          "Collaboration",
+          big("comments", "doc", "Comments", true) +
+            big("suggesting", "eye", "Suggesting", true) +
+            big("accept-changes", "check", "Accept changes", true),
+        ) +
+        group("History", big("versions", "doc", "Versions", true) + big("compare", "doc", "Compare", true))
+      );
     case "view":
       return (
-        group("Views", big("reading", "eye", "Reading")) +
+        group(
+          "Views",
+          big("reading", "eye", "Reading") +
+            big("print-layout", "doc", "Print layout", true) +
+            big("web-layout", "doc", "Web layout", true),
+        ) +
         group(
           "Panels",
           big("outline", "list", "Outline") + big("sources-panel", "search", "Sources") + big("checklist", "check", "Checklist"),
         ) +
-        group("Zoom", big("zoom-100", "search", "100%"))
+        group("Zoom", big("zoom-100", "search", "100%") + big("fit-page", "eye", "Fit page", true))
       );
     case "research":
       return (
-        group("Explain", big("define-term", "book", "Define term")) +
-        group("Trust", big("image-licence", "img", "Image licence")) +
-        group("Publish", big("discover-card", "eye", "Discover card") + big("seo-check", "check", "SEO check"))
+        group(
+          "Genealogy tools",
+          big("person", "tree", "Person", true) +
+            big("parish", "pin", "Parish", true) +
+            big("date-check", "cal", "Date check", true) +
+            big("historic-map", "map", "Historic map", true),
+        ) +
+        group(
+          "Explain",
+          big("define-term", "book", "Define term") +
+            big("transcribe", "quote", "Transcribe", true) +
+            big("summarise", "ai", "Summarise", true),
+        ) +
+        group(
+          "Trust",
+          big("fact-check", "check", "Fact check", true) +
+            big("duplicate-check", "search", "Duplicate check", true) +
+            big("image-licence", "img", "Image licence"),
+        ) +
+        group(
+          "Publish",
+          big("discover-card", "eye", "Discover card") +
+            big("share-preview", "link", "Share preview", true) +
+            big("seo-check", "check", "SEO check"),
+        )
       );
     default:
       return "";
@@ -298,13 +498,142 @@ const CHECK_LABELS: Record<string, string> = {
   termCoverage: "Terms explained",
 };
 
+/**
+ * The SQL checklist (`editorial._editor_checklist`, migration 0023) reports a
+ * machine detail — `length=0`, `words=0 headings=0`, `facets=0 missing=0`…
+ * V50-04 fix round 1: the reader sees a sentence instead. The raw value stays
+ * the fallback for anything this table does not recognise, so a new SQL detail
+ * can never render blank.
+ *
+ * This exact function is duplicated inside EDITOR_SCRIPT (the client re-renders
+ * the checklist straight from save/submit/GET responses); `editor-script.test.ts`
+ * extracts the shipped copy and asserts it answers identically to this one.
+ * Keep both bodies byte-for-byte in step — and keep the script copy free of
+ * backslashes, backticks and `${` (EDITOR_SCRIPT hygiene gate).
+ */
+function digitsAfter(text: string, key: string): { value: number; rest: string } | null {
+  const at = text.indexOf(key);
+  if (at < 0) return null;
+  let end = at + key.length;
+  while (end < text.length && text.charCodeAt(end) >= 48 && text.charCodeAt(end) <= 57) end += 1;
+  if (end === at + key.length) return null;
+  return { value: parseInt(text.slice(at + key.length, end), 10), rest: text.slice(end) };
+}
+
+function humanChecklistDetail(id: string, detail: unknown): string {
+  const raw = detail === null || detail === undefined ? "" : String(detail);
+  if (raw === "") return raw;
+  let a: { value: number; rest: string } | null;
+  let b: { value: number; rest: string } | null;
+  switch (id) {
+    case "title":
+      a = digitsAfter(raw, "length=");
+      if (a && a.rest === "") {
+        return a.value === 0 ? "No title yet — 1 to 120 characters allowed." : a.value + " of 120 characters.";
+      }
+      break;
+    case "summary":
+      a = digitsAfter(raw, "length=");
+      if (a && a.rest === "") return a.value + " of 300 characters — 40 or more needed.";
+      break;
+    case "seo":
+      a = digitsAfter(raw, "length=");
+      if (a && a.rest === "") return a.value + " of 160 characters — 50 or more needed.";
+      break;
+    case "body":
+      a = digitsAfter(raw, "words=");
+      b = a ? digitsAfter(a.rest, "headings=") : null;
+      if (a && b && b.rest === "") {
+        return (
+          a.value +
+          " " +
+          (a.value === 1 ? "word" : "words") +
+          ", " +
+          b.value +
+          " " +
+          (b.value === 1 ? "heading" : "headings") +
+          " — 100 words and 1 heading needed."
+        );
+      }
+      break;
+    case "source":
+      a = digitsAfter(raw, "sources=");
+      b = a ? digitsAfter(a.rest, "cited=") : null;
+      if (a && b && b.rest === "") {
+        return (
+          a.value +
+          " " +
+          (a.value === 1 ? "source" : "sources") +
+          " saved, " +
+          b.value +
+          " cited in the text."
+        );
+      }
+      break;
+    case "cover":
+      if (raw === "present") return "Your cover image is set."
+      if (raw === "missing") return "No cover image attached yet.";
+      return raw;
+    case "imageMetadata":
+      a = digitsAfter(raw, "images=");
+      if (a && a.rest === "") {
+        return (
+          a.value + " " + (a.value === 1 ? "image" : "images") + " checked for alt, licence and credit."
+        );
+      }
+      break;
+    case "topics":
+      a = digitsAfter(raw, "facets=");
+      b = a ? digitsAfter(a.rest, "missing=") : null;
+      if (a && b && b.rest === "") {
+        if (a.value === 0) return "No topics chosen yet — pick 1 to 10.";
+        return (
+          a.value +
+          " " +
+          (a.value === 1 ? "topic" : "topics") +
+          " chosen" +
+          (b.value === 0 ? "." : " (" + b.value + " no longer published).")
+        );
+      }
+      break;
+    case "secondImage":
+      a = digitsAfter(raw, "images=");
+      if (a && a.rest === "") {
+        return (
+          a.value +
+          " " +
+          (a.value === 1 ? "image" : "images") +
+          " attached — a second one with alt text is suggested."
+        );
+      }
+      break;
+    case "subheading":
+      a = digitsAfter(raw, "heading2=");
+      if (a && a.rest === "") {
+        if (a.value === 0) return "No Heading 2 subheading yet.";
+        return a.value + " Heading 2 " + (a.value === 1 ? "subheading" : "subheadings") + ".";
+      }
+      break;
+    case "termCoverage":
+      a = digitsAfter(raw, "terms=");
+      if (a && a.rest === "") {
+        if (a.value === 0) return "No glossary terms explained yet.";
+        return a.value + " " + (a.value === 1 ? "term" : "terms") + " explained.";
+      }
+      break;
+  }
+  return raw;
+}
+
 function checklistItemHtml(item: EditorChecklistItem): string {
   const label = CHECK_LABELS[item.id] ?? item.id;
   return `<div class="check${item.passed ? "" : " warn"}" data-check="${escapeAttr(item.id)}"${
     item.blocking ? ' data-blocking="true"' : ""
   }><i aria-hidden="true">${item.passed ? "✓" : "!"}</i><span><span class="ed-visually-hidden">${
     item.passed ? "Passed: " : "Failed: "
-  }</span>${escapeHtml(label)}<span class="check-detail">${escapeHtml(item.detail)}</span></span></div>`;
+  }</span>${escapeHtml(label)}<span class="check-detail">${escapeHtml(
+    humanChecklistDetail(item.id, item.detail),
+  )}</span></span></div>`;
 }
 
 /* ------------------------------------------------------------- sidecar: sources */
@@ -620,6 +949,32 @@ function conflictHtml(): string {
 </div>`;
 }
 
+/**
+ * V50-04 fix round 1 (task 3): the OWNER opening an article that is waiting
+ * for review gets the two real lifecycle buttons in the editor —
+ * `POST /api/editor/articles/:id/{approve,publish}` with If-Match, the routes
+ * the integrator already exercised through the API. A MEMBER session never
+ * receives this markup at all (server-side the routes answer 403/404 anyway),
+ * and the strip hides itself again as soon as the status leaves
+ * PENDING_REVIEW. `viewerRole` comes from `fetchSession`, not from the frozen
+ * DTO, so it can never be spoofed by the article payload.
+ */
+function ownerReviewHtml(model: EditorModel): string {
+  if (model.viewerRole !== "OWNER") return "";
+  const visible = model.status === "PENDING_REVIEW";
+  return `<div class="ed-review" id="ed-owner-actions" role="group" aria-label="Owner review"${
+    visible ? "" : " hidden"
+  }>
+ <p class="ed-review-note">You are reviewing this article as Owner — it is waiting for review.</p>
+ <div class="ed-review-actions"><button type="button" class="ed-review-btn" data-act="owner-approve">Approve</button><button type="button" class="ed-review-btn ed-review-btn--go" data-act="owner-publish">Publish</button></div>
+</div>`;
+}
+
+/** Visible, polite notice used by the not-yet-built ribbon controls. */
+function toastHtml(): string {
+  return `<div class="ed-toast" id="ed-toast" role="status" aria-live="polite" hidden></div>`;
+}
+
 function dlg(id: string, title: string, body: string, actions: string): string {
   return `<dialog class="ed-dlg" id="${escapeAttr(id)}" aria-labelledby="${escapeAttr(id)}-h"><h2 id="${escapeAttr(
     id,
@@ -799,21 +1154,24 @@ export function renderEditorMain(model: EditorModel): string {
     shareRecipients: model.shareRecipients,
     facetOptions: model.facetOptions,
     byline: model.byline,
+    viewerRole: model.viewerRole,
   };
   return `<div class="ed-root" data-ed-root data-article-id="${escapeAttr(model.articleId)}" data-version="${escapeAttr(
     String(model.version),
   )}" data-status="${escapeAttr(model.status)}" data-requested-visibility="${escapeAttr(
     model.requestedVisibility,
-  )}" data-visibility="${escapeAttr(model.visibility)}">
+  )}" data-visibility="${escapeAttr(model.visibility)}" data-viewer-role="${escapeAttr(model.viewerRole)}">
 ${titleBar(model)}
 ${tabsHtml()}
 ${conflictHtml()}
+${ownerReviewHtml(model)}
 <div class="work">
  ${canvasHtml(model, order)}
  ${panelHtml(model, order)}
 </div>
 ${statusBarHtml(model)}
 ${dialogsHtml(model)}
+${toastHtml()}
 <div class="ed-live ed-visually-hidden" id="ed-live" role="status" aria-live="polite"></div>
 <input type="file" id="ed-file" class="ed-visually-hidden" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true">
 <div id="ed-state" hidden>${escapeHtml(JSON.stringify(state))}</div>
@@ -821,5 +1179,13 @@ ${dialogsHtml(model)}
 }
 
 /** Exported for tests: first-use citation numbering must match the script. */
-export { citationOrder, savedText, autosaveText, statusLabel, CHECK_LABELS };
+export {
+  citationOrder,
+  savedText,
+  autosaveText,
+  statusLabel,
+  CHECK_LABELS,
+  humanChecklistDetail,
+  SOON_TEXT,
+};
 export type { EditorFacetOption, EditorImage };

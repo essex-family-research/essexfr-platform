@@ -9,8 +9,9 @@
 
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { CHECK_LABELS, renderEditorMain } from "./render";
+import { CHECK_LABELS, SOON_TEXT, humanChecklistDetail, renderEditorMain } from "./render";
 import { EDITOR_SCRIPT, EDITOR_SCRIPT_HASH } from "./editor-script";
+import { REAL_RIBBON_ACTS, SOON_RIBBON_ACTS } from "./ribbon-inventory";
 import type { EditorModel } from "./types";
 import { v50Csp, SHELL_SCRIPT_HASH } from "../shell/script-hash";
 
@@ -42,6 +43,7 @@ const MINIMAL_MODEL: EditorModel = {
   shareRecipients: [],
   facetOptions: [],
   discoverCardHtml: "",
+  viewerRole: "MEMBER",
 };
 
 describe("EDITOR_SCRIPT hash and CSP", () => {
@@ -330,11 +332,24 @@ describe("EDITOR_SCRIPT panel features (media, sources, terms, topics, checklist
 
 describe("EDITOR_SCRIPT covers the render inventory", () => {
   const html = renderEditorMain(MINIMAL_MODEL);
-  const acts = [...html.matchAll(/data-act="([a-z0-9-]+)"/g)].map((m) => m[1]);
+  const ownerHtml = renderEditorMain({
+    ...MINIMAL_MODEL,
+    status: "PENDING_REVIEW",
+    viewerRole: "OWNER",
+  });
+  const acts = [
+    ...[...html.matchAll(/data-act="([a-z0-9-]+)"/g)].map((m) => m[1]),
+    ...[...ownerHtml.matchAll(/data-act="([a-z0-9-]+)"/g)].map((m) => m[1]),
+  ];
 
   it("extracts the acts the fragment emits", () => {
-    expect(acts.length).toBeGreaterThan(45);
-    expect(new Set(acts).size).toBeGreaterThan(50); // 61 K controls + the disabled D act
+    expect(acts.length).toBeGreaterThan(90);
+    expect(new Set(acts).size).toBeGreaterThan(90);
+    // the whole mockup v3 ribbon inventory ships, nothing dropped
+    for (const act of new Set(acts)) {
+      if (act === "version-history") continue; // D: visibly disabled, by design
+      expect(EDITOR_SCRIPT, `no key ${act}`).toContain(`"${act}":`);
+    }
   });
 
   it("has a handler key for every act except the disabled Version history", () => {
@@ -344,6 +359,90 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     }
     expect(EDITOR_SCRIPT).not.toContain('"version-history":');
     expect(EDITOR_SCRIPT).toContain('actEl.getAttribute("aria-disabled") === "true"');
+  });
+
+  it("routes every not-yet-built ribbon control to the honest notice, never to a no-op", () => {
+    expect(SOON_RIBBON_ACTS.length).toBe(60);
+    for (const act of SOON_RIBBON_ACTS) {
+      expect(EDITOR_SCRIPT, `${act} must map to actSoon`).toContain(`"${act}": actSoon`);
+    }
+    expect(EDITOR_SCRIPT).toContain('var SOON_TEXT = "This feature will be completed in the next step.";');
+    expect(EDITOR_SCRIPT).toContain(SOON_TEXT);
+    expect(EDITOR_SCRIPT).toContain("function actSoon()");
+    expect(EDITOR_SCRIPT).toContain('function showToast(msg)');
+    expect(EDITOR_SCRIPT).toContain('q("ed-toast")');
+    // a real control must never be wired to the notice
+    for (const act of REAL_RIBBON_ACTS) {
+      expect(EDITOR_SCRIPT, `${act} must stay real`).not.toContain(`"${act}": actSoon`);
+    }
+  });
+
+  it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
+    expect(REAL_RIBBON_ACTS.length).toBe(37);
+    expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
+    expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
+    expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');
+    expect(EDITOR_SCRIPT).toContain('state.articleId + "/" + action');
+    expect(EDITOR_SCRIPT).toContain('method: "POST"');
+    expect(EDITOR_SCRIPT).toContain('headers: { "If-Match": etag() }');
+    expect(EDITOR_SCRIPT).toContain('data.code === "article_not_approved"');
+    expect(EDITOR_SCRIPT).toContain("Approve the revision first, then publish it.");
+    expect(EDITOR_SCRIPT).toContain("function syncOwnerActions()");
+    expect(EDITOR_SCRIPT).toContain('state.viewerRole === "OWNER" && state.status === "PENDING_REVIEW"');
+    expect(EDITOR_SCRIPT).toContain('q("ed-owner-actions")');
+    expect(EDITOR_SCRIPT).toContain('strip.setAttribute("hidden", "")');
+    // two explicit actions: Approve opens/keeps the strip and disables itself,
+    // Publish is what closes it (approve_revision already flips the row to
+    // PUBLISHED, so hiding on status alone would strand the Publish button)
+    expect(EDITOR_SCRIPT).toContain('ownerReviewOpen = state.viewerRole === "OWNER" && state.status === "PENDING_REVIEW"');
+    expect(EDITOR_SCRIPT).toContain('ownerReviewOpen = true');
+    expect(EDITOR_SCRIPT).toContain('ownerReviewOpen = false');
+    expect(EDITOR_SCRIPT).toContain("function markOwnerApproved()");
+    expect(EDITOR_SCRIPT).toContain('btn.setAttribute("aria-disabled", "true")');
+    // a MEMBER page has no strip at all — render.ts never emits it
+    expect(html).not.toContain('id="ed-owner-actions"');
+    expect(ownerHtml).toContain('id="ed-owner-actions"');
+  });
+
+  it("turns checklist details into the same reader sentences as render.ts", () => {
+    const start = EDITOR_SCRIPT.indexOf("/* checklist-human:start */");
+    const end = EDITOR_SCRIPT.indexOf("/* checklist-human:end */");
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const source = EDITOR_SCRIPT.slice(start + "/* checklist-human:start */".length, end);
+    // eslint-disable-next-line no-new-func -- test-only: runs our own shipped source
+    const shipped = new Function(source + "; return humanChecklistDetail;")() as (
+      id: string,
+      detail: unknown,
+    ) => string;
+    const cases: Array<[string, string]> = [
+      ["title", "length=0"],
+      ["title", "length=43"],
+      ["summary", "length=18"],
+      ["body", "words=0 headings=0"],
+      ["body", "words=642 headings=2"],
+      ["source", "sources=0 cited=0"],
+      ["source", "sources=1 cited=1"],
+      ["cover", "missing"],
+      ["cover", "present"],
+      ["imageMetadata", "images=0"],
+      ["seo", "length=0"],
+      ["topics", "facets=0 missing=0"],
+      ["topics", "facets=3 missing=2"],
+      ["secondImage", "images=1"],
+      ["subheading", "heading2=0"],
+      ["termCoverage", "terms=0"],
+      ["termCoverage", "terms=2"],
+      ["body", "something new from SQL"],
+    ];
+    for (const [id, raw] of cases) {
+      expect(shipped(id, raw), `${id}: ${raw}`).toBe(humanChecklistDetail(id, raw));
+    }
+    expect(shipped("title", "length=0")).not.toContain("length=");
+    // the shipped copy stays inside the hygiene envelope
+    expect(source).not.toContain(String.fromCharCode(92));
+    expect(source).not.toContain(String.fromCharCode(96));
+    expect(source).not.toContain("${");
   });
 
   it("routes tabs, acts and visibility intent through one delegated click handler", () => {
