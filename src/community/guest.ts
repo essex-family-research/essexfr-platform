@@ -323,8 +323,12 @@ function guestResults(view: DiscoverView, member: boolean): string {
   }
   // `g-view-grid` is the server default; GUEST_SCRIPT swaps it to
   // `g-view-list` when the reader previously chose list (localStorage, the
-  // pre-sync key). Both modes are pure CSS on this container.
-  return `<div class="g-results g-view-grid" id="discover-results" data-discover-results data-kind="${escapeAttr(
+  // pre-sync key). Both modes are pure CSS on this container. `data-member`
+  // is the flag the script's JS empty state reads: on a signed-in page it
+  // must never add the guest "Create account" CTA (qa BUG-2 2026-12-28).
+  return `<div class="g-results g-view-grid" id="discover-results" data-discover-results data-member="${
+    member ? "true" : "false"
+  }" data-kind="${escapeAttr(
     view.kind ?? "",
   )}" data-facet="${escapeAttr(view.facet ?? "")}" aria-busy="false">
  <p class="g-status" data-discover-status role="status" aria-live="polite"></p>

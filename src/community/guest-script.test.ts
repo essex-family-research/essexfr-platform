@@ -10,6 +10,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { GUEST_SCRIPT, GUEST_SCRIPT_HASH } from "./guest-script";
+import { guestCardTag } from "./guest";
+import type { DiscoverItem } from "../discovery/api";
 
 function sha256Base64(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("base64");
@@ -169,5 +171,187 @@ describe("guest script hygiene", () => {
     // No mockup sample titles, names or social-proof copy.
     expect(GUEST_SCRIPT).not.toMatch(/Researcher name|seventeenth-century Essex will|Blacksmiths of the Chelmer/);
     expect(GUEST_SCRIPT).not.toMatch(/\bhearts?\b|\blikes\b|\bcomments?\b|appreciat/i);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Runtime-rendered card tag + JS empty state (qa-verdict BUG-1/BUG-2) */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Lift a function VERBATIM out of the shipped CSP-pinned script string and
+ * run it against tiny stubs — the exact source that ships, not a re-write,
+ * so these tests fail if the behaviour inside GUEST_SCRIPT drifts.
+ */
+function lift<T>(signature: string, endMarker: string, deps: Record<string, unknown>, includeEndMarker = false): T {
+  const start = GUEST_SCRIPT.indexOf(signature);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const end = GUEST_SCRIPT.indexOf(endMarker, start + signature.length);
+  expect(end).toBeGreaterThan(start);
+  const source = GUEST_SCRIPT.slice(start, includeEndMarker ? end + endMarker.length : end);
+  const name = signature.trim().replace(/^function\s+/, "").split("(")[0].trim();
+  const names = Object.keys(deps);
+  const factory = new Function(...names, `${source}\nreturn ${name};`) as (...args: unknown[]) => T;
+  return factory(...names.map((dep) => deps[dep]));
+}
+
+interface LiftedNode {
+  tag: string;
+  className: string;
+  textContent: string | null;
+  attrs: Record<string, string>;
+  children: LiftedNode[];
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  appendChild(child: LiftedNode): LiftedNode;
+}
+
+function node(tag: string): LiftedNode {
+  const created: LiftedNode = {
+    tag,
+    className: "",
+    textContent: null,
+    attrs: {},
+    children: [],
+    getAttribute(name: string) {
+      return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+    },
+    setAttribute(name: string, value: string) {
+      this.attrs[name] = value;
+    },
+    appendChild(child: LiftedNode) {
+      this.children.push(child);
+      return child;
+    },
+  };
+  return created;
+}
+
+/** Run the shipped showEmpty(isFiltered) on a results container with the given flag. */
+function showEmptyOn(member: boolean, isFiltered: boolean): LiftedNode {
+  const results = node("div");
+  results.attrs["data-member"] = member ? "true" : "false";
+  const showEmpty = lift<(filtered: boolean) => void>(
+    "    function showEmpty(isFiltered) {",
+    "    function errorCopy",
+    {
+      el: (tag: string, className: string, text: string | null) => {
+        const created = node(tag);
+        created.className = className ?? "";
+        if (text !== null && text !== undefined) created.textContent = text;
+        return created;
+      },
+      document: { createElement: (tag: string) => node(tag) },
+      results,
+      removeByClass: () => {},
+    },
+  );
+  showEmpty(isFiltered);
+  const box = results.children.find((child) => child.className === "g-empty");
+  expect(box, "showEmpty must append a .g-empty box").toBeTruthy();
+  return box as LiftedNode;
+}
+
+function runtimeItem(overrides: Partial<DiscoverItem> = {}): DiscoverItem {
+  return {
+    articleId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    slug: "synthetic-runtime-card",
+    title: "Synthetic runtime card",
+    excerpt: null,
+    coverMediaId: null,
+    author: { displayName: "Synthetic Owner", initials: "SO" },
+    facets: [{ kind: "SURNAME", slug: "synthetic-surname", label: "Synthetic Surname" }],
+    publishedAt: "2026-12-26T09:30:00.000Z",
+    updatedAt: "2026-12-26T09:30:00.000Z",
+    ...overrides,
+  };
+}
+
+describe("dynamic card tag — cardNode must keep the Shared with you label (qa BUG-1)", () => {
+  const cardTagText = lift<(item: unknown, featured: boolean) => string>(
+    "function cardTagText(item, featured) {",
+    "\n  }",
+    {},
+    true,
+  );
+  const sharedBy = { displayName: "Synthetic Sharer", initials: "SS" };
+
+  it("wires cardNode through cardTagText (the facet-only tag expression is gone)", () => {
+    expect(GUEST_SCRIPT).toContain("var tagText = cardTagText(item, featured);");
+    expect(GUEST_SCRIPT).not.toContain('featured ? (label ? label + " · Featured" : "Featured") : label');
+  });
+
+  it("produces the exact required labels for shared and public cards in every combination", () => {
+    const sharedFacet = runtimeItem({ sharedBy });
+    const sharedNoFacet = runtimeItem({ sharedBy, facets: [] });
+    const publicFacet = runtimeItem();
+    const publicNoFacet = runtimeItem({ facets: [] });
+    // Shared cards LEAD with "Shared with you · <sharer>" (+ facet + Featured).
+    expect(cardTagText(sharedFacet, true)).toBe("Shared with you · Synthetic Sharer · Synthetic Surname · Featured");
+    expect(cardTagText(sharedFacet, false)).toBe("Shared with you · Synthetic Sharer · Synthetic Surname");
+    expect(cardTagText(sharedNoFacet, true)).toBe("Shared with you · Synthetic Sharer · Featured");
+    expect(cardTagText(sharedNoFacet, false)).toBe("Shared with you · Synthetic Sharer");
+    // Public cards keep the facet/Featured labels and never the shared one.
+    expect(cardTagText(publicFacet, true)).toBe("Synthetic Surname · Featured");
+    expect(cardTagText(publicFacet, false)).toBe("Synthetic Surname");
+    expect(cardTagText(publicNoFacet, true)).toBe("Featured");
+    expect(cardTagText(publicNoFacet, false)).toBe("");
+    for (const item of [publicFacet, publicNoFacet]) {
+      expect(cardTagText(item, true)).not.toContain("Shared with you");
+      expect(cardTagText(item, false)).not.toContain("Shared with you");
+    }
+  });
+
+  it("matches the server guestCardTag byte-for-byte on the same item (one renderer, one rule)", () => {
+    const cases: ReadonlyArray<[DiscoverItem, boolean]> = [
+      [runtimeItem({ sharedBy }), true],
+      [runtimeItem({ sharedBy }), false],
+      [runtimeItem({ sharedBy, facets: [] }), true],
+      [runtimeItem({ sharedBy, facets: [] }), false],
+      [runtimeItem(), true],
+      [runtimeItem(), false],
+      [runtimeItem({ facets: [] }), true],
+      [runtimeItem({ facets: [] }), false],
+      [runtimeItem({ sharedBy, facets: [{ kind: "THEME", slug: "synthetic-theme", label: "" }] }), true],
+    ];
+    for (const [item, featured] of cases) {
+      expect(cardTagText(item, featured), `${item.slug} featured=${featured}`).toBe(
+        guestCardTag(item, featured),
+      );
+    }
+  });
+});
+
+describe("JS empty state honours data-member (qa BUG-2)", () => {
+  it("adds NO Create account CTA when the results container is marked member", () => {
+    const box = showEmptyOn(true, false);
+    const anchors = box.children.filter((child) => child.tag === "a");
+    expect(anchors).toHaveLength(0);
+    const rendered = JSON.stringify(box);
+    expect(rendered).not.toContain("Create account");
+    expect(rendered).not.toContain("/wall/signup");
+    // Same honest copy as the server-rendered member state, minus the CTA.
+    expect(box.children.map((child) => child.tag)).toEqual(["h3", "p"]);
+    expect(box.children[0].textContent).toBe("Public research is just getting started.");
+  });
+
+  it("keeps the guest Create account CTA when the container is NOT marked member", () => {
+    const box = showEmptyOn(false, false);
+    const anchors = box.children.filter((child) => child.tag === "a");
+    expect(anchors).toHaveLength(1);
+    expect(anchors[0].attrs["href"]).toBe("/wall/signup");
+    expect(anchors[0].textContent).toBe("Create account");
+    expect(anchors[0].className).toBe("btn");
+  });
+
+  it("keeps the filtered state's Show Latest reset link for BOTH audiences", () => {
+    for (const member of [true, false]) {
+      const box = showEmptyOn(member, true);
+      const anchors = box.children.filter((child) => child.tag === "a");
+      expect(anchors, `member=${member}`).toHaveLength(1);
+      expect(anchors[0].attrs["href"]).toBe("/community");
+      expect(anchors[0].textContent).toBe("Show Latest");
+      expect(JSON.stringify(box)).not.toContain("/wall/signup");
+    }
   });
 });

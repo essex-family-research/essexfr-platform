@@ -183,9 +183,23 @@ describe("Discover feed render — hero and search band (shared fragment)", () =
     expect(start).toBeGreaterThanOrEqual(0);
     const container = html.slice(start, html.indexOf(">", start) + 1);
     expect(container).toBe(
-      '<div class="g-results g-view-grid" id="discover-results" data-discover-results data-kind="" data-facet="" aria-busy="false">',
+      '<div class="g-results g-view-grid" id="discover-results" data-discover-results data-member="false" data-kind="" data-facet="" aria-busy="false">',
     );
     expect(GUEST_SCRIPT).toContain('results.classList.add("g-view-" + view)');
+  });
+
+  // qa-verdict BUG-2 (2026-12-28): the JS-rendered empty state must know
+  // which audience it is on, so a signed-in page never gains a guest
+  // "Create account" CTA. The flag lives on the results container the script
+  // already scopes every dynamic render to.
+  it("marks the results container with data-member — true inside the shell, false for guests", () => {
+    const guest = mainOf(feedHtml(view({ items: [item()] })));
+    expect(guest).toContain('data-discover-results data-member="false" data-kind=""');
+    const member = mainOf(memberHtml(view({ items: [item()] })));
+    expect(member).toContain('data-discover-results data-member="true" data-kind=""');
+    // The script reads exactly that attribute before adding the guest CTA.
+    expect(GUEST_SCRIPT).toContain('results.getAttribute("data-member") !== "true"');
+    expect(GUEST_SCRIPT).toContain('link.setAttribute("href", "/wall/signup")');
   });
 });
 
