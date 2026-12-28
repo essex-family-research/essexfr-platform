@@ -227,7 +227,7 @@ function renderSideInner(
     variant === "side"
       ? `<button type="button" class="dash-collapse-btn" data-collapse aria-label="Collapse sidebar" title="Collapse sidebar">${icon(
           "panel-left-close",
-          18,
+          16,
           2,
         )}</button>`
       : `<button type="button" class="dash-collapse-btn" data-drawer-close aria-label="Close menu">${icon(

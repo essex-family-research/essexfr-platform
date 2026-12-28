@@ -11,9 +11,11 @@
  *    hidden only when this script is present (without it the IMAGE DETAILS
  *    blocks stay visible — photo credits are never lost);
  *  - IMAGE DETAILS popovers: hover (fine pointers) / focus / tap open them
- *    BELOW the image, close on leave, Escape, outside tap/click;
- *  - term popovers: same open/close rules, with a short grace period so the
- *    pointer can travel into the popover;
+ *    BELOW the image, close after a short leave grace, Escape, outside
+ *    tap/click — the grace lets the pointer cross the 12px gap between the
+ *    figure and the overlay popover without it snapping shut;
+ *  - term popovers: same open/close rules, with the same short grace period
+ *    so the pointer can travel into the popover;
  *  - Related Articles: shows 3 of the other articles at a time and rotates
  *    the window every 5 s, paused while hovered/touched and while the tab is
  *    hidden; prefers-reduced-motion never rotates (first 3 stay put).
@@ -86,11 +88,17 @@ export const BLOG_SCRIPT = `(function () {
   /* ---------- figure (IMAGE DETAILS) popovers ---------- */
 
   var openFigure = null;
+  var figLeaveTimer = null;
+  var FIG_GRACE = 300;
 
   function setFigureOpen(fig, open) {
     var btn = fig.querySelector(".fig-btn");
     var pop = fig.querySelector(".fig-pop");
     if (open) {
+      if (figLeaveTimer !== null) {
+        clearTimeout(figLeaveTimer);
+        figLeaveTimer = null;
+      }
       if (openFigure !== null && openFigure !== fig) {
         setFigureOpen(openFigure, false);
       }
@@ -114,6 +122,19 @@ export const BLOG_SCRIPT = `(function () {
     }
   }
 
+  function scheduleFigureClose() {
+    if (figLeaveTimer !== null) {
+      clearTimeout(figLeaveTimer);
+    }
+    figLeaveTimer = setTimeout(function () {
+      figLeaveTimer = null;
+      var fig = openFigure;
+      if (fig !== null && !fig.matches(":hover") && !contains(document.activeElement, fig)) {
+        setFigureOpen(fig, false);
+      }
+    }, FIG_GRACE);
+  }
+
   function initFigures() {
     var figures = document.querySelectorAll(".fig");
     for (var i = 0; i < figures.length; i += 1) {
@@ -128,8 +149,8 @@ export const BLOG_SCRIPT = `(function () {
           }
         });
         fig.addEventListener("mouseleave", function () {
-          if (hoverCapable && !contains(document.activeElement, fig)) {
-            setFigureOpen(fig, false);
+          if (hoverCapable) {
+            scheduleFigureClose();
           }
         });
         btn.addEventListener("click", function () {
@@ -387,4 +408,4 @@ export const BLOG_SCRIPT = `(function () {
 })();
 `;
 
-export const BLOG_SCRIPT_HASH = "D7pW9yYK9uNOcU6sWHHt3A7EfPEH5I3brU0Agn/NFfo=";
+export const BLOG_SCRIPT_HASH = "III7bIThuEDnZ/+w5Wri9jtrFdJYWFgyGMNnoLBwy7U=";

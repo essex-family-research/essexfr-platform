@@ -96,7 +96,7 @@ const BLOG_CSS = `
 /* --- Figure component (2026-12-27 polish): image alternates left/right,
    text wraps around it; overlay shows ONLY the image title near the bottom;
    the white IMAGE DETAILS popover opens BELOW the image (12px gap). --- */
-.blog-body .fig { margin: 18px 0 20px; }
+.blog-body .fig { position: relative; margin: 18px 0 20px; }
 /* QA round 2: figure ≈ 40–44% of the text measure so prose keeps a comfortable
    column beside it (43% of the 760px article measure ≈ 327px). */
 .blog-body .fig--left { float: left; width: min(43%, 330px); margin: 8px 26px 16px 0; }
@@ -107,6 +107,10 @@ const BLOG_CSS = `
 .blog-body .fig-title { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 12px 10px; text-align: center; font-family: var(--fonts-serif); font-size: 14px; line-height: 1.35; color: #fff; background: linear-gradient(180deg, transparent, rgba(10, 6, 7, 0.52)); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
 .blog-body .fig-pop { display: block; margin-top: 12px; background: var(--colors-surface); border: 1px solid #ececf0; border-radius: 16px; padding: 15px 17px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12); }
 .blog-body .fig-pop[hidden] { display: none; }
+/* JS present → the open popover is an OVERLAY: absolutely positioned 12px
+   below the image with a raised z-index, so it floats ABOVE the prose and
+   never pushes the paragraph below it (or shifts surrounding floats). */
+html.js .blog-body .fig-pop { position: absolute; left: 0; right: 0; top: calc(100% + 12px); margin-top: 0; z-index: 30; }
 /* No client script → the credit block stays visible (attribution never lost). */
 html:not(.js) .blog-body .fig-pop[hidden] { display: block; }
 .blog-body .fig-kicker { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--colors-accent); }
