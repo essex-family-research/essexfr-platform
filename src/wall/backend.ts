@@ -16,7 +16,7 @@ export function backendConfigured(env: Env | undefined): boolean {
 }
 
 export interface BackendCallOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
   request?: Request;
   cookie?: string | null;
@@ -28,6 +28,11 @@ export interface BackendCallOptions {
   origin?: string | null;
   /** Service-token bearer forwarded only for the public submission endpoint. */
   authorization?: string | null;
+  /**
+   * Extra request headers copied from `request` (editor proxy: If-Match and
+   * the x-media-* attribution headers). Lower-case names.
+   */
+  forwardHeaders?: readonly string[];
 }
 
 const FORWARDED_REQUEST_HEADERS = [
@@ -49,6 +54,10 @@ export async function callBackend(
   headers.set("accept", "application/json");
   if (options.request) {
     for (const name of FORWARDED_REQUEST_HEADERS) {
+      const value = options.request.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    for (const name of options.forwardHeaders ?? []) {
       const value = options.request.headers.get(name);
       if (value) headers.set(name, value);
     }

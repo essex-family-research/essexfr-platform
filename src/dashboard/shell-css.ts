@@ -5,10 +5,16 @@
  * Structure emitted by renderDashboardPage:
  * - .dash-frame: desktop sidebar column (.dash-side, sticky, 260px, collapses
  *   to 84px via .is-collapsed) + .dash-main column (min-width 0, no h-overflow).
- * - .dash-mobilebar: sticky frosted bar, <1024px only (burger + logo + avatar).
+ * - .dash-mobilebar: sticky frosted bar, <1024px only (burger + avatar, no logo).
  * - .dash-drawer/.dash-overlay: 280px left drawer + scrim, <1024px only.
  * - .dash-menu: 280px / radius 16 account menu (View Profile, Notifications
  *   with a genuinely empty panel, Sign Out). No badges anywhere.
+ *
+ * Brand-free by default (V50-04 M3): no .dash-logo anywhere — the sidebar,
+ * drawer and mobile bar carry no logo/brand name, Discover sits on the top
+ * row level with the wrap button, the collapsed 84px rail is icons-only with
+ * the wrap button visually hidden, and the profile is ONE button
+ * (avatar + name + handle) pinned to the sidebar foot.
  *
  * The mockup is Tailwind-based, so this file also carries the preflight-style
  * base (box-sizing, zeroed heading/paragraph margins, link/button resets) that
@@ -18,6 +24,12 @@
  */
 
 export const DASHBOARD_CSS = `[hidden] { display: none !important; }
+
+/* Visually hidden context line for the desktop profile button: the button
+   derives its accessible name from its OWN content (WCAG 2.5.3 / axe
+   label-content-name-mismatch cannot be satisfied by an aria-label whose
+   whitespace normalisation differs from the content's). */
+.dash-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 :root {
   --paper: #f5f5f7;
@@ -56,7 +68,7 @@ a { color: inherit; text-decoration: none; }
    regardless of injection order, so nav/menu/brand links stay clean. */
 .dash-nav-link,
 .dash-menu-item,
-.dash-logo,
+.dash-profile-btn,
 .dash-avatar-btn,
 .dash-iconbtn,
 .skip-link { text-decoration: none; }
@@ -224,7 +236,9 @@ input, textarea, select { font: inherit; color: inherit; }
   border-right: 1px solid var(--line);
 }
 
-/* logo row */
+/* wrap/close row — brand-free: the row carries ONLY the wrap (collapse) or
+   drawer close control. The first nav item (Discover) is the top line of the
+   sidebar, level with this control, on every signed-in page (V50-04 M3). */
 
 .dash-brand {
   display: flex;
@@ -232,22 +246,6 @@ input, textarea, select { font: inherit; color: inherit; }
   justify-content: space-between;
   padding: 0 4px;
 }
-
-.dash-logo {
-  display: block;
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  overflow: hidden;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.1);
-  transition: opacity 0.15s ease;
-}
-.dash-logo:hover { opacity: 0.9; }
-.dash-logo img { width: 100%; height: 100%; }
-.dash-logo--sm { width: 40px; height: 40px; }
 
 .dash-collapse-btn {
   display: flex;
@@ -267,20 +265,41 @@ input, textarea, select { font: inherit; color: inherit; }
   justify-content: flex-start;
   gap: 12px;
 }
-/* Mockup parity: hide the collapse button while the sidebar is collapsed
-   (mockup/App.tsx renders it only when expanded). The collapsed state is
-   persisted in localStorage, so expanding is still reachable: clicking any
-   nav link while collapsed expands the sidebar first (shell-script.ts). */
-.dash-side.is-collapsed .dash-collapse-btn { display: none; }
+/* Mockup parity (.side.mini .collapse { display: none }): the wrap/collapse
+   button is VISIBLE only while the sidebar is expanded. While collapsed it is
+   kept in the DOM but visually hidden (1px clip), so keyboard users still Tab
+   to the labelled "Expand sidebar" control and press Enter/Space to expand —
+   the mouse path is clicking the empty rail (or any nav link), both wired in
+   shell-script.ts wireCollapse. On focus it snaps back into the 36px slot so
+   the control is visible exactly while it is keyboard-operated. */
+.dash-side.is-collapsed .dash-collapse-btn {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.dash-side.is-collapsed .dash-collapse-btn:focus {
+  position: static;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+}
 
-/* Signed-in /community hides the brand logo (rendered as .dash-side-inner
-   --nologo with no .dash-logo in the sidebar, the drawer or the mobile bar),
-   so the nav takes over the logo row: Discover becomes the FIRST line of the
-   sidebar while the collapse/close button stays pinned to the top-right of that
-   same line — their CENTRES match exactly (nav link = 10px pad + 36px icon + 10px
-   = 56px tall, so it starts 20px down and its centre is at 48px; the 36px button
-   is pinned at 20 + (56-36)/2 = 30px, centre 48px). The drawer repeats the
-   calculation because its content starts below the safe-area inset. */
+/* Brand-free DEFAULT (V50-04 M3): every sidebar and drawer renders
+   .dash-side-inner--nologo — no logo, no brand name anywhere in the chrome —
+   so the nav takes over the top row: Discover is the FIRST line of the
+   sidebar while the collapse/close button stays pinned to the top-right of
+   that same line — their CENTRES match exactly (nav link = 10px pad + 36px
+   icon + 10px = 56px tall, so it starts 20px down and its centre is at 48px;
+   the 36px button is pinned at 20 + (56-36)/2 = 30px, centre 48px). The
+   drawer repeats the calculation because its content starts below the
+   safe-area inset. */
 .dash-side-inner--nologo {
   position: relative;
 }
@@ -366,8 +385,6 @@ input, textarea, select { font: inherit; color: inherit; }
   gap: 8px;
 }
 
-.dash-side.is-collapsed .dash-user-row { flex-direction: column; }
-
 .dash-menu-anchor { position: relative; }
 .dash-user-row .dash-menu-anchor {
   display: flex;
@@ -384,13 +401,38 @@ input, textarea, select { font: inherit; color: inherit; }
 }
 .dash-avatar-btn:hover { opacity: 0.85; }
 
-.dash-user-meta {
+/* ONE profile button (mockup .side .profile): avatar + name + @handle all
+   inside a single control pinned to the sidebar foot; it opens the ONE
+   account menu (View Profile / Notifications / Sign Out). Explicit
+   font/colour declarations keep it identical on pages that inject the
+   public design system after this stylesheet. */
+.dash-profile-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 14px;
+  text-align: left;
+  font-family: var(--dash-font);
+  font-size: 16px;
+  color: var(--ink);
+  transition: background 0.15s ease;
+}
+.dash-profile-btn:hover { background: var(--field); }
+
+.dash-profile-meta {
   display: block;
   flex: 1 1 auto;
   min-width: 0;
-  text-align: left;
 }
-.dash-side.is-collapsed .dash-user-meta { display: none; }
+/* Collapsed 84px rail: icons only — avatar centred, text lines hidden. */
+.dash-side.is-collapsed .dash-profile-btn {
+  justify-content: center;
+  padding: 8px 0;
+}
+.dash-side.is-collapsed .dash-profile-meta { display: none; }
 
 .dash-user-name {
   display: block;

@@ -80,9 +80,22 @@ export interface BlogArticleDetail {
     slug: string;
     title: string;
     excerpt: string | null;
+    /** Revision SEO description (V50-04) — present on studio reads. */
+    seoDescription?: string;
     bodyMarkdown: string;
     authorDisplayName: string;
     revisionId: string;
+    /**
+     * The APPROVED cover (V50-04 fix round 2, D4) plus the alt/dimensions
+     * decoded when the file was uploaded — the og:image of a member article.
+     * Optional: older backend reads and the shared (non-public) member
+     * endpoint may omit it, and a legacy cover has no `editor_media_metadata`
+     * row, in which case width/height stay absent rather than guessed.
+     */
+    coverMediaId?: string | null;
+    coverAlt?: string | null;
+    coverWidth?: number | null;
+    coverHeight?: number | null;
     /**
      * null on a non-public post read through the member endpoint
      * (/api/discover/articles/:slug, brief discover-sync): it was never

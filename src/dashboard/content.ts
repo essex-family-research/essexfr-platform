@@ -36,9 +36,9 @@ export interface DashboardContentOptions {
   /** Extra head markup after <style> (e.g. the blog article's <script>). */
   headExtra?: string;
   /**
-   * Signed-in /community only: drop the brand logo from the sidebar row, the
-   * mobile top bar and the drawer, and pull the nav up onto that line (see
-   * DashboardPageOptions.hideBrandLogo). Omitted → mockup's 44px logo.
+   * Deprecated, ignored: the shared sidebar is brand-free by default (M3,
+   * V50-04) — `renderSideInner` always emits the no-logo layout and this flag
+   * changes nothing. Kept so existing callers still type-check.
    */
   hideBrandLogo?: boolean;
 }

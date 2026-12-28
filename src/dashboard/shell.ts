@@ -9,19 +9,28 @@
  * (+ caller extraScript). It is strictly signed-in: guests keep using
  * src/shell/shell.ts renderShellPage — there is no anonymous branch here.
  *
+ * Sidebar spec (Michael, V50-04 M3 — mockup/write-editor-mockup-v3.html):
+ * BRAND-FREE on every signed-in page by default — no logo, no brand name in
+ * the sidebar, the mobile bar or the drawer, so Discover (the first nav item)
+ * sits on the top row level with the wrap/collapse button. Collapsed rail is
+ * 84px icons-only with the wrap button visually hidden (expand = empty-rail
+ * click or the labelled Enter/Space control). The profile is ONE button pinned
+ * to the sidebar foot wrapping avatar + name + @handle, opening the single
+ * account menu (View Profile / Notifications / Sign Out). The mobile drawer
+ * uses the same nav/profile and its open/close behaviour is unchanged.
+ *
  * Visual source of truth is Michael's mockup (mockup/App.tsx + index.css):
  * sidebar/nav/menu/drawer sizes, colours and spacing are translated 1:1 by
  * shell-css.ts. Every piece of user data goes through escapeHtml/escapeAttr;
  * icons are Lucide-style 24x24 aria-hidden stroke SVGs (ICON_PATHS pattern
- * from src/shell/shell.ts); the brand asset is /logo-wood.svg linked to
- * /community. Notifications are genuinely empty — no badge, no sample rows.
+ * from src/shell/shell.ts). Notifications are genuinely empty — no badge, no
+ * sample rows.
  */
 
 import { escapeAttr, escapeHtml } from "../design/components";
 import {
   COMMUNITY_HREF,
   EDITOR_HREF,
-  LOGO_SRC,
   PROFILE_HREF,
   WALL_HREF,
 } from "../shell/nav";
@@ -51,11 +60,11 @@ export interface DashboardPageOptions {
    */
   headExtra?: string;
   /**
-   * Signed-in /community (Discover) hides the brand logo everywhere in the
-   * chrome — desktop sidebar row, mobile top bar and the mobile drawer — so the
-   * nav moves up into the logo row and the FIRST nav item (Discover) sits on the
-   * same line as the collapse/close button. Every other dashboard page keeps the
-   * mockup's 44px logo. Guests never reach this renderer.
+   * @deprecated The dashboard shell is BRAND-FREE on every page since V50-04
+   * M3 (no logo / no brand name in the sidebar, mobile bar or drawer by
+   * default — see mockup/write-editor-mockup-v3.html). Accepted only so
+   * existing callers (src/dashboard/content.ts) keep typechecking; the value
+   * is ignored and every render is identical.
    */
   hideBrandLogo?: boolean;
   /**
@@ -172,11 +181,16 @@ function handleHtml(user: DashboardUser, className: string, tag: "p" | "span" = 
 function accountMenuLabel(user: DashboardUser): string {
   const trimmed = user.displayName.trim();
   const name = trimmed !== "" ? trimmed : "your profile";
-  // WCAG 2.5.3 (label in name): the avatar button's VISIBLE initials must appear
-  // in its accessible name as their own token, or axe's
-  // label-content-name-mismatch fires. A space keeps them a clean word (parens
-  // would glue to the token). With a photo there is no visible text (alt="").
-  return `Account menu for ${name} ${initialsOf(user.displayName)}`;
+  const username = typeof user.username === "string" ? user.username.trim() : "";
+  // WCAG 2.5.3 (label in name): every VISIBLE token of the profile button —
+  // the initials (or nothing, a photo avatar has alt=""), the name line and
+  // the @handle line — must appear in its accessible name, and the visible
+  // runs must stay CONTIGUOUS inside it (axe's label-content-name-mismatch
+  // failed when the initials split name and @handle). Visual order first:
+  // initials, name, handle.
+  const parts = ["Account menu for", initialsOf(user.displayName), name];
+  if (username !== "") parts.push(`@${username}`);
+  return parts.join(" ");
 }
 
 /* ---- account menu (280px, radius 16; empty notifications, no badge) ---- */
@@ -230,8 +244,12 @@ function renderSideInner(
   user: DashboardUser,
   activeNav: DashboardNav | null,
   variant: "side" | "drawer",
-  hideBrandLogo: boolean,
 ): string {
+  // Brand-free by default (V50-04 M3): the brand row carries ONLY the
+  // wrap/close control, so the FIRST nav item (Discover) is the top line of
+  // the sidebar level with that control on every signed-in page. The
+  // --nologo modifier class stays in the markup (it carries the absolute
+  // top-row layout in shell-css.ts) and is now emitted unconditionally.
   const brandButton =
     variant === "side"
       ? `<button type="button" class="dash-collapse-btn" data-collapse aria-label="Collapse sidebar" title="Collapse sidebar">${icon(
@@ -244,16 +262,12 @@ function renderSideInner(
           19,
           2,
         )}</button>`;
-  const brandLogo = hideBrandLogo
-    ? ""
-    : `<a class="dash-logo" href="${escapeAttr(
-        COMMUNITY_HREF,
-      )}" aria-label="Essex Family Research home" title="Essex Family Research home"><img src="${escapeAttr(
-        LOGO_SRC,
-      )}" width="44" height="44" alt=""></a>`;
-  return `<div class="dash-side-inner${hideBrandLogo ? " dash-side-inner--nologo" : ""}">
+  // ONE profile button (mockup .side .profile): avatar + name + @handle are
+  // all inside the single [data-menu-toggle], pinned to the sidebar foot; it
+  // opens the ONE account menu (View Profile / Notifications / Sign Out).
+  // Collapsed rail: CSS hides the text and centres the avatar (icons only).
+  return `<div class="dash-side-inner dash-side-inner--nologo">
 <div class="dash-brand">
-${brandLogo}
 ${brandButton}
 </div>
 ${renderNav(activeNav)}
@@ -261,10 +275,13 @@ ${renderNav(activeNav)}
 <hr class="dash-user-rule">
 <div class="dash-user-row">
 <div class="dash-menu-anchor" data-menu-root>
-<button type="button" class="dash-avatar-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(
-    accountMenuLabel(user),
-  )}">${renderAvatar(user, 40, 14)}</button>
-<button type="button" class="dash-user-meta" data-menu-toggle aria-haspopup="menu" aria-expanded="false"><span class="dash-user-name">${escapeHtml(displayNameOf(user))}</span>${handleHtml(user, "dash-user-handle", "span")}</button>
+<button type="button" class="dash-profile-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false"><span class="dash-sr">Account menu for</span>${renderAvatar(
+    user,
+    40,
+    14,
+  )}<span class="dash-profile-meta"><span class="dash-user-name">${escapeHtml(
+    displayNameOf(user),
+  )}</span>${handleHtml(user, "dash-user-handle", "span")}</span></button>
 ${renderAccountMenu("up", user)}
 </div>
 </div>
@@ -272,29 +289,21 @@ ${renderAccountMenu("up", user)}
 </div>`;
 }
 
-function renderDesktopSidebar(user: DashboardUser, activeNav: DashboardNav | null, hideBrandLogo: boolean): string {
+function renderDesktopSidebar(user: DashboardUser, activeNav: DashboardNav | null): string {
   return `<aside class="dash-side" data-dash-side>
-${renderSideInner(user, activeNav, "side", hideBrandLogo)}
+${renderSideInner(user, activeNav, "side")}
 </aside>`;
 }
 
-/* ---- mobile top bar (<1024px: burger + logo + avatar menu) ---- */
+/* ---- mobile top bar (<1024px: burger + spacer + avatar menu, brand-free) ---- */
 
-function renderMobileBar(user: DashboardUser, hideBrandLogo: boolean): string {
-  const logo = hideBrandLogo
-    ? ""
-    : `<a class="dash-logo dash-logo--sm" href="${escapeAttr(
-        COMMUNITY_HREF,
-      )}" aria-label="Essex Family Research home"><img src="${escapeAttr(
-        LOGO_SRC,
-      )}" width="40" height="40" alt=""></a>`;
+function renderMobileBar(user: DashboardUser): string {
   return `<header class="dash-mobilebar">
 <button type="button" class="dash-iconbtn" data-drawer-open aria-expanded="false" aria-controls="dash-drawer" aria-label="Open menu">${icon(
     "menu",
     20,
     2,
   )}</button>
-${logo}
 <span class="dash-spacer"></span>
 <div class="dash-menu-anchor" data-menu-root>
 <button type="button" class="dash-avatar-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(
@@ -326,7 +335,6 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
   const headExtra =
     opts.headExtra !== undefined && opts.headExtra !== "" ? `\n${opts.headExtra}` : "";
   const wide = opts.wide === true;
-  const hideBrandLogo = opts.hideBrandLogo === true;
   const contentClass = wide ? "dash-content dash-content--wide" : "dash-content";
   const wrapClass = wide ? "dash-wrap dash-wrap--wide" : "dash-wrap";
 
@@ -343,15 +351,15 @@ ${DASHBOARD_CSS}${extraCss}
 <body${bodyClass}>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="dash-frame">
-${renderDesktopSidebar(opts.user, opts.activeNav, hideBrandLogo)}
+${renderDesktopSidebar(opts.user, opts.activeNav)}
 <div class="dash-main">
-${renderMobileBar(opts.user, hideBrandLogo)}
+${renderMobileBar(opts.user)}
 <main id="main" class="${contentClass}"><div class="${wrapClass}">${opts.main}</div></main>
 </div>
 </div>
 <div class="dash-overlay" data-drawer-overlay hidden></div>
 <aside class="dash-drawer" id="dash-drawer" data-drawer aria-label="Menu">
-${renderSideInner(opts.user, opts.activeNav, "drawer", hideBrandLogo)}
+${renderSideInner(opts.user, opts.activeNav, "drawer")}
 </aside>
 <script>${DASHBOARD_SCRIPT}</script>${extraScript}
 </body>

@@ -19,6 +19,14 @@ export interface Env {
    * anything else enables them (see discoveryEnabled).
    */
   V50_DISCOVERY?: string;
+  /**
+   * V50-04 Write/Editor flag (write-editor-v3): plain Worker var, never a
+   * secret. Only the exact value "on" (trimmed, case-insensitive) enables the
+   * /editor/* page and the /api/editor/* proxy; unset or anything else makes
+   * both answer the Phase 1 JSON 404 (rollback = "off", no route/domain
+   * change; legacy/Discover CSP stays byte-identical).
+   */
+  V50_EDITOR?: string;
 }
 
 /**

@@ -586,6 +586,11 @@ function renderTaxonomyLinks(
     .join("")}</ul>`;
 }
 
+/** Cover dimensions decoded at upload; only a positive integer is usable. */
+function positiveDimension(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.trunc(value) : null;
+}
+
 /** First /media/<uuid> image in the body: the article's social card image. */
 function firstBodyImage(bodyMarkdown: string): { src: string; alt: string } | null {
   const match = /!\[([^\]]*)\]\((\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/.exec(
@@ -683,9 +688,17 @@ export function renderBlogArticlePage(
   const { article, citations, categories, tags } = data;
   const minutes = readingTime(article.bodyMarkdown);
   const fallbackDescription = `Research note by ${article.authorDisplayName} on Essex Family Research.`;
+  // Design: "public renderer meta description reads revision SEO/excerpt for
+  // member slugs, with curated override for curated slugs" — the revision's
+  // seo_description (surfaced by the studio reads) wins over the excerpt;
+  // an approved curated card still overrides everything.
+  const revisionSeo =
+    typeof article.seoDescription === "string" && article.seoDescription.trim() !== ""
+      ? article.seoDescription.trim()
+      : null;
   const description = legacy
     ? article.excerpt ?? fallbackDescription
-    : seoForSlug(article.slug)?.description ?? article.excerpt ?? fallbackDescription;
+    : seoForSlug(article.slug)?.description ?? revisionSeo ?? article.excerpt ?? fallbackDescription;
   const published = formatDate(article.publishedAt);
   const updated = formatDate(article.updatedAt);
   // v50 blog mode: image+caption pairs → figure components; curated first-
@@ -709,28 +722,52 @@ export function renderBlogArticlePage(
 
   const firstImage = legacy ? null : firstBodyImage(article.bodyMarkdown);
   const seoDimensions = seoForSlug(article.slug)?.ogImage;
-  // Social card: the approved `<slug>-og-1200x630.webp` on public-media as an
-  // ABSOLUTE URL (crawlers fetch off-origin; page CSP governs only in-page
-  // images) with its real 1200x630 dims; og:image:alt stays the first body
-  // image's alt. Slugs without an approved card (and legacy mode) keep the
-  // original behaviour: first body image on the request origin.
+  // Social card priority (V50-04 fix round 2, D4):
+  //   1. the approved `<slug>-og-1200x630.webp` on public-media for a curated
+  //      slug — ABSOLUTE URL (crawlers fetch off-origin; page CSP governs only
+  //      in-page images) with its real 1200x630 dims;
+  //   2. the article's APPROVED COVER (`public_read.article.cover_media_id`,
+  //      surfaced by the studio reads as `coverMediaId`) with the dimensions
+  //      decoded at upload — a member's card used to fall back to the first
+  //      inline body image, which is the wrong picture whenever the author set
+  //      a cover, and emitted NO og:image at all for a cover-only article;
+  //   3. the first body image (no cover set).
+  // og:image:alt follows the chosen image. Legacy (V50_SHELL=off) keeps its
+  // byte-identical Phase 1 behaviour: no social image at all.
   const ogUrl = legacy ? null : ogWebpUrl(article.slug);
+  const coverId =
+    !legacy && typeof article.coverMediaId === "string" && article.coverMediaId.length > 0
+      ? article.coverMediaId
+      : null;
+  const coverWidth = positiveDimension(article.coverWidth);
+  const coverHeight = positiveDimension(article.coverHeight);
+  const coverAlt =
+    typeof article.coverAlt === "string" && article.coverAlt.trim() !== ""
+      ? article.coverAlt.trim()
+      : null;
   const image: SeoImage | null =
     ogUrl !== null && seoDimensions !== undefined && seoDimensions !== null
       ? {
           url: ogUrl,
           width: seoDimensions.width,
           height: seoDimensions.height,
-          alt: firstImage?.alt || undefined,
+          alt: coverAlt ?? (firstImage?.alt || undefined),
         }
-      : firstImage !== null
+      : coverId !== null
         ? {
-            url: `${origin}${firstImage.src}`,
-            width: seoDimensions?.width,
-            height: seoDimensions?.height,
-            alt: firstImage.alt || undefined,
+            url: `${origin}/media/${coverId}`,
+            ...(coverWidth !== null ? { width: coverWidth } : {}),
+            ...(coverHeight !== null ? { height: coverHeight } : {}),
+            alt: coverAlt ?? (firstImage?.alt || undefined),
           }
-        : null;
+        : firstImage !== null
+          ? {
+              url: `${origin}${firstImage.src}`,
+              width: seoDimensions?.width,
+              height: seoDimensions?.height,
+              alt: firstImage.alt || undefined,
+            }
+          : null;
 
   // Article URLs moved to /community/:slug in v50 (canonical/og:url follow
   // `path`); legacy (V50_SHELL=off) keeps /blog/:slug byte-identically.

@@ -8,10 +8,13 @@
  *
  * Behaviours (all listener-wired; nothing mutates markup on load beyond
  * restoring the collapsed-sidebar state):
- * 1. Collapsible desktop sidebar (>=1024px): PanelLeftClose button toggles
+ * 1. Collapsible desktop sidebar (>=1024px): the wrap button toggles
  *    `.is-collapsed` (260px -> 84px), state persists in localStorage, nav
- *    labels gain `title` tooltips while icon-only; clicking a nav link while
- *    collapsed expands first (mockup behaviour).
+ *    labels gain `title` tooltips while icon-only. While collapsed the wrap
+ *    button is visually hidden but still focusable (labelled "Expand
+ *    sidebar": Enter/Space expands — keyboard path), and clicking the EMPTY
+ *    rail background or any nav link expands first (mouse path,
+ *    mockup .side.mini parity).
  * 2. Account menus ([data-menu-root]): show/hide with roving focus, Escape,
  *    outside click, focusout — same pattern as src/shell/shell-script.ts.
  *    The Notifications item toggles the genuinely empty panel in place
@@ -94,6 +97,14 @@ export const DASHBOARD_SCRIPT = `(function () {
       });
     }
 
+    /* Expand paths while collapsed (mockup: if (mini && !e.target.closest('button'))
+       then side.classList.remove('mini')):
+       - a nav link click expands first, then navigates;
+       - a click on the EMPTY rail (any non-interactive area, i.e. the walk
+         reaches the sidebar itself without meeting a link, button or the
+         profile/menu zone) expands;
+       - interactive chrome (burger/close/profile/menu items) never expands
+         the rail as a side effect — those handle themselves. */
     side.addEventListener("click", function (event) {
       var node = event.target;
       while (node && node !== side) {
@@ -101,8 +112,11 @@ export const DASHBOARD_SCRIPT = `(function () {
           if (isCollapsed()) applyCollapsed(false, true);
           return;
         }
+        if (node.getAttribute && node.getAttribute("data-menu-root") !== null) return;
+        if (node.tagName === "A" || node.tagName === "BUTTON") return;
         node = node.parentNode;
       }
+      if (node === side && isCollapsed()) applyCollapsed(false, true);
     });
   }
 
@@ -365,4 +379,4 @@ export const DASHBOARD_SCRIPT = `(function () {
  * edit that forgets to update this constant fails the suite — same pattern as
  * src/shell/script-hash.ts SHELL_SCRIPT_HASH.
  */
-export const DASHBOARD_SCRIPT_HASH = "fbeLiRoa4gak66EOum0meLB924GZ72J3SA60dEDh31U=";
+export const DASHBOARD_SCRIPT_HASH = "g3BdWO9E13pT8yg1ERCWIr4+gan2OEvp+4RdV3FCmV0=";

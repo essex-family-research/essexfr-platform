@@ -56,9 +56,14 @@ import {
   type DiscoverItem,
 } from "./discovery/api";
 import { discoveryEnabled, type Env } from "./env";
+import { renderDashboardContent } from "./dashboard/content";
 import { COMMUNITY_WEBP_ALLOWLIST, communityWebpObjectUrl } from "./media/community-webp";
 import { resolveCommunityRoute } from "./shell/nav";
-import { cspHeaderHashes, legacyCsp, v50Csp } from "./shell/script-hash";
+import { cspHeaderHashes, editorCsp, legacyCsp, v50Csp } from "./shell/script-hash";
+import { renderEditorMain } from "./editor/render";
+import { EDITOR_SCRIPT } from "./editor/editor-script";
+import { EDITOR_CSS } from "./editor/editor-css";
+import type { EditorModel } from "./editor/types";
 import { shellEnabled, type ShellMode } from "./shell/shell";
 import {
   backendConfigured,
@@ -149,6 +154,7 @@ import {
   renderImportPage,
   renderLoginPage,
   renderMemberHomePage,
+  type MemberLibraryItem,
   renderNewDraftPage,
   renderNotFoundPage,
   renderSetupPage,
@@ -908,7 +914,33 @@ async function handleMemberHome(request: Request, env: Env, mode: ShellMode): Pr
   if (access.role === "OWNER") {
     return redirectResponse("/wall", 302, privateHeaders(mode));
   }
-  return htmlResponse(renderMemberHomePage({ displayName: access.displayName }, mode, dashboardUserFromSession(access)), 200, dashboardHeaders(mode));
+  // V50-04: /wall/member IS the member library (design "MEMBER library is
+  // /wall/member"). With the editor gate off — or if the library fetch
+  // fails — the pre-V50-04 landing renders unchanged (rollback path).
+  let articles: MemberLibraryItem[] | null = null;
+  if (editorEnabled(env)) {
+    try {
+      const res = await callBackend(env, { path: "/api/editor/articles", request });
+      if (res.status === 200) {
+        const body = (await res.json()) as {
+          data?: { articles?: Array<{ articleId: string; title: string; status: string; savedAt: string }> };
+        };
+        articles = (body.data?.articles ?? []).map((article) => ({
+          articleId: article.articleId,
+          title: typeof article.title === "string" ? article.title : "",
+          status: typeof article.status === "string" ? article.status : "",
+          savedAt: typeof article.savedAt === "string" ? article.savedAt : "",
+        }));
+      }
+    } catch {
+      articles = null;
+    }
+  }
+  return htmlResponse(
+    renderMemberHomePage({ displayName: access.displayName }, mode, dashboardUserFromSession(access), articles),
+    200,
+    dashboardHeaders(mode),
+  );
 }
 
 async function handleForgot(request: Request, env: Env, mode: ShellMode): Promise<Response> {
@@ -2787,6 +2819,355 @@ async function handleDiscoverProxy(request: Request, env: Env, url: URL): Promis
   }
 }
 
+/* -------------------------------------------------------------------------
+ * V50-04 Write/Editor — /editor page + /api/editor same-origin proxy.
+ *
+ * Both surfaces exist ONLY while V50_EDITOR trims/lowercases to exactly "on"
+ * (and the v50 shell is active); otherwise they fall through to the Phase 1
+ * JSON 404 below — the rollback path from the design's rollout section.
+ * Legacy and Discover CSP headers stay byte-identical: the editor delta is
+ * served only by editorHeaders() on /editor/* pages.
+ * ---------------------------------------------------------------------- */
+
+const EDITOR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Contract: request 512 KiB JSON / 10 MiB media (+128 KiB multipart room). */
+const EDITOR_JSON_MAX_BYTES = 512 * 1024;
+const EDITOR_MEDIA_MAX_BYTES = 10 * 1024 * 1024 + 131072;
+/** If-Match + the x-media-* upload attribution headers (design proxy rules). */
+const EDITOR_FORWARD_HEADERS = [
+  "if-match",
+  "x-media-alt",
+  "x-media-title",
+  "x-media-creator",
+  "x-media-credit",
+  "x-media-licence",
+  "x-media-source-url",
+  "x-media-filename",
+] as const;
+
+function editorEnabled(env: Env): boolean {
+  const raw = (env as { V50_EDITOR?: unknown }).V50_EDITOR;
+  return typeof raw === "string" && raw.trim().toLowerCase() === "on";
+}
+
+/** Private + noindex + the exact Gate 0 editor CSP delta. */
+function editorHeaders(): Record<string, string> {
+  return { ...PRIVATE_HEADERS, "Content-Security-Policy": editorCsp() };
+}
+
+function editorEscape(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function editorHtml(title: string, message: string): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${editorEscape(title)}</title>
+</head>
+<body>
+<main>
+<h1>${editorEscape(title)}</h1>
+<p>${editorEscape(message)}</p>
+<p><a href="/wall">Back to My research</a></p>
+</main>
+</body>
+</html>`;
+}
+
+/**
+ * Studio envelope → client body (contract-handoff error example is FLAT):
+ * `{"data": X}` unwraps to X, `{"error": {…}}` unwraps to the error object.
+ * Status, ETag and Retry-After are relayed verbatim.
+ */
+function unwrapEditorJson(text: string): string {
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const keys = Object.keys(parsed);
+      if (keys.length === 1 && keys[0] === "data") return JSON.stringify(parsed.data);
+      if (keys.length === 1 && keys[0] === "error" && parsed.error && typeof parsed.error === "object") {
+        return JSON.stringify(parsed.error);
+      }
+    }
+  } catch {
+    /* not JSON — pass through untouched */
+  }
+  return text;
+}
+
+async function handleEditorProxy(request: Request, env: Env, url: URL): Promise<Response> {
+  const method = request.method.toUpperCase();
+  if (method !== "GET" && method !== "POST" && method !== "PUT" && method !== "DELETE") {
+    return jsonResponse({ code: "method_not_allowed", message: "Method not allowed." }, 405, PRIVATE_HEADERS);
+  }
+  // Same-Origin verification on every mutation (design): browsers always
+  // send Origin on POST/PUT/DELETE; a missing or foreign Origin never
+  // reaches the studio binding.
+  if (method !== "GET") {
+    const origin = request.headers.get("origin");
+    if (!origin || origin !== url.origin) {
+      return jsonResponse({ code: "forbidden", message: "Cross-origin request rejected." }, 403, PRIVATE_HEADERS);
+    }
+  }
+  const contentType = request.headers.get("content-type") ?? "";
+  let rawBody: Uint8Array | undefined;
+  if (method === "POST" || method === "PUT") {
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    const hasBody = contentType !== "" || (Number.isFinite(declared) && declared > 0);
+    if (hasBody) {
+      const lower = contentType.toLowerCase();
+      let cap: number;
+      if (lower.includes("application/json")) cap = EDITOR_JSON_MAX_BYTES;
+      else if (lower.includes("multipart/form-data")) cap = EDITOR_MEDIA_MAX_BYTES;
+      else {
+        return jsonResponse(
+          { code: "unsupported_media_type", message: "Unsupported content type." },
+          415,
+          PRIVATE_HEADERS,
+        );
+      }
+      if (Number.isFinite(declared) && declared > cap) {
+        return jsonResponse({ code: "payload_too_large", message: "Request body is too large." }, 413, PRIVATE_HEADERS);
+      }
+      rawBody = new Uint8Array(await request.arrayBuffer());
+      if (rawBody.byteLength > cap) {
+        return jsonResponse({ code: "payload_too_large", message: "Request body is too large." }, 413, PRIVATE_HEADERS);
+      }
+    }
+  }
+  let backend: Response;
+  try {
+    backend = await callBackend(env, {
+      method,
+      path: `/api/editor${url.pathname.slice("/api/editor".length)}${url.search}`,
+      request,
+      rawBody,
+      contentType: rawBody !== undefined ? contentType : undefined,
+      origin: request.headers.get("origin"),
+      forwardHeaders: EDITOR_FORWARD_HEADERS,
+    });
+  } catch {
+    return jsonResponse({ code: "unavailable", message: "Service temporarily unavailable." }, 503, PRIVATE_HEADERS);
+  }
+  const status = backend.status;
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(PRIVATE_HEADERS)) headers.set(key, value);
+  for (const name of ["etag", "retry-after"]) {
+    const value = backend.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const backendType = backend.headers.get("content-type") ?? "";
+  if (backendType.toLowerCase().includes("application/json")) {
+    headers.set("Content-Type", "application/json; charset=utf-8");
+    return new Response(unwrapEditorJson(await backend.text()), { status, headers });
+  }
+  // Raw media bytes (GET /api/editor/media/:id) stream through untouched.
+  if (backendType) headers.set("Content-Type", backendType);
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(backend.body, { status, headers });
+}
+
+/** Loose shape of the studio GET editor DTO (frozen in contract-handoff). */
+interface EditorDtoLike {
+  articleId?: string;
+  version?: number;
+  savedAt?: string;
+  title?: string;
+  summary?: string;
+  seoDescription?: string;
+  document?: EditorModel["document"];
+  sources?: EditorModel["sources"];
+  images?: EditorModel["images"];
+  terms?: EditorModel["terms"];
+  facetIds?: string[];
+  categoryIds?: string[];
+  tags?: string[];
+  coverMediaId?: string | null;
+  requestedVisibility?: EditorModel["requestedVisibility"];
+  visibility?: EditorModel["visibility"];
+  status?: EditorModel["status"];
+  checklist?: EditorModel["checklist"];
+  byline?: EditorModel["byline"];
+  /** V50-04 fix round 2 (D3): a revision is waiting for OWNER approval. */
+  hasPendingRevision?: boolean;
+}
+
+async function handleEditorPage(
+  request: Request,
+  env: Env,
+  wallPath: string,
+  mode: ShellMode,
+  url: URL,
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, editorHeaders());
+  }
+  if (!backendConfigured(env)) {
+    return htmlResponse(
+      editorHtml("Temporarily unavailable", "The editor service is not available right now."),
+      503,
+      editorHeaders(),
+    );
+  }
+  const access = await fetchSession(env, request);
+  if (access.kind === "anonymous") return redirectResponse("/wall/login", 302, privateHeaders(mode));
+  if (access.kind === "forbidden") {
+    return htmlResponse(editorHtml("Access denied", "This account cannot use the editor."), 403, editorHeaders());
+  }
+  if (access.kind === "unavailable") {
+    return htmlResponse(
+      editorHtml("Temporarily unavailable", "Your session could not be verified right now."),
+      503,
+      editorHeaders(),
+    );
+  }
+  const dashboard = dashboardUserFromSession(access);
+
+  const parts = wallPath.split("/").filter(Boolean); // ["editor", ":id"?]
+
+  // GET /editor — Write nav entry: reuse the newest empty draft (a reload or
+  // a stray prefetch must not litter the library) or create one, then land on
+  // the real editor. Empty drafts are visible only in the author's library.
+  if (parts.length === 1) {
+    const listRes = await callBackend(env, { path: "/api/editor/articles", request });
+    if (listRes.status === 200) {
+      const body = (await listRes.json()) as {
+        data?: { articles?: Array<{ articleId: string; title: string; status: string; hasRevision: boolean }> };
+      };
+      const articles = body.data?.articles ?? [];
+      const empty = articles.find(
+        (article) =>
+          article.status === "DRAFT" &&
+          article.hasRevision === false &&
+          (article.title ?? "").trim() === "",
+      );
+      if (empty) return redirectResponse(`/editor/${empty.articleId}`, 302, privateHeaders(mode));
+    } else if (listRes.status === 401) {
+      return redirectResponse("/wall/login", 302, privateHeaders(mode));
+    }
+    const createRes = await callBackend(env, {
+      method: "POST",
+      path: "/api/editor/articles",
+      json: {},
+      request,
+      origin: url.origin,
+    });
+    if (createRes.status === 201) {
+      const body = (await createRes.json()) as { data?: { articleId?: string } };
+      const articleId = body.data?.articleId;
+      if (articleId && EDITOR_UUID_RE.test(articleId)) {
+        return redirectResponse(`/editor/${articleId}`, 303, privateHeaders(mode));
+      }
+    }
+    return htmlResponse(
+      editorHtml("Could not start a new article", "Please try again in a moment."),
+      503,
+      editorHeaders(),
+    );
+  }
+
+  // GET /editor/:articleId — the editor page itself.
+  const articleId = parts[1];
+  if (parts.length !== 2 || !EDITOR_UUID_RE.test(articleId)) {
+    return htmlResponse(editorHtml("Not found", "That article does not exist."), 404, editorHeaders());
+  }
+  const [dtoRes, sharesRes, facetsRes] = await Promise.all([
+    callBackend(env, { path: `/api/editor/articles/${articleId}`, request }),
+    callBackend(env, { path: `/api/editor/articles/${articleId}/shares`, request }),
+    callBackend(env, { path: "/api/editor/facets", request }),
+  ]);
+  if (dtoRes.status === 401) return redirectResponse("/wall/login", 302, privateHeaders(mode));
+  if (dtoRes.status === 404) {
+    return htmlResponse(editorHtml("Not found", "That article does not exist."), 404, editorHeaders());
+  }
+  if (dtoRes.status === 403) {
+    return htmlResponse(editorHtml("Access denied", "You cannot open this article."), 403, editorHeaders());
+  }
+  if (dtoRes.status !== 200) {
+    return htmlResponse(
+      editorHtml("Temporarily unavailable", "The article could not be loaded right now."),
+      503,
+      editorHeaders(),
+    );
+  }
+  const dtoBody = (await dtoRes.json()) as { data?: EditorDtoLike };
+  const data = dtoBody.data;
+  if (!data || typeof data.articleId !== "string" || typeof data.version !== "number") {
+    return htmlResponse(
+      editorHtml("Temporarily unavailable", "The article could not be loaded right now."),
+      503,
+      editorHeaders(),
+    );
+  }
+  // Shares + facets are enhancements: a hiccup renders empty lists (the
+  // client refetches shares/facets through the proxy on demand).
+  let shareRecipients: EditorModel["shareRecipients"] = [];
+  if (sharesRes.status === 200) {
+    const body = (await sharesRes.json()) as {
+      data?: { shares?: Array<{ recipientId: string; revisionId: string; createdAt: string }> };
+    };
+    shareRecipients = body.data?.shares ?? [];
+  }
+  let facetOptions: EditorModel["facetOptions"] = [];
+  if (facetsRes.status === 200) {
+    const body = (await facetsRes.json()) as { data?: { facets?: Array<{ id: string; label: string }> } };
+    facetOptions = body.data?.facets ?? [];
+  }
+
+  const model: EditorModel = {
+    articleId: data.articleId,
+    version: data.version,
+    savedAt: typeof data.savedAt === "string" ? data.savedAt : "",
+    title: typeof data.title === "string" ? data.title : "",
+    summary: typeof data.summary === "string" ? data.summary : "",
+    seoDescription: typeof data.seoDescription === "string" ? data.seoDescription : "",
+    document: data.document ?? { schemaVersion: 1, blocks: [] },
+    sources: data.sources ?? [],
+    images: data.images ?? [],
+    terms: data.terms ?? [],
+    facetIds: data.facetIds ?? [],
+    categoryIds: data.categoryIds ?? [],
+    tags: data.tags ?? [],
+    coverMediaId: data.coverMediaId ?? null,
+    requestedVisibility: data.requestedVisibility ?? "PRIVATE",
+    visibility: data.visibility ?? "PRIVATE",
+    status: data.status ?? "DRAFT",
+    checklist: data.checklist ?? { items: [], passed: 0, total: 11 },
+    byline: data.byline ?? { authorName: access.displayName, minutesRead: 1 },
+    hasPendingRevision: data.hasPendingRevision === true,
+    saveState: "saved",
+    shareRecipients,
+    facetOptions,
+    // renderEditorMain falls back to its own SSR card (saved title/summary/
+    // cover) when this is empty — trusted integrator fragment slot.
+    discoverCardHtml: "",
+    // UI-only: the reviewing role of THIS session (frozen DTO has no role).
+    // Only an OWNER ever receives the in-editor Approve/Publish strip; the
+    // studio re-checks the role on POST /approve + /publish regardless.
+    viewerRole: access.role,
+  };
+
+  const html = renderDashboardContent({
+    title: model.title.trim() === "" ? "Untitled article" : model.title,
+    user: dashboard,
+    activeNav: "write",
+    main: renderEditorMain(model),
+    contentCss: EDITOR_CSS,
+    // renderDashboardPage wraps extraScript in its own <script> tag — pass the
+    // raw script body so the CSP hash matches EDITOR_SCRIPT_HASH.
+    extraScript: EDITOR_SCRIPT,
+  });
+  return htmlResponse(html, 200, editorHeaders());
+}
+
 export async function handleRequest(request: Request, env: Env = {}): Promise<Response> {
   const url = new URL(request.url);
   const mode = shellMode(env);
@@ -2805,6 +3186,18 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   }
 
   if (url.pathname === "/api/research/submissions") return handleSubmissionProxy(request, env);
+
+  // V50-04 editor API: same-origin proxy for GET/POST/PUT/DELETE
+  // /api/editor/* (cookie + Origin + If-Match forwarded, ETag/Retry-After
+  // relayed, 512 KiB JSON / 10 MiB media caps, envelope unwrapped). Gate off
+  // → falls through to the Phase 1 JSON 404 (design rollout rollback).
+  if (
+    mode === "v50" &&
+    editorEnabled(env) &&
+    (url.pathname === "/api/editor" || url.pathname.startsWith("/api/editor/"))
+  ) {
+    return handleEditorProxy(request, env, url);
+  }
 
   if (url.pathname === "/robots.txt") return handleRobotsTxt(request);
   if (url.pathname === "/sitemap.xml") return handleBlogSitemap(request, env);
@@ -2827,6 +3220,11 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   }
 
   const wallPath = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+  // V50-04 /editor/* page (Write / Editor sidebar row → the real editor).
+  // Gate off / legacy mode → falls through to the Phase 1 JSON 404 below.
+  if (mode === "v50" && editorEnabled(env) && (wallPath === "/editor" || wallPath.startsWith("/editor/"))) {
+    return handleEditorPage(request, env, wallPath, mode, url);
+  }
   // Community routes exist only in v50 mode; legacy falls through to the
   // final Phase 1 JSON 404 at the bottom of this function. In v50, a single
   // valid article slug under /community (<slug>) renders the public research

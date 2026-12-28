@@ -206,7 +206,7 @@ describe("allowlists", () => {
     expect(INTERNAL_ALLOWLIST).toEqual([
       "/community",
       "/wall",
-      "/wall/articles/new",
+      "/editor",
       "/wall/login",
       "/wall/signup",
       "/wall/import",
@@ -230,7 +230,7 @@ describe("sidebar slots", () => {
     expect(available.map((slot) => [slot.id, slot.href])).toEqual([
       ["discover", "/community"],
       ["my-research", "/wall"],
-      ["editor", "/wall/articles/new"],
+      ["editor", "/editor"],
       ["settings", "/wall/profile"],
     ]);
   });

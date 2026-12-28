@@ -1,5 +1,5 @@
 // Regression — Discover (/community), My research (/wall), Write / Editor
-// (/wall/articles/new) and Profile & settings (/wall/profile) must share the
+// (/editor) and Profile & settings (/wall/profile) must share the
 // SAME dashboard sidebar chrome. The content pages append the public design
 // system AFTER DASHBOARD_CSS; without the chrome isolation guard its bare
 // element rules restyle the sidebar (fallback font stack, 1.65 line-height,
@@ -114,19 +114,14 @@ function sidebarOf(html: string): string {
 }
 
 /**
- * Only the active-nav highlight differs between pages — plus ONE intentional
- * exception: signed-in /community hides the brand logo so the nav sits on the
- * logo row (DashboardPageOptions.hideBrandLogo, "Hide Logo Community Page
- * Tabs Alignment"). Normalise both away so this test still pins that every
- * other byte of the chrome is identical across pages.
+ * Only the active-nav highlight differs between pages. Since V50-04 M3 the
+ * shell is BRAND-FREE on every signed-in page (no logo anywhere, one profile
+ * button, bare --nologo top row), so after stripping aria-current/is-active
+ * the sidebar markup must be byte-identical across Discover / My research /
+ * Write / Profile.
  */
 function withoutActiveNav(markup: string): string {
-  return markup
-    .replace(/ is-active/g, "")
-    .replace(/ aria-current="page"/g, "")
-    .replace(/ dash-side-inner--nologo/g, "")
-    .replace(/<a class="dash-logo"[^>]*>[\s\S]*?<\/a>/g, "")
-    .replace(/<a class="dash-logo dash-logo--sm"[^>]*>[\s\S]*?<\/a>/g, "");
+  return markup.replace(/ is-active/g, "").replace(/ aria-current="page"/g, "");
 }
 
 function styleOf(html: string): string {
@@ -136,8 +131,10 @@ function styleOf(html: string): string {
 }
 
 describe("shared dashboard sidebar across Discover / My research / Write / Profile", () => {
-  it("renders the same sidebar markup on every page (only active nav + Discover's logo-hide differ)", () => {
+  it("renders the same brand-free sidebar markup on every page (only the active nav differs)", () => {
     const baseline = withoutActiveNav(sidebarOf(renderProfile()));
+    expect(baseline).toContain('class="dash-side-inner dash-side-inner--nologo"');
+    expect(baseline).not.toContain("dash-logo");
     for (const [name, render] of Object.entries(PAGES)) {
       expect(withoutActiveNav(sidebarOf(render())), name).toBe(baseline);
     }
@@ -147,7 +144,7 @@ describe("shared dashboard sidebar across Discover / My research / Write / Profi
     const expected: Record<string, string> = {
       Discover: "/community",
       "My research": "/wall",
-      "Write / Editor": "/wall/articles/new",
+      "Write / Editor": "/editor",
     };
     for (const [name, href] of Object.entries(expected)) {
       const side = sidebarOf(PAGES[name]());
@@ -229,30 +226,40 @@ describe("DASHBOARD_CSS chrome isolation guard (regression)", () => {
     );
   });
 
-  it("keeps the brand link ink-coloured against the design system's accent link rule", () => {
-    expect(DASHBOARD_CSS).toMatch(/\.dash-logo\s*\{[^}]*color:\s*var\(--ink\)/);
+  it("keeps chrome links clean (no underline) and carries no logo selector at all", () => {
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-nav-link,[\s\S]*?\.dash-profile-btn,[\s\S]*?\.skip-link\s*\{\s*text-decoration:\s*none;\s*\}/,
+    );
+    // V50-04 M3 brand-free: no logo markup is ever rendered, so no logo CSS.
+    expect(DASHBOARD_CSS).not.toContain("dash-logo");
   });
 });
 
-describe("account menu opens from the avatar button OR the name/handle lines", () => {
+describe("ONE profile button (avatar + name + handle) opens the account menu", () => {
   const html = renderProfile();
   const side = sidebarOf(html);
   const drawerStart = html.indexOf('<aside class="dash-drawer"');
   const drawerEnd = html.indexOf("</aside>", drawerStart);
   const drawer = html.slice(drawerStart, drawerEnd + "</aside>".length);
 
-  it("renders the two lines as a second toggle inside the same menu root", () => {
-    const metaButton =
-      '<button type="button" class="dash-user-meta" data-menu-toggle aria-haspopup="menu" aria-expanded="false"><span class="dash-user-name">Michael Bui</span><span class="dash-user-handle">@michael123</span></button>';
-    expect(side).toContain(metaButton);
-    expect(drawer).toContain(metaButton);
-    // Both toggles live in the SAME [data-menu-root] so the menu it controls
-    // sits beside the avatar and is opened by either click target.
-    expect(side).toMatch(
-      /<div class="dash-menu-anchor" data-menu-root>\n<button type="button" class="dash-avatar-btn" data-menu-toggle[^>]*>[\s\S]*?<\/button>\n<button type="button" class="dash-user-meta" data-menu-toggle[^>]*>[\s\S]*?<\/button>\n<div class="dash-menu /,
-    );
-    expect(side.match(/data-menu-toggle/g) ?? []).toHaveLength(2);
-    expect(drawer.match(/data-menu-toggle/g) ?? []).toHaveLength(2);
+  it("wraps avatar, name and @handle in ONE button — a single toggle per menu root", () => {
+    // V50-04 M3: the old avatar-button + name-button pair is gone; everything
+    // lives inside one .dash-profile-btn so there is exactly ONE click target
+    // and one accessible name carrying every visible token (WCAG 2.5.3).
+    for (const [name, column] of [
+      ["sidebar", side],
+      ["drawer", drawer],
+    ] as const) {
+      expect(column.match(/data-menu-toggle/g) ?? [], name).toHaveLength(1);
+      expect(column, name).not.toContain("dash-user-meta");
+      expect(column, name).toMatch(
+        /<div class="dash-menu-anchor" data-menu-root>\n<button type="button" class="dash-profile-btn" data-menu-toggle[^>]*>[\s\S]*?class="dash-avatar"[\s\S]*?class="dash-user-name">Michael Bui<\/span><span class="dash-user-handle">@michael123<\/span><\/span><\/button>\n<div class="dash-menu /,
+      );
+      // Name comes from the button's own content (context line is in-button
+      // sr-only text, not an aria-label — axe normalisation).
+      expect(column, name).toContain('<span class="dash-sr">Account menu for</span>');
+      expect(column, name).not.toMatch(/dash-profile-btn"[^>]*aria-label=/);
+    }
   });
 
   it("keeps the mobile bar's avatar as its single toggle (no name lines there)", () => {
@@ -261,6 +268,7 @@ describe("account menu opens from the avatar button OR the name/handle lines", (
     const bar = html.slice(barStart, barEnd);
     expect(bar.match(/data-menu-toggle/g) ?? []).toHaveLength(1);
     expect(bar).not.toContain("dash-user-meta");
+    expect(bar).not.toContain("dash-profile-btn");
   });
 
   it("renders the two lines as block spans with no paragraph margin gap", () => {
@@ -278,7 +286,7 @@ describe("account menu opens from the avatar button OR the name/handle lines", (
       /\.dash-user-handle\s*\{[^}]*display:\s*block;/,
     );
     expect(DASHBOARD_CSS).toMatch(
-      /\.dash-user-row \.dash-menu-anchor\s*\{[^}]*display:\s*flex;[^}]*gap:\s*8px;/,
+      /\.dash-profile-btn\s*\{[^}]*display:\s*flex;[^}]*gap:\s*10px;/,
     );
   });
 

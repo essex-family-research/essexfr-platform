@@ -1,0 +1,205 @@
+/**
+ * V50-04 M4 — editor UI model (design §HTTP + evidence/contract-handoff.md).
+ *
+ * `EditorModel` equals the frozen GET `/api/editor/articles/:id` DTO
+ * field-for-field, plus the three UI-only extras the task plan assigns to M4
+ * (`saveState`, `shareRecipients`, `facetOptions`, `discoverCardHtml`). No
+ * other field may be added here without an integrator contract change — the
+ * studio API and the platform proxy read the same DTO.
+ */
+
+/* ---- canonical document (design §Data, handoff §document) ---- */
+
+export type EditorMark = "bold" | "italic" | "underline" | "strike";
+
+export interface EditorRun {
+  text: string;
+  marks?: EditorMark[];
+  /** https URL only. */
+  link?: string;
+  citationId?: string;
+  termId?: string;
+}
+
+/**
+ * V50-04 fix round 2 (D1) — the canonical list shape is `{type, items: Run[][]}`
+ * everywhere (design §Data; `studio/src/editor/document.ts` is the authority
+ * and rejects any other key). Lists used to be modelled as a text block with a
+ * flat `runs` array, so SSR reload crashed with
+ * `TypeError: block.runs is not iterable` on any article that had saved a
+ * bulleted/numbered list, and the client's conflict reload drew them empty.
+ */
+export type EditorTextBlockType = "paragraph" | "heading1" | "heading2" | "quote";
+
+export interface EditorTextBlock {
+  type: EditorTextBlockType;
+  /** ≥1 run. */
+  runs: EditorRun[];
+}
+
+export type EditorListBlockType = "bulletList" | "numberList";
+
+/** Lists are arrays of run arrays — 1..50 items (design: "1–50 run arrays"). */
+export interface EditorListBlock {
+  type: EditorListBlockType;
+  /** 1..50 list items, each a non-empty run array. */
+  items: EditorRun[][];
+}
+
+export type EditorFigureAlignment = "left" | "right" | "full";
+
+export interface EditorFigureBlock {
+  type: "figure";
+  mediaId: string;
+  caption: string;
+  alignment: EditorFigureAlignment;
+}
+
+export type EditorBlock = EditorTextBlock | EditorListBlock | EditorFigureBlock;
+
+export interface EditorDocument {
+  schemaVersion: 1;
+  blocks: EditorBlock[];
+}
+
+/* ---- sidecar shapes (design §Data, handoff §sidecars) ---- */
+
+export type EditorLicence =
+  | "OWN_WORK"
+  | "PUBLIC_DOMAIN"
+  | "CC0"
+  | "CC_BY_4_0"
+  | "CC_BY_SA_4_0"
+  | "CC_BY_NC_4_0";
+
+export const EDITOR_LICENCES: readonly EditorLicence[] = [
+  "OWN_WORK",
+  "PUBLIC_DOMAIN",
+  "CC0",
+  "CC_BY_4_0",
+  "CC_BY_SA_4_0",
+  "CC_BY_NC_4_0",
+] as const;
+
+export interface EditorSource {
+  id: string;
+  label: string;
+  citationText: string;
+  url?: string;
+  archiveRef?: string;
+}
+
+export interface EditorImage {
+  mediaId: string;
+  alt: string;
+  title: string;
+  creator: string;
+  credit: string;
+  licence: EditorLicence;
+  sourceUrl?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface EditorTerm {
+  id: string;
+  label: string;
+  definition: string;
+  sourceUrl?: string;
+}
+
+/* ---- DTO scalars ---- */
+
+export type EditorVisibility = "PRIVATE" | "SHARED" | "PUBLIC";
+
+/** [frozen by Gate 0] — M1 confirms against migration 0022. */
+export type EditorStatus = "DRAFT" | "PENDING_REVIEW" | "PUBLISHED" | "ARCHIVED";
+
+export interface EditorChecklistItem {
+  id: string;
+  passed: boolean;
+  blocking: boolean;
+  detail: string;
+}
+
+export interface EditorChecklist {
+  items: EditorChecklistItem[];
+  passed: number;
+  total: number;
+}
+
+export interface EditorByline {
+  authorName: string;
+  /** max(1, ceil(words/200)) — recomputed live in the status bar. */
+  minutesRead: number;
+}
+
+/** GET …/shares — frozen handoff shape (editor_share_snapshot columns). */
+export interface EditorShareRecipient {
+  recipientId: string;
+  revisionId: string;
+  createdAt: string;
+}
+
+/** GET /api/editor/facets — frozen handoff shape (published taxonomy only). */
+export interface EditorFacetOption {
+  id: string;
+  label: string;
+}
+
+/**
+ * UI-only save indicator (M4-owned, not sent to the API): `saved` is set by
+ * server acknowledgement alone, `dirty` on local edit, `conflict` after 409
+ * pauses autosave, `rate-limited` while a 429 Retry-After window is open.
+ */
+export type EditorSaveState =
+  | "saved"
+  | "saving"
+  | "dirty"
+  | "conflict"
+  | "rate-limited"
+  | "error";
+
+export interface EditorModel {
+  articleId: string;
+  version: number;
+  savedAt: string;
+  title: string;
+  summary: string;
+  seoDescription: string;
+  document: EditorDocument;
+  sources: EditorSource[];
+  images: EditorImage[];
+  terms: EditorTerm[];
+  facetIds: string[];
+  categoryIds: string[];
+  tags: string[];
+  coverMediaId: string | null;
+  requestedVisibility: EditorVisibility;
+  visibility: EditorVisibility;
+  status: EditorStatus;
+  checklist: EditorChecklist;
+  byline: EditorByline;
+  /**
+   * V50-04 fix round 2 (D3): the newest `editorial.article_revision` is not
+   * the approved one — a revision is waiting for OWNER approval. On a
+   * PUBLISHED article a member's resubmit keeps `status = PUBLISHED`, so this
+   * (and not `status`) is what tells the review strip there is work to do.
+   */
+  hasPendingRevision: boolean;
+
+  /* M4 extras (task-plan row M4) */
+  saveState: EditorSaveState;
+  shareRecipients: EditorShareRecipient[];
+  facetOptions: EditorFacetOption[];
+  /** Trusted SSR fragment of the real Discover card renderer (integrator). */
+  discoverCardHtml: string;
+  /**
+   * UI-only (V50-04 fix round 1): the role of the session that opened the
+   * page, read from `fetchSession` — never from the frozen DTO, which has no
+   * role field. Only `OWNER` ever receives the in-editor Approve/Publish
+   * review strip (design §lifecycle: approve + publish are OWNER-only,
+   * enforced again server-side by `editor_owner_approve`/`_publish`).
+   */
+  viewerRole: "OWNER" | "MEMBER";
+}
