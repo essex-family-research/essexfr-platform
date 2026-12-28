@@ -1,6 +1,6 @@
 # V50-04 Write / Editor v3 — proposal
 
-Status: proposed for independent DeepSeek review. Platform baseline `8faf249`; studio baseline `928c860`; Michael approved `mockup/write-editor-mockup-v3.html` on 2026-12-28. Master change lives in platform. No implementation in this change.
+Status: revised after DeepSeek cross-evaluation; implementation pending. Platform baseline `8faf249`; studio baseline `928c860`; Michael approved `mockup/write-editor-mockup-v3.html` on 2026-12-28. Master change lives in platform. No implementation in this change.
 
 ## Why
 

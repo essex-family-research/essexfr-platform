@@ -24,7 +24,7 @@ Discover, editor and all signed in pages SHALL use `renderDashboardContent`'s si
 - **THEN** the same sidebar semantics and persistent collapse state apply; no editor specific sidebar or second profile avatar appears.
 
 ### Requirement: Real images, citations and terms [V504-R4]
-Attached image SHALL use existing owned READY media with alt/licence/credit/source; generated figure attribution SHALL follow the blog checklist layout. Citation numbers and References SHALL derive from stored source IDs and inline uses. Term popovers SHALL derive from stored definitions and appear on first body occurrence only.
+Attached image SHALL use existing owned READY media with alt/licence/credit/source; generated figure attribution SHALL follow the blog checklist layout. Citation numbers and References SHALL derive from stored source IDs and inline uses. Term annotations SHALL derive from stored definitions in the editor; public term popovers are cut for V50 and public/shared output uses plain term text.
 
 #### Scenario: Missing attribution
 - **WHEN** an image lacks licence/credit or a citation references an unknown source
@@ -43,3 +43,20 @@ The server SHALL sanitize and validate rich content before persistence and rende
 #### Scenario: Malicious content and rollback
 - **WHEN** HTML with script/event handler/unsafe URL is saved, or `V50_EDITOR` is off
 - **THEN** executable content is rejected/removed and never rendered; gated routes return to existing wall behavior without changing legacy CSP or preview indexing.
+
+### Requirement: Atomic member lifecycle and fixed Shared snapshot [V504-R7]
+Every editor mutation SHALL authorize the actor in SQL, use a single atomic function for version/audit or revoke/share changes, and preserve current public projection until a selected new revision is approved and published by OWNER. Shared readers SHALL use a pinned revision and never the working-copy sidecar. Public-to-private revoke SHALL remove prior shares in the same transaction.
+
+#### Scenario: Concurrent save and recipient privacy
+- **WHEN** two saves use the same version and an author edits after sharing
+- **THEN** exactly one save succeeds, the other returns 409, and the recipient continues to read the original pinned revision and media until explicit reshare.
+
+### Requirement: Deterministic publication content [V504-R8]
+The server SHALL validate the structured JSON document, calculate checklist items, convert valid citations/media/facets to a revision, and expose Public content only after OWNER approval and publish. MEMBER articles SHALL have real SEO excerpt, cover and Discover topics. Public term popovers are excluded from V50; term definitions remain editor metadata.
+
+#### Scenario: Pending Public request
+- **WHEN** a MEMBER submits a complete Public request
+- **THEN** it enters pending review without entering public search, article or media projection; OWNER approval and publish of the selected revision create the public projection.
+
+### Requirement: Browser and rollout gate [V504-R9]
+Jodit licence/package/CSP verification SHALL finish before editor UI work; the defined plain editor fallback SHALL be used if that gate fails. Signed-in sidebar and editor SHALL pass the viewport, keyboard and axe matrix in the design. `V50_EDITOR` SHALL default off and leave legacy CSP and preview noindex unchanged.
