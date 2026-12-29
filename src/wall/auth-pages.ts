@@ -1323,11 +1323,16 @@ function renderAuthDocument(options: {
 
 /** `/wall/login` — Welcome back (sign-in). */
 export function renderSignInPage(
-  options: { error?: string; notice?: string } = {},
+  options: { error?: string; notice?: string; returnTo?: string } = {},
 ): string {
   const notice = options.notice ? statusBox(options.notice) : "";
   const error = options.error ? alertBox(options.error) : "";
-  const body = `<form class="auth-form" method="post" action="/wall/login" autocomplete="on">
+  // Wills companion: caller passes ONLY the validated "/wills/" returnTo
+  // (flag-gated in app.ts); absent => byte-identical sign-in form.
+  const returnToField = options.returnTo
+    ? `<input type="hidden" name="returnTo" value="${escapeAttr(options.returnTo)}">`
+    : "";
+  const body = `<form class="auth-form" method="post" action="/wall/login" autocomplete="on">${returnToField}
         ${field({
           id: "login-email",
           name: "email",

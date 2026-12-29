@@ -27,6 +27,23 @@ export interface Env {
    * change; legacy/Discover CSP stays byte-identical).
    */
   V50_EDITOR?: string;
+  /**
+   * Wills companion gate (collections contract docs/wills-identity-contract.md):
+   * plain Worker var, never a secret. Only the exact value "on" (trimmed,
+   * case-insensitive) enables the same-host /wills/ + /api/wills/* proxy and
+   * the /wills/-only sign-in returnTo; unset or anything else (preview ships
+   * "off") leaves those paths on the Phase 1 JSON 404 and sign-in unchanged.
+   */
+  WILLS_PROXY?: string;
+  /** Service Binding to the collections Worker (Wills catalogue + PDF). */
+  COLLECTIONS?: Fetcher;
+  /**
+   * Shared HMAC secret for x-essex-identity tickets (same value as the
+   * collections Worker's WILLS_IDENTITY_HMAC_SECRET). Worker secret placed
+   * by Michael only; never committed, logged, or forwarded from clients.
+   * Absent/short while WILLS_PROXY=on => 503, nothing forwarded.
+   */
+  WILLS_IDENTITY_HMAC_SECRET?: string;
 }
 
 /**
