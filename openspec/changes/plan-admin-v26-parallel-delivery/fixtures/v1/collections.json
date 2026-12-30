@@ -419,6 +419,81 @@
       }
     },
     {
+      "id": "collections-guest-map-blurred-preview",
+      "actor": {
+        "kind": "ANONYMOUS",
+        "id": "none",
+        "grant": "NONE"
+      },
+      "before": {
+        "status": "PUBLISHED",
+        "publicDisplayRights": "EVIDENCED",
+        "originalFilePrivate": true
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/public/maps/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/blurred-preview",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "image/webp",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "binaryFixture": {
+            "mimeType": "image/webp",
+            "approximateWidthPx": 320,
+            "strongBlur": true,
+            "recoverableOriginalDetail": false,
+            "source": "server-generated derivative"
+          }
+        }
+      },
+      "after": {
+        "originalFileUrlExposed": false
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "collections-guest-map-rights-unknown",
+      "actor": {
+        "kind": "ANONYMOUS",
+        "id": "none",
+        "grant": "NONE"
+      },
+      "before": {
+        "status": "PUBLISHED",
+        "publicDisplayRights": "UNKNOWN",
+        "cardPreview": "NON_ARCHIVE_PLACEHOLDER"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/public/maps/ffffffff-ffff-4fff-8fff-ffffffffffff/blurred-preview",
+        "headers": {}
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-collections-guest-map-rights-unknown"
+        }
+      },
+      "after": {
+        "bytesReturned": 0,
+        "cardPreview": "NON_ARCHIVE_PLACEHOLDER"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
       "id": "collections-guest-file-denied",
       "actor": {
         "kind": "ANONYMOUS",

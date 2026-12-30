@@ -5,7 +5,7 @@ Planning only. The v1 contract is not frozen. S = one focused session; M = two o
 ## 1. Master contract and freeze gate (platform OpenSpec owner)
 
 - [ ] 1.1 [S] Inventory v26 in `docs/admin-mockup-inventory.md` by visual/product/simulation, responsive states and rendered tooltip instances; verify HTML/CSS/JS and 1440/700/390/360px screenshots.
-- [x] 1.2 [M] Complete 82 synthetic fixture cases under this change for all required IDs and route groups, including success, error and competing-update patterns; verified JSON parsing, unique IDs, required-ID coverage and response envelopes locally. Backend conformance remains task 1.5.
+- [x] 1.2 [M] Complete synthetic fixture cases under this change for all required IDs and route groups, including success, error and competing-update patterns; verify JSON parsing, unique IDs, required-ID coverage and response envelopes locally. Backend conformance remains task 1.5.
 - [ ] 1.3 [S] Compare studio and collections HEAD with design v1, including existing public Wills routes, SQL OWNER checks, migration numbering and media limits; verify a written diff/reconciliation record in this change.
 - [x] 1.4 [S] Record Michael's six approved defaults and guest published-metadata rule; verify design §4a and catalogue spec contain them.
 - [ ] 1.5 [S] Freeze only after editorial-studio and collections confirm the **same platform commit plus complete fixture set** and Michael approves the supplemented v1; verify all three acknowledgements, commit IDs and no unresolved contract mismatch. Until then assign no code lane.
@@ -14,7 +14,7 @@ Planning only. The v1 contract is not frozen. S = one focused session; M = two o
 
 - [ ] 2.1 [M; owns platform `src/dashboard/shell.ts`, `shell-css.ts`, `shell-script.ts`, `types.ts`; depends 1.5] Render shared v26 sidebar and effective grant without changing Discover/My research/Write/profile behavior; verify existing shared-sidebar tests and desktop/mobile screenshots.
 - [ ] 2.2 [M; owns platform `src/admin/console/*`; depends 2.1] Implement Overview, shared dialog/drawer/tooltip/toast components from real v1 DTOs; verify count null/unavailable, Muse IDLE/UNKNOWN and no false success.
-- [ ] 2.3 [M; owns platform `src/admin/catalogue/*`; depends 1.5] Implement one Wills/Maps list, exact drawers, upload states and export controls; verify v1 fixtures, stale 409, oversized 413, guest metadata with disabled View/Download.
+- [ ] 2.3 [M; owns platform `src/admin/catalogue/*`; depends 1.5] Implement one Wills/Maps list, exact drawers, upload states and export controls; verify v1 fixtures, stale 409, oversized 413, visible guest View/Download controls that invite Community sign-in or registration and return to the exact record, and Maps blurred preview versus placeholder without guest zoom.
 - [ ] 2.4 [M; owns platform `src/admin/publishing/*`; depends 1.5] Implement Blog six-field working-copy editor, review and switches with actual server responses; verify pending live edits, Edit first, Admin-only switch and same-key retries.
 - [ ] 2.5 [M; owns platform `src/admin/access/*`; depends 1.5] Implement grants/invites and Muse row; verify Admin/Editor-only UI, revoked/expired states and no optimistic success.
 
@@ -26,10 +26,11 @@ Planning only. The v1 contract is not frozen. S = one focused session; M = two o
 - [ ] 3.4 [S; owns collections `src/lib/admin/eligibility.ts`; depends 3.2,3.3] Evaluate versioned Wills/Maps PASS/HOLD for studio and recheck on publish; verify policy-version mismatch, stale/expired verdict and unavailable → hold.
 - [ ] 3.5 [M; owns collections `src/pages/api/admin/wills/*`; depends 3.1,3.2,3.3,3.4] Wire Wills CRUD/status/uploads/export endpoints; verify contract suite including manager assertion and direct file denial.
 - [ ] 3.6 [M; owns collections `src/pages/api/admin/maps/*`; depends 3.1,3.2,3.3,3.4] Wire Maps CRUD/status/uploads/export endpoints; verify contract suite, rights and revoke/cache behavior.
-- [ ] 3.7 [S; owns collections `src/pages/api/public/{wills,maps}/*`; depends 3.2] Reconcile existing public Wills routes and add published metadata read without file access; verify guests see metadata but View/Download endpoints deny them.
-- [ ] 3.8 [M; owns collections `src/pages/maps.astro` and Maps page style/client; depends 3.7] Build Maps page with real public DTOs; verify guest/member screenshots and disabled guest View/Download.
-- [ ] 3.9 [S; owns collections Admin route registration only; depends 3.5,3.6,3.7] Integrate disjoint route files and run collections contract/CI gates; verify same master fixture revision and no overlapping route.
+- [ ] 3.7 [S; owns collections public Wills/Maps list and detail metadata route files, excluding `src/pages/api/public/maps/[id]/blurred-preview.ts`; depends 3.2] Reconcile existing public Wills routes and add published metadata read without file URLs; verify guests see metadata and direct View/Download file requests deny them.
+- [ ] 3.8 [M; owns collections `src/pages/maps.astro` and Maps page style/client; depends 3.7,3.11] Build Maps page with real public DTOs; verify guest/member screenshots, visible View/Download sign-in return to the exact Map, eligible blurred preview click without zoom, and rights-unknown placeholder.
+- [ ] 3.9 [S; owns collections Admin route registration only; depends 3.5,3.6,3.7,3.11] Integrate disjoint route files and run collections contract/CI gates; verify same master fixture revision and no overlapping route.
 - [ ] 3.10 [M; owns collections `src/lib/admin/operations.ts` and `src/pages/api/admin/operations/*`; depends 3.1,3.2] Persist studio review operation ID and expose POST/GET lookup with same-ID replay; verify applied-then-timeout, 503 ambiguity, payload mismatch 409 and no double transition. This protocol needs collections signoff before task 1.5.
+- [ ] 3.11 [M; owns collections `src/lib/admin/blurred-preview.ts` and `src/pages/api/public/maps/[id]/blurred-preview.ts`; depends 3.2] Generate an approximately 320px strongly blurred Map derivative on the server only with evidenced public display rights; serve it from a separate public route with no original URL or recoverable detail, return 404/no bytes for uncertain rights, and verify original file routes still deny guests using shared fixtures.
 
 ## 4. Studio Blog/review/policy backend (editorial-studio repo; after 1.5)
 
