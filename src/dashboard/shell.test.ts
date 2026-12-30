@@ -11,7 +11,14 @@ import { escapeHtml } from "../design/components";
 import { DASHBOARD_CSS } from "./shell-css";
 import { DASHBOARD_SCRIPT, DASHBOARD_SCRIPT_HASH } from "./shell-script";
 import { renderAvatar, renderDashboardPage, type DashboardPageOptions } from "./shell";
-import { AVATAR_THEMES, initialsOf, type AvatarTheme, type DashboardNav, type DashboardUser } from "./types";
+import {
+  AVATAR_THEMES,
+  effectiveGrant,
+  initialsOf,
+  type AvatarTheme,
+  type DashboardNav,
+  type DashboardUser,
+} from "./types";
 
 function sha256Base64(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("base64");
@@ -477,13 +484,21 @@ describe("account menu + empty notifications", () => {
     expect(sidebarMenu).toContain('aria-haspopup="menu"');
     expect(sidebarMenu).toContain('aria-expanded="false"');
     expect(sidebarMenu).toContain('role="menu" hidden');
-    expect(sidebarMenu).toContain('<a class="dash-menu-item" role="menuitem" href="/wall/profile">');
+    expect(sidebarMenu).toContain(
+      '<a class="dash-menu-item" role="menuitem" href="/wall/profile" data-tooltip="View Profile">',
+    );
     expect(sidebarMenu).toContain("View Profile");
     expect(sidebarMenu).toContain(
       '<form class="dash-signout-form" method="post" action="/wall/logout">',
     );
-    expect(sidebarMenu).toContain('role="menuitem"><span class="dash-menu-ico">');
+    expect(sidebarMenu).toContain(
+      'role="menuitem" data-tooltip="Sign Out"><span class="dash-menu-ico">',
+    );
     expect(sidebarMenu).toContain("Sign Out");
+    // Notifications toggle is a menu item → it carries the same CSS tooltip.
+    expect(sidebarMenu).toContain(
+      'role="menuitem" data-notif-toggle aria-expanded="false" data-tooltip="Notifications"',
+    );
     expect(sidebarMenu).toContain('<span class="dash-sr">Account menu for</span>');
     expect(sidebarMenu).toContain(">Michael Bui</p>");
     expect(sidebarMenu).toContain(">@michael123</p>");
@@ -643,5 +658,155 @@ describe("renderAvatar", () => {
 
   it("shows a ? monogram for an empty display name", () => {
     expect(renderAvatar({ ...USER, displayName: "   " }, 40, 14)).toContain(">?</span>");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* admin v26 (task 2.1): effective grant + Admin nav + tooltips + motion */
+
+const SHIELD_PATH =
+  '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>';
+
+describe("effectiveGrant (rendering-only, design §2)", () => {
+  it("uses a conveyed non-null grant first", () => {
+    expect(effectiveGrant({ ...USER, grant: "ADMIN" })).toBe("ADMIN");
+    expect(effectiveGrant({ ...USER, grant: "EDITOR" })).toBe("EDITOR");
+    expect(effectiveGrant({ ...USER, role: "MEMBER", grant: "EDITOR" })).toBe("EDITOR");
+    expect(effectiveGrant({ ...USER, role: "MEMBER", grant: "ADMIN" })).toBe("ADMIN");
+  });
+
+  it("falls back to legacy OWNER → ADMIN (never displayed as OWNER), MEMBER → none", () => {
+    expect(effectiveGrant(USER)).toBe("ADMIN");
+    expect(effectiveGrant({ ...USER, grant: null })).toBe("ADMIN");
+    expect(effectiveGrant({ ...USER, role: "MEMBER" })).toBeNull();
+    expect(effectiveGrant({ ...USER, role: "MEMBER", grant: null })).toBeNull();
+  });
+});
+
+describe("Admin nav item (grant-gated, identical in sidebar and drawer)", () => {
+  it("renders Admin (shield, /admin) in BOTH columns whenever an effective grant exists", () => {
+    const granted: DashboardUser[] = [
+      USER, // legacy OWNER → ADMIN
+      { ...USER, grant: "ADMIN" },
+      { ...USER, grant: "EDITOR" },
+      { ...USER, role: "MEMBER", grant: "ADMIN" },
+    ];
+    for (const user of granted) {
+      const html = page({ user });
+      const label = user.role + "/" + String(user.grant);
+      expect(html.match(/href="\/admin"/g) ?? [], label).toHaveLength(2);
+      expect(html.match(/data-nav-title="Admin"/g) ?? [], label).toHaveLength(2);
+      expect(html.match(/data-tooltip="Admin"/g) ?? [], label).toHaveLength(2);
+      expect(html.split(SHIELD_PATH).length - 1, label).toBe(2);
+    }
+  });
+
+  it("omits Admin completely when there is no effective grant", () => {
+    const html = page({ user: { ...USER, role: "MEMBER" } });
+    expect(html).not.toContain('href="/admin"');
+    expect(html).not.toContain('data-nav-title="Admin"');
+    expect(html).not.toContain(SHIELD_PATH);
+    // the three pre-existing items and their hrefs are untouched
+    for (const href of ["/community", "/wall", "/editor"]) {
+      expect(html).toContain(`href="${href}"`);
+    }
+  });
+
+  it("appends Admin after Write / Editor and highlights activeNav=admin", () => {
+    const side = region(page({ activeNav: "admin" }), '<aside class="dash-side"', "</aside>");
+    const order = ["Discover", "My research", "Write / Editor", "Admin"].map((t) =>
+      side.indexOf(`data-nav-title="${t}"`),
+    );
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // one aria-current per column, both on /admin
+    const currents = [
+      ...bodyOf(page({ activeNav: "admin" })).matchAll(
+        /<a [^>]*href="([^"]*)"[^>]*aria-current="page"/g,
+      ),
+    ].map((m) => m[1]);
+    expect(currents).toEqual(["/admin", "/admin"]);
+    // a member without a grant cannot highlight Admin (no such link)
+    const memberSide = bodyOf(page({ user: { ...USER, role: "MEMBER" }, activeNav: "admin" }));
+    expect(memberSide).not.toContain('aria-current="page"');
+  });
+});
+
+describe("tooltips: data-tooltip + CSS on hover/focus-visible (admin v26)", () => {
+  const html = page();
+
+  it("nav links carry data-tooltip = their label in both columns, no native title", () => {
+    for (const label of ["Discover", "My research", "Write / Editor", "Admin"]) {
+      expect(html.match(new RegExp(`data-tooltip="${label}"`, "g")) ?? [], label).toHaveLength(2);
+    }
+    expect(html).not.toMatch(/data-nav-link[^>]*\stitle=/);
+  });
+
+  it("profile button, account-menu items, burger and drawer close carry tooltips", () => {
+    expect(html.match(/data-tooltip="Account menu"/g) ?? []).toHaveLength(3); // sidebar + drawer profile + mobile avatar
+    for (const item of ["View Profile", "Notifications", "Sign Out"]) {
+      expect(html.match(new RegExp(`data-tooltip="${item}"`, "g")) ?? [], item).toHaveLength(3); // 3 menu roots
+    }
+    expect(html).toContain('aria-label="Open menu" data-tooltip="Open menu"');
+    expect(html).toContain('aria-label="Close menu" data-tooltip="Close menu"');
+    // aria-labels kept everywhere (unchanged accessible names)
+    expect(html).toContain('data-collapse aria-label="Collapse sidebar" title="Collapse sidebar"');
+    expect(html).toContain('aria-haspopup="menu"');
+  });
+
+  it("the wrap/collapse button NEVER gets a data-tooltip", () => {
+    expect(html).not.toMatch(/data-collapse[^>]*data-tooltip/);
+    expect(html).not.toMatch(/data-tooltip[^>]*data-collapse/);
+    // CSS keys off [data-tooltip] only — the collapse control never matches.
+    expect(DASHBOARD_CSS).toContain("[data-tooltip]:hover::after");
+    expect(DASHBOARD_CSS).toContain("[data-tooltip]:focus-visible::after");
+  });
+
+  it("CSS tooltip is viewport-capped and placed per surface", () => {
+    expect(DASHBOARD_CSS).toContain("content: attr(data-tooltip)");
+    expect(DASHBOARD_CSS).toContain("max-width: min(230px, calc(100vw - 32px))");
+    // desktop sidebar nav/profile fly out to the right (mockup placement)
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side \.dash-nav-link::after,\s*\n\.dash-side \.dash-profile-btn::after\s*\{[^}]*left:\s*calc\(100% \+ 12px\)/,
+    );
+    // menu items + drawer nav open below; top-bar controls open below
+    expect(DASHBOARD_CSS).toMatch(/\.dash-menu-item::after,[^}]*top:\s*100%/);
+    expect(DASHBOARD_CSS).toMatch(/\.dash-mobilebar \[data-tooltip\]::after,[^}]*top:\s*100%/);
+  });
+});
+
+describe("motion + responsive guards (admin v26)", () => {
+  it("sidebar width and drawer transform share the 0.5s v23 easing", () => {
+    expect(DASHBOARD_CSS).toContain(
+      "transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1),\n      flex-basis 0.5s cubic-bezier(0.22, 1, 0.36, 1);",
+    );
+    expect(DASHBOARD_CSS).toContain(
+      "transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.5s;",
+    );
+    expect(DASHBOARD_CSS).toContain(
+      "transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0s;",
+    );
+    // reduced-motion override still wins
+    expect(DASHBOARD_CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)[^{]*\{[^}]*transition-duration:\s*0\.01ms\s*!important/,
+    );
+  });
+
+  it("keeps the collapsed rail behaviour: no visible wrap button, empty-rail expand", () => {
+    // visually hidden (clipped, focusable), NOT display:none — unchanged.
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side\.is-collapsed \.dash-collapse-btn \{[^}]*clip: rect\(0 0 0 0\)[^}]*\}/,
+    );
+    expect(DASHBOARD_SCRIPT).toContain("node === side && isCollapsed()");
+    expect(DASHBOARD_SCRIPT).toContain('"Expand sidebar"');
+  });
+
+  it("compact mobile controls and overflow-x safeguards exist", () => {
+    expect(DASHBOARD_CSS).toMatch(
+      /@media \(max-width: 1023px\)\s*\{[^}]*\.dash-iconbtn\s*\{[^}]*width:\s*34px/,
+    );
+    expect(DASHBOARD_CSS).toMatch(/body\s*\{[^}]*overflow-x:\s*clip/);
+    expect(DASHBOARD_CSS).toContain(".dash-main { overflow-x: clip; }");
+    expect(DASHBOARD_CSS).toMatch(/\.dash-drawer\s*\{[^}]*overflow-x:\s*hidden/);
   });
 });

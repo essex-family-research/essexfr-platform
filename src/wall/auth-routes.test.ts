@@ -11,6 +11,7 @@ import type { Env } from "../env";
 import { v50Csp, legacyCsp } from "../shell/script-hash";
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import { EYE_SCRIPT_HASH, SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./signup-script";
+import { fetchSession } from "./backend";
 import {
   SIGNUP_ADDRESS_ERROR,
   SIGNUP_CODE_ERROR,
@@ -937,6 +938,121 @@ describe("MEMBER landing — /wall/member, /wall and /wall/login redirects (EMAI
     expect(del.status).toBe(405);
     const post = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { method: "POST", body: "x" }), env);
     expect(post.status).toBe(405);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// admin v26 (MED 3): the conveyed grant rides the ONE session probe, and the
+// member landing renders the grant-gated Admin nav from it.
+// ---------------------------------------------------------------------------
+
+describe("fetchSession conveys the admin grant + grantVersion", () => {
+  const REQ = () => new Request(`${ORIGIN}/wall`, { headers: { cookie: "essexfr.session_token=s" } });
+  const envFor = (dto: Record<string, unknown>): Env =>
+    makeEnv(() => Response.json(dto, { status: 200 })).env;
+
+  it("returns grant and a plausible grantVersion from the session DTO", async () => {
+    const access = await fetchSession(
+      envFor({
+        role: "MEMBER",
+        displayName: "Ed Writer",
+        grant: "EDITOR",
+        grantVersion: 7,
+      }),
+      REQ(),
+    );
+    expect(access).toMatchObject({ kind: "ok", grant: "EDITOR", grantVersion: 7 });
+  });
+
+  it("returns null grant/grantVersion when absent, wrong or implausible", async () => {
+    const cases: Array<{
+      dto: Record<string, unknown>;
+      grant: "ADMIN" | "EDITOR" | null;
+      grantVersion: number | null;
+    }> = [
+      { dto: { role: "MEMBER", displayName: "Plain Member" }, grant: null, grantVersion: null },
+      {
+        dto: { role: "MEMBER", displayName: "Plain Member", grant: "owner", grantVersion: 0 },
+        grant: null,
+        grantVersion: null,
+      },
+      { dto: { role: "OWNER", displayName: "Legacy Owner", grantVersion: "seven" }, grant: null, grantVersion: null },
+      // plausible nested shape only (positive integer), grant string stays null
+      { dto: { role: "MEMBER", displayName: "Nested", grant: { grantVersion: 5 } }, grant: null, grantVersion: 5 },
+      {
+        dto: { role: "MEMBER", displayName: "Alias", grant: "ADMIN", adminGrantVersion: 3 },
+        grant: "ADMIN",
+        grantVersion: 3,
+      },
+      // sane bound: only positive integers <= 2147483647 (Postgres INT4 max)
+      {
+        dto: { role: "MEMBER", displayName: "Max Int4", grant: "EDITOR", grantVersion: 2147483647 },
+        grant: "EDITOR",
+        grantVersion: 2147483647,
+      },
+      {
+        dto: { role: "MEMBER", displayName: "Int4 Plus One", grant: "ADMIN", grantVersion: 2147483648 },
+        grant: "ADMIN",
+        grantVersion: null,
+      },
+      {
+        dto: { role: "MEMBER", displayName: "Huge", grant: "ADMIN", grantVersion: 9007199254740991 },
+        grant: "ADMIN",
+        grantVersion: null,
+      },
+      {
+        dto: { role: "MEMBER", displayName: "Nested Huge", grant: { grantVersion: 1e300 } },
+        grant: null,
+        grantVersion: null,
+      },
+    ];
+    for (const c of cases) {
+      const access = await fetchSession(envFor(c.dto), REQ());
+      expect(access.kind, JSON.stringify(c.dto)).toBe("ok");
+      if (access.kind !== "ok") continue;
+      expect(access.grant, JSON.stringify(c.dto)).toBe(c.grant);
+      expect(access.grantVersion, JSON.stringify(c.dto)).toBe(c.grantVersion);
+    }
+  });
+});
+
+describe("/wall/member Admin nav grant gating (shared sidebar)", () => {
+  const COOKIE = { cookie: "essexfr.session_token=s" };
+  const memberEnv = (extra: Record<string, unknown> = {}) =>
+    makeEnv((call) => {
+      if (call.url.endsWith("/api/wall/session")) {
+        return Response.json(
+          {
+            role: "MEMBER",
+            displayName: "Granted Member",
+            authorId: "11111111-1111-4111-8111-111111111111",
+            username: "granted",
+            hasAvatar: false,
+            avatarTheme: "wine",
+            ...extra,
+          },
+          { status: 200 },
+        );
+      }
+      return new Response("unexpected", { status: 500 });
+    }).env;
+
+  it("shows Admin nav for MEMBER+EDITOR and MEMBER+ADMIN, none for a plain MEMBER", async () => {
+    for (const grant of ["EDITOR", "ADMIN"]) {
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }),
+        memberEnv({ grant }),
+      );
+      expect(res.status, grant).toBe(200);
+      const html = await res.text();
+      expect(html, grant).toContain('href="/admin"');
+      expect(html, grant).toContain('data-nav-title="Admin"');
+    }
+    const plain = await worker.fetch(new Request(`${ORIGIN}/wall/member`, { headers: COOKIE }), memberEnv());
+    expect(plain.status).toBe(200);
+    const html = await plain.text();
+    expect(html).not.toContain('href="/admin"');
+    expect(html).not.toContain('data-nav-title="Admin"');
   });
 });
 

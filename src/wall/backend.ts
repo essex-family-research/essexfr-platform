@@ -365,10 +365,44 @@ export type SessionAccess =
       username: string | null;
       hasAvatar: boolean;
       avatarTheme: AvatarTheme;
+      /**
+       * Management grant conveyed by the session DTO (admin v26, design §2),
+       * parsed defensively — absent or anything but ADMIN/EDITOR is null, so
+       * signed-in pages render the Admin nav from the SAME single probe.
+       */
+      grant: "ADMIN" | "EDITOR" | null;
+      /** Assertion grant version when the DTO conveys a plausible one (v5). */
+      grantVersion: number | null;
     }
   | { kind: "anonymous" }
   | { kind: "forbidden" }
   | { kind: "unavailable" };
+
+/** Conveyed Admin/Editor grant from a session/profile DTO, else null. */
+export function parseConveyedGrant(value: unknown): "ADMIN" | "EDITOR" | null {
+  return value === "ADMIN" || value === "EDITOR" ? value : null;
+}
+
+/**
+ * Assertion grant version from a session DTO: `grantVersion`, else
+ * `adminGrantVersion`, else a plausible nested `grant` object's
+ * `grantVersion`/`version` — positive integers up to 2147483647
+ * (Postgres INT4 max) only, else null.
+ */
+export function parseGrantVersion(data: Record<string, unknown>): number | null {
+  const positiveInt = (value: unknown): number | null =>
+    typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647
+      ? value
+      : null;
+  const direct = positiveInt(data.grantVersion) ?? positiveInt(data.adminGrantVersion);
+  if (direct !== null) return direct;
+  const nested = data.grant;
+  if (nested !== null && typeof nested === "object" && !Array.isArray(nested)) {
+    const rec = nested as Record<string, unknown>;
+    return positiveInt(rec.grantVersion) ?? positiveInt(rec.version);
+  }
+  return null;
+}
 
 /**
  * Role-aware session probe (`GET /api/wall/session`). Used to pick a
@@ -391,6 +425,9 @@ export async function fetchSession(env: Env, request: Request): Promise<SessionA
       username?: unknown;
       hasAvatar?: unknown;
       avatarTheme?: unknown;
+      grant?: unknown;
+      grantVersion?: unknown;
+      adminGrantVersion?: unknown;
     };
     if ((data.role !== "OWNER" && data.role !== "MEMBER") || typeof data.displayName !== "string") {
       return { kind: "unavailable" };
@@ -404,6 +441,8 @@ export async function fetchSession(env: Env, request: Request): Promise<SessionA
       username: typeof data.username === "string" ? data.username : null,
       hasAvatar: data.hasAvatar === true,
       avatarTheme: isAvatarTheme(data.avatarTheme) ? data.avatarTheme : "wine",
+      grant: parseConveyedGrant(data.grant),
+      grantVersion: parseGrantVersion(data as Record<string, unknown>),
     };
   } catch {
     return { kind: "unavailable" };
@@ -599,6 +638,12 @@ export interface ProfileData {
    */
   avatarTheme?: AvatarTheme;
   researchNotifications?: boolean;
+  /**
+   * Management grant conveyed by the profile DTO (admin v26), parsed
+   * defensively so Profile & settings renders the same grant-gated Admin nav
+   * as every other signed-in page; null when the DTO does not convey one.
+   */
+  grant?: "ADMIN" | "EDITOR" | null;
 }
 
 export type ProfileFetch =
@@ -640,6 +685,7 @@ export async function fetchProfile(env: Env, request: Request): Promise<ProfileF
         // (wine = the database default) instead of failing the snapshot.
         avatarTheme: isAvatarTheme(body.avatarTheme) ? body.avatarTheme : "wine",
         researchNotifications: body.researchNotifications === true,
+        grant: parseConveyedGrant(body.grant),
         role: body.role,
         deletionRequestedAt:
           typeof body.deletionRequestedAt === "string" ? body.deletionRequestedAt : null,

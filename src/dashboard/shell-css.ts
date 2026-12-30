@@ -219,7 +219,11 @@ input, textarea, select { font: inherit; color: inherit; }
        which is exactly the box the contract measures against innerHeight. */
     height: calc(100vh - var(--safe-top));
     height: calc(100dvh - var(--safe-top));
-    transition: width 0.3s ease, flex-basis 0.3s ease;
+    /* Admin v26 (mockup v23, sidebar motion): slow, smooth expand/collapse —
+       0.5s cubic-bezier(.22,1,.36,1) on the width transition. The global
+       prefers-reduced-motion override (transition-duration 0.01ms) still wins. */
+    transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      flex-basis 0.5s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .dash-side.is-collapsed {
     width: 84px;
@@ -308,6 +312,9 @@ input, textarea, select { font: inherit; color: inherit; }
   top: 30px;
   right: 16px;
   padding: 0;
+  /* Above the first nav link (position:relative for its tooltip), so the
+     wrap button stays clickable where it overlaps the Discover row. */
+  z-index: 3;
 }
 .dash-drawer .dash-side-inner--nologo .dash-brand {
   top: calc(30px + var(--safe-top));
@@ -690,15 +697,20 @@ img.dash-avatar { object-fit: cover; }
   /* visibility flips INSTANTLY on open (delay 0 / duration 0): the shell
      script focuses the close button synchronously in the same tick it adds
      .is-open, and a visibility: hidden element cannot take focus — with a
-     0.3s visibility transition that focus() landed at progress 0 (= hidden)
-     and silently failed, leaving keyboard focus on the burger behind the
-     scrim. On close the flip is DELAYED 0.3s so the slide-out still renders. */
-  transition: transform 0.3s ease, visibility 0s 0.3s;
+     visibility transition that focus() landed at progress 0 (= hidden) and
+     silently failed, leaving keyboard focus on the burger behind the scrim.
+     On close the flip is DELAYED by the transform duration so the slide-out
+     still renders. Admin v26: drawer transform shares the sidebar's slow
+     0.5s cubic-bezier(.22,1,.36,1) motion (mockup v23 parity); the global
+     prefers-reduced-motion override still collapses it to ~0ms. */
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.5s;
+  /* No horizontal scroll inside the drawer at any width (360/390/700). */
+  overflow-x: hidden;
 }
 .dash-drawer.is-open {
   transform: translateX(0);
   visibility: visible;
-  transition: transform 0.3s ease, visibility 0s 0s;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0s;
 }
 .dash-drawer .dash-side-inner {
   height: auto;
@@ -710,4 +722,84 @@ img.dash-avatar { object-fit: cover; }
 @media (min-width: 1024px) {
   .dash-overlay, .dash-drawer { display: none; }
 }
+
+/* ---- Admin v26 tooltips (mockup [data-tip] as data-tooltip) ----
+   CSS-only: show on :hover and :focus-visible (keyboard parity), never a
+   native title. Applied everywhere the shell owns chrome EXCEPT the wrap/
+   collapse button, which keeps aria-label + title only (task 2.1).
+   The global reduced-motion override collapses the 0.16s fade. */
+
+[data-tooltip] { position: relative; }
+
+[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, calc(-100% - 8px));
+  z-index: 60;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--dash-font);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.35;
+  text-align: center;
+  padding: 7px 11px;
+  border-radius: 9px;
+  width: max-content;
+  /* Viewport-capped so no tooltip can create horizontal overflow at
+     1440 / 700 / 390 / 360 (body also carries overflow-x: clip). */
+  max-width: min(230px, calc(100vw - 32px));
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after { opacity: 1; }
+
+/* Desktop sidebar (expanded AND the collapsed 84px rail): nav links and the
+   profile button fly out to the right, mockup .sidebar placement. The sidebar
+   never clips (no overflow set), so the bubble clears the rail into the
+   content column. */
+.dash-side .dash-nav-link::after,
+.dash-side .dash-profile-btn::after {
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: left;
+}
+
+/* Account-menu items and the drawer's top-row nav links open BELOW their
+   row: menus sit above the sidebar foot / below the mobile top bar, and the
+   drawer is a 280px scroll container where above/left/right would clip. */
+.dash-menu-item::after,
+.dash-drawer .dash-nav-link::after {
+  top: 100%;
+  transform: translate(-50%, 6px);
+}
+
+/* Top-bar controls (mobile burger, drawer close) open below the bar —
+   never past the top of the viewport. */
+.dash-mobilebar [data-tooltip]::after,
+.dash-brand [data-tooltip]::after {
+  top: 100%;
+  transform: translate(-50%, 8px);
+}
+
+/* ---- Compact controls (mobile, mockup v20 parity where shell owns them) ---- */
+
+@media (max-width: 1023px) {
+  .dash-iconbtn { width: 34px; height: 34px; }
+  .dash-brand .dash-collapse-btn { width: 34px; height: 34px; }
+}
+
+/* ---- No horizontal overflow at 1440 / 700 / 390 / 360 ----
+   body already carries overflow-x: clip (line above the frame); this second
+   guard keeps anything inside the content column from widening the page.
+   overflow-x: clip creates no scroll container, so the sticky sidebar and
+   mobile bar are unaffected. */
+.dash-main { overflow-x: clip; }
 `;

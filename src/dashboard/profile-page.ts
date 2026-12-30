@@ -187,6 +187,7 @@ export function renderDashboardProfilePage(
       avatarUrl: snapshot.avatarUrl,
       avatarTheme: snapshot.avatarTheme,
       role: snapshot.role,
+      grant: snapshot.grant ?? null,
     },
     activeNav: "profile",
     main,

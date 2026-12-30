@@ -19,6 +19,16 @@
  * account menu (View Profile / Notifications / Sign Out). The mobile drawer
  * uses the same nav/profile and its open/close behaviour is unchanged.
  *
+ * Admin v26 (task 2.1, mockup `docs/admin-mockup-v26.html` +
+ * `docs/admin-mockup-inventory.md`): the nav is Discover, My research,
+ * Write / Editor and — only when `effectiveGrant(user)` is non-null
+ * (conveyed `grant`, else legacy OWNER → ADMIN, rendering-only) — Admin
+ * (`/admin`, shield icon), identical in sidebar and drawer. Nav links,
+ * profile/avatar buttons, account-menu items and the mobile burger/close
+ * carry `data-tooltip` + the CSS tooltip on hover/focus-visible; the wrap
+ * button never does. Discover / My research / Write / profile behaviour and
+ * hrefs are untouched.
+ *
  * Visual source of truth is Michael's mockup (mockup/App.tsx + index.css):
  * sidebar/nav/menu/drawer sizes, colours and spacing are translated 1:1 by
  * shell-css.ts. Every piece of user data goes through escapeHtml/escapeAttr;
@@ -34,11 +44,11 @@ import {
   PROFILE_HREF,
   WALL_HREF,
 } from "../shell/nav";
-import { AVATAR_THEMES, initialsOf, type AvatarTheme, type DashboardNav, type DashboardUser } from "./types";
+import { AVATAR_THEMES, effectiveGrant, initialsOf, type AvatarTheme, type DashboardNav, type DashboardUser } from "./types";
 import { DASHBOARD_CSS } from "./shell-css";
 import { DASHBOARD_SCRIPT, DASHBOARD_SCRIPT_HASH } from "./shell-script";
 
-export { DASHBOARD_CSS, DASHBOARD_SCRIPT, DASHBOARD_SCRIPT_HASH };
+export { DASHBOARD_CSS, DASHBOARD_SCRIPT, DASHBOARD_SCRIPT_HASH, effectiveGrant };
 
 export interface DashboardPageOptions {
   /** Used verbatim in <title> when headHtml is absent. */
@@ -83,6 +93,7 @@ type DashIconName =
   | "compass"
   | "book-open"
   | "pen-line"
+  | "shield"
   | "bell"
   | "user-round"
   | "log-out"
@@ -97,6 +108,8 @@ const ICON_PATHS: Record<DashIconName, string> = {
   "book-open":
     '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
   "pen-line": '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  shield:
+    '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
   "user-round": '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   "log-out":
@@ -127,16 +140,31 @@ const NAV_ITEMS: DashNavItem[] = [
   { id: "write", label: "Write / Editor", href: EDITOR_HREF, icon: "pen-line" },
 ];
 
-function renderNav(activeNav: DashboardNav | null): string {
-  const links = NAV_ITEMS.map((item) => {
+/** Admin console entry (contract v1 paths are frozen; route lands in task 6.2). */
+const ADMIN_NAV: DashNavItem = { id: "admin", label: "Admin", href: "/admin", icon: "shield" };
+
+/**
+ * Shared sidebar nav — byte-identical in the desktop sidebar, the mobile
+ * drawer and therefore on every signed-in page. Discover / My research /
+ * Write / Editor always render with their existing hrefs; Admin (shield,
+ * `/admin`) renders ONLY when `user` carries an effective grant
+ * (`effectiveGrant`, rendering-only per design §2). Every link carries a
+ * `data-tooltip` for the CSS tooltip on hover/focus-visible; the wrap button
+ * deliberately does not.
+ */
+function renderNav(user: DashboardUser, activeNav: DashboardNav | null): string {
+  const items = effectiveGrant(user) === null ? NAV_ITEMS : [...NAV_ITEMS, ADMIN_NAV];
+  const links = items.map((item) => {
     const active = activeNav === item.id;
     return `<a class="dash-nav-link${active ? " is-active" : ""}" href="${escapeAttr(
       item.href,
     )}" data-nav-link data-nav-title="${escapeAttr(item.label)}"${
       active ? ' aria-current="page"' : ""
-    }><span class="dash-nav-icon">${icon(item.icon, 20, 2)}</span><span class="dash-nav-label">${escapeHtml(
-      item.label,
-    )}</span></a>`;
+    } data-tooltip="${escapeAttr(item.label)}"><span class="dash-nav-icon">${icon(
+      item.icon,
+      20,
+      2,
+    )}</span><span class="dash-nav-label">${escapeHtml(item.label)}</span></a>`;
   }).join("");
   return `<nav class="dash-nav" aria-label="Main navigation">${links}</nav>`;
 }
@@ -208,8 +236,8 @@ ${handleHtml(user, "dash-menu-handle")}
 <div class="dash-menu-items">
 <a class="dash-menu-item" role="menuitem" href="${escapeAttr(
     PROFILE_HREF,
-  )}"><span class="dash-menu-ico">${icon("user-round", 19, 1.8)}</span><span class="dash-menu-item-label">View Profile</span></a>
-<button type="button" class="dash-menu-item" role="menuitem" data-notif-toggle aria-expanded="false"><span class="dash-menu-ico">${icon(
+  )}" data-tooltip="View Profile"><span class="dash-menu-ico">${icon("user-round", 19, 1.8)}</span><span class="dash-menu-item-label">View Profile</span></a>
+<button type="button" class="dash-menu-item" role="menuitem" data-notif-toggle aria-expanded="false" data-tooltip="Notifications"><span class="dash-menu-ico">${icon(
     "bell",
     19,
     1.8,
@@ -229,7 +257,7 @@ ${handleHtml(user, "dash-menu-handle")}
 </div>
 <hr class="dash-menu-rule dash-menu-rule--spaced">
 <form class="dash-signout-form" method="post" action="/wall/logout">
-<button type="submit" class="dash-menu-item dash-signout" role="menuitem"><span class="dash-menu-ico">${icon(
+<button type="submit" class="dash-menu-item dash-signout" role="menuitem" data-tooltip="Sign Out"><span class="dash-menu-ico">${icon(
     "log-out",
     19,
     1.8,
@@ -250,6 +278,9 @@ function renderSideInner(
   // the sidebar level with that control on every signed-in page. The
   // --nologo modifier class stays in the markup (it carries the absolute
   // top-row layout in shell-css.ts) and is now emitted unconditionally.
+  // Brand row: desktop = the wrap/collapse control (aria-label + title only,
+  // NO data-tooltip by contract — task 2.1); drawer = the close control
+  // (aria-label + data-tooltip, matching the mobile burger).
   const brandButton =
     variant === "side"
       ? `<button type="button" class="dash-collapse-btn" data-collapse aria-label="Collapse sidebar" title="Collapse sidebar">${icon(
@@ -257,7 +288,7 @@ function renderSideInner(
           16,
           2,
         )}</button>`
-      : `<button type="button" class="dash-collapse-btn" data-drawer-close aria-label="Close menu">${icon(
+      : `<button type="button" class="dash-collapse-btn" data-drawer-close aria-label="Close menu" data-tooltip="Close menu">${icon(
           "close",
           19,
           2,
@@ -270,12 +301,12 @@ function renderSideInner(
 <div class="dash-brand">
 ${brandButton}
 </div>
-${renderNav(activeNav)}
+${renderNav(user, activeNav)}
 <div class="dash-user">
 <hr class="dash-user-rule">
 <div class="dash-user-row">
 <div class="dash-menu-anchor" data-menu-root>
-<button type="button" class="dash-profile-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false"><span class="dash-sr">Account menu for</span>${renderAvatar(
+<button type="button" class="dash-profile-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false" data-tooltip="Account menu"><span class="dash-sr">Account menu for</span>${renderAvatar(
     user,
     40,
     14,
@@ -299,7 +330,7 @@ ${renderSideInner(user, activeNav, "side")}
 
 function renderMobileBar(user: DashboardUser): string {
   return `<header class="dash-mobilebar">
-<button type="button" class="dash-iconbtn" data-drawer-open aria-expanded="false" aria-controls="dash-drawer" aria-label="Open menu">${icon(
+<button type="button" class="dash-iconbtn" data-drawer-open aria-expanded="false" aria-controls="dash-drawer" aria-label="Open menu" data-tooltip="Open menu">${icon(
     "menu",
     20,
     2,
@@ -308,7 +339,7 @@ function renderMobileBar(user: DashboardUser): string {
 <div class="dash-menu-anchor" data-menu-root>
 <button type="button" class="dash-avatar-btn" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(
     accountMenuLabel(user),
-  )}">${renderAvatar(user, 36, 12)}</button>
+  )}" data-tooltip="Account menu">${renderAvatar(user, 36, 12)}</button>
 ${renderAccountMenu("down", user)}
 </div>
 </header>`;

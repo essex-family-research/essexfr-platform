@@ -1,0 +1,104 @@
+[
+  {
+    "name": "admin-overview-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-review-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-wills-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-maps-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-blog-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-access-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-collapsed-rail-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-overview-700",
+    "sw": 700,
+    "cw": 700,
+    "overflow": 0
+  },
+  {
+    "name": "admin-overview-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  },
+  {
+    "name": "admin-wills-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  },
+  {
+    "name": "admin-overview-360",
+    "sw": 360,
+    "cw": 360,
+    "overflow": 0
+  },
+  {
+    "name": "sidebar-discover-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "sidebar-discover-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  },
+  {
+    "name": "sidebar-research-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "sidebar-research-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  },
+  {
+    "name": "sidebar-write-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "sidebar-write-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  }
+]
