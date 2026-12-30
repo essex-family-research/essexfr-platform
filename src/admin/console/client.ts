@@ -799,10 +799,13 @@ function admTrap(container, e) {
 }
 
 /* Initial view: run by the bootstrap AFTER every lane init has registered
-   its loader, so a deep link (#view-wills etc.) loads real data at once. */
+   its loader, so a deep link (/admin?view=wills etc.) loads real data. */
 function admStart() {
-  var hash = window.location.hash || "";
-  var start = hash.indexOf("#view-") === 0 ? hash.slice(6) : "overview";
+  var start = "overview";
+  try {
+    var view = new URLSearchParams(window.location.search).get("view");
+    if (view) start = view;
+  } catch (e) { /* keep overview */ }
   admShow(start);
 }
 

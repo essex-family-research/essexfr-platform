@@ -37,7 +37,7 @@ export function renderTabs(): string {
     return (
       '<a class="adm-tab' +
       active +
-      '" href="#view-' +
+      '" href="/admin?view=' +
       t.id +
       '" data-view="' +
       t.id +

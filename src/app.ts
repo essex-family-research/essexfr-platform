@@ -63,6 +63,7 @@ import {
   willsEnabled,
 } from "./wills/proxy";
 import { renderDashboardContent } from "./dashboard/content";
+import { ADMIN_CSS, ADMIN_SCRIPT, ADMIN_SCRIPT_HASH, renderAdminMain } from "./admin/console/index";
 import { COMMUNITY_WEBP_ALLOWLIST, communityWebpObjectUrl } from "./media/community-webp";
 import { resolveCommunityRoute } from "./shell/nav";
 import { cspHeaderHashes, editorCsp, legacyCsp, v50Csp } from "./shell/script-hash";
@@ -1318,6 +1319,11 @@ function dashboardUserFromSession(access: {
     avatarUrl: access.hasAvatar && access.authorId ? `/wall/avatar/${access.authorId}` : null,
     avatarTheme: isAvatarTheme(access.avatarTheme) ? access.avatarTheme : "wine",
     role: access.role,
+    grant:
+      (access as { grant?: unknown }).grant === "ADMIN" ||
+      (access as { grant?: unknown }).grant === "EDITOR"
+        ? ((access as unknown as { grant: "ADMIN" | "EDITOR" }).grant)
+        : null,
   };
 }
 
@@ -3210,6 +3216,298 @@ async function handleEditorPage(
   return htmlResponse(html, 200, editorHeaders());
 }
 
+// ---------------------------------------------------------------------------
+// Admin v26 (plan-admin-v26-parallel-delivery, tasks 2.1-2.5 + 6.2):
+//   GET /admin            session + effective-grant gated page in the ONE
+//                         shared dashboard shell (activeNav "admin").
+//   /api/admin/*          same-origin proxy to the contract owners. Studio
+//                         paths go through EDITORIAL_STUDIO with the internal
+//                         secret added here; collections catalogue paths go
+//                         through COLLECTIONS with a short-lived signed
+//                         aud=collections-admin-v1 assertion minted only after
+//                         studio session resolution (design Contract v1).
+//                         Internal-only routes (authorize/operations/
+//                         eligibility/stats) are never browser-routable.
+//                         Upstream status/body/ETag/Retry-After pass through
+//                         verbatim (422 stays 422); no browser ever receives
+//                         a service credential. Missing binding/assertion
+//                         config answers the truthful 503 envelope.
+// ---------------------------------------------------------------------------
+
+const ADMIN_JSON_MAX_BYTES = 512 * 1024;
+const ADMIN_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+
+function adminError(status: number, code: string, message: string): Response {
+  return jsonResponse(
+    { error: { code, message }, requestId: crypto.randomUUID() },
+    status,
+    PRIVATE_HEADERS,
+  );
+}
+
+interface AdminActor {
+  role: "OWNER" | "MEMBER";
+  grant: "ADMIN" | "EDITOR" | null;
+  authorId: string;
+  displayName: string;
+  username: string | null;
+  hasAvatar: boolean;
+  avatarTheme: DashboardUser["avatarTheme"];
+}
+
+type AdminActorResult =
+  | { kind: "ok"; actor: AdminActor }
+  | { kind: "anonymous" }
+  | { kind: "forbidden" }
+  | { kind: "unavailable" };
+
+async function resolveAdminActor(env: Env, request: Request): Promise<AdminActorResult> {
+  if (!backendConfigured(env)) return { kind: "unavailable" };
+  try {
+    const response = await callBackend(env, { path: "/api/wall/session", request });
+    if (response.status === 401) return { kind: "anonymous" };
+    if (response.status === 403) return { kind: "forbidden" };
+    if (response.status !== 200) return { kind: "unavailable" };
+    const data = (await response.json()) as Record<string, unknown>;
+    if ((data.role !== "OWNER" && data.role !== "MEMBER") || typeof data.displayName !== "string") {
+      return { kind: "unavailable" };
+    }
+    const conveyed = data.grant === "ADMIN" || data.grant === "EDITOR" ? data.grant : null;
+    return {
+      kind: "ok",
+      actor: {
+        role: data.role,
+        // Effective grant: conveyed grant wins; legacy OWNER maps to ADMIN
+        // for rendering/legacy compatibility only (design section 2). The
+        // owning backend re-authorizes every request against its database.
+        grant: conveyed ?? (data.role === "OWNER" ? "ADMIN" : null),
+        authorId: typeof data.authorId === "string" ? data.authorId : "",
+        displayName: data.displayName,
+        username: typeof data.username === "string" ? data.username : null,
+        hasAvatar: data.hasAvatar === true,
+        avatarTheme: isAvatarTheme(data.avatarTheme) ? data.avatarTheme : "wine",
+      },
+    };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
+function adminHeaders(): Record<string, string> {
+  return {
+    ...PRIVATE_HEADERS,
+    "Content-Security-Policy": cspHeaderHashes([DASHBOARD_SCRIPT_HASH, ADMIN_SCRIPT_HASH], {
+      connectSelf: true,
+    }),
+  };
+}
+
+async function handleAdminPage(request: Request, env: Env, mode: ShellMode): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return adminError(405, "method_not_allowed", "Method not allowed.");
+  }
+  const resolved = await resolveAdminActor(env, request);
+  if (resolved.kind === "anonymous") return redirectResponse("/wall/login", 302, privateHeaders(mode));
+  if (resolved.kind === "forbidden") {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (resolved.kind === "unavailable") {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const { actor } = resolved;
+  if (actor.grant === null) {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  const user: DashboardUser = {
+    displayName: actor.displayName,
+    username: actor.username,
+    email: "",
+    avatarUrl: actor.hasAvatar && actor.authorId ? `/wall/avatar/${actor.authorId}` : null,
+    avatarTheme: actor.avatarTheme,
+    role: actor.role,
+    grant: actor.grant,
+  };
+  const html = renderDashboardContent({
+    title: "Admin",
+    user,
+    activeNav: "admin",
+    main: renderAdminMain({ grant: actor.grant }),
+    contentCss: ADMIN_CSS,
+    extraScript: ADMIN_SCRIPT,
+  });
+  return htmlResponse(html, 200, adminHeaders());
+}
+
+function isCollectionsAdminPath(pathname: string): boolean {
+  return (
+    /^\/api\/admin\/(wills|maps)(\/|$)/.test(pathname) ||
+    /^\/api\/admin\/exports\/(wills|maps)$/.test(pathname)
+  );
+}
+
+function isInternalOnlyAdminPath(pathname: string): boolean {
+  return (
+    pathname === "/api/admin/authorize" ||
+    pathname === "/api/admin/stats" ||
+    pathname.startsWith("/api/admin/operations/") ||
+    /^\/api\/admin\/(wills|maps)\/[^/]+\/eligibility$/.test(pathname)
+  );
+}
+
+function adminActionFor(method: string, pathname: string): string {
+  if (pathname.startsWith("/api/admin/exports/")) return "CATALOGUE_EXPORT";
+  if (pathname.includes("/uploads")) return "CATALOGUE_UPLOAD";
+  if (/\/(publish|unpublish)$/.test(pathname)) return "CATALOGUE_PUBLISH";
+  if (method === "GET" || method === "HEAD") return "CATALOGUE_READ";
+  return "CATALOGUE_WRITE";
+}
+
+function base64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function mintAdminAssertion(
+  secret: string,
+  actor: AdminActor,
+  action: string,
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value: unknown) =>
+    base64Url(new TextEncoder().encode(JSON.stringify(value)));
+  const header = encode({ alg: "HS256", typ: "JWT" });
+  const payload = encode({
+    aud: "collections-admin-v1",
+    sub: actor.authorId,
+    actorKind: "USER",
+    grant: actor.grant,
+    action,
+    iat: now,
+    exp: now + 60,
+    jti: crypto.randomUUID(),
+    nonce: crypto.randomUUID(),
+  });
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(`${header}.${payload}`),
+  );
+  return `${header}.${payload}.${base64Url(new Uint8Array(signature))}`;
+}
+
+async function handleAdminProxy(request: Request, env: Env, url: URL): Promise<Response> {
+  const method = request.method.toUpperCase();
+  if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    return adminError(405, "method_not_allowed", "Method not allowed.");
+  }
+  if (isInternalOnlyAdminPath(url.pathname)) {
+    return adminError(404, "not_found", "Not found.");
+  }
+  if (method !== "GET" && method !== "HEAD") {
+    const origin = request.headers.get("origin");
+    if (!origin || origin !== url.origin) {
+      return adminError(403, "forbidden", "Cross-origin request rejected.");
+    }
+  }
+  const isUploadContent =
+    method === "PUT" && /^\/api\/admin\/(wills|maps)\/[^/]+\/uploads\/[^/]+\/content$/.test(url.pathname);
+  const contentType = request.headers.get("content-type") ?? "";
+  let rawBody: Uint8Array | undefined;
+  if (method !== "GET" && method !== "HEAD") {
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    const hasBody = contentType !== "" || (Number.isFinite(declared) && declared > 0);
+    if (hasBody) {
+      const cap = isUploadContent ? ADMIN_UPLOAD_MAX_BYTES : ADMIN_JSON_MAX_BYTES;
+      if (!isUploadContent && !contentType.toLowerCase().includes("application/json")) {
+        return adminError(415, "unsupported_media_type", "Unsupported content type.");
+      }
+      if (Number.isFinite(declared) && declared > cap) {
+        return adminError(413, "payload_too_large", "Request body is too large.");
+      }
+      rawBody = new Uint8Array(await request.arrayBuffer());
+      if (rawBody.byteLength > cap) {
+        return adminError(413, "payload_too_large", "Request body is too large.");
+      }
+    }
+  }
+
+  const headers = new Headers();
+  headers.set("accept", "application/json");
+  for (const name of ["if-match", "idempotency-key"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  headers.set("x-request-id", request.headers.get("x-request-id") ?? crypto.randomUUID());
+  if (rawBody !== undefined) {
+    headers.set("content-type", contentType || "application/octet-stream");
+  }
+
+  let backend: Response;
+  try {
+    if (isCollectionsAdminPath(url.pathname)) {
+      const secret = env.ADMIN_ASSERTION_HMAC_SECRET;
+      if (!env.COLLECTIONS || typeof env.COLLECTIONS.fetch !== "function" || !secret || secret.length < 32) {
+        return adminError(503, "dependency_unavailable", "Catalogue service is not configured.");
+      }
+      const resolved = await resolveAdminActor(env, request);
+      if (resolved.kind === "anonymous") return adminError(401, "unauthenticated", "Sign in required.");
+      if (resolved.kind === "unavailable") {
+        return adminError(503, "dependency_unavailable", "Session could not be verified.");
+      }
+      if (resolved.kind === "forbidden" || resolved.actor.grant === null) {
+        return adminError(403, "forbidden", "Admin access required.");
+      }
+      headers.set(
+        "x-essex-admin-assertion",
+        await mintAdminAssertion(secret, resolved.actor, adminActionFor(method, url.pathname)),
+      );
+      backend = await env.COLLECTIONS.fetch(
+        new Request(`https://collections.internal${url.pathname}${url.search}`, {
+          method,
+          headers,
+          body: rawBody,
+          redirect: "manual",
+        }),
+      );
+    } else {
+      if (!backendConfigured(env) || !env.EDITORIAL_STUDIO || !env.INTERNAL_BINDING_SECRET) {
+        return adminError(503, "dependency_unavailable", "Admin service is not configured.");
+      }
+      headers.set("x-internal-secret", env.INTERNAL_BINDING_SECRET);
+      const cookie = request.headers.get("cookie");
+      if (cookie) headers.set("cookie", cookie);
+      const origin = request.headers.get("origin");
+      if (origin) headers.set("origin", origin);
+      backend = await env.EDITORIAL_STUDIO.fetch(
+        new Request(`https://editorial-studio.internal${url.pathname}${url.search}`, {
+          method,
+          headers,
+          body: rawBody,
+          redirect: "manual",
+        }),
+      );
+    }
+  } catch {
+    return adminError(503, "dependency_unavailable", "Admin service is temporarily unavailable.");
+  }
+
+  const responseHeaders = new Headers();
+  for (const [key, value] of Object.entries(PRIVATE_HEADERS)) responseHeaders.set(key, value);
+  for (const name of ["content-type", "etag", "retry-after", "content-disposition", "x-request-id"]) {
+    const value = backend.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
+  return new Response(backend.body, { status: backend.status, headers: responseHeaders });
+}
+
 export async function handleRequest(request: Request, env: Env = {}): Promise<Response> {
   const url = new URL(request.url);
   const mode = shellMode(env);
@@ -3233,6 +3531,10 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
       url.pathname.startsWith("/api/discover/"))
   ) {
     return handleDiscoverProxy(request, env, url);
+  }
+
+  if (mode === "v50" && url.pathname.startsWith("/api/admin/")) {
+    return handleAdminProxy(request, env, url);
   }
 
   if (url.pathname === "/api/research/submissions") return handleSubmissionProxy(request, env);
@@ -3272,6 +3574,9 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   const wallPath = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
   // V50-04 /editor/* page (Write / Editor sidebar row → the real editor).
   // Gate off / legacy mode → falls through to the Phase 1 JSON 404 below.
+  if (mode === "v50" && wallPath === "/admin") {
+    return handleAdminPage(request, env, mode);
+  }
   if (mode === "v50" && editorEnabled(env) && (wallPath === "/editor" || wallPath.startsWith("/editor/"))) {
     return handleEditorPage(request, env, wallPath, mode, url);
   }
