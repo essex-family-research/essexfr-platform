@@ -55,12 +55,30 @@ Admin metadata changes SHALL update the working copy and its version only. Title
 - **WHEN** an Editor saves a new title and Featured value on a published article
 - **THEN** workingVersion increases but the public title, ordering and publicVersion remain unchanged until approval/publish
 
+#### Scenario: Short working summary
+- **WHEN** an Editor saves a working summary shorter than 40 characters and then tries to publish
+- **THEN** the save succeeds, publish returns 422 with the summary checklist reason, and public projection stays unchanged
+
+### Requirement: Featured and thumbnails project deterministically
+Published Featured articles SHALL precede unfeatured Discover articles. Thumbnail 1 SHALL be the cover and Thumbnail 2 SHALL be the first chosen distinct non-cover card image after canonical gallery ordering; missing cover SHALL block publish, and missing second image SHALL not create a synthetic image.
+
+#### Scenario: Gallery order changes
+- **WHEN** an article's existing gallery omits or moves its cover before a metadata revision is approved
+- **THEN** the public projection and both Discover read paths expose cover first and the selected second image second
+
 ### Requirement: Held queue is distinct from review history
-A versioned held item SHALL store target, origin actor, decision question, reason, suggestion, safe evidence, state and editor target. `editorial.review` SHALL remain decision history. A held decision SHALL be idempotent, concurrency-checked and atomic with its target effect; unavailable collections SHALL leave the item OPEN.
+A versioned held item SHALL store target, origin actor, decision question, reason, suggestion, safe evidence, state and editor target. `editorial.review` SHALL remain decision history. Studio-local decisions SHALL be atomic; collections decisions SHALL use durable operation IDs and reconciliation, with no success before confirmed target effect.
 
 #### Scenario: Collections unavailable during approval
 - **WHEN** an Editor approves a held Map but collections cannot confirm the target transition
-- **THEN** the item stays OPEN and no approved success is reported
+- **THEN** the item is PROCESSING or UNCERTAIN with a durable operation ID, no approved success is reported, and retries reconcile the same operation before finalizing
+
+### Requirement: Cross-repo decisions reconcile ambiguity
+Studio SHALL persist a durable operation ID before requesting a collections target transition. Collections SHALL persist an idempotent result retrievable by that ID. A timeout or 503 SHALL be treated as uncertain until lookup or same-ID retry proves the outcome; studio SHALL NOT assume the target was unchanged.
+
+#### Scenario: Collections applied then response was lost
+- **WHEN** collections applies an approval but studio receives a timeout
+- **THEN** studio looks up or retries the same operation ID, records one final decision only after confirmation, and does not publish twice
 
 ### Requirement: Switch and verdict ownership is explicit
 Studio SHALL own durable Blog/Wills/Maps switches; only Admin SHALL change them. Collections SHALL own versioned Wills/Maps eligibility verdicts and file/rights checks; an unavailable, stale or uncertain verdict SHALL hold the item for review.

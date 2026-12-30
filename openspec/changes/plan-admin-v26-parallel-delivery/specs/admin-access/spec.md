@@ -62,6 +62,17 @@ Studio SHALL dual-read the new management grant and legacy OWNER across TypeScri
 - **WHEN** a verified MEMBER with Admin grant performs an authorized article action
 - **THEN** both route and SQL checks accept the grant without requiring an OWNER row
 
+#### Scenario: New Admin reaches another author's old owner route
+- **WHEN** a new Admin requests a legacy route scoped to a different owner's author ID
+- **THEN** the legacy self-ownership check still denies access unless that route is separately migrated with explicit authorization
+
+### Requirement: Internal authorization is current and action-scoped
+Studio SHALL authenticate its collections service binding and signed assertion on each internal authorize call, accept only the fixed AdminAction enum, verify nonce/replay, and read the current grant and token scope for each request. Revocation SHALL deny the next collections mutation; studio outage SHALL fail closed.
+
+#### Scenario: Revoked grant with unexpired assertion
+- **WHEN** collections checks an otherwise valid assertion after the grant was revoked
+- **THEN** studio reports denied and collections makes no mutation
+
 ### Requirement: First Admin links a verified member
 The first Admin grant SHALL attach to Michael's existing verified MEMBER identity through a separately approved audited operator step. The current OWNER bootstrap script alone SHALL NOT count as an Admin bootstrap.
 

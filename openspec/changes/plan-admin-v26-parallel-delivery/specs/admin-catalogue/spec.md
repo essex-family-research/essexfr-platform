@@ -72,3 +72,10 @@ Collections SHALL return a versioned PASS or HOLD verdict for Wills/Maps bound t
 #### Scenario: File rights change after PASS
 - **WHEN** file rights change before publication uses a PASS verdict
 - **THEN** collections rejects auto-publication and the item remains non-public for review
+
+### Requirement: Collections operations are durably reconcilable
+Collections SHALL persist each studio review operation ID and its result, reject an ID reused with a different payload, and expose lookup and same-ID retry. A lost response SHALL never be treated as proof that no target change occurred.
+
+#### Scenario: Timeout after applying a Map decision
+- **WHEN** studio retries the same operation ID after a timeout
+- **THEN** collections returns the stored result without a second Map transition

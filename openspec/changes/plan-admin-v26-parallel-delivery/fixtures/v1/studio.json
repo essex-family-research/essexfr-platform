@@ -5,39 +5,1728 @@
   "cases": [
     {
       "id": "studio-article-patch-success",
-      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
-      "before": { "articleId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "workingVersion": 3, "publicVersion": 2, "publicTitle": "Old title" },
-      "request": { "method": "PATCH", "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "headers": { "If-Match": "\"v3\"" }, "body": { "title": "Updated research title", "featured": true } },
-      "response": { "status": 200, "headers": { "ETag": "\"v4\"" }, "body": { "data": { "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "status": "PUBLISHED", "workingVersion": 4, "publicVersion": 2, "approvedRevisionId": "ffffffff-ffff-4fff-8fff-ffffffffffff", "title": "Updated research title", "summary": "Synthetic summary", "categoryId": null, "featured": true, "thumbnail1MediaId": null, "thumbnail2MediaId": null, "updatedAt": "2026-12-29T12:00:00Z" } } },
-      "after": { "workingVersion": 4, "publicVersion": 2, "publicTitle": "Old title" },
-      "audit": { "action": "admin.article.metadata_updated", "outcome": "SUCCESS", "count": 1 }
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "articleId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "workingVersion": 3,
+        "publicVersion": 2,
+        "publicTitle": "Old title"
+      },
+      "request": {
+        "method": "PATCH",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headers": {
+          "If-Match": "\"v3\""
+        },
+        "body": {
+          "title": "Updated research title",
+          "featured": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v4\""
+        },
+        "body": {
+          "data": {
+            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "status": "PUBLISHED",
+            "workingVersion": 4,
+            "publicVersion": 2,
+            "approvedRevisionId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "title": "Updated research title",
+            "summary": "Synthetic summary",
+            "categoryId": null,
+            "featured": true,
+            "thumbnail1MediaId": null,
+            "thumbnail2MediaId": null,
+            "updatedAt": "2026-12-29T12:00:00Z"
+          }
+        }
+      },
+      "after": {
+        "workingVersion": 4,
+        "publicVersion": 2,
+        "publicTitle": "Old title"
+      },
+      "audit": {
+        "action": "admin.article.metadata_updated",
+        "outcome": "SUCCESS",
+        "count": 1
+      }
     },
     {
       "id": "studio-article-stale",
-      "actor": { "kind": "USER", "id": "22222222-2222-4222-8222-222222222222", "grant": "EDITOR" },
-      "before": { "articleId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "workingVersion": 4 },
-      "request": { "method": "PATCH", "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "headers": { "If-Match": "\"v3\"" }, "body": { "summary": "Late edit" } },
-      "response": { "status": 409, "body": { "error": { "code": "version_conflict", "message": "The record changed; reload and retry.", "details": { "currentVersion": 4 } }, "requestId": "fixture-studio-stale" } },
-      "after": { "workingVersion": 4 },
-      "audit": { "action": "admin.article.metadata_update_denied", "outcome": "DENIED", "count": 1 }
+      "actor": {
+        "kind": "USER",
+        "id": "22222222-2222-4222-8222-222222222222",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "articleId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "workingVersion": 4
+      },
+      "request": {
+        "method": "PATCH",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headers": {
+          "If-Match": "\"v3\""
+        },
+        "body": {
+          "summary": "Late edit"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "version_conflict",
+            "message": "The record changed; reload and retry.",
+            "details": {
+              "currentVersion": 4
+            }
+          },
+          "requestId": "fixture-studio-stale"
+        }
+      },
+      "after": {
+        "workingVersion": 4
+      },
+      "audit": {
+        "action": "admin.article.metadata_update_denied",
+        "outcome": "DENIED",
+        "count": 1
+      }
     },
     {
       "id": "studio-held-approve-success",
-      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
-      "before": { "heldId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "version": 1, "status": "OPEN", "originKind": "MUSE" },
-      "request": { "method": "POST", "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/approve", "headers": { "If-Match": "\"v1\"", "Idempotency-Key": "33333333-3333-4333-8333-333333333333" }, "body": {} },
-      "response": { "status": 200, "headers": { "ETag": "\"v2\"" }, "body": { "data": { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "status": "APPROVED", "version": 2, "decisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc", "decidedAt": "2026-12-29T12:00:00Z" } } },
-      "after": { "version": 2, "status": "APPROVED", "targetPublished": true },
-      "audit": { "action": "admin.review.approved", "outcome": "SUCCESS", "count": 1 }
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "heldId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "version": 1,
+        "status": "OPEN",
+        "originKind": "MUSE"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/approve",
+        "headers": {
+          "If-Match": "\"v1\"",
+          "Idempotency-Key": "33333333-3333-4333-8333-333333333333"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v2\""
+        },
+        "body": {
+          "data": {
+            "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            "status": "APPROVED",
+            "version": 2,
+            "decisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "decidedAt": "2026-12-29T12:00:00Z"
+          }
+        }
+      },
+      "after": {
+        "version": 2,
+        "status": "APPROVED",
+        "targetPublished": true
+      },
+      "audit": {
+        "action": "admin.review.approved",
+        "outcome": "SUCCESS",
+        "count": 1
+      }
     },
     {
       "id": "studio-invalid-category",
-      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
-      "before": { "workingVersion": 4 },
-      "request": { "method": "PATCH", "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "headers": { "If-Match": "\"v4\"" }, "body": { "categoryId": "not-a-uuid" } },
-      "response": { "status": 422, "body": { "error": { "code": "invalid_input", "message": "Category is invalid.", "details": { "field": "categoryId" } }, "requestId": "fixture-studio-422" } },
-      "after": { "workingVersion": 4 },
-      "audit": { "outcome": "DENIED", "count": 0 }
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "workingVersion": 4
+      },
+      "request": {
+        "method": "PATCH",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headers": {
+          "If-Match": "\"v4\""
+        },
+        "body": {
+          "categoryId": "not-a-uuid"
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "invalid_input",
+            "message": "Category is invalid.",
+            "details": {
+              "field": "categoryId"
+            }
+          },
+          "requestId": "fixture-studio-422"
+        }
+      },
+      "after": {
+        "workingVersion": 4
+      },
+      "audit": {
+        "outcome": "DENIED",
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-held-repeat-same-key",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "status": "APPROVED",
+        "version": 2
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/approve",
+        "headers": {
+          "If-Match": "\"v1\"",
+          "Idempotency-Key": "33333333-3333-4333-8333-333333333333"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            "status": "APPROVED",
+            "version": 2,
+            "decisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "decidedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v2\""
+        }
+      },
+      "after": {
+        "status": "APPROVED",
+        "version": 2
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-held-repeat-different-key",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "status": "APPROVED"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/approve",
+        "headers": {
+          "If-Match": "\"v2\"",
+          "Idempotency-Key": "77777777-7777-4777-8777-777777777777"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "invalid_status_transition",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-held-repeat-different-key"
+        }
+      },
+      "after": {
+        "status": "APPROVED"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-muse-self-approve",
+      "actor": {
+        "kind": "MUSE",
+        "id": "muse-service",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "status": "OPEN"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/approve",
+        "headers": {
+          "If-Match": "\"v1\"",
+          "Idempotency-Key": "33333333-3333-4333-8333-333333333333"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-muse-self-approve"
+        }
+      },
+      "after": {
+        "status": "OPEN"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-policy-off-hold",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {
+        "version": 2,
+        "maps": true
+      },
+      "request": {
+        "method": "PUT",
+        "path": "/api/admin/auto-publish",
+        "headers": {
+          "If-Match": "\"v2\""
+        },
+        "body": {
+          "blog": false,
+          "wills": false,
+          "maps": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "version": 3,
+            "blog": false,
+            "wills": false,
+            "maps": false,
+            "updatedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v3\""
+        }
+      },
+      "after": {
+        "version": 3,
+        "maps": false,
+        "newMapDisposition": "HOLD"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-activity-stale-unknown",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "telemetry": "unavailable"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/muse-activity",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "state": "UNKNOWN",
+            "lastActivityAt": "2026-12-29T11:00:00Z",
+            "asOf": "2026-12-29T12:00:00Z",
+            "expiresAt": null
+          }
+        }
+      },
+      "after": {
+        "telemetry": "unavailable"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-invite-duplicate",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {
+        "pendingEmail": "editor@example.invalid"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/invites",
+        "headers": {
+          "Idempotency-Key": "88888888-8888-4888-8888-888888888888"
+        },
+        "body": {
+          "email": "editor@example.invalid",
+          "role": "EDITOR"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "invite_conflict",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-invite-duplicate"
+        }
+      },
+      "after": {
+        "pendingEmail": "editor@example.invalid"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-invite-send-failure",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {
+        "activeInvites": 0
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/invites",
+        "headers": {
+          "Idempotency-Key": "99999999-9999-4999-8999-999999999999"
+        },
+        "body": {
+          "email": "new@example.invalid",
+          "role": "EDITOR"
+        }
+      },
+      "response": {
+        "status": 503,
+        "body": {
+          "error": {
+            "code": "dependency_unavailable",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-invite-send-failure"
+        }
+      },
+      "after": {
+        "activeInvites": 0
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-export-redaction",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "hiddenEvidence": "must-not-export"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/exports/review?format=json",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "schemaVersion": 1,
+          "exportedAt": "2026-12-29T12:00:00Z",
+          "items": [
+            {
+              "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              "kind": "MAP",
+              "targetId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+              "originKind": "MUSE",
+              "question": "Publish map?",
+              "reason": "Needs review",
+              "status": "OPEN",
+              "createdAt": "2026-12-29T11:00:00Z",
+              "decidedAt": null
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": "attachment; filename=\"synthetic-export.json\""
+        }
+      },
+      "after": {
+        "hiddenEvidenceExported": false
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-summary-short-publish",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "summary": "Short",
+        "workingVersion": 4,
+        "publicVersion": 2
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/publish",
+        "headers": {
+          "If-Match": "\"v2\"",
+          "Idempotency-Key": "aaaa1111-1111-4111-8111-111111111111"
+        },
+        "body": {
+          "expectedWorkingVersion": 4
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "invalid_checklist",
+            "message": "Synthetic contract error.",
+            "details": {
+              "field": "summary",
+              "minLength": 40,
+              "actualLength": 5,
+              "reason": "Summary must contain at least 40 trimmed characters before publish."
+            }
+          },
+          "requestId": "fixture-studio-summary-short-publish"
+        }
+      },
+      "after": {
+        "publicVersion": 2
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-authorize-allowed",
+      "actor": {
+        "kind": "SERVICE",
+        "id": "collections-binding",
+        "grant": "INTERNAL"
+      },
+      "before": {
+        "grantVersion": 5,
+        "nonceUnused": true
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/authorize",
+        "headers": {},
+        "body": {
+          "assertionId": "66666666-6666-4666-8666-666666666666",
+          "actorKind": "USER",
+          "actorId": "11111111-1111-4111-8111-111111111111",
+          "requiredAction": "CATALOGUE_WRITE"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "allowed": true,
+            "role": "EDITOR",
+            "grantVersion": 5,
+            "asOf": "2026-12-29T12:00:00Z"
+          }
+        }
+      },
+      "after": {
+        "nonceUsed": true
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-authorize-revoked",
+      "actor": {
+        "kind": "SERVICE",
+        "id": "collections-binding",
+        "grant": "INTERNAL"
+      },
+      "before": {
+        "grant": "REVOKED"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/authorize",
+        "headers": {},
+        "body": {
+          "assertionId": "66666666-6666-4666-8666-666666666666",
+          "actorKind": "USER",
+          "actorId": "11111111-1111-4111-8111-111111111111",
+          "requiredAction": "CATALOGUE_WRITE"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "allowed": false,
+            "role": null,
+            "grantVersion": null,
+            "asOf": "2026-12-29T12:00:00Z"
+          }
+        }
+      },
+      "after": {
+        "grant": "REVOKED"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-admin-unauthenticated",
+      "actor": {
+        "kind": "ANONYMOUS",
+        "id": "none",
+        "grant": "NONE"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/articles",
+        "headers": {}
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "unauthenticated",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-admin-unauthenticated"
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-editor-policy-forbidden",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "PUT",
+        "path": "/api/admin/auto-publish",
+        "headers": {
+          "If-Match": "\"v2\""
+        },
+        "body": {
+          "blog": true,
+          "wills": true,
+          "maps": true
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-editor-policy-forbidden"
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-missing-if-match",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "PATCH",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headers": {},
+        "body": {
+          "title": "New title"
+        }
+      },
+      "response": {
+        "status": 428,
+        "body": {
+          "error": {
+            "code": "precondition_required",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-missing-if-match"
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-rate-limited",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/activity",
+        "headers": {}
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "Retry-After": "30"
+        },
+        "body": {
+          "error": {
+            "code": "rate_limited",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-rate-limited"
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-overview-collections-unavailable",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "collections": "UNAVAILABLE"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/overview",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "counts": {
+              "wills": null,
+              "maps": null,
+              "articlesLive": 2,
+              "waiting": 1
+            },
+            "asOf": "2026-12-29T12:00:00Z",
+            "availability": {
+              "wills": "UNAVAILABLE",
+              "maps": "UNAVAILABLE",
+              "blog": "AVAILABLE",
+              "review": "AVAILABLE"
+            }
+          }
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-article-publish",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "summaryLength": 55,
+        "publicVersion": 2
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/publish",
+        "headers": {
+          "If-Match": "\"v2\"",
+          "Idempotency-Key": "aaaa2222-2222-4222-8222-222222222222"
+        },
+        "body": {
+          "expectedWorkingVersion": 4
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "status": "PUBLISHED",
+            "publicVersion": 3,
+            "approvedRevisionId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "updatedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v3\""
+        }
+      },
+      "after": {
+        "publicVersion": 3
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-article-unpublish",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "publicVersion": 3
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/unpublish",
+        "headers": {
+          "If-Match": "\"v3\"",
+          "Idempotency-Key": "aaaa3333-3333-4333-8333-333333333333"
+        },
+        "body": {
+          "reason": "Correction"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "status": "UNPUBLISHED",
+            "publicVersion": 4,
+            "updatedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v4\""
+        }
+      },
+      "after": {
+        "publicVersion": 4,
+        "publicVisible": false
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-article-delete",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "status": "UNPUBLISHED"
+      },
+      "request": {
+        "method": "DELETE",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headers": {
+          "If-Match": "\"v4\""
+        },
+        "body": {
+          "reason": "Duplicate"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "status": "DELETED",
+            "publicVersion": 5,
+            "deletedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v5\""
+        }
+      },
+      "after": {
+        "status": "DELETED"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-invite-accept",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "MEMBER"
+      },
+      "before": {
+        "invite": "PENDING",
+        "emailVerified": true
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/invites/accept",
+        "headers": {},
+        "body": {
+          "token": "synthetic-fixture-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "grant": {
+              "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+              "actorKind": "USER",
+              "actorId": "11111111-1111-4111-8111-111111111111",
+              "name": "Synthetic editor",
+              "email": "editor@example.invalid",
+              "pendingEmail": null,
+              "role": "EDITOR",
+              "status": "ACTIVE",
+              "version": 1
+            },
+            "inviteId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+          }
+        }
+      },
+      "after": {
+        "invite": "ACCEPTED",
+        "grant": "EDITOR"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-last-admin-protected",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {
+        "activeAdmins": 1
+      },
+      "request": {
+        "method": "DELETE",
+        "path": "/api/admin/grants/dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "headers": {
+          "If-Match": "\"v2\""
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "last_admin",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-last-admin-protected"
+        }
+      },
+      "after": {
+        "activeAdmins": 1
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-revoke-immediate",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {
+        "activeAdmins": 2,
+        "targetGrant": "ACTIVE"
+      },
+      "request": {
+        "method": "DELETE",
+        "path": "/api/admin/grants/dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "headers": {
+          "If-Match": "\"v2\""
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "status": "REVOKED",
+            "version": 3
+          }
+        },
+        "headers": {
+          "ETag": "\"v3\""
+        }
+      },
+      "after": {
+        "activeAdmins": 1,
+        "targetGrant": "REVOKED",
+        "nextRequest": "403"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-held-uncertain",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "status": "OPEN"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/approve",
+        "headers": {
+          "If-Match": "\"v1\"",
+          "Idempotency-Key": "aaaa4444-4444-4444-8444-444444444444"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 503,
+        "body": {
+          "error": {
+            "code": "dependency_unavailable",
+            "message": "Synthetic contract error.",
+            "details": {
+              "operationId": "66666666-6666-4666-8666-666666666666",
+              "state": "UNCERTAIN"
+            }
+          },
+          "requestId": "fixture-studio-held-uncertain"
+        }
+      },
+      "after": {
+        "status": "UNCERTAIN",
+        "operationId": "66666666-6666-4666-8666-666666666666",
+        "targetOutcome": "UNKNOWN"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-held-reconciled",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "status": "UNCERTAIN",
+        "operationId": "66666666-6666-4666-8666-666666666666"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            "kind": "MAP",
+            "target": {
+              "repository": "COLLECTIONS",
+              "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+              "version": 7
+            },
+            "origin": {
+              "kind": "MUSE",
+              "id": "muse-service"
+            },
+            "question": "Publish map?",
+            "reason": "Rights review",
+            "suggestion": "Publish",
+            "evidence": [],
+            "status": "APPROVED",
+            "version": 3,
+            "operationId": "66666666-6666-4666-8666-666666666666",
+            "editorTarget": {
+              "kind": "MAP",
+              "path": "/admin/maps/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+            },
+            "createdAt": "2026-12-29T11:00:00Z",
+            "decidedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v3\""
+        }
+      },
+      "after": {
+        "status": "APPROVED",
+        "operationId": "66666666-6666-4666-8666-666666666666"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-article-list",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/articles?limit=20",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              "status": "DRAFT",
+              "workingVersion": 4,
+              "publicVersion": 2,
+              "approvedRevisionId": null,
+              "title": "Synthetic article",
+              "summary": "Synthetic summary long enough to pass publication checklist.",
+              "categoryId": null,
+              "featured": false,
+              "thumbnail1MediaId": null,
+              "thumbnail2MediaId": null,
+              "updatedAt": "2026-12-29T12:00:00Z"
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-article-detail",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "status": "DRAFT",
+            "workingVersion": 4,
+            "publicVersion": 2,
+            "approvedRevisionId": null,
+            "title": "Synthetic article",
+            "summary": "Synthetic summary long enough to pass publication checklist.",
+            "categoryId": null,
+            "featured": false,
+            "thumbnail1MediaId": null,
+            "thumbnail2MediaId": null,
+            "updatedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v4\""
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-review-list",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/review?status=OPEN",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              "kind": "BLOG",
+              "target": {
+                "repository": "STUDIO",
+                "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "version": 4
+              },
+              "origin": {
+                "kind": "MUSE",
+                "id": "muse-service"
+              },
+              "question": "Publish?",
+              "reason": "Needs evidence",
+              "suggestion": "Hold",
+              "evidence": [],
+              "status": "OPEN",
+              "version": 1,
+              "operationId": null,
+              "editorTarget": {
+                "kind": "BLOG",
+                "path": "/admin/blog/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+              },
+              "createdAt": "2026-12-29T11:00:00Z",
+              "decidedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-held-reject",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {
+        "status": "OPEN"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/reject",
+        "headers": {
+          "If-Match": "\"v1\"",
+          "Idempotency-Key": "aaaa5555-5555-4555-8555-555555555555"
+        },
+        "body": {
+          "note": "Insufficient evidence"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            "status": "REJECTED",
+            "version": 2,
+            "decisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "decidedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v2\""
+        }
+      },
+      "after": {
+        "status": "REJECTED"
+      },
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-policy-read",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/auto-publish",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "version": 2,
+            "blog": false,
+            "wills": false,
+            "maps": false,
+            "updatedAt": "2026-12-29T12:00:00Z"
+          }
+        },
+        "headers": {
+          "ETag": "\"v2\""
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-activity-list",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/activity",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-access-list",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/access",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "people": [
+              {
+                "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+                "actorKind": "USER",
+                "actorId": "11111111-1111-4111-8111-111111111111",
+                "name": "Synthetic editor",
+                "email": "editor@example.invalid",
+                "pendingEmail": null,
+                "role": "EDITOR",
+                "status": "ACTIVE",
+                "version": 2
+              }
+            ],
+            "invites": [
+              {
+                "id": "77777777-7777-4777-8777-777777777777",
+                "email": "new@example.invalid",
+                "role": "EDITOR",
+                "status": "PENDING",
+                "expiresAt": "2027-01-01T12:00:00Z",
+                "version": 1
+              }
+            ]
+          }
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-invite-create",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {},
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/invites",
+        "headers": {
+          "Idempotency-Key": "aaaa6666-6666-4666-8666-666666666666"
+        },
+        "body": {
+          "email": "new@example.invalid",
+          "role": "EDITOR"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "77777777-7777-4777-8777-777777777777",
+            "email": "new@example.invalid",
+            "role": "EDITOR",
+            "status": "PENDING",
+            "expiresAt": "2027-01-01T12:00:00Z",
+            "version": 1
+          }
+        },
+        "headers": {
+          "ETag": "\"v1\""
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-invite-revoke",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {},
+      "request": {
+        "method": "DELETE",
+        "path": "/api/admin/invites/77777777-7777-4777-8777-777777777777",
+        "headers": {
+          "If-Match": "\"v1\""
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "77777777-7777-4777-8777-777777777777",
+            "status": "REVOKED",
+            "version": 2
+          }
+        },
+        "headers": {
+          "ETag": "\"v2\""
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-grant-update",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {},
+      "request": {
+        "method": "PATCH",
+        "path": "/api/admin/grants/dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "headers": {
+          "If-Match": "\"v2\""
+        },
+        "body": {
+          "role": "ADMIN"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "actorKind": "USER",
+            "actorId": "11111111-1111-4111-8111-111111111111",
+            "name": "Synthetic editor",
+            "email": "editor@example.invalid",
+            "pendingEmail": null,
+            "role": "ADMIN",
+            "status": "ACTIVE",
+            "version": 3
+          }
+        },
+        "headers": {
+          "ETag": "\"v3\""
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-grant-email-confirm",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "ADMIN"
+      },
+      "before": {},
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/grants/email-confirm",
+        "headers": {},
+        "body": {
+          "token": "synthetic-fixture-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "actorKind": "USER",
+            "actorId": "11111111-1111-4111-8111-111111111111",
+            "name": "Synthetic editor",
+            "email": "new@example.invalid",
+            "pendingEmail": null,
+            "role": "EDITOR",
+            "status": "ACTIVE",
+            "version": 3
+          }
+        },
+        "headers": {
+          "ETag": "\"v3\""
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-export-articles",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "EDITOR"
+      },
+      "before": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/exports/articles?format=json",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "schemaVersion": 1,
+          "exportedAt": "2026-12-29T12:00:00Z",
+          "items": [
+            {
+              "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              "status": "PUBLISHED",
+              "title": "Synthetic article",
+              "summary": "Synthetic summary",
+              "categoryId": null,
+              "featured": false,
+              "thumbnail1MediaId": null,
+              "thumbnail2MediaId": null,
+              "updatedAt": "2026-12-29T12:00:00Z"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": "attachment; filename=\"synthetic-export.json\""
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-unauthorized-internal-authorize",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "NONE"
+      },
+      "before": {},
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/authorize",
+        "headers": {},
+        "body": {
+          "assertionId": "66666666-6666-4666-8666-666666666666",
+          "actorKind": "USER",
+          "actorId": "11111111-1111-4111-8111-111111111111",
+          "requiredAction": "CATALOGUE_WRITE"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "unauthenticated",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-unauthorized-internal-authorize"
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-unknown-admin-action",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "INTERNAL"
+      },
+      "before": {},
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/authorize",
+        "headers": {},
+        "body": {
+          "assertionId": "66666666-6666-4666-8666-666666666666",
+          "actorKind": "USER",
+          "actorId": "11111111-1111-4111-8111-111111111111",
+          "requiredAction": "ANYTHING"
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "invalid_input",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-unknown-admin-action"
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
+    },
+    {
+      "id": "studio-authorize-replay",
+      "actor": {
+        "kind": "USER",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "grant": "INTERNAL"
+      },
+      "before": {
+        "nonceUsed": true
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/authorize",
+        "headers": {},
+        "body": {
+          "assertionId": "66666666-6666-4666-8666-666666666666",
+          "actorKind": "USER",
+          "actorId": "11111111-1111-4111-8111-111111111111",
+          "requiredAction": "CATALOGUE_WRITE"
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Synthetic contract error."
+          },
+          "requestId": "fixture-studio-authorize-replay"
+        }
+      },
+      "after": {},
+      "audit": {
+        "count": 0
+      }
     }
   ]
 }
