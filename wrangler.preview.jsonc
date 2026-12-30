@@ -9,7 +9,9 @@
   // redeploy). V50-02 discovery flag: preview sees the /community Discover
   // feed + public discovery proxies (rollback = set "off" and redeploy).
   // Plain vars, no secrets, no route/domain change.
-  "vars": { "V50_SHELL": "on", "V50_DISCOVERY": "on", "V50_EDITOR": "on", "WILLS_PROXY": "off" },
+  // WILLS_PROXY: enabled "on" by Michael 2026-12-30 (dashboard + code agree;
+  // rollback = set "off" and redeploy).
+  "vars": { "V50_SHELL": "on", "V50_DISCOVERY": "on", "V50_EDITOR": "on", "WILLS_PROXY": "on" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -24,9 +26,10 @@
     },
     {
       // Wills companion: same-host /wills/ + /api/wills/* proxy target.
-      // Inert while WILLS_PROXY="off" above; the shared
-      // WILLS_IDENTITY_HMAC_SECRET is a Worker secret placed by Michael
-      // only (never in this file). Catalogue flag stays OFF in collections.
+      // Active while WILLS_PROXY="on" above. The shared
+      // COLLECTIONS_IDENTITY_HMAC_SECRET value HAS been placed by Michael on
+      // both sides (never in this file). Catalogue flag is now "true" in
+      // collections (Michael, 2026-12-30).
       "binding": "COLLECTIONS",
       "service": "collections"
     }

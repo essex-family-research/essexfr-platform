@@ -32,18 +32,21 @@ export interface Env {
    * plain Worker var, never a secret. Only the exact value "on" (trimmed,
    * case-insensitive) enables the same-host /wills/ + /api/wills/* proxy and
    * the /wills/-only sign-in returnTo; unset or anything else (preview ships
-   * "off") leaves those paths on the Phase 1 JSON 404 and sign-in unchanged.
+   * "on" since Michael enabled it 2026-12-30; rollback = "off") leaves those
+   * paths on the Phase 1 JSON 404 and sign-in unchanged.
    */
   WILLS_PROXY?: string;
   /** Service Binding to the collections Worker (Wills catalogue + PDF). */
   COLLECTIONS?: Fetcher;
   /**
-   * Shared HMAC secret for x-essex-identity tickets (same value as the
-   * collections Worker's WILLS_IDENTITY_HMAC_SECRET). Worker secret placed
-   * by Michael only; never committed, logged, or forwarded from clients.
+   * Shared HMAC secret for x-essex-identity tickets. The name is the same on
+   * both sides: this signer and the collections verifier both read
+   * COLLECTIONS_IDENTITY_HMAC_SECRET (serves Wills + Maps). Value placed by
+   * Michael on both sides 2026-12-30; never committed, logged, or forwarded
+   * from clients.
    * Absent/short while WILLS_PROXY=on => 503, nothing forwarded.
    */
-  WILLS_IDENTITY_HMAC_SECRET?: string;
+  COLLECTIONS_IDENTITY_HMAC_SECRET?: string;
   /**
    * HMAC secret for short-lived aud=collections-admin-v1 actor assertions
    * minted by the Admin proxy after studio session resolution (contract v1).
