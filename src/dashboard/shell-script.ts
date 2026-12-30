@@ -10,11 +10,13 @@
  * restoring the collapsed-sidebar state):
  * 1. Collapsible desktop sidebar (>=1024px): the wrap button toggles
  *    `.is-collapsed` (260px -> 84px), state persists in localStorage, nav
- *    labels gain `title` tooltips while icon-only. While collapsed the wrap
- *    button is visually hidden but still focusable (labelled "Expand
- *    sidebar": Enter/Space expands — keyboard path), and clicking the EMPTY
- *    rail background or any nav link expands first (mouse path,
- *    mockup .side.mini parity).
+ *    labels gain `title` tooltips while icon-only (the admin v26 CSS
+ *    [data-tooltip] bubble additionally covers every nav link at ALL
+ *    widths, hover and focus-visible). While collapsed the wrap button is
+ *    visually hidden but still
+ *    focusable (labelled "Expand sidebar": Enter/Space expands — keyboard
+ *    path), and clicking the EMPTY rail background or any nav link expands
+ *    first (mouse path, mockup .side.mini parity).
  * 2. Account menus ([data-menu-root]): show/hide with roving focus, Escape,
  *    outside click, focusout — same pattern as src/shell/shell-script.ts.
  *    The Notifications item toggles the genuinely empty panel in place
