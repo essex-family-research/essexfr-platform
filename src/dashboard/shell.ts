@@ -36,7 +36,7 @@ import {
 } from "../shell/nav";
 import { MENUBAR_CSS } from "../shell/menubar-css";
 import { MENUBAR_SCRIPT } from "../shell/menubar-script";
-import { renderMenubar } from "../shell/menubar";
+import { renderMenubar, shellResearchLinks } from "../shell/menubar";
 import { AVATAR_THEMES, initialsOf, type AvatarTheme, type DashboardNav, type DashboardUser } from "./types";
 import { DASHBOARD_CSS } from "./shell-css";
 import { DASHBOARD_SCRIPT, DASHBOARD_SCRIPT_HASH } from "./shell-script";
@@ -311,7 +311,10 @@ ${renderSideInner(user, activeNav, "side")}
 </aside>`;
 }
 
-/* ---- mobile top bar (<1024px: burger + spacer + avatar menu, brand-free) ---- */
+/* ---- mobile top bar (<1024px: burger + spacer + avatar menu, brand-free).
+   Rendered ONLY when the page has no menubar (the /editor opt-out): menubar
+   pages drop it so a single 52px bar remains — its burger/avatar jobs move
+   to the menubar (avatar mega + burger panel with the research links). ---- */
 
 function renderMobileBar(user: DashboardUser): string {
   return `<header class="dash-mobilebar">
@@ -344,7 +347,10 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
   const extraCss = opts.extraCss !== undefined && opts.extraCss !== "" ? `\n\n${opts.extraCss}` : "";
   // The shared menubar sheet injects LAST so its page-standard rules (fixed
   // 52px bar offsets, 22/16 padding, blur) win over page sheets at equal
-  // specificity. The editor (no menubar) stays byte-identical to before.
+  // specificity. The editor (menubar: false) receives NO menubar markup/CSS/
+  // script and its editorCsp() is unchanged — but its document is not
+  // byte-identical to the pre-v11 base: the shared design/shell sheets it
+  // already inlines shrank in v11 (CSP identical, no menubar; CSS shrank).
   const menubarCss = withMenubar ? `\n\n${MENUBAR_CSS}` : "";
   const extraScript =
     opts.extraScript !== undefined && opts.extraScript !== ""
@@ -360,6 +366,9 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
   const contentClass = wide ? "dash-content dash-content--wide" : "dash-content";
   const wrapClass = wide ? "dash-wrap dash-wrap--wide" : "dash-wrap";
   // Signed-in bar: avatar + triangle + burger, Community current on Discover.
+  // The panel carries the retired .dash-mobilebar drawer's research
+  // destinations (Discover / My research / Write / Settings) alongside the
+  // nav + mega lead links, so the drawer's jobs survive the single-bar fix.
   const menubar = withMenubar
     ? renderMenubar({
         account: {
@@ -368,7 +377,9 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
         },
         active: opts.activeNav === "discover" ? "community" : null,
         currentPath: opts.currentPath ?? "/",
+        researchLinks: shellResearchLinks(),
         panelAuth: "none",
+        dash: true,
       })
     : "";
   const menubarScript = withMenubar ? `\n<script>${MENUBAR_SCRIPT}</script>` : "";
@@ -389,7 +400,7 @@ ${menubar}
 <div class="dash-frame">
 ${renderDesktopSidebar(opts.user, opts.activeNav)}
 <div class="dash-main">
-${renderMobileBar(opts.user)}
+${withMenubar ? "" : renderMobileBar(opts.user)}
 <main id="main" class="${contentClass}"><div class="${wrapClass}">${opts.main}</div></main>
 </div>
 </div>

@@ -129,7 +129,7 @@ describe("/wall dashboard route (V50_DISCOVERY on, v50 shell)", () => {
     // Design directives: no red eyebrow, no documents tile/tab, no social proof.
     // The shared v11 menubar's mega columns legitimately carry .mb-kicker
     // chrome — slice the fixed header off and hold the page content to it.
-    const withoutMenubar = html.replace(/<header class="mb-top"[\s\S]*?<\/header>/, "");
+    const withoutMenubar = html.replace(/<header class="mb-top[\s\S]*?<\/header>/, "");
     expect(withoutMenubar).not.toMatch(/class="[^"]*kicker/);
     expect(html).not.toContain(">Documents<");
     expect(html).not.toMatch(/heart|appreciat|bookmark|comment/i);

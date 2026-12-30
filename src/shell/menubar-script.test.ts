@@ -81,7 +81,9 @@ describe("MENUBAR_SCRIPT behaviour markers", () => {
     "mouseleave",
     "closeMegas",
     "closeBurger",
-    "DESKTOP_MIN_WIDTH = 768",
+    "MOBILE_MAX_WIDTH = 760",
+    "DASH_TABLET_MAX_WIDTH = 1023",
+    "mb-top--dash",
     "addEventListener",
   ];
 
@@ -89,6 +91,26 @@ describe("MENUBAR_SCRIPT behaviour markers", () => {
     for (const marker of markers) {
       expect(MENUBAR_SCRIPT, `marker ${marker}`).toContain(marker);
     }
+  });
+
+  it("JS breakpoints match the CSS flip exactly (760 shell / 1023 dashboard)", () => {
+    // the old 768 mismatch (CSS 760 vs JS 768) must not come back
+    expect(MENUBAR_SCRIPT).not.toContain("768");
+    expect(MENUBAR_SCRIPT).toContain("window.innerWidth > burgerLimit");
+    // megas are openable at every width now — resize never hides one
+    expect(MENUBAR_SCRIPT).not.toMatch(/resize[\s\S]{0,200}closeMegas/);
+  });
+
+  it("the account avatar toggle is CLICK-ONLY (no hover-open; Collections/Mysteries keep hover)", () => {
+    // hover-open listener is registered only for non-account toggles
+    expect(MENUBAR_SCRIPT).toContain('if (name !== "account") {');
+    const hoverIdx = MENUBAR_SCRIPT.indexOf('button.addEventListener("mouseenter"');
+    expect(hoverIdx).toBeGreaterThan(-1);
+    const guardIdx = MENUBAR_SCRIPT.indexOf('if (name !== "account") {');
+    expect(guardIdx).toBeGreaterThan(-1);
+    expect(guardIdx).toBeLessThan(hoverIdx);
+    // first click on a closed avatar opens (openMega path), not closes
+    expect(MENUBAR_SCRIPT).toContain("openMega(name)");
   });
 
   it("wires nothing before the header exists (safe on pages without a menubar)", () => {

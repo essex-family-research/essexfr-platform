@@ -689,6 +689,20 @@ function rule0(selector: string): string {
 }
 
 describe("AUTH_CSS hygiene", () => {
+  it("page-shell side padding follows the 22px desktop / 16px mobile standard", () => {
+    // secondary fix: .auth-page sides were 40/14 (viewport clamp) — the card
+    // design (865px max-width, viewport-fit heights) is unchanged.
+    expect(rule0(".auth-page")).toContain("padding: 14px 16px 22px");
+    expect(AUTH_CSS).toContain("padding: clamp(10px, 2vh, 20px) 22px");
+    expect(AUTH_CSS).toContain("padding: 8px 22px");
+    expect(AUTH_CSS).toContain("padding: 10px 16px 14px");
+    expect(AUTH_CSS).toContain("padding: 4px 16px 6px");
+    expect(AUTH_CSS).not.toContain("clamp(16px, 3vw, 40px)");
+    expect(AUTH_CSS).not.toContain("clamp(12px, 2.4vw, 32px)");
+    // card design preserved: the 865px viewport-fit card is untouched
+    expect(rule0(".auth-frame")).toContain("max-width: 865px");
+  });
+
   it("is token-only: no colour literals, no cream, only allowed var() groups", () => {
     expect(AUTH_CSS).not.toMatch(HEX_LITERAL);
     expect(AUTH_CSS).not.toMatch(FUNCTION_COLOUR);

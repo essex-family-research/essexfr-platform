@@ -259,7 +259,9 @@ body.auth-shell .app-main > main {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 14px 14px 22px;
+  /* Page-shell side padding standard (supplement 2026-12-30): 16px <=760,
+     22px >=761 — the card keeps its 865px max-width / viewport-fit heights. */
+  padding: 14px 16px 22px;
   background: var(--colors-surface);
 }
 .auth-backdrop {
@@ -893,7 +895,7 @@ body.auth-shell .app-main > main {
    form column (image ~471px / form ~394px inside the 865px card at 1440). */
 @media (min-width: 761px) {
   .auth-page {
-    padding: clamp(10px, 2vh, 20px) clamp(16px, 3vw, 40px);
+    padding: clamp(10px, 2vh, 20px) 22px;
   }
   .auth-card {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.92fr);
@@ -931,7 +933,7 @@ body.auth-shell .app-main > main {
    spacing, inputs, notice and buttons so the whole card stays in view. */
 @media (min-width: 761px) and (max-height: 860px) {
   .auth-page {
-    padding: 8px clamp(12px, 2.4vw, 32px);
+    padding: 8px 22px;
   }
   .auth-media {
     min-height: min(360px, calc(100dvh - 88px));
@@ -1005,7 +1007,7 @@ body.auth-shell .app-main > main {
    vertical rhythm so the 5-field Step 1 keeps the card inside the viewport. */
 @media (min-width: 600px) and (max-width: 760px) and (max-height: 1100px) {
   .auth-page {
-    padding: 10px 14px 14px;
+    padding: 10px 16px 14px;
   }
   .auth-panel {
     padding: 20px 24px 18px;
@@ -1054,7 +1056,7 @@ body.auth-shell .app-main > main {
     display: none;
   }
   .auth-page {
-    padding: 4px 10px 6px;
+    padding: 4px 16px 6px;
   }
   .auth-card {
     border-radius: 18px;

@@ -13,9 +13,6 @@
  * Injected LAST in every menubar page's single <style> block so the standard
  * rules win over page sheets at equal specificity (rollback/legacy pages
  * never include it — Phase 1 output stays byte-identical).
- *
- * Injected LAST in every menubar page's single <style> block so the standard
- * rules win over page sheets at equal specificity.
  */
 export const MENUBAR_CSS = `[hidden] { display: none !important; }
 
@@ -446,11 +443,23 @@ main.dash-content > .dash-wrap > :first-child {
   .mb-brand span { display: none; }
 }
 
+/* Mockup keeps the megas openable <=760 (it only hides nav) and collapses
+   .megaInner to ONE column — the account avatar tap must open a real,
+   visible full-width account menu on phones, never blur a hidden panel. */
 @media (max-width: 760px) {
   .mb-nav { display: none; }
   .mb-burger { display: inline-flex; }
   .mb-bar-inner { gap: 12px; padding: 0 16px; }
-  .mb-mega { display: none; }
+  .mb-mega-inner { grid-template-columns: 1fr; gap: 26px; padding: 28px 22px 40px; }
+}
+
+/* Dashboard pages (mb-top--dash) replace the retired .dash-mobilebar: its
+   burger opened the research drawer below 1024px, so the ONE menubar burger
+   (whose panel now carries Discover / My research / Write / Settings plus
+   the nav + mega lead links) also shows below 1024px there — the width the
+   dashboard sidebar is hidden. Shell/guest pages keep the mockup 760 flip. */
+@media (max-width: 1023px) {
+  .mb-top--dash .mb-burger { display: inline-flex; }
 }
 
 @media (max-width: 480px) {

@@ -6,11 +6,16 @@
  * explicit /community header lists).
  *
  * Vanilla ES5 (var/function), no DOM lib types, no build step. Behaviours:
- *  - Collections / Mysteries / Account mega: click toggle; hover-open on
- *    hover-capable pointers (matchMedia "(hover: hover)"); close on mouseleave
- *    of the whole header, outside click, Escape, and focus leaving the header;
- *  - burger panel: click toggle; Escape / outside click close; closes at
- *    desktop width, megas close below 768px;
+ *  - Collections / Mysteries mega: click toggle + hover-open on hover-capable
+ *    pointers (matchMedia "(hover: hover)"); Account mega is CLICK-ONLY
+ *    (mockup avatarBtn has no hover listener — first click opens);
+ *    all megas close on mouseleave of the whole header, outside click,
+ *    Escape, and focus leaving the header;
+ *  - burger panel: click toggle; Escape / outside click close; closes when
+ *    the viewport grows past the CSS burger breakpoint (MOBILE_MAX_WIDTH
+ *    760 on shell pages, DASH_TABLET_MAX_WIDTH 1023 on mb-top--dash where
+ *    CSS shows the burger below the dashboard sidebar's 1024px breakpoint);
+ *    megas are openable at every width (CSS never display:none's them);
  *  - exactly one body class (mb-open) while anything is open — that class
  *    drives the page-behind blur (MENUBAR_CSS); aria-expanded stays in sync.
  *
@@ -19,12 +24,21 @@
  */
 
 /** base64 SHA-256 of the exact MENUBAR_SCRIPT string (recomputed in tests). */
-export const MENUBAR_SCRIPT_HASH = "iMtezBvzBNBfm7hv8Mp0TZ4mbT3jLmyzD+mpcsdneZQ=";
+export const MENUBAR_SCRIPT_HASH = "f8eGESrV/7jWudRmcSrN6rF+hPYOIyW5nE+9mqVsVpg=";
 
 export const MENUBAR_SCRIPT = `(function () {
-  var DESKTOP_MIN_WIDTH = 768;
+  var MOBILE_MAX_WIDTH = 760;
+  var DASH_TABLET_MAX_WIDTH = 1023;
   var header = document.getElementById("mb-top");
   if (!header) return;
+
+  // CSS shows the burger <=760 everywhere, and <=1023 additionally on the
+  // dashboard header (mb-top--dash) where it replaces the retired
+  // .dash-mobilebar drawer trigger — keep JS in lockstep with both.
+  var burgerLimit = MOBILE_MAX_WIDTH;
+  if ((" " + header.className + " ").indexOf(" mb-top--dash ") !== -1) {
+    burgerLimit = DASH_TABLET_MAX_WIDTH;
+  }
 
   var toggles = header.querySelectorAll("[data-mb-menu]");
   var panels = header.querySelectorAll("[data-mb-panel]");
@@ -119,7 +133,8 @@ export const MENUBAR_SCRIPT = `(function () {
     syncBody();
   }
 
-  /* ---- toggles: click toggles, hover opens (hover-capable pointers) ---- */
+  /* ---- toggles: click toggles everywhere; hover opens Collections /
+         Mysteries only — the account avatar is click-only (mockup) ---- */
 
   for (var t = 0; t < toggles.length; t++) {
     (function (button) {
@@ -132,9 +147,11 @@ export const MENUBAR_SCRIPT = `(function () {
           openMega(name);
         }
       });
-      button.addEventListener("mouseenter", function () {
-        if (hoverCapable && openName !== name) openMega(name);
-      });
+      if (name !== "account") {
+        button.addEventListener("mouseenter", function () {
+          if (hoverCapable && openName !== name) openMega(name);
+        });
+      }
       button.addEventListener("keydown", function (event) {
         if (keyIs(event, "Escape")) {
           closeMegas();
@@ -186,13 +203,12 @@ export const MENUBAR_SCRIPT = `(function () {
     }
   });
 
-  /* ---- viewport flips: burger only below 768px, megas only at/above ---- */
+  /* ---- viewport grows past the CSS burger breakpoint: close the panel.
+         Megas are openable at every width now, so resize never hides one. ---- */
 
   window.addEventListener("resize", function () {
-    if (window.innerWidth >= DESKTOP_MIN_WIDTH) {
+    if (window.innerWidth > burgerLimit) {
       closeBurger();
-    } else {
-      closeMegas();
     }
   });
 })();`;

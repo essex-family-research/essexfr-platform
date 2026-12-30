@@ -72,6 +72,13 @@ export interface MenubarOptions {
    * shell pages alike), "none" (logged-in panels carry no auth actions).
    */
   panelAuth?: "both" | "none";
+  /**
+   * Dashboard chrome: adds `mb-top--dash` to the header so CSS shows the
+   * burger below 1024px (the dashboard sidebar's breakpoint) — the ONE
+   * menubar burger replaces the retired .dash-mobilebar drawer trigger.
+   * Shell/guest pages leave this off and keep the mockup 760px flip.
+   */
+  dash?: boolean;
 }
 
 /* ---- icons (24x24 viewBox, aria-hidden stroke SVGs — never glyphs) ---- */
@@ -264,6 +271,7 @@ export function renderMenubar(options: MenubarOptions = {}): string {
   const account = options.account ?? null;
   const active = options.active ?? null;
   const path = normalizePath(options.currentPath ?? "");
+  const headerClass = options.dash === true ? "mb-top mb-top--dash" : "mb-top";
   const brand = `<a class="mb-brand" href="${escapeAttr(
     COMMUNITY_HREF,
   )}"><img class="mb-logo" src="${escapeAttr(LOGO_SRC)}" width="36" height="36" alt=""><span>${escapeHtml(
@@ -277,7 +285,7 @@ export function renderMenubar(options: MenubarOptions = {}): string {
     account !== null
       ? `${collectionsMegaHtml()}${mysteriesMegaHtml()}${accountMegaHtml(account)}`
       : `${collectionsMegaHtml()}${mysteriesMegaHtml()}`;
-  return `<header class="mb-top" id="mb-top">
+  return `<header class="${headerClass}" id="mb-top">
   <div class="mb-bar"><div class="mb-bar-inner">
     ${brand}
     ${navHtml(active, path)}

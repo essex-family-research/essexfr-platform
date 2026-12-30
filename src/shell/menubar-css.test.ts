@@ -163,12 +163,39 @@ describe("MENUBAR_CSS — responsive breakpoints (mockup 980/760/480)", () => {
     expect(MENUBAR_CSS).toContain("@media (max-width: 980px) {\n  .mb-brand span { display: none; }");
   });
 
-  it("hides nav, shows burger, thins the bar <=760", () => {
+  it("hides nav, shows burger, thins the bar <=760 — megas stay openable", () => {
     const block = MENUBAR_CSS.slice(MENUBAR_CSS.indexOf("@media (max-width: 760px)"));
     expect(block).toContain(".mb-nav { display: none; }");
     expect(block).toContain(".mb-burger { display: inline-flex; }");
     expect(block).toContain(".mb-bar-inner { gap: 12px; padding: 0 16px; }");
-    expect(block).toContain(".mb-mega { display: none; }");
+    // D1 fix: never display:none the megas — the avatar tap must open a
+    // VISIBLE full-width account menu (mockup keeps .mega openable <=760).
+    expect(MENUBAR_CSS).not.toContain(".mb-mega { display: none; }");
+    expect(MENUBAR_CSS).not.toMatch(/\.mb-mega\s*\{[^}]*display:\s*none/);
+  });
+
+  it("collapses .mb-mega-inner to ONE mockup column <=760 (gap 26, pad 28/22/40)", () => {
+    const block = MENUBAR_CSS.slice(MENUBAR_CSS.indexOf("@media (max-width: 760px)"));
+    expect(block).toContain(
+      ".mb-mega-inner { grid-template-columns: 1fr; gap: 26px; padding: 28px 22px 40px; }",
+    );
+    // side padding stays the mockup's 22px (not the page-shell 16px)
+    expect(block).toContain("padding: 28px 22px 40px");
+    expect(block).not.toContain("padding: 28px 16px 40px");
+  });
+
+  it("shows the dashboard burger below 1024 (single-bar replacement for .dash-mobilebar)", () => {
+    expect(MENUBAR_CSS).toContain(
+      "@media (max-width: 1023px) {\n  .mb-top--dash .mb-burger { display: inline-flex; }",
+    );
+    // shell/guest pages keep the mockup flip: no dash class => no burger
+    // between 761-1023 (the rule is scoped to .mb-top--dash only)
+    const tablet = MENUBAR_CSS.slice(
+      MENUBAR_CSS.indexOf("@media (max-width: 1023px)"),
+      MENUBAR_CSS.indexOf("@media (max-width: 480px)"),
+    );
+    expect(tablet.trim().endsWith("}")).toBe(true);
+    expect(tablet.match(/\.mb-burger/g) ?? []).toHaveLength(1);
   });
 
   it("compact brand/logo/actions <=480", () => {

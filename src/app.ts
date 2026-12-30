@@ -3212,8 +3212,10 @@ async function handleEditorPage(
     // raw script body so the CSP hash matches EDITOR_SCRIPT_HASH.
     extraScript: EDITOR_SCRIPT,
     // Menubar v11: the editor page never rendered a menubar (brief: only
-    // integrate where one already renders), so it opts out — markup, CSS and
-    // script stay byte-identical and editorCsp() is unchanged.
+    // integrate where one already renders), so it opts out — no menubar
+    // markup/CSS/script is added and editorCsp() is unchanged. The document
+    // is NOT byte-identical to base: the shared design/shell sheets it
+    // already inlines shrank in v11 (CSP identical, no menubar; CSS shrank).
     menubar: false,
   });
   return htmlResponse(html, 200, editorHeaders());

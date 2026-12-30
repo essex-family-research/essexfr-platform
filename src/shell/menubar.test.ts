@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderMenubar, shellResearchLinks, type MenubarOptions } from "./menubar";
+import { MENUBAR_CSS } from "./menubar-css";
 import {
   ACCOUNT_LINKS,
   EXTERNAL_ALLOWLIST,
@@ -146,6 +147,22 @@ describe("renderMenubar — logged-in state", () => {
     expect(html).toContain("<span class=\"mb-big\">Solo Researcher</span>");
     expect(html).not.toContain("mb-handle");
     expect(html).toContain('aria-label="Account menu for Solo Researcher"');
+  });
+
+  it("dash:true tags the header mb-top--dash (CSS hook: burger <=1023)", () => {
+    const dash = renderMenubar({ ...logged, dash: true });
+    expect(dash).toContain('<header class="mb-top mb-top--dash" id="mb-top">');
+    const shell = renderMenubar(logged);
+    expect(shell).toContain('<header class="mb-top" id="mb-top">');
+    expect(shell).not.toContain("mb-top--dash");
+  });
+
+  it("the account mega + avatar render at EVERY width (no display:none anywhere)", () => {
+    // D1 regression guard: MENUBAR_CSS never hides .mb-mega / the avatar,
+    // so a phone tap always opens a visible account menu.
+    expect(MENUBAR_CSS).not.toMatch(/\.mb-mega\s*\{[^}]*display:\s*none/);
+    expect(MENUBAR_CSS).not.toMatch(/\.mb-avatarbtn\s*\{[^}]*display:\s*none/);
+    expect(MENUBAR_CSS).not.toContain(".mb-mega { display: none; }");
   });
 });
 

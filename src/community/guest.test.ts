@@ -807,7 +807,8 @@ describe("GET /community as a guest", () => {
     // …plus the dashboard shell, minus the guest auth CTAs: the shared
     // menubar renders its logged-in (avatar) state instead.
     expect(html).toContain('<aside class="dash-side"');
-    expect(html).toContain('<header class="mb-top" id="mb-top">');
+    // dashboard chrome: the header carries the mb-top--dash hook
+    expect(html).toContain('<header class="mb-top mb-top--dash" id="mb-top">');
     expect(html).toContain('class="mb-avatarbtn"');
     expect(html).not.toContain('class="mb-signin"'); // the stylesheet may define it; the markup never renders it
     expect(html).not.toContain('class="mb-cta"');
