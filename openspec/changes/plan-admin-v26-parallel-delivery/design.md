@@ -39,18 +39,18 @@ These paths are candidate names, not an assertion that endpoints exist. Freeze a
 
 The switch is a server-side durable policy per Blog/Wills/Maps category, not a browser preference. Auto-publish requires an enabled switch and a versioned eligibility verdict from the owning domain. Eligibility must cover required metadata, identity/evidence confidence, rights/download permission, duplicate/conflict checks and protected-file readiness; any unknown or failed check holds the item for review. A decision event records policy version and checks. Muse presence is based on a timestamped real activity event or heartbeat with expiry; stale/absent means idle or unknown. The proposed default is a timestamped event emitted by accepted Muse backend work, expiring after 5 minutes; no polling or fake heartbeat. Exact freshness and eligibility thresholds are contract-freeze gates.
 
-### 4a. Proposed defaults requiring Michael's approval before freeze
+### 4a. Defaults approved by Michael; backend contract acceptance still required
 
 | Gate | Proposed default | Proof required at freeze |
 | --- | --- | --- |
 | Collections contract acceptance | Collections signs off the versioned API and fixture set before either team codes against it. | Both repos point to the same master OpenSpec revision and contract tests. |
-| Upload | Only JPG, PNG, PDF and DOCX; proposed 25 MiB per file and 100 MiB per record, staged private upload followed by checksum-verified completion, with idempotent retry and partial-file cleanup. | Collections confirms storage limits, 413/429 behavior, atomic record/file state and test fixture. |
+| Upload | Only JPG, PNG, PDF and DOCX; 25 MiB per file and 100 MiB per record, staged private upload followed by checksum-verified completion, with idempotent retry and partial-file cleanup. | Collections confirms storage limits, 413/429 behavior, atomic record/file state and test fixture. |
 | Auto-publish eligibility | All required metadata and evidence are present; identity, duplicate, rights and file checks return pass; any unknown/conflict/failed check routes to review. No numeric confidence threshold without an evidence model. | Versioned check list and domain-owner fixtures for Blog, Wills and Maps. |
 | Muse presence | Backend-accepted work event, 5-minute freshness, last activity timestamp; unknown if telemetry unavailable. | Event source and idle/stale tests; no background DB keepalive. |
 | Delete | Soft delete/tombstone with immediate unpublish and member/file revocation; no physical deletion in Admin. | Retention and restoration policy, cache/file revocation tests. |
 | Invite | Single-use, expiring email link; recipient verifies email and creates or links a MEMBER account before grant activation; pending invites are revocable. | Expiry, replay, existing-account, email-change and delivery-failure tests. |
 
-Additional proposed defaults: guests see only explicitly public metadata of published catalogue records; file access remains member-gated. A real first Admin uses the existing `editorial-studio/scripts/owner-bootstrap.mjs` flow only as a starting point for a separate compatibility plan, never a synthetic account in production. CSV/JSON export is server-generated, authorization-scoped, paginated/streamed or bounded, and excludes file bytes, secrets and hidden source text. These defaults are proposals, not authorization to implement or deploy.
+Michael approved all six defaults above. Collections and `editorial-studio` still must confirm their API/schema and feasibility before contract freeze. Guests may browse published Wills/Maps metadata without registration; View and Download controls are unavailable to guests, and direct protected-document/file requests remain member-gated. A real first Admin uses the existing `editorial-studio/scripts/owner-bootstrap.mjs` flow only as a starting point for a separate compatibility plan, never a synthetic account in production. CSV/JSON export is server-generated, authorization-scoped, paginated/streamed or bounded, and excludes file bytes, secrets and hidden source text. None of these planning decisions authorizes a production deployment.
 
 ### 5. Ownership and integration
 
@@ -82,4 +82,4 @@ Each lane works on a feature branch or isolated worktree. The contract and share
 
 ## Open Questions
 
-No implementation decision is delegated to agents. The proposed defaults in 4a require explicit Michael and relevant backend-owner approval before contract freeze; until then tasks are planning/verification work only.
+No implementation decision is delegated to agents. Michael approved the six defaults in 4a; the relevant backend owners must accept the API/schema and tests before contract freeze. Until then code lanes remain blocked.

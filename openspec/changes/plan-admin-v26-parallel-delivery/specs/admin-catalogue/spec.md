@@ -42,7 +42,11 @@ Will editing SHALL expose Surname, First name, Occupation, Year proved, Parish, 
 - **THEN** the same values and attachment state are returned after reload
 
 ### Requirement: Guest catalogue metadata policy
-Only published catalogue metadata explicitly marked public SHALL be available without a member session. Private, draft and review metadata and every protected original file SHALL require the appropriate authorization.
+Guests SHALL be able to browse the metadata of published Wills and Maps without registration. Guest controls to view the protected document or download its files SHALL be unavailable, and both server endpoints SHALL require a member session. Private, draft and review metadata SHALL remain hidden from guests.
+
+#### Scenario: Guest browses published catalogue
+- **WHEN** an unauthenticated visitor opens a published Will or Map listing
+- **THEN** its public metadata is visible but View and Download are unavailable and direct protected-file requests are denied
 
 #### Scenario: Guest requests draft metadata
 - **WHEN** an unauthenticated visitor requests a draft will record
