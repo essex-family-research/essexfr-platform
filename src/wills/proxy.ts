@@ -203,7 +203,7 @@ export async function handleWillsProxy(
 
   // Config failure is 503 before any auth answer and forwards nothing:
   // no Service Binding, no/short secret => no ticket can be minted.
-  const secret = env.WILLS_IDENTITY_HMAC_SECRET;
+  const secret = env.COLLECTIONS_IDENTITY_HMAC_SECRET;
   if (
     !env.COLLECTIONS ||
     typeof env.COLLECTIONS.fetch !== "function" ||

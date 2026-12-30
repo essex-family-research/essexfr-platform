@@ -38,12 +38,13 @@ export interface Env {
   /** Service Binding to the collections Worker (Wills catalogue + PDF). */
   COLLECTIONS?: Fetcher;
   /**
-   * Shared HMAC secret for x-essex-identity tickets (same value as the
-   * collections Worker's WILLS_IDENTITY_HMAC_SECRET). Worker secret placed
-   * by Michael only; never committed, logged, or forwarded from clients.
+   * Shared HMAC secret for x-essex-identity tickets. The name is the same on
+   * both sides: this signer and the collections verifier both read
+   * COLLECTIONS_IDENTITY_HMAC_SECRET (serves Wills + Maps). Value not yet
+   * placed by Michael; never committed, logged, or forwarded from clients.
    * Absent/short while WILLS_PROXY=on => 503, nothing forwarded.
    */
-  WILLS_IDENTITY_HMAC_SECRET?: string;
+  COLLECTIONS_IDENTITY_HMAC_SECRET?: string;
 }
 
 /**

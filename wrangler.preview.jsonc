@@ -25,8 +25,9 @@
     {
       // Wills companion: same-host /wills/ + /api/wills/* proxy target.
       // Inert while WILLS_PROXY="off" above; the shared
-      // WILLS_IDENTITY_HMAC_SECRET is a Worker secret placed by Michael
-      // only (never in this file). Catalogue flag stays OFF in collections.
+      // COLLECTIONS_IDENTITY_HMAC_SECRET is the same name the collections
+      // verifier reads (serves Wills + Maps); value not yet placed by Michael
+      // (never in this file). Catalogue flag stays OFF in collections.
       "binding": "COLLECTIONS",
       "service": "collections"
     }

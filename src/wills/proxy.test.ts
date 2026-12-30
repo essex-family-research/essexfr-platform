@@ -99,7 +99,7 @@ function makeEnv(overrides: Partial<Env> = {}, collections = collectionsVerifier
     EDITORIAL_STUDIO: fetcher(studioHandler, studioCalls),
     INTERNAL_BINDING_SECRET: INTERNAL,
     COLLECTIONS: fetcher(collections, collectionsCalls),
-    WILLS_IDENTITY_HMAC_SECRET: HMAC_SECRET,
+    COLLECTIONS_IDENTITY_HMAC_SECRET: HMAC_SECRET,
     WILLS_PROXY: "on",
     ...overrides,
   };
@@ -184,8 +184,8 @@ describe("guest + canonical + config failure", () => {
 
   it("missing secret/binding, empty authorId, session down => 503, no forward", async () => {
     for (const overrides of [
-      { WILLS_IDENTITY_HMAC_SECRET: undefined },
-      { WILLS_IDENTITY_HMAC_SECRET: "short" },
+      { COLLECTIONS_IDENTITY_HMAC_SECRET: undefined },
+      { COLLECTIONS_IDENTITY_HMAC_SECRET: "short" },
       { COLLECTIONS: undefined },
     ] as Partial<Env>[]) {
       const { env, collectionsCalls } = makeEnv(overrides);
@@ -358,7 +358,7 @@ describe("sign-in returnTo flow (flag on)", () => {
       }, studioCalls),
       INTERNAL_BINDING_SECRET: INTERNAL,
       COLLECTIONS: fetcher(collectionsVerifier(), collectionsCalls),
-      WILLS_IDENTITY_HMAC_SECRET: HMAC_SECRET,
+      COLLECTIONS_IDENTITY_HMAC_SECRET: HMAC_SECRET,
       WILLS_PROXY: "on",
     };
     const res = await worker.fetch(new Request(`${ORIGIN}/wall/login`, {
