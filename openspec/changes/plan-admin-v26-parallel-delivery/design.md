@@ -173,4 +173,4 @@ For small models, reserve consecutive **new** studio migrations after the curren
 
 ### Freeze gate
 
-Contract v1 is **not frozen** by this document or its push. Task 1.4 is complete only when (1) editorial-studio and collections acknowledge the same platform commit and fixture set, (2) they confirm their route/schema/security ownership and existing-route reconciliation, and (3) Michael approves this supplemented contract. Before that, no small-model code lane is assigned. Production, production migration, real bootstrap/grant change, switch enablement, deploy and merge each remain separate Michael approval gates.
+**Contract v1 is frozen at platform commit `d070aa4` on 2026-12-29.** Collections SIGN-OFF at `f98700e`; editorial-studio SIGN-OFF at `d070aa4`; Michael approved task 1.5 (contract freeze) on 2026-12-29. The two sign-offs evidence the task 1.3 reconciliation against design v1. Code lanes 2-6 may now be assigned against this frozen contract and the 84-case fixture set. Production, production migration, real bootstrap/grant change, switch enablement, deploy and merge each remain separate Michael approval gates; auto-publish switches stay OFF.

@@ -1,14 +1,14 @@
 # Tasks
 
-Planning only. The v1 contract is not frozen. S = one focused session; M = two or three. Every task owns the named path for its duration; any additional common file needs the integrator. Dependencies are explicit. Code tasks 2–6 cannot be assigned before 1.5. Studio migration numbers 0025–0031 are **tentative reservations**, not assigned files: check studio HEAD and rebase the sequence before assigning any migration owner. No two concurrent tasks edit one file. Studio `src/app.ts` and `src/editor/routes.ts` belong only to integration task 6.1; platform `src/app.ts` only to 6.2.
+Contract v1 frozen at platform `d070aa4` on 2026-12-29 (collections SIGN-OFF `f98700e`, studio SIGN-OFF `d070aa4`, Michael approved task 1.5). S = one focused session; M = two or three. Every task owns the named path for its duration; any additional common file needs the integrator. Dependencies are explicit. Code tasks 2–6 cannot be assigned before 1.5. Studio migration numbers 0025–0031 are **tentative reservations**, not assigned files: check studio HEAD and rebase the sequence before assigning any migration owner. No two concurrent tasks edit one file. Studio `src/app.ts` and `src/editor/routes.ts` belong only to integration task 6.1; platform `src/app.ts` only to 6.2.
 
 ## 1. Master contract and freeze gate (platform OpenSpec owner)
 
 - [ ] 1.1 [S] Inventory v26 in `docs/admin-mockup-inventory.md` by visual/product/simulation, responsive states and rendered tooltip instances; verify HTML/CSS/JS and 1440/700/390/360px screenshots.
 - [x] 1.2 [M] Complete synthetic fixture cases under this change for all required IDs and route groups, including success, error and competing-update patterns; verify JSON parsing, unique IDs, required-ID coverage and response envelopes locally. Backend conformance remains task 1.5.
-- [ ] 1.3 [S] Compare studio and collections HEAD with design v1, including existing public Wills routes, SQL OWNER checks, migration numbering and media limits; verify a written diff/reconciliation record in this change.
+- [x] 1.3 [S] Compare studio and collections HEAD with design v1, including existing public Wills routes, SQL OWNER checks, migration numbering and media limits; verify a written diff/reconciliation record in this change. Evidence: collections SIGN-OFF `f98700e` and studio SIGN-OFF `d070aa4` against this design (2026-12-29).
 - [x] 1.4 [S] Record Michael's six approved defaults and guest published-metadata rule; verify design §4a and catalogue spec contain them.
-- [ ] 1.5 [S] Freeze only after editorial-studio and collections confirm the **same platform commit plus complete fixture set** and Michael approves the supplemented v1; verify all three acknowledgements, commit IDs and no unresolved contract mismatch. Until then assign no code lane.
+- [x] 1.5 [S] Freeze only after editorial-studio and collections confirm the **same platform commit plus complete fixture set** and Michael approves the supplemented v1; verify all three acknowledgements, commit IDs and no unresolved contract mismatch. Until then assign no code lane. Done 2026-12-29: frozen at `d070aa4`; collections SIGN-OFF `f98700e`, studio SIGN-OFF `d070aa4`, Michael approved.
 
 ## 2. Platform shell and UI (after 1.5)
 
