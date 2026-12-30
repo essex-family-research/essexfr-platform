@@ -281,6 +281,24 @@ async function admBlogSave(thenPublish) {
     attempt: admAttempt(),
   });
   if (!patched.ok || !patched.data) {
+    // 409 with a usable currentVersion: consume it into the drawer AND the
+    // list cache so the next save carries the fresh If-Match — but never
+    // overwrite the user's edits with server content, never toast success
+    // and never close: they must review, then save again.
+    var saveConflict =
+      patched.status === 409 && patched.details &&
+      typeof patched.details.currentVersion === "number" &&
+      isFinite(patched.details.currentVersion) &&
+      Math.floor(patched.details.currentVersion) === patched.details.currentVersion &&
+      patched.details.currentVersion > 0;
+    if (saveConflict) {
+      var saveV = { workingVersion: patched.details.currentVersion };
+      admBlogDrawer.rec = Object.assign({}, admBlogDrawer.rec, saveV);
+      admBlogState.records[rec.id] = Object.assign({}, admBlogState.records[rec.id] || {}, saveV);
+      admBlogLoad(false);
+      admDrawerError("This article changed elsewhere — review the latest version, then save again.");
+      return;
+    }
     admDrawerError(admMessage(patched));
     admFail(patched);
     return;
@@ -320,6 +338,19 @@ async function admBlogSave(thenPublish) {
       } else if (pub.details.reason) {
         msg = "Publish blocked: " + String(pub.details.reason);
       }
+    } else if (
+      pub.status === 409 && pub.details &&
+      typeof pub.details.currentVersion === "number" &&
+      isFinite(pub.details.currentVersion) &&
+      Math.floor(pub.details.currentVersion) === pub.details.currentVersion &&
+      pub.details.currentVersion > 0
+    ) {
+      // 409 with a usable currentVersion: consume it as the drawer's and
+      // list cache's publicVersion; the refresh below re-renders both
+      // truthfully (the conflict error still surfaces — no silent publish).
+      var pubV = { publicVersion: pub.details.currentVersion };
+      admBlogDrawer.rec = Object.assign({}, admBlogDrawer.rec, pubV);
+      admBlogState.records[working.id] = Object.assign({}, admBlogState.records[working.id] || {}, pubV);
     }
     admDrawerError(msg);
     admToast(msg, true);

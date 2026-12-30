@@ -195,6 +195,16 @@ describe("review progress (truthful totals)", () => {
     expect(ADMIN_SCRIPT).toContain("admReview.done += 1");
     expect(ADMIN_SCRIPT).toContain("admReviewProgress();");
   });
+
+  it("never paints a 100% bar while hasMore is true (capped at 99)", () => {
+    const progress = ADMIN_SCRIPT.slice(
+      ADMIN_SCRIPT.indexOf("function admReviewProgress"),
+      ADMIN_SCRIPT.indexOf("function admReviewSyncShell"),
+    );
+    expect(progress).toContain("if (admReview.hasMore && pct > 99) pct = 99");
+    // the cap only applies while pages remain — a finished queue can reach 100%
+    expect(progress).toContain('style.width = pct + "%"');
+  });
 });
 
 describe("ADMIN_SCRIPT_HASH", () => {

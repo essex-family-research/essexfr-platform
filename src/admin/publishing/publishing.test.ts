@@ -126,6 +126,40 @@ describe("blog drawer version freshness and truthfulness (source-level)", () => 
     expect(footer).toContain("admBlogSave(true)");
     expect(footer).not.toContain("!admBlogDrawer.rec");
   });
+
+  it("consumes a save 409 currentVersion into drawer + cache, then asks for review (no silent overwrite)", () => {
+    const body = save();
+    // guard: only a positive-integer details.currentVersion is consumed
+    expect(body).toContain("patched.status === 409");
+    expect(body).toContain("typeof patched.details.currentVersion === \"number\"");
+    expect(body).toContain("patched.details.currentVersion > 0");
+    // consume: drawer workingVersion + list cache record + list refresh
+    expect(body).toContain("workingVersion: patched.details.currentVersion");
+    expect(body).toContain("admBlogState.records[rec.id]");
+    // the drawer explains the conflict and RETURNS before any success
+    // toast or close — the user reviews, then saves again
+    expect(body).toContain("changed elsewhere");
+    expect(body).toContain("review the latest version, then save again");
+    const conflictIdx = body.indexOf("changed elsewhere");
+    const successIdx = body.indexOf('admToast("Article updated."');
+    expect(conflictIdx).toBeGreaterThan(-1);
+    expect(successIdx).toBeGreaterThan(conflictIdx);
+    expect(body.slice(conflictIdx, successIdx)).toContain("return;");
+  });
+
+  it("consumes a publish 409 currentVersion into publicVersion in drawer + cache and refreshes", () => {
+    const body = save();
+    expect(body).toContain("pub.status === 409");
+    expect(body).toContain("typeof pub.details.currentVersion === \"number\"");
+    expect(body).toContain("pub.details.currentVersion > 0");
+    expect(body).toContain("publicVersion: pub.details.currentVersion");
+    expect(body).toContain("admBlogState.records[working.id]");
+    // the failure path still refreshes the list (truthful re-render)
+    const conflictIdx = body.indexOf("pub.status === 409");
+    const refreshIdx = body.indexOf("admBlogLoad(false)", conflictIdx);
+    expect(conflictIdx).toBeGreaterThan(-1);
+    expect(refreshIdx).toBeGreaterThan(conflictIdx);
+  });
 });
 
 describe("publishing css", () => {

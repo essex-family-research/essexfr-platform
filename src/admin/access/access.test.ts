@@ -117,6 +117,22 @@ describe("invites render truthfully for every status", () => {
     expect(failure).toContain("Unavailable — access could not be loaded.");
     expect(failure).toContain("Unavailable — invites could not be loaded.");
   });
+
+  it("treats a present-but-non-string status as UNKNOWN without crashing on .charAt", () => {
+    const row = inviteRow();
+    // status is coerced before any .charAt/.slice: non-string → "UNKNOWN",
+    // only missing/null/empty keeps the PENDING default
+    expect(row).toContain("var rawStatus = inv.status");
+    expect(row).toContain('typeof rawStatus === "string"');
+    expect(row).toContain('"UNKNOWN"');
+    expect(row).toContain('rawStatus === undefined || rawStatus === null ? "PENDING"');
+    expect(row).toContain("status.charAt(0)");
+    // unknown status text is escaped exactly ONCE (at render via admEsc(meta)),
+    // not admEsc'd inside the branch and again at render (double escape)
+    expect(row).toContain('"Invite " + String(status).toLowerCase()');
+    expect(row).not.toContain("admEsc(String(status).toLowerCase())");
+    expect(row).toContain("admEsc(meta)");
+  });
 });
 
 describe("access css", () => {

@@ -187,6 +187,18 @@ describe("admin path canonicalization (internal-only stays unreachable)", () => 
     "/api/admin/wills/w-1/eligibility/",
     "/api/admin/wills/../authorize",
     "/api/admin/./authorize",
+    // aggressive-normalization suffix variants (denial-only check): ;params,
+    // trailing dots, encoded parent segments and double-encoded dots
+    "/api/admin/stats;foo",
+    "/api/admin/stats.",
+    "/api/admin/foo/..;/stats",
+    "/api/admin/foo/%252e%252e/stats",
+    "/api/admin/authorize;x",
+    "/api/admin/operations;recent",
+    "/api/admin/operations.",
+    "/api/admin/wills/w-1/eligibility;probe",
+    "/api/admin/wills/w-1/eligibility.",
+    "/api/admin/maps/m-1/eligibility.",
   ];
   for (const path of internalVariants) {
     it(`404s ${path} with zero upstream calls`, async () => {
@@ -312,7 +324,15 @@ describe("assertion claims (contract v1)", () => {
     await worker.fetch(req("/api/admin/wills"), alias.env);
     expect(assertionPayload(alias.collectionsCalls[0]).grantVersion).toBe(3);
 
-    for (const bad of [{ grantVersion: 0 }, { grantVersion: -2 }, { grantVersion: "seven" }, {}]) {
+    for (const bad of [
+      { grantVersion: 0 },
+      { grantVersion: -2 },
+      { grantVersion: "seven" },
+      // sane bound: positive integer <= 2147483647 (Postgres INT4 max)
+      { grantVersion: 2147483648 },
+      { grantVersion: 9007199254740991 },
+      {},
+    ]) {
       const env2 = makeEnv({ session: session(bad) });
       await worker.fetch(req("/api/admin/wills"), env2.env);
       expect(assertionPayload(env2.collectionsCalls[0]), JSON.stringify(bad)).not.toHaveProperty(

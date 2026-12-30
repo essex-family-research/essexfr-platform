@@ -3415,6 +3415,40 @@ function encodeCanonicalPath(pathname: string): string {
   return pathname.split("/").map(encodeURIComponent).join("/");
 }
 
+/**
+ * Aggressive normalization used ONLY for internal-only denial (never for
+ * routing or forwarding): repeatedly percent-decode the whole path (bounded,
+ * malformed-safe — a failing decode stops the loop), then per segment strip
+ * ";params" and trailing dots, then resolve "." / "..". Catches suffix
+ * variants the canonical form keeps literal: "/api/admin/stats;foo",
+ * "/api/admin/stats.", "/api/admin/foo/..;/stats",
+ * "/api/admin/foo/%252e%252e/stats". If the result is internal-only the
+ * request 404s before any forwarding; every other path is judged on the
+ * canonical form exactly as before.
+ */
+function aggressiveNormalizePathname(pathname: string): string {
+  let current = pathname;
+  for (let pass = 0; pass < 3; pass++) {
+    const next = decodePathname(current);
+    if (next === null || next === current) break;
+    current = next;
+  }
+  const stack: string[] = [];
+  for (const raw of current.split("/")) {
+    const semi = raw.indexOf(";");
+    let segment = semi === -1 ? raw : raw.slice(0, semi);
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      stack.pop();
+      continue;
+    }
+    segment = segment.replace(/\.+$/, "");
+    if (segment === "" || segment === ".") continue;
+    stack.push(segment);
+  }
+  return "/" + stack.join("/");
+}
+
 /** A canonical path is an admin route only at /api/admin or under /api/admin/. */
 function isRoutableAdminPath(pathname: string): boolean {
   return pathname === "/api/admin" || pathname.startsWith("/api/admin/");
@@ -3539,7 +3573,15 @@ async function handleAdminProxy(
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method)) {
     return adminError(405, "method_not_allowed", "Method not allowed.");
   }
-  if (isInternalOnlyAdminPath(pathname)) {
+  // Internal-only denial runs on the canonical path AND on the aggressively
+  // normalized form (suffix/encoding variants above), both BEFORE anything
+  // is forwarded — no variant of an internal route can reach an upstream
+  // or carry a secret. The aggressive form is denial-only: a non-internal
+  // result keeps routing on the canonical path unchanged.
+  if (
+    isInternalOnlyAdminPath(pathname) ||
+    isInternalOnlyAdminPath(aggressiveNormalizePathname(pathname))
+  ) {
     return adminError(404, "not_found", "Not found.");
   }
   if (method !== "GET" && method !== "HEAD") {

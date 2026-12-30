@@ -116,14 +116,20 @@ function admPersonRow(p, isAdmin) {
 }
 
 function admInviteRow(inv, isAdmin) {
-  var status = inv.status || "PENDING";
+  // Present-but-non-string status (number/object) must not reach .charAt —
+  // it renders as UNKNOWN; only a missing/null/empty status keeps PENDING.
+  var rawStatus = inv.status;
+  var status = typeof rawStatus === "string" ? (rawStatus || "PENDING")
+    : rawStatus === undefined || rawStatus === null ? "PENDING" : "UNKNOWN";
   var pillCls = status === "PENDING" ? "pill-draft" : status === "ACCEPTED" ? "pill-pub" : "pill-review";
   var meta;
   if (status === "PENDING") meta = "Invite sent";
   else if (status === "ACCEPTED") meta = "Invite accepted";
   else if (status === "REVOKED") meta = "Invite revoked";
   else if (status === "EXPIRED") meta = "Invite expired";
-  else meta = "Invite " + admEsc(String(status).toLowerCase());
+  // Not admEsc'd here: the row renders admEsc(meta) — escaping twice would
+  // show a stray &amp; to users.
+  else meta = "Invite " + String(status).toLowerCase();
   if (inv.expiresAt && (status === "PENDING" || status === "EXPIRED")) {
     meta = meta + " · expires " + admTime(inv.expiresAt);
   }

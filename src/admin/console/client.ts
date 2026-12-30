@@ -599,6 +599,9 @@ function admReviewProgress() {
   document.getElementById("rqProgress").textContent =
     admReview.done + " of " + admReview.total + (admReview.hasMore ? "+" : "") + " done";
   var pct = admReview.total > 0 ? Math.round((admReview.done / admReview.total) * 100) : 0;
+  // Never paint a full bar while pages remain: done can exceed the known
+  // total mid-scroll, so cap at 99% until hasMore flips off on a load.
+  if (admReview.hasMore && pct > 99) pct = 99;
   document.getElementById("rqBar").style.width = pct + "%";
 }
 function admReviewSyncShell() {

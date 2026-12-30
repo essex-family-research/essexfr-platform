@@ -386,11 +386,14 @@ export function parseConveyedGrant(value: unknown): "ADMIN" | "EDITOR" | null {
 /**
  * Assertion grant version from a session DTO: `grantVersion`, else
  * `adminGrantVersion`, else a plausible nested `grant` object's
- * `grantVersion`/`version` — positive integers only, else null.
+ * `grantVersion`/`version` — positive integers up to 2147483647
+ * (Postgres INT4 max) only, else null.
  */
 export function parseGrantVersion(data: Record<string, unknown>): number | null {
   const positiveInt = (value: unknown): number | null =>
-    typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+    typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647
+      ? value
+      : null;
   const direct = positiveInt(data.grantVersion) ?? positiveInt(data.adminGrantVersion);
   if (direct !== null) return direct;
   const nested = data.grant;

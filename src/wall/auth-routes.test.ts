@@ -984,6 +984,27 @@ describe("fetchSession conveys the admin grant + grantVersion", () => {
         grant: "ADMIN",
         grantVersion: 3,
       },
+      // sane bound: only positive integers <= 2147483647 (Postgres INT4 max)
+      {
+        dto: { role: "MEMBER", displayName: "Max Int4", grant: "EDITOR", grantVersion: 2147483647 },
+        grant: "EDITOR",
+        grantVersion: 2147483647,
+      },
+      {
+        dto: { role: "MEMBER", displayName: "Int4 Plus One", grant: "ADMIN", grantVersion: 2147483648 },
+        grant: "ADMIN",
+        grantVersion: null,
+      },
+      {
+        dto: { role: "MEMBER", displayName: "Huge", grant: "ADMIN", grantVersion: 9007199254740991 },
+        grant: "ADMIN",
+        grantVersion: null,
+      },
+      {
+        dto: { role: "MEMBER", displayName: "Nested Huge", grant: { grantVersion: 1e300 } },
+        grant: null,
+        grantVersion: null,
+      },
     ];
     for (const c of cases) {
       const access = await fetchSession(envFor(c.dto), REQ());
