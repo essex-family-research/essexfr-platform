@@ -84,6 +84,41 @@ describe("access script", () => {
   });
 });
 
+describe("invites render truthfully for every status", () => {
+  const inviteRow = () =>
+    script.slice(script.indexOf("function admInviteRow"), script.indexOf("function admAccessRender"));
+  const render = () =>
+    script.slice(script.indexOf("function admAccessRender"), script.indexOf("async function admLoadAccess"));
+  const load = () =>
+    script.slice(script.indexOf("async function admLoadAccess"), script.indexOf("function admPersonOpen"));
+
+  it("renders REVOKED, ACCEPTED and EXPIRED invites with truthful pill/meta, no status filter", () => {
+    const row = inviteRow();
+    for (const status of ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"]) {
+      expect(row).toContain(`"${status}"`);
+    }
+    expect(row).toContain("Invite accepted");
+    expect(row).toContain("Invite revoked");
+    expect(row).toContain("Invite expired");
+    // revoke control only for PENDING
+    expect(row).toContain('isAdmin && status === "PENDING"');
+    expect(row).toContain('status === "REVOKED" ? " is-revoked" : ""');
+    // the render loop walks the full list — nothing filtered out
+    const list = render();
+    expect(list).toContain("admAccess.invites.length");
+    expect(list).not.toContain('status === "PENDING" || ');
+  });
+
+  it("clears stale people and invites when a reload fails (empty state + unavailable)", () => {
+    const failure = load();
+    expect(failure).toContain("admAccess.people = []");
+    expect(failure).toContain("admAccess.invites = []");
+    expect(failure).toContain('invitesBox.innerHTML = ""');
+    expect(failure).toContain("Unavailable — access could not be loaded.");
+    expect(failure).toContain("Unavailable — invites could not be loaded.");
+  });
+});
+
 describe("access css", () => {
   it("ships the compact access grid with overflow-safe columns", () => {
     expect(css).toContain(".access-grid");

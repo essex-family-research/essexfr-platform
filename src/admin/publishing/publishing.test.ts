@@ -81,6 +81,53 @@ describe("publishing script", () => {
   });
 });
 
+// NOTE: the vitest environment has no DOM harness (no jsdom/happy-dom is
+// installed), so these are the strongest source-level assertions available;
+// the coordinator's Playwright pass exercises the drawer end-to-end.
+describe("blog drawer version freshness and truthfulness (source-level)", () => {
+  const save = () =>
+    script.slice(script.indexOf("async function admBlogSave"), script.indexOf("async function admBlogToggle"));
+
+  it("merges the PATCHed record into the drawer so a retry never sends stale versions", () => {
+    expect(save()).toContain("admBlogDrawer.rec = Object.assign({}, admBlogDrawer.rec, working)");
+    expect(save()).toContain("admBlogState.records[working.id] = Object.assign({}, admBlogState.records[working.id] || {}, working)");
+    // the merge happens BEFORE the publish attempt, so a publish failure
+    // still leaves the drawer carrying the fresh working/public versions
+    const mergeIdx = save().indexOf("admBlogDrawer.rec = Object.assign({}, admBlogDrawer.rec, working)");
+    const publishIdx = save().indexOf('admSend("POST", "/api/admin/articles/" + working.id + "/publish"');
+    expect(mergeIdx).toBeGreaterThan(-1);
+    expect(publishIdx).toBeGreaterThan(mergeIdx);
+  });
+
+  it("merges publish data (publicVersion/status) into drawer + list", () => {
+    const body = save();
+    expect(body).toContain("admBlogDrawer.rec = Object.assign({}, admBlogDrawer.rec, pub.data)");
+    expect(body).toContain("admBlogState.records[pub.data.id]");
+    expect(body).toContain("if (pub.data)");
+  });
+
+  it("guards a null drawer record before any PATCH, toast or close (no false success)", () => {
+    const body = save();
+    const guard = body.indexOf("There is no article open");
+    const patch = body.indexOf('admSend("PATCH"');
+    const successToast = body.indexOf('admToast("Article updated."');
+    const close = body.indexOf("admCloseDrawer()");
+    expect(guard).toBeGreaterThan(-1);
+    expect(patch).toBeGreaterThan(guard);
+    expect(successToast).toBeGreaterThan(guard);
+    expect(close).toBeGreaterThan(guard);
+    // the footer routes BOTH buttons through admBlogSave instead of silently
+    // returning when the record is null
+    const footer = script.slice(
+      script.indexOf('getElementById("admDrawerFoot").addEventListener'),
+      script.indexOf("admCloseHooks.push"),
+    );
+    expect(footer).toContain("admBlogSave(false)");
+    expect(footer).toContain("admBlogSave(true)");
+    expect(footer).not.toContain("!admBlogDrawer.rec");
+  });
+});
+
 describe("publishing css", () => {
   it("ships the pending-note, counter and overflow-safe thumb grid", () => {
     expect(css).toContain("adm-pending");

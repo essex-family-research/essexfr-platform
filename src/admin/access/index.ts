@@ -117,20 +117,29 @@ function admPersonRow(p, isAdmin) {
 
 function admInviteRow(inv, isAdmin) {
   var status = inv.status || "PENDING";
-  var pillCls = status === "PENDING" ? "pill-draft" : "pill-review";
-  var meta = "Invite sent";
-  if (inv.expiresAt) meta = meta + " · expires " + admTime(inv.expiresAt);
-  if (status !== "PENDING") meta = meta + " · " + String(status).toLowerCase();
+  var pillCls = status === "PENDING" ? "pill-draft" : status === "ACCEPTED" ? "pill-pub" : "pill-review";
+  var meta;
+  if (status === "PENDING") meta = "Invite sent";
+  else if (status === "ACCEPTED") meta = "Invite accepted";
+  else if (status === "REVOKED") meta = "Invite revoked";
+  else if (status === "EXPIRED") meta = "Invite expired";
+  else meta = "Invite " + admEsc(String(status).toLowerCase());
+  if (inv.expiresAt && (status === "PENDING" || status === "EXPIRED")) {
+    meta = meta + " · expires " + admTime(inv.expiresAt);
+  }
   var action = "";
+  // Revoke stays available for PENDING invites only — an ACCEPTED/REVOKED/
+  // EXPIRED invite has nothing left to cancel.
   if (isAdmin && status === "PENDING") {
     action = '<div class="row-actions"><button type="button" class="btn btn-soft" data-iact="revoke" data-tooltip="Cancel this invite" aria-label="Revoke invite for ' + admEsc(inv.email || "person") + '">Revoke</button></div>';
   }
+  var statusChip = status === "PENDING" ? "" : " · " + admEsc(status.charAt(0) + status.slice(1).toLowerCase());
   return (
-    '<article class="row" data-iid="' + admEsc(inv.id) + '" data-version="' + admEsc(String(inv.version)) + '">' +
+    '<article class="row' + (status === "REVOKED" ? " is-revoked" : "") + '" data-iid="' + admEsc(inv.id) + '" data-version="' + admEsc(String(inv.version)) + '">' +
     '<div class="thumb">' + admEsc(String(inv.email || "?").charAt(0).toUpperCase()) + "</div>" +
     '<div class="row-main"><div class="row-title">' + admEsc(inv.email || "") + "</div>" +
     '<div class="row-meta">' + admEsc(meta) + "</div></div>" +
-    '<span class="pill ' + pillCls + ' pill-align">' + (inv.role === "ADMIN" ? "Admin" : "Editor") + "</span>" +
+    '<span class="pill ' + pillCls + ' pill-align">' + (inv.role === "ADMIN" ? "Admin" : "Editor") + statusChip + "</span>" +
     action +
     "</article>"
   );
@@ -154,16 +163,13 @@ function admAccessRender() {
   }
   if (invitesBox) {
     invitesBox.innerHTML = "";
-    var pending = [];
-    for (var j = 0; j < admAccess.invites.length; j++) {
-      var inv = admAccess.invites[j];
-      if (inv.status === "PENDING" || inv.status === "EXPIRED") pending.push(inv);
+    // Every invite renders with its truthful status (PENDING / ACCEPTED /
+    // REVOKED / EXPIRED) — nothing is filtered out of the list.
+    for (var k = 0; k < admAccess.invites.length; k++) {
+      invitesBox.insertAdjacentHTML("beforeend", admInviteRow(admAccess.invites[k], isAdmin));
     }
     if (invitesState) invitesState.hidden = true;
-    for (var k = 0; k < pending.length; k++) {
-      invitesBox.insertAdjacentHTML("beforeend", admInviteRow(pending[k], isAdmin));
-    }
-    if (noInvites) noInvites.hidden = pending.length > 0;
+    if (noInvites) noInvites.hidden = admAccess.invites.length > 0;
     admTooltips(invitesBox);
   }
 }
@@ -171,10 +177,16 @@ function admAccessRender() {
 async function admLoadAccess() {
   var r = await admGet("/api/admin/access");
   var peopleBox = document.getElementById("admPeople");
+  var invitesBox = document.getElementById("admInvites");
   var invitesState = document.getElementById("admInvitesState");
   var noInvites = document.getElementById("admNoInvites");
   if (!r.ok || !r.data) {
+    // A failed reload must never leave the previous rows on screen: clear
+    // both lists and show the truthful unavailable state.
+    admAccess.people = [];
+    admAccess.invites = [];
     admState(peopleBox, "Unavailable — access could not be loaded.");
+    if (invitesBox) invitesBox.innerHTML = "";
     if (invitesState) {
       invitesState.hidden = false;
       invitesState.textContent = "Unavailable — invites could not be loaded.";

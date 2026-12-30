@@ -155,6 +155,48 @@ describe("ADMIN_SCRIPT", () => {
   });
 });
 
+describe("auto-publish switches (grant-gated, honest state)", () => {
+  it("re-enables for ADMIN after BOTH a successful and a failed PUT, never for Editor", () => {
+    // The inverted `!== "EDITOR"` (bricked for ADMIN) must not come back:
+    const expectCount = (needle: string, times: number) =>
+      expect(ADMIN_SCRIPT.split(needle).length - 1, needle).toBe(times);
+    expect(ADMIN_SCRIPT).not.toContain("disabled = admGrant !== \"EDITOR\"");
+    // one re-enable in the PUT settle callback, one enforced by admSyncSwitches
+    expectCount("disabled = admGrant !== \"ADMIN\"", 2);
+    // the settle callback covers success AND failure (both branches call sync)
+    const settle = ADMIN_SCRIPT.slice(
+      ADMIN_SCRIPT.indexOf("}).then(function (r) {"),
+      ADMIN_SCRIPT.indexOf("/* ===== Review queue ===== */"),
+    );
+    expect(settle).toContain("disabled = admGrant !== \"ADMIN\"");
+    expect(settle).toContain("admSyncSwitches();");
+    expect(settle).toContain("if (r.ok && r.data");
+    expect(settle).toContain("admFail(r)");
+  });
+
+  it("enforces aria-checked + disabled inside admSyncSwitches (unknown state = mixed + disabled)", () => {
+    const sync = ADMIN_SCRIPT.slice(
+      ADMIN_SCRIPT.indexOf("function admSyncSwitches"),
+      ADMIN_SCRIPT.indexOf("async function admLoadOverview"),
+    );
+    expect(sync).toContain('setAttribute("aria-checked", "mixed")');
+    expect(sync).toContain("sws[i].disabled = true");
+    expect(sync).toContain("sws[i].disabled = admGrant !== \"ADMIN\"");
+    expect(sync).toContain('admPolicy[key] === true ? "true" : "false"');
+  });
+});
+
+describe("review progress (truthful totals)", () => {
+  it("stores nextCursor/hasMore and renders \"N of M+ done\" while more pages exist", () => {
+    expect(ADMIN_SCRIPT).toContain("admReview.nextCursor = r.nextCursor || null");
+    expect(ADMIN_SCRIPT).toContain("admReview.hasMore = !!r.nextCursor");
+    expect(ADMIN_SCRIPT).toContain('(admReview.hasMore ? "+" : "") + " done"');
+    // decisions only bump `done`; the "+" survives because hasMore is load-only
+    expect(ADMIN_SCRIPT).toContain("admReview.done += 1");
+    expect(ADMIN_SCRIPT).toContain("admReviewProgress();");
+  });
+});
+
 describe("ADMIN_SCRIPT_HASH", () => {
   it("pins ADMIN_SCRIPT_HASH to the base64 SHA-256 of ADMIN_SCRIPT", () => {
     expect(sha256Base64(ADMIN_SCRIPT)).toBe(ADMIN_SCRIPT_HASH);

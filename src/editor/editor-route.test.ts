@@ -288,6 +288,48 @@ describe("GET /editor/:id page", () => {
     expect(html).not.toContain("cdn.");
   });
 
+  it("gates the shared Admin nav on the conveyed session grant (MEMBER+EDITOR yes, plain MEMBER no)", async () => {
+    const handler = (call: RecordedCall): Response => {
+      if (call.url.includes(`/api/editor/articles/${AID}/shares`)) {
+        return json({ data: { shares: [] } });
+      }
+      if (call.url.includes(`/api/editor/articles/${AID}`)) {
+        return json({ data: dtoFixture() }, 200, { etag: '"7"' });
+      }
+      if (call.url.endsWith("/api/editor/facets")) {
+        return json({ data: { facets: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", label: "War" }] } });
+      }
+      return json({ error: "not_found" }, 404);
+    };
+    const session = (extra: Record<string, unknown>) =>
+      new Response(
+        JSON.stringify({
+          role: "MEMBER",
+          displayName: "Member One",
+          authorId: AID,
+          username: "member-one",
+          hasAvatar: false,
+          avatarTheme: "wine",
+          ...extra,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    for (const grant of ["EDITOR", "ADMIN"]) {
+      const { env } = makeEnv({ session: session({ grant }), handler });
+      const res = await get(env, `/editor/${AID}`);
+      expect(res.status, grant).toBe(200);
+      const html = await res.text();
+      expect(html, grant).toContain('href="/admin"');
+      expect(html, grant).toContain('data-nav-title="Admin"');
+    }
+    const plain = makeEnv({ session: session({}), handler });
+    const res = await get(plain.env, `/editor/${AID}`);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain('href="/admin"');
+    expect(html).not.toContain('data-nav-title="Admin"');
+  });
+
   it("404s a malformed article id without touching the editor API", async () => {
     const { env, calls } = pageEnv();
     const res = await get(env, "/editor/not-a-uuid");

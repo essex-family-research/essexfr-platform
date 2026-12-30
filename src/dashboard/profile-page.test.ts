@@ -78,6 +78,19 @@ describe("renderDashboardProfilePage", () => {
     expect(html).toContain("@syn_owner");
   });
 
+  it("gates the Admin nav on the snapshot grant (member + EDITOR sees it, plain member never)", () => {
+    for (const grant of ["EDITOR", "ADMIN"] as const) {
+      const html = renderDashboardProfilePage({ ...SNAPSHOT, role: "MEMBER", grant }, { section: "profile" });
+      expect(html, grant).toContain('href="/admin"');
+      expect(html, grant).toContain('data-nav-title="Admin"');
+    }
+    const plain = renderDashboardProfilePage({ ...SNAPSHOT, role: "MEMBER", grant: null }, { section: "profile" });
+    expect(plain).not.toContain('href="/admin"');
+    expect(plain).not.toContain('data-nav-title="Admin"');
+    // legacy OWNER keeps its effective-ADMIN nav without any conveyed grant
+    expect(renderDashboardProfilePage(SNAPSHOT, { section: "profile" })).toContain('href="/admin"');
+  });
+
   it("renders heading, summary and pills for every section", () => {
     for (const section of DASHBOARD_SECTIONS) {
       const html = renderDashboardProfilePage(SNAPSHOT, { section });

@@ -262,31 +262,36 @@ function admBlogOpen(rec) {
 
 async function admBlogSave(thenPublish) {
   var rec = admBlogDrawer.rec;
+  if (!rec) {
+    // No record in the drawer: NEVER pretend a save/publish happened — show
+    // the drawer error and send no PATCH, no success toast, no close.
+    admDrawerError("There is no article open — close this drawer and reopen it from the list.");
+    return;
+  }
   var raw = admBlogCollect();
   var payload = admBlogPayload(raw);
   if (payload.error) {
     admDrawerError(payload.error);
     return;
   }
-  if (!rec && thenPublish) {
-    admDrawerError("There is no article to publish — create it in the editor first.");
+  var working = rec;
+  var patched = await admSend("PATCH", "/api/admin/articles/" + rec.id, {
+    ifMatch: rec.workingVersion,
+    body: payload.body,
+    attempt: admAttempt(),
+  });
+  if (!patched.ok || !patched.data) {
+    admDrawerError(admMessage(patched));
+    admFail(patched);
     return;
   }
-  var working = rec;
-  if (rec) {
-    var patched = await admSend("PATCH", "/api/admin/articles/" + rec.id, {
-      ifMatch: rec.workingVersion,
-      body: payload.body,
-      attempt: admAttempt(),
-    });
-    if (!patched.ok || !patched.data) {
-      admDrawerError(admMessage(patched));
-      admFail(patched);
-      return;
-    }
-    working = patched.data;
-    admBlogState.records[working.id] = Object.assign({}, admBlogState.records[working.id] || {}, working);
-  }
+  working = patched.data;
+  // Merge the server record into the drawer AND the list cache NOW, so a
+  // publish that fails next leaves the drawer carrying the fresh
+  // workingVersion/publicVersion — an immediate retry sends current
+  // If-Match / expectedWorkingVersion instead of a stale 409 loop.
+  admBlogDrawer.rec = Object.assign({}, admBlogDrawer.rec, working);
+  admBlogState.records[working.id] = Object.assign({}, admBlogState.records[working.id] || {}, working);
   if (!thenPublish) {
     admCloseDrawer();
     admToast("Article updated.", false);
@@ -298,6 +303,14 @@ async function admBlogSave(thenPublish) {
     body: { expectedWorkingVersion: working.workingVersion },
     attempt: admAttempt(),
   });
+  if (pub.data) {
+    // Success or a body that carries versions: merge publicVersion/status/
+    // approvedRevisionId into the drawer and the list (truthful either way).
+    admBlogDrawer.rec = Object.assign({}, admBlogDrawer.rec, pub.data);
+    if (pub.data.id) {
+      admBlogState.records[pub.data.id] = Object.assign({}, admBlogState.records[pub.data.id] || {}, pub.data);
+    }
+  }
   if (!pub.ok) {
     var msg = admMessage(pub);
     if (pub.status === 422 && pub.details) {
@@ -426,7 +439,9 @@ function admBlogInit() {
   });
   document.getElementById("admDrawerFoot").addEventListener("click", function (e) {
     var btn = e.target && e.target.closest ? e.target.closest("[data-blog-act]") : null;
-    if (!btn || !admBlogDrawer.rec) return;
+    if (!btn) return;
+    // A null drawer record is NOT silently ignored: admBlogSave surfaces the
+    // drawer error itself (no PATCH, no success toast, no close).
     var act = btn.getAttribute("data-blog-act");
     if (act === "save") admBlogSave(false);
     else if (act === "publish") admBlogSave(true);

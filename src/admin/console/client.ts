@@ -415,9 +415,16 @@ var admPolicy = null;
 function admSyncSwitches() {
   var sws = document.querySelectorAll("#view-overview .switch[data-auto]");
   for (var i = 0; i < sws.length; i++) {
-    var key = sws[i].getAttribute("data-auto");
-    var on = admPolicy ? admPolicy[key] === true : false;
-    sws[i].setAttribute("aria-checked", on ? "true" : "false");
+    if (!admPolicy) {
+      // Policy unknown: never claim a state we have not read ("mixed") and
+      // never leave an operable control behind an unread state.
+      sws[i].setAttribute("aria-checked", "mixed");
+      sws[i].disabled = true;
+    } else {
+      var key = sws[i].getAttribute("data-auto");
+      sws[i].setAttribute("aria-checked", admPolicy[key] === true ? "true" : "false");
+      sws[i].disabled = admGrant !== "ADMIN";
+    }
   }
 }
 
@@ -566,7 +573,9 @@ function admOverviewInit() {
       body: next,
       attempt: admAttempt(),
     }).then(function (r) {
-      for (var i = 0; i < sws.length; i++) sws[i].disabled = admGrant !== "EDITOR";
+      // Re-enable for ADMIN after BOTH a successful and a failed PUT (Editor
+      // stays read-only; admSyncSwitches enforces the disabled state too).
+      for (var i = 0; i < sws.length; i++) sws[i].disabled = admGrant !== "ADMIN";
       if (r.ok && r.data && r.data.version !== undefined) {
         admPolicy = r.data;
         admSyncSwitches();
@@ -583,9 +592,12 @@ function admOverviewInit() {
 }
 
 /* ===== Review queue ===== */
-var admReview = { total: 0, done: 0 };
+var admReview = { total: 0, done: 0, nextCursor: null, hasMore: false };
 function admReviewProgress() {
-  document.getElementById("rqProgress").textContent = admReview.done + " of " + admReview.total + " done";
+  // "0 of 50+ done" while more pages exist, plain total otherwise — the "+"
+  // stays truthful after decisions because hasMore only changes on a load.
+  document.getElementById("rqProgress").textContent =
+    admReview.done + " of " + admReview.total + (admReview.hasMore ? "+" : "") + " done";
   var pct = admReview.total > 0 ? Math.round((admReview.done / admReview.total) * 100) : 0;
   document.getElementById("rqBar").style.width = pct + "%";
 }
@@ -659,6 +671,8 @@ async function admLoadReview() {
   }
   admReview.total = r.items.length;
   admReview.done = 0;
+  admReview.nextCursor = r.nextCursor || null;
+  admReview.hasMore = !!r.nextCursor;
   if (!r.items.length) {
     list.innerHTML = "";
     admReviewProgress();

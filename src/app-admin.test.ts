@@ -76,6 +76,14 @@ function req(path: string, init: RequestInit = {}): Request {
   });
 }
 
+/** Decode the HS256 assertion payload a collections call received. */
+function assertionPayload(call: Call): Record<string, unknown> {
+  const assertion = call.headers.get("x-essex-admin-assertion") ?? "";
+  return JSON.parse(
+    atob(assertion.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+  ) as Record<string, unknown>;
+}
+
 describe("GET /admin", () => {
   it("renders the six views in the shared shell for a legacy OWNER (effective ADMIN)", async () => {
     const { env } = makeEnv({});
@@ -165,5 +173,255 @@ describe("/api/admin proxy", () => {
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("dependency_unavailable");
     expect(collectionsCalls).toHaveLength(0);
+  });
+});
+
+describe("admin path canonicalization (internal-only stays unreachable)", () => {
+  const internalVariants = [
+    "/api/admin/authorize/",
+    "/api/admin/stats/",
+    "/api/admin/operations",
+    "/api/admin/operations/op-123/",
+    "/api/admin/%61uthorize",
+    "/api/admin//authorize",
+    "/api/admin/wills/w-1/eligibility/",
+    "/api/admin/wills/../authorize",
+    "/api/admin/./authorize",
+  ];
+  for (const path of internalVariants) {
+    it(`404s ${path} with zero upstream calls`, async () => {
+      const { env, studioCalls, collectionsCalls } = makeEnv({});
+      const res = await worker.fetch(
+        req(path, {
+          method: "POST",
+          headers: { origin: ORIGIN, "content-type": "application/json" },
+          body: "{}",
+        }),
+        env,
+      );
+      expect(res.status).toBe(404);
+      expect(studioCalls).toHaveLength(0);
+      expect(collectionsCalls).toHaveLength(0);
+    });
+  }
+
+  it("404s a malformed-percent-encoded admin path without forwarding anywhere", async () => {
+    const { env, studioCalls, collectionsCalls } = makeEnv({});
+    const res = await worker.fetch(
+      req("/api/admin/authorize%ZZ", {
+        method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/json" },
+        body: "{}",
+      }),
+      env,
+    );
+    expect(res.status).toBe(404);
+    expect(studioCalls).toHaveLength(0);
+    expect(collectionsCalls).toHaveLength(0);
+  });
+
+  it("routes the trailing-slash exports variant to collections as CATALOGUE_EXPORT (no studio admin call, no secret)", async () => {
+    const { env, studioCalls, collectionsCalls } = makeEnv({});
+    const res = await worker.fetch(req("/api/admin/exports/wills/"), env);
+    expect(res.status).toBe(200);
+    expect(collectionsCalls).toHaveLength(1);
+    const call = collectionsCalls[0];
+    expect(new URL(call.url).pathname).toBe("/api/admin/exports/wills");
+    const payload = assertionPayload(call);
+    expect(payload.action).toBe("CATALOGUE_EXPORT");
+    expect(call.headers.get("x-internal-secret")).toBeNull();
+    expect(call.headers.get("cookie")).toBeNull();
+    // No studio call ever touches an admin path (the session probe is the
+    // single /api/wall/session resolution the design requires).
+    expect(studioCalls.filter((c) => c.url.includes("/api/admin/"))).toHaveLength(0);
+  });
+
+  it("classifies the trailing-slash publish variant as CATALOGUE_PUBLISH on the canonical path", async () => {
+    const { env, collectionsCalls } = makeEnv({});
+    const res = await worker.fetch(
+      req("/api/admin/wills/w-1/publish/", {
+        method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/json", "if-match": '"v4"' },
+        body: JSON.stringify({ reason: "ready" }),
+      }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(collectionsCalls).toHaveLength(1);
+    const call = collectionsCalls[0];
+    expect(new URL(call.url).pathname).toBe("/api/admin/wills/w-1/publish");
+    expect(assertionPayload(call).action).toBe("CATALOGUE_PUBLISH");
+  });
+
+  it("keeps exports of articles/review on the studio path", async () => {
+    const { env, studioCalls, collectionsCalls } = makeEnv({});
+    const res = await worker.fetch(req("/api/admin/exports/articles?format=csv"), env);
+    expect(res.status).toBe(200);
+    expect(collectionsCalls).toHaveLength(0);
+    const call = studioCalls.find((c) => c.url.includes("/api/admin/exports/articles"));
+    expect(call).toBeDefined();
+    expect(call?.headers.get("x-internal-secret")).toBe(SECRET);
+  });
+
+  it("does not classify unrelated paths containing /publish or /uploads as those actions", async () => {
+    const { env, collectionsCalls } = makeEnv({});
+    await worker.fetch(
+      req("/api/admin/wills/w-1/notes/uploads-backup", {
+        method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/json" },
+        body: "{}",
+      }),
+      env,
+    );
+    await worker.fetch(
+      req("/api/admin/wills/w-1/not/publish", {
+        method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/json" },
+        body: "{}",
+      }),
+      env,
+    );
+    expect(collectionsCalls).toHaveLength(2);
+    for (const call of collectionsCalls) {
+      expect(assertionPayload(call).action).toBe("CATALOGUE_WRITE");
+    }
+  });
+});
+
+describe("assertion claims (contract v1)", () => {
+  const session = (extra: Record<string, unknown>) => ({
+    role: "MEMBER",
+    displayName: "Granted Member",
+    authorId: "33333333-3333-4333-8333-333333333333",
+    username: "granted",
+    hasAvatar: false,
+    avatarTheme: "wine",
+    grant: "ADMIN",
+    ...extra,
+  });
+
+  it("includes grantVersion when the session DTO conveys a positive integer", async () => {
+    const { env, collectionsCalls } = makeEnv({ session: session({ grantVersion: 7 }) });
+    await worker.fetch(req("/api/admin/wills"), env);
+    expect(collectionsCalls).toHaveLength(1);
+    expect(assertionPayload(collectionsCalls[0]).grantVersion).toBe(7);
+  });
+
+  it("falls back to adminGrantVersion and rejects implausible values", async () => {
+    const alias = makeEnv({ session: session({ adminGrantVersion: 3 }) });
+    await worker.fetch(req("/api/admin/wills"), alias.env);
+    expect(assertionPayload(alias.collectionsCalls[0]).grantVersion).toBe(3);
+
+    for (const bad of [{ grantVersion: 0 }, { grantVersion: -2 }, { grantVersion: "seven" }, {}]) {
+      const env2 = makeEnv({ session: session(bad) });
+      await worker.fetch(req("/api/admin/wills"), env2.env);
+      expect(assertionPayload(env2.collectionsCalls[0]), JSON.stringify(bad)).not.toHaveProperty(
+        "grantVersion",
+      );
+    }
+  });
+
+  it("never mints an assertion with an empty sub: 503 and no collections call", async () => {
+    const { env, collectionsCalls } = makeEnv({
+      session: {
+        role: "MEMBER",
+        grant: "ADMIN",
+        displayName: "No Identifier",
+        username: "noid",
+        hasAvatar: false,
+        avatarTheme: "wine",
+        // authorId deliberately absent
+      },
+    });
+    const res = await worker.fetch(req("/api/admin/wills"), env);
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("dependency_unavailable");
+    expect(collectionsCalls).toHaveLength(0);
+  });
+});
+
+describe("CSRF header allowlist (browser → studio)", () => {
+  it("forwards x-csrf-token when the browser sent one", async () => {
+    const { env, studioCalls } = makeEnv({});
+    await worker.fetch(req("/api/admin/articles", { headers: { "x-csrf-token": "tok-1" } }), env);
+    const call = studioCalls.find((c) => c.url.includes("/api/admin/articles"));
+    expect(call).toBeDefined();
+    expect(call?.headers.get("x-csrf-token")).toBe("tok-1");
+  });
+
+  it("never invents a CSRF header when none was sent", async () => {
+    const { env, studioCalls } = makeEnv({});
+    await worker.fetch(req("/api/admin/articles"), env);
+    const call = studioCalls.find((c) => c.url.includes("/api/admin/articles"));
+    expect(call).toBeDefined();
+    for (const name of ["x-csrf-token", "x-xsrf-token", "csrf-token"]) {
+      expect(call?.headers.get(name)).toBeNull();
+    }
+  });
+
+  it("does not forward CSRF headers to collections", async () => {
+    const { env, collectionsCalls } = makeEnv({});
+    await worker.fetch(req("/api/admin/wills", { headers: { "x-csrf-token": "tok-2" } }), env);
+    expect(collectionsCalls).toHaveLength(1);
+    expect(collectionsCalls[0].headers.get("x-csrf-token")).toBeNull();
+  });
+});
+
+describe("chunked / streaming bodies", () => {
+  it("aborts an oversized chunked stream at the cap (413) with no upstream call", async () => {
+    const { env, studioCalls, collectionsCalls } = makeEnv({});
+    const chunk = new Uint8Array(64 * 1024); // 12 × 64 KiB = 768 KiB > 512 KiB JSON cap
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 12; i++) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const request = new Request(`${ORIGIN}/api/admin/articles/a1`, {
+      method: "PATCH",
+      headers: {
+        cookie: "session=abc",
+        origin: ORIGIN,
+        "content-type": "application/json",
+        "if-match": '"v1"',
+      },
+      body: stream,
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+    const res = await worker.fetch(request, env);
+    expect(res.status).toBe(413);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("payload_too_large");
+    expect(studioCalls).toHaveLength(0);
+    expect(collectionsCalls).toHaveLength(0);
+  });
+
+  it("still forwards a chunked JSON body that fits the cap", async () => {
+    const { env, studioCalls } = makeEnv({});
+    const payload = new TextEncoder().encode(JSON.stringify({ title: "Chunked" }));
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(payload);
+        controller.close();
+      },
+    });
+    const request = new Request(`${ORIGIN}/api/admin/articles/a1`, {
+      method: "PATCH",
+      headers: {
+        cookie: "session=abc",
+        origin: ORIGIN,
+        "content-type": "application/json",
+        "if-match": '"v2"',
+      },
+      body: stream,
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+    const res = await worker.fetch(request, env);
+    expect(res.status).toBe(200);
+    const call = studioCalls.find((c) => c.url.includes("/api/admin/articles/a1"));
+    expect(call).toBeDefined();
+    expect(call?.text).toBe(JSON.stringify({ title: "Chunked" }));
+    expect(call?.headers.get("x-internal-secret")).toBe(SECRET);
   });
 });

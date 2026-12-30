@@ -101,6 +101,8 @@ import {
   resendSignupCode,
   startSignup,
   verifySignup,
+  parseConveyedGrant,
+  parseGrantVersion,
   parseTab,
   proxySubmission,
   requestPasswordReset,
@@ -1181,6 +1183,9 @@ function toSnapshot(p: ProfileData): ProfileSnapshot {
     avatarUrl: p.hasAvatar ? p.avatarUrl : null,
     avatarTheme: p.avatarTheme ?? "wine",
     role: p.role,
+    // Conveyed grant, so Profile & settings renders the same grant-gated
+    // Admin nav as the rest of the shared sidebar (null when not conveyed).
+    grant: p.grant ?? null,
     phone: p.phone,
     address: p.address,
     biography: p.biography,
@@ -1311,6 +1316,7 @@ function dashboardUserFromSession(access: {
   username: string | null;
   hasAvatar: boolean;
   avatarTheme: DashboardUser["avatarTheme"];
+  grant: DashboardUser["grant"];
 }): DashboardUser {
   return {
     displayName: access.displayName,
@@ -1319,11 +1325,9 @@ function dashboardUserFromSession(access: {
     avatarUrl: access.hasAvatar && access.authorId ? `/wall/avatar/${access.authorId}` : null,
     avatarTheme: isAvatarTheme(access.avatarTheme) ? access.avatarTheme : "wine",
     role: access.role,
-    grant:
-      (access as { grant?: unknown }).grant === "ADMIN" ||
-      (access as { grant?: unknown }).grant === "EDITOR"
-        ? ((access as unknown as { grant: "ADMIN" | "EDITOR" }).grant)
-        : null,
+    // Conveyed grant straight from the session DTO (rendering only — legacy
+    // OWNER → ADMIN fallback lives in effectiveGrant, design §2).
+    grant: access.grant ?? null,
   };
 }
 
@@ -3248,6 +3252,8 @@ function adminError(status: number, code: string, message: string): Response {
 interface AdminActor {
   role: "OWNER" | "MEMBER";
   grant: "ADMIN" | "EDITOR" | null;
+  /** Assertion grant version when the session DTO conveys one (else null). */
+  grantVersion: number | null;
   authorId: string;
   displayName: string;
   username: string | null;
@@ -3272,7 +3278,7 @@ async function resolveAdminActor(env: Env, request: Request): Promise<AdminActor
     if ((data.role !== "OWNER" && data.role !== "MEMBER") || typeof data.displayName !== "string") {
       return { kind: "unavailable" };
     }
-    const conveyed = data.grant === "ADMIN" || data.grant === "EDITOR" ? data.grant : null;
+    const conveyed = parseConveyedGrant(data.grant);
     return {
       kind: "ok",
       actor: {
@@ -3281,6 +3287,7 @@ async function resolveAdminActor(env: Env, request: Request): Promise<AdminActor
         // for rendering/legacy compatibility only (design section 2). The
         // owning backend re-authorizes every request against its database.
         grant: conveyed ?? (data.role === "OWNER" ? "ADMIN" : null),
+        grantVersion: parseGrantVersion(data),
         authorId: typeof data.authorId === "string" ? data.authorId : "",
         displayName: data.displayName,
         username: typeof data.username === "string" ? data.username : null,
@@ -3349,17 +3356,80 @@ function isInternalOnlyAdminPath(pathname: string): boolean {
   return (
     pathname === "/api/admin/authorize" ||
     pathname === "/api/admin/stats" ||
+    pathname === "/api/admin/operations" ||
     pathname.startsWith("/api/admin/operations/") ||
     /^\/api\/admin\/(wills|maps)\/[^/]+\/eligibility$/.test(pathname)
   );
 }
 
+/**
+ * Closed action enum for the collections assertion (contract v1). Every
+ * pattern is anchored to the exact canonical route so an unrelated path that
+ * merely CONTAINS "/publish" or "/uploads" can never be misclassified.
+ */
 function adminActionFor(method: string, pathname: string): string {
-  if (pathname.startsWith("/api/admin/exports/")) return "CATALOGUE_EXPORT";
-  if (pathname.includes("/uploads")) return "CATALOGUE_UPLOAD";
-  if (/\/(publish|unpublish)$/.test(pathname)) return "CATALOGUE_PUBLISH";
+  if (/^\/api\/admin\/exports\/(wills|maps)$/.test(pathname)) return "CATALOGUE_EXPORT";
+  if (/^\/api\/admin\/(wills|maps)\/[^/]+\/(publish|unpublish)$/.test(pathname)) {
+    return "CATALOGUE_PUBLISH";
+  }
+  if (/^\/api\/admin\/(wills|maps)\/[^/]+\/uploads\/[^/]+\/content$/.test(pathname)) {
+    return "CATALOGUE_UPLOAD";
+  }
   if (method === "GET" || method === "HEAD") return "CATALOGUE_READ";
   return "CATALOGUE_WRITE";
+}
+
+/** decodeURIComponent that reports malformed percent-encoding as null. */
+function decodePathname(pathname: string): string | null {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Canonical form of an ALREADY-DECODED pathname: collapse repeated slashes,
+ * resolve "." / ".." segments and strip the trailing slash (root stays "/").
+ * Admin routing/classification/forwarding only ever see this form.
+ *
+ * Segments keep their decoded value for classification; forwarding
+ * re-encodes each segment (encodeCanonicalPath) so a decoded "?" / "#" / backslash
+ * inside a segment can never become URL structure in the forwarded Request.
+ */
+function canonicalPathname(pathname: string): string {
+  const stack: string[] = [];
+  for (const segment of pathname.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      stack.pop();
+      continue;
+    }
+    stack.push(segment);
+  }
+  return "/" + stack.join("/");
+}
+
+/** Re-encode a canonical pathname segment-by-segment for upstream forwarding. */
+function encodeCanonicalPath(pathname: string): string {
+  return pathname.split("/").map(encodeURIComponent).join("/");
+}
+
+/** A canonical path is an admin route only at /api/admin or under /api/admin/. */
+function isRoutableAdminPath(pathname: string): boolean {
+  return pathname === "/api/admin" || pathname.startsWith("/api/admin/");
+}
+
+/**
+ * Raw-path check used ONLY when decoding fails: an admin-looking variant with
+ * malformed encoding answers 404 and is never forwarded anywhere.
+ */
+function rawLooksLikeAdminPath(pathname: string): boolean {
+  return (
+    pathname === "/api/admin" ||
+    pathname.startsWith("/api/admin/") ||
+    pathname.startsWith("/api/admin%")
+  );
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -3377,7 +3447,7 @@ async function mintAdminAssertion(
   const encode = (value: unknown) =>
     base64Url(new TextEncoder().encode(JSON.stringify(value)));
   const header = encode({ alg: "HS256", typ: "JWT" });
-  const payload = encode({
+  const payloadBody: Record<string, unknown> = {
     aud: "collections-admin-v1",
     sub: actor.authorId,
     actorKind: "USER",
@@ -3387,7 +3457,15 @@ async function mintAdminAssertion(
     exp: now + 60,
     jti: crypto.randomUUID(),
     nonce: crypto.randomUUID(),
-  });
+  };
+  // grantVersion is included ONLY when the session DTO actually conveys a
+  // plausible positive integer. Repo search: the studio session DTO does not
+  // currently carry grantVersion/adminGrantVersion anywhere in this codebase
+  // (only the OpenSpec design mentions it), so the claim is normally absent —
+  // omitting it is truthful; collections must not be told a version we never
+  // read.
+  if (actor.grantVersion !== null) payloadBody.grantVersion = actor.grantVersion;
+  const payload = encode(payloadBody);
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -3403,12 +3481,65 @@ async function mintAdminAssertion(
   return `${header}.${payload}.${base64Url(new Uint8Array(signature))}`;
 }
 
-async function handleAdminProxy(request: Request, env: Env, url: URL): Promise<Response> {
+type AdminBodyRead =
+  | { kind: "ok"; body: Uint8Array }
+  | { kind: "too_large" }
+  | { kind: "failed" };
+
+/**
+ * Read the request body through a streaming reader with the cap enforced
+ * DURING the read: a chunked/oversized stream is cancelled the moment it
+ * passes the cap, so an oversized payload is never buffered whole first.
+ */
+async function readAdminBody(request: Request, cap: number): Promise<AdminBodyRead> {
+  const stream = request.body;
+  if (!stream) {
+    try {
+      const buffer = new Uint8Array(await request.arrayBuffer());
+      return buffer.byteLength > cap ? { kind: "too_large" } : { kind: "ok", body: buffer };
+    } catch {
+      return { kind: "failed" };
+    }
+  }
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > cap) {
+        await reader.cancel().catch(() => undefined);
+        return { kind: "too_large" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { kind: "failed" };
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { kind: "ok", body };
+}
+
+async function handleAdminProxy(
+  request: Request,
+  env: Env,
+  url: URL,
+  /** Canonical pathname — the ONLY path used for checks and forwarding. */
+  pathname: string,
+): Promise<Response> {
   const method = request.method.toUpperCase();
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method)) {
     return adminError(405, "method_not_allowed", "Method not allowed.");
   }
-  if (isInternalOnlyAdminPath(url.pathname)) {
+  if (isInternalOnlyAdminPath(pathname)) {
     return adminError(404, "not_found", "Not found.");
   }
   if (method !== "GET" && method !== "HEAD") {
@@ -3418,12 +3549,18 @@ async function handleAdminProxy(request: Request, env: Env, url: URL): Promise<R
     }
   }
   const isUploadContent =
-    method === "PUT" && /^\/api\/admin\/(wills|maps)\/[^/]+\/uploads\/[^/]+\/content$/.test(url.pathname);
+    method === "PUT" && /^\/api\/admin\/(wills|maps)\/[^/]+\/uploads\/[^/]+\/content$/.test(pathname);
   const contentType = request.headers.get("content-type") ?? "";
   let rawBody: Uint8Array | undefined;
   if (method !== "GET" && method !== "HEAD") {
-    const declared = Number(request.headers.get("content-length") ?? "0");
-    const hasBody = contentType !== "" || (Number.isFinite(declared) && declared > 0);
+    const declaredHeader = request.headers.get("content-length");
+    const declared = declaredHeader === null ? Number.NaN : Number(declaredHeader);
+    // A present body stream (chunked request) counts as a body even without
+    // Content-Length/Content-Type, so it can never be silently dropped.
+    const hasStream = request.body !== null;
+    const chunked = (request.headers.get("transfer-encoding") ?? "").trim() !== "";
+    const hasBody =
+      contentType !== "" || (Number.isFinite(declared) && declared > 0) || hasStream || chunked;
     if (hasBody) {
       const cap = isUploadContent ? ADMIN_UPLOAD_MAX_BYTES : ADMIN_JSON_MAX_BYTES;
       if (!isUploadContent && !contentType.toLowerCase().includes("application/json")) {
@@ -3432,10 +3569,14 @@ async function handleAdminProxy(request: Request, env: Env, url: URL): Promise<R
       if (Number.isFinite(declared) && declared > cap) {
         return adminError(413, "payload_too_large", "Request body is too large.");
       }
-      rawBody = new Uint8Array(await request.arrayBuffer());
-      if (rawBody.byteLength > cap) {
+      const read = await readAdminBody(request, cap);
+      if (read.kind === "too_large") {
         return adminError(413, "payload_too_large", "Request body is too large.");
       }
+      if (read.kind === "failed") {
+        return adminError(400, "malformed_request", "Request body could not be read.");
+      }
+      rawBody = read.body;
     }
   }
 
@@ -3452,7 +3593,7 @@ async function handleAdminProxy(request: Request, env: Env, url: URL): Promise<R
 
   let backend: Response;
   try {
-    if (isCollectionsAdminPath(url.pathname)) {
+    if (isCollectionsAdminPath(pathname)) {
       const secret = env.ADMIN_ASSERTION_HMAC_SECRET;
       if (!env.COLLECTIONS || typeof env.COLLECTIONS.fetch !== "function" || !secret || secret.length < 32) {
         return adminError(503, "dependency_unavailable", "Catalogue service is not configured.");
@@ -3465,12 +3606,17 @@ async function handleAdminProxy(request: Request, env: Env, url: URL): Promise<R
       if (resolved.kind === "forbidden" || resolved.actor.grant === null) {
         return adminError(403, "forbidden", "Admin access required.");
       }
+      if (!resolved.actor.authorId.trim()) {
+        // `sub` must never be empty: refuse to mint an assertion rather than
+        // forward a subject-less one (truthful 503, zero collections calls).
+        return adminError(503, "dependency_unavailable", "Your account identity could not be verified.");
+      }
       headers.set(
         "x-essex-admin-assertion",
-        await mintAdminAssertion(secret, resolved.actor, adminActionFor(method, url.pathname)),
+        await mintAdminAssertion(secret, resolved.actor, adminActionFor(method, pathname)),
       );
       backend = await env.COLLECTIONS.fetch(
-        new Request(`https://collections.internal${url.pathname}${url.search}`, {
+        new Request(`https://collections.internal${encodeCanonicalPath(pathname)}${url.search}`, {
           method,
           headers,
           body: rawBody,
@@ -3486,8 +3632,16 @@ async function handleAdminProxy(request: Request, env: Env, url: URL): Promise<R
       if (cookie) headers.set("cookie", cookie);
       const origin = request.headers.get("origin");
       if (origin) headers.set("origin", origin);
+      // CSRF: mutations already require a same-origin Origin (origin-check
+      // equivalence), and the contract header allowlist forwards a CSRF token
+      // when the browser sent one — we never invent one, and never forward
+      // cookie/internal secret to collections (assertion branch above).
+      for (const name of ["x-csrf-token", "x-xsrf-token", "csrf-token"]) {
+        const value = request.headers.get(name);
+        if (value) headers.set(name, value);
+      }
       backend = await env.EDITORIAL_STUDIO.fetch(
-        new Request(`https://editorial-studio.internal${url.pathname}${url.search}`, {
+        new Request(`https://editorial-studio.internal${encodeCanonicalPath(pathname)}${url.search}`, {
           method,
           headers,
           body: rawBody,
@@ -3533,8 +3687,25 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     return handleDiscoverProxy(request, env, url);
   }
 
-  if (mode === "v50" && url.pathname.startsWith("/api/admin/")) {
-    return handleAdminProxy(request, env, url);
+  if (mode === "v50") {
+    // Admin routing runs ONLY on the canonical path (decoded once, repeated
+    // slashes collapsed, "." / ".." resolved, trailing slash stripped): a
+    // non-canonical variant of an internal-only route 404s here and is never
+    // forwarded, and no variant path or internal secret can leave on a
+    // variant. A raw admin-looking path with malformed percent-encoding also
+    // 404s (never forwarded); any other malformed path keeps its existing
+    // non-admin routing.
+    const decoded = decodePathname(url.pathname);
+    if (decoded === null) {
+      if (rawLooksLikeAdminPath(url.pathname)) {
+        return adminError(404, "not_found", "Not found.");
+      }
+    } else {
+      const canonical = canonicalPathname(decoded);
+      if (isRoutableAdminPath(canonical)) {
+        return handleAdminProxy(request, env, url, canonical);
+      }
+    }
   }
 
   if (url.pathname === "/api/research/submissions") return handleSubmissionProxy(request, env);
