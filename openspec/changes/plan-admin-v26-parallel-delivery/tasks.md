@@ -4,7 +4,7 @@ Contract v1 frozen at platform `d070aa4` on 2026-12-29 (collections SIGN-OFF `f9
 
 ## 1. Master contract and freeze gate (platform OpenSpec owner)
 
-- [ ] 1.1 [S] Inventory v26 in `docs/admin-mockup-inventory.md` by visual/product/simulation, responsive states and rendered tooltip instances; verify HTML/CSS/JS and 1440/700/390/360px screenshots.
+- [x] 1.1 [S] Inventory v26 in `docs/admin-mockup-inventory.md` by visual/product/simulation, responsive states and rendered tooltip instances; verify HTML/CSS/JS and 1440/700/390/360px screenshots.
 - [x] 1.2 [M] Complete synthetic fixture cases under this change for all required IDs and route groups, including success, error and competing-update patterns; verify JSON parsing, unique IDs, required-ID coverage and response envelopes locally. Backend conformance remains task 1.5.
 - [x] 1.3 [S] Compare studio and collections HEAD with design v1, including existing public Wills routes, SQL OWNER checks, migration numbering and media limits; verify a written diff/reconciliation record in this change. Evidence: collections SIGN-OFF `f98700e` and studio SIGN-OFF `d070aa4` against this design (2026-12-29).
 - [x] 1.4 [S] Record Michael's six approved defaults and guest published-metadata rule; verify design §4a and catalogue spec contain them.
@@ -12,11 +12,11 @@ Contract v1 frozen at platform `d070aa4` on 2026-12-29 (collections SIGN-OFF `f9
 
 ## 2. Platform shell and UI (after 1.5)
 
-- [ ] 2.1 [M; owns platform `src/dashboard/shell.ts`, `shell-css.ts`, `shell-script.ts`, `types.ts`; depends 1.5] Render shared v26 sidebar and effective grant without changing Discover/My research/Write/profile behavior; verify existing shared-sidebar tests and desktop/mobile screenshots.
-- [ ] 2.2 [M; owns platform `src/admin/console/*`; depends 2.1] Implement Overview, shared dialog/drawer/tooltip/toast components from real v1 DTOs; verify count null/unavailable, Muse IDLE/UNKNOWN and no false success.
-- [ ] 2.3 [M; owns platform `src/admin/catalogue/*`; depends 1.5] Implement one Wills/Maps list, exact drawers, upload states and export controls; verify v1 fixtures, stale 409, oversized 413, visible guest View/Download controls that invite Community sign-in or registration and return to the exact record, and Maps blurred preview versus placeholder without guest zoom.
-- [ ] 2.4 [M; owns platform `src/admin/publishing/*`; depends 1.5] Implement Blog six-field working-copy editor, review and switches with actual server responses; verify pending live edits, Edit first, Admin-only switch and same-key retries.
-- [ ] 2.5 [M; owns platform `src/admin/access/*`; depends 1.5] Implement grants/invites and Muse row; verify Admin/Editor-only UI, revoked/expired states and no optimistic success.
+- [x] 2.1 [M; owns platform `src/dashboard/shell.ts`, `shell-css.ts`, `shell-script.ts`, `types.ts`; depends 1.5] Render shared v26 sidebar and effective grant without changing Discover/My research/Write/profile behavior; verify existing shared-sidebar tests and desktop/mobile screenshots.
+- [x] 2.2 [M; owns platform `src/admin/console/*`; depends 2.1] Implement Overview, shared dialog/drawer/tooltip/toast components from real v1 DTOs; verify count null/unavailable, Muse IDLE/UNKNOWN and no false success.
+- [x] 2.3 [M; owns platform `src/admin/catalogue/*`; depends 1.5] Implement one Wills/Maps list, exact drawers, upload states and export controls; verify v1 fixtures, stale 409, oversized 413, visible guest View/Download controls that invite Community sign-in or registration and return to the exact record, and Maps blurred preview versus placeholder without guest zoom.
+- [x] 2.4 [M; owns platform `src/admin/publishing/*`; depends 1.5] Implement Blog six-field working-copy editor, review and switches with actual server responses; verify pending live edits, Edit first, Admin-only switch and same-key retries.
+- [x] 2.5 [M; owns platform `src/admin/access/*`; depends 1.5] Implement grants/invites and Muse row; verify Admin/Editor-only UI, revoked/expired states and no optimistic success.
 
 ## 3. Collections backend and Maps page (collections repo; after 1.5)
 
@@ -63,7 +63,7 @@ Contract v1 frozen at platform `d070aa4` on 2026-12-29 (collections SIGN-OFF `f9
 
 - [ ] 6.6 [M; owns studio `src/discovery/discover.ts`, `src/public/routes.ts` and their tests; depends 4.2,4.5] Integrate Featured-first Discover ordering and canonical cover/second-image projection for both public read paths; verify absent/reordered cover, one-image fallback and stable tie breaks with actual projection fixtures.
 - [ ] 6.1 [M; owns studio `src/app.ts` and `src/editor/routes.ts` registration/compatibility only; depends 4.6,4.8,4.9,4.10,4.12,5.4,5.6,5.7,6.6] Register Admin routes and finish OWNER route inventory; verify legacy owner/member/editor behavior and contract fixtures. No earlier task edits either file.
-- [ ] 6.2 [S; owns platform `src/app.ts` and Admin proxy; depends 2.1–2.5,3.9,6.1] Wire same-origin routes to each owner, preserving 422/ETag/Retry-After and no browser service secret; verify proxy tests.
+- [x] 6.2 [S; owns platform `src/app.ts` and Admin proxy; depends 2.1–2.5,3.9,6.1] Wire same-origin routes to each owner, preserving 422/ETag/Retry-After and no browser service secret; verify proxy tests. Done on feat/admin-v26-ui: /admin page + studio/collections proxy (assertion config ADMIN_ASSERTION_HMAC_SECRET required, else truthful 503); cross-repo preview flows remain 6.3.
 - [ ] 6.3 [M; owns integration evidence in this change; depends 6.2] Run cross-repo preview flows for permissions, 409, 413, 429, 503, held decisions, public projection, export and Muse presence; verify exact commits and fixture IDs.
 - [ ] 6.4 [M; owns integration screenshots/inventory; depends 6.2] Compare all v26 inventory rows at 1440/700/390/360px across Admin, Discover, My research and Write; verify focus, reduced motion, no overflow and no unresolved row.
 - [ ] 6.5 [S; owns platform handoff report; depends 6.3,6.4] Run `pnpm typecheck`, `pnpm test`, `pnpm build` before any implementation push; report real results and limitations, keeping preview config free of production routes/domains.

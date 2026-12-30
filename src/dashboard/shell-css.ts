@@ -312,6 +312,9 @@ input, textarea, select { font: inherit; color: inherit; }
   top: 30px;
   right: 16px;
   padding: 0;
+  /* Above the first nav link (position:relative for its tooltip), so the
+     wrap button stays clickable where it overlaps the Discover row. */
+  z-index: 3;
 }
 .dash-drawer .dash-side-inner--nologo .dash-brand {
   top: calc(30px + var(--safe-top));
