@@ -3418,8 +3418,10 @@ function encodeCanonicalPath(pathname: string): string {
 /**
  * Aggressive normalization used ONLY for internal-only denial (never for
  * routing or forwarding): repeatedly percent-decode the whole path (bounded,
- * malformed-safe — a failing decode stops the loop), then per segment strip
- * ";params" and trailing dots, then resolve "." / "..". Catches suffix
+ * malformed-safe — a failing decode stops the loop), treat backslash as "/"
+ * (some upstreams do), then per segment truncate at the first control byte
+ * (NUL-truncating upstreams), strip ";params" and trailing dots, then
+ * resolve "." / "..". Catches suffix
  * variants the canonical form keeps literal: "/api/admin/stats;foo",
  * "/api/admin/stats.", "/api/admin/foo/..;/stats",
  * "/api/admin/foo/%252e%252e/stats". If the result is internal-only the
@@ -3433,8 +3435,10 @@ function aggressiveNormalizePathname(pathname: string): string {
     if (next === null || next === current) break;
     current = next;
   }
+  current = current.replace(/\\/g, "/");
   const stack: string[] = [];
-  for (const raw of current.split("/")) {
+  for (const rawPart of current.split("/")) {
+    const raw = rawPart.split(/[\u0000-\u001f\u007f]/)[0];
     const semi = raw.indexOf(";");
     let segment = semi === -1 ? raw : raw.slice(0, semi);
     if (segment === "" || segment === ".") continue;

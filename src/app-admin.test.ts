@@ -199,6 +199,11 @@ describe("admin path canonicalization (internal-only stays unreachable)", () => 
     "/api/admin/wills/w-1/eligibility;probe",
     "/api/admin/wills/w-1/eligibility.",
     "/api/admin/maps/m-1/eligibility.",
+    // backslash / NUL separator variants (upstream-dependent normalization)
+    "/api/admin/stats%5C",
+    "/api/admin/foo%5C..%5Cstats",
+    "/api/admin/stats%00foo",
+    "/api/admin/authorize%00",
   ];
   for (const path of internalVariants) {
     it(`404s ${path} with zero upstream calls`, async () => {

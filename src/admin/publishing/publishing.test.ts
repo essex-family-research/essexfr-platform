@@ -139,7 +139,8 @@ describe("blog drawer version freshness and truthfulness (source-level)", () => 
     // the drawer explains the conflict and RETURNS before any success
     // toast or close — the user reviews, then saves again
     expect(body).toContain("changed elsewhere");
-    expect(body).toContain("review the latest version, then save again");
+    expect(body).toContain("close and reopen it to review the latest version");
+    expect(body).toContain("save again to overwrite it with your edits");
     const conflictIdx = body.indexOf("changed elsewhere");
     const successIdx = body.indexOf('admToast("Article updated."');
     expect(conflictIdx).toBeGreaterThan(-1);

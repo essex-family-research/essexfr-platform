@@ -296,7 +296,7 @@ async function admBlogSave(thenPublish) {
       admBlogDrawer.rec = Object.assign({}, admBlogDrawer.rec, saveV);
       admBlogState.records[rec.id] = Object.assign({}, admBlogState.records[rec.id] || {}, saveV);
       admBlogLoad(false);
-      admDrawerError("This article changed elsewhere — review the latest version, then save again.");
+      admDrawerError("This article changed elsewhere — close and reopen it to review the latest version, or save again to overwrite it with your edits.");
       return;
     }
     admDrawerError(admMessage(patched));
