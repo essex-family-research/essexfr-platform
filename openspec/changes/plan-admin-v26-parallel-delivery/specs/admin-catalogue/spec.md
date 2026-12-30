@@ -1,0 +1,56 @@
+# Spec Delta
+
+## Purpose
+
+Lets authorized managers operate the Wills and Maps catalogues through collections-owned data and files.
+
+## ADDED Requirements
+
+### Requirement: Collections remains the catalogue authority
+Admin SHALL read and mutate Wills/Maps through a versioned collections contract. Platform SHALL NOT maintain a second authoritative Wills/Maps catalogue or file copy.
+
+#### Scenario: Updated will
+- **WHEN** an authorized manager edits a will and reloads the page
+- **THEN** the returned collections record reflects the persisted edit
+
+### Requirement: Catalogue operations are real and authorized
+The contract SHALL cover list, search, filter, create, update, draft/publish/unpublish, upload and delete with stable IDs, status, pagination, validation errors and concurrency behavior. Every mutation SHALL enforce Admin or Editor at the server boundary.
+
+#### Scenario: Concurrent edit
+- **WHEN** a manager saves against an outdated record version
+- **THEN** the server reports a conflict and preserves the newer record
+
+### Requirement: Private media and publication boundary
+Files and download rights SHALL be enforced by collections on every file request; publish or unpublish SHALL update member access consistently, including cached representations.
+
+#### Scenario: Unpublished map
+- **WHEN** a map is unpublished
+- **THEN** its member-facing record and protected file access cease according to the approved revocation contract
+
+### Requirement: Missing contract is visible
+An operation without an agreed collections endpoint or field SHALL be marked blocked in the implementation inventory and SHALL NOT be represented by a fake successful UI.
+
+#### Scenario: Upload contract absent
+- **WHEN** the upload contract is not frozen
+- **THEN** the lane cannot report upload as complete
+
+### Requirement: Admin field sets match v26
+Will editing SHALL expose Surname, First name, Occupation, Year proved, Parish, County, Archive, Reference, Download rights and About. Map editing SHALL expose Title, Date, Place, Archive, Reference, Collection, Rights, Download rights and About. Both SHALL support attached files and Save draft/Publish.
+
+#### Scenario: Save and reload map
+- **WHEN** an Editor updates each map field and saves
+- **THEN** the same values and attachment state are returned after reload
+
+### Requirement: Guest catalogue metadata policy
+Only published catalogue metadata explicitly marked public SHALL be available without a member session. Private, draft and review metadata and every protected original file SHALL require the appropriate authorization.
+
+#### Scenario: Guest requests draft metadata
+- **WHEN** an unauthenticated visitor requests a draft will record
+- **THEN** neither its metadata nor its file is disclosed
+
+### Requirement: Operational export
+An authorized Admin or Editor SHALL be able to export their permitted catalogue records as CSV or JSON with stable IDs, status, metadata and rights, excluding protected file bytes and secrets.
+
+#### Scenario: Export without Muse
+- **WHEN** an Admin requests a Wills CSV export while Muse is unavailable
+- **THEN** the server returns a valid export of authoritative Wills records without depending on Muse
