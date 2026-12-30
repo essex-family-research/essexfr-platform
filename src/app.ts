@@ -56,6 +56,12 @@ import {
   type DiscoverItem,
 } from "./discovery/api";
 import { discoveryEnabled, type Env } from "./env";
+import {
+  handleWillsProxy,
+  isWillsCompanionPath,
+  validateWillsReturnTo,
+  willsEnabled,
+} from "./wills/proxy";
 import { renderDashboardContent } from "./dashboard/content";
 import { COMMUNITY_WEBP_ALLOWLIST, communityWebpObjectUrl } from "./media/community-webp";
 import { resolveCommunityRoute } from "./shell/nav";
@@ -378,17 +384,21 @@ function relaySetCookies(backend: Response, target: Headers): void {
   }
 }
 
-function renderLoginFromBackendFailure(status: number, mode: ShellMode): Response {
+function renderLoginFromBackendFailure(
+  status: number,
+  mode: ShellMode,
+  returnTo?: string,
+): Response {
   if (status === 429) {
     return htmlResponse(
-      renderLoginPage({ error: SIGNIN_RATE_LIMIT_ERROR }, mode),
+      renderLoginPage({ error: SIGNIN_RATE_LIMIT_ERROR, returnTo }, mode),
       429,
       loginHeaders(mode),
     );
   }
   if (status === 401 || status === 400) {
     return htmlResponse(
-      renderLoginPage({ error: SIGNIN_GENERIC_ERROR }, mode),
+      renderLoginPage({ error: SIGNIN_GENERIC_ERROR, returnTo }, mode),
       401,
       loginHeaders(mode),
     );
@@ -460,15 +470,25 @@ async function handleWall(request: Request, env: Env, url: URL, mode: ShellMode)
 }
 
 async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode): Promise<Response> {
+  // Wills companion returnTo: honoured ONLY while WILLS_PROXY=on and ONLY
+  // for the canonical /wills/ (validateWillsReturnTo rejects every other
+  // value, so sign-in is never an open redirect). Flag off => undefined
+  // everywhere below and sign-in behaves byte-identically to before.
+  const queryReturnTo = willsEnabled(env)
+    ? (validateWillsReturnTo(url.searchParams.get("returnTo")) ?? undefined)
+    : undefined;
   if (request.method === "GET" || request.method === "HEAD") {
     if (!backendConfigured(env)) {
       return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
     }
     // If the browser already has a valid session, go straight to Discover
-    // (contract: GET /wall/login with a session -> /community).
+    // (contract: GET /wall/login with a session -> /community), or to the
+    // validated Wills returnTo when the companion sent them here.
     if (request.headers.get("cookie")) {
       const access = await fetchSession(env, request);
-      if (access.kind === "ok") return redirectResponse("/community", 302, privateHeaders(mode));
+      if (access.kind === "ok") {
+        return redirectResponse(queryReturnTo ?? "/community", 302, privateHeaders(mode));
+      }
     }
     const notice =
       url.searchParams.get("setup") === "ok"
@@ -476,7 +496,11 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
         : url.searchParams.get("created") === "1"
           ? SIGNUP_CREATED_NOTICE
           : undefined;
-    return htmlResponse(renderLoginPage({ notice }, mode), 200, loginHeaders(mode));
+    return htmlResponse(
+      renderLoginPage({ notice, returnTo: queryReturnTo }, mode),
+      200,
+      loginHeaders(mode),
+    );
   }
   if (request.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405, PRIVATE_HEADERS);
@@ -489,12 +513,23 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
   }
   const { form } = await readForm(request);
   if (!form) {
-    return htmlResponse(renderLoginPage({ error: SIGNIN_FIELDS_ERROR }, mode), 400, loginHeaders(mode));
+    return htmlResponse(
+      renderLoginPage({ error: SIGNIN_FIELDS_ERROR, returnTo: queryReturnTo }, mode),
+      400,
+      loginHeaders(mode),
+    );
   }
+  const returnTo = willsEnabled(env)
+    ? (validateWillsReturnTo(form.get("returnTo")) ?? queryReturnTo)
+    : undefined;
   const email = (form.get("email") ?? "").trim().toLowerCase();
   const password = form.get("password") ?? "";
   if (!email || !password || email.length > 254 || password.length > 128) {
-    return htmlResponse(renderLoginPage({ error: SIGNIN_FIELDS_ERROR }, mode), 400, loginHeaders(mode));
+    return htmlResponse(
+      renderLoginPage({ error: SIGNIN_FIELDS_ERROR, returnTo }, mode),
+      400,
+      loginHeaders(mode),
+    );
   }
   // "Remember me" is real: only the submitted `on` value keeps the persistent
   // 12 h session cookie; anything else (or an omitted field) is a browser-
@@ -512,12 +547,19 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
     // First login lands on Profile & settings; every later login goes to
     // Discover (contract). The claim uses the NEW session cookie issued by
     // this sign-in, and any backend hiccup maps to false so login never blocks.
+    if (returnTo) {
+      // Wills companion: the validated returnTo wins. The first-login
+      // claim is NOT consumed here, so the normal Profile landing still
+      // happens on the next ordinary sign-in.
+      headers.set("Location", returnTo);
+      return new Response(null, { status: 303, headers });
+    }
     const newCookie = cookieHeaderFromSetCookie(backend);
     const firstLogin = await claimFirstLogin(env, newCookie);
     headers.set("Location", firstLogin ? "/wall/profile" : "/community");
     return new Response(null, { status: 303, headers });
   }
-  return renderLoginFromBackendFailure(backend.status, mode);
+  return renderLoginFromBackendFailure(backend.status, mode, returnTo);
 }
 
 /**
@@ -3171,6 +3213,14 @@ async function handleEditorPage(
 export async function handleRequest(request: Request, env: Env = {}): Promise<Response> {
   const url = new URL(request.url);
   const mode = shellMode(env);
+
+  // Wills companion (flag-gated, default off): same-host /wills/ +
+  // /api/wills/* + collections /_astro/* + favicon via the COLLECTIONS
+  // Service Binding. Flag off => these paths fall through unchanged
+  // (Phase 1 JSON 404 / static assets), exactly like the editor gate.
+  if (willsEnabled(env) && isWillsCompanionPath(url.pathname)) {
+    return handleWillsProxy(request, env, url, privateHeaders(mode));
+  }
 
   // V502-R8 public discovery proxies: only in v50 mode with the discovery
   // flag on; flag off / legacy fall through to the Phase 1 JSON 404 below.

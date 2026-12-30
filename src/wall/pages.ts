@@ -243,10 +243,12 @@ function initials(name: string): string {
  * Phase 1 markup below byte-identical to the golden fixture.
  */
 export function renderLoginPage(
-  options: { error?: string; notice?: string } = {},
+  options: { error?: string; notice?: string; returnTo?: string } = {},
   mode: ShellMode = "v50",
 ): string {
-  if (mode !== "legacy") return renderSignInPage({ error: options.error, notice: options.notice });
+  if (mode !== "legacy") {
+    return renderSignInPage({ error: options.error, notice: options.notice, returnTo: options.returnTo });
+  }
   const notice = options.notice
     ? `<p class="wall-alert" role="status">${escapeHtml(options.notice)}</p>`
     : "";
@@ -266,7 +268,7 @@ export function renderLoginPage(
     <p class="section-intro">This area is for the owner of Essex Family Research. There is no public registration.</p>
     ${notice}
     ${error}
-    <form class="wall-form" method="post" action="/wall/login" autocomplete="on">
+    <form class="wall-form" method="post" action="/wall/login" autocomplete="on">${options.returnTo ? `<input type="hidden" name="returnTo" value="${escapeAttr(options.returnTo)}">` : ""}
       <div class="wall-field">
         <label for="login-email">Email</label>
         <input id="login-email" name="email" type="email" autocomplete="username" required maxlength="254" spellcheck="false">
