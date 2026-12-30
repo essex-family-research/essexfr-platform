@@ -1,64 +1,68 @@
 # Tasks
 
-Status: planning draft. Michael approved the six defaults in design §4a. Tasks 2–6 remain blocked until task 1.4 records backend-owner acceptance of the frozen contract. S = one focused session; M = two or three focused sessions. Paths name the owning repo and area; backend teams may refine their exact filenames locally without changing master requirements.
+Planning only. The v1 contract is not frozen. S = one focused session; M = two or three. Every task owns the named path for its duration; any additional common file needs the integrator. Dependencies are explicit. Code tasks 2–6 cannot be assigned before 1.5. Migration numbers below are reservations after studio 0024 as inspected; integration must confirm HEAD has not taken them before assignment.
 
-## 1. Contract freeze and inventory (integration owner; prerequisite)
+## 1. Master contract and freeze gate (platform OpenSpec owner)
 
-- [ ] 1.1 [S] Inventory v26 in `docs/admin-mockup-inventory.md`, classify each element as visual/product/simulation, enumerate tooltip instances by rendered state and breakpoints; verify against HTML/CSS/JS and screenshots at 1440/700/390/360px.
-- [ ] 1.2 [M] Publish typed v1 request/response/error schemas and fixtures for platform, `editorial-studio` and collections under this master OpenSpec change; verify both backend owners sign off the same revision and contract tests consume fixtures.
-- [x] 1.3 [S] Record Michael's approval of all six defaults in `design.md` §4a and his guest metadata clarification; verify the decisions appear in design and `admin-catalogue/spec.md`. Bootstrap, export and Muse scope remain as stated in specs, subject to final contract approval.
-- [ ] 1.4 [S] Record Michael's final contract approval and collections/editorial-studio acceptance in the planning evidence; verify exact commit IDs and contract version are recorded before assigning code lanes.
+- [ ] 1.1 [S] Inventory v26 in `docs/admin-mockup-inventory.md` by visual/product/simulation, responsive states and rendered tooltip instances; verify HTML/CSS/JS and 1440/700/390/360px screenshots.
+- [ ] 1.2 [S] Complete fixture JSON under this change for every ID in design Contract v1, using the two checked-in sample fixture files as shape; verify JSON parses and each declared endpoint has success, authorization/validation and conflict cases.
+- [ ] 1.3 [S] Compare studio and collections HEAD with design v1, including existing public Wills routes, SQL OWNER checks, migration numbering and media limits; verify a written diff/reconciliation record in this change.
+- [x] 1.4 [S] Record Michael's six approved defaults and guest published-metadata rule; verify design §4a and catalogue spec contain them.
+- [ ] 1.5 [S] Freeze only after editorial-studio and collections confirm the **same platform commit plus complete fixture set** and Michael approves the supplemented v1; verify all three acknowledgements, commit IDs and no unresolved contract mismatch. Until then assign no code lane.
 
-## 2. Shell/sidebar lane (`essexfr-platform` only)
+## 2. Platform shell and UI (after 1.5)
 
-- [ ] 2.1 [S] Adapt `src/dashboard/shell.ts`, `shell-css.ts`, `shell-script.ts` and `types.ts` to the frozen Admin nav and v26 sidebar states; verify Discover, My research, Write and profile destinations still work in shared-sidebar tests.
-- [ ] 2.2 [M] Build `src/admin/console/*` frame, Overview and shared tooltip/drawer/dialog/toast primitives against frozen DTOs; verify no sample values or success toast before server confirmation.
-- [ ] 2.3 [S] Check keyboard, focus, reduced motion and responsive screenshots for shell and Admin frame, and update inventory evidence; verify 1440/700/390/360px without horizontal overflow.
+- [ ] 2.1 [M; owns platform `src/dashboard/shell.ts`, `shell-css.ts`, `shell-script.ts`, `types.ts`; depends 1.5] Render shared v26 sidebar and effective grant without changing Discover/My research/Write/profile behavior; verify existing shared-sidebar tests and desktop/mobile screenshots.
+- [ ] 2.2 [M; owns platform `src/admin/console/*`; depends 2.1] Implement Overview, shared dialog/drawer/tooltip/toast components from real v1 DTOs; verify count null/unavailable, Muse IDLE/UNKNOWN and no false success.
+- [ ] 2.3 [M; owns platform `src/admin/catalogue/*`; depends 1.5] Implement one Wills/Maps list, exact drawers, upload states and export controls; verify v1 fixtures, stale 409, oversized 413, guest metadata with disabled View/Download.
+- [ ] 2.4 [M; owns platform `src/admin/publishing/*`; depends 1.5] Implement Blog six-field working-copy editor, review and switches with actual server responses; verify pending live edits, Edit first, Admin-only switch and same-key retries.
+- [ ] 2.5 [M; owns platform `src/admin/access/*`; depends 1.5] Implement grants/invites and Muse row; verify Admin/Editor-only UI, revoked/expired states and no optimistic success.
 
-## 3. Wills/Maps lane (platform UI; collections team owns backend in separate repo)
+## 3. Collections backend and Maps page (collections repo; after 1.5)
 
-- [ ] 3.1 [S] Build typed platform client and shared list in `src/admin/catalogue/*` against frozen collections fixtures; verify search/filter/pagination/status and error-state tests with no local authoritative copy.
-- [ ] 3.2 [M] Build Wills and Maps drawers with the exact field sets in `admin-catalogue/spec.md`, private upload state and draft/publish flows; verify save/reload, 409, 413, 429 and partial-upload behavior against contract tests.
-- [ ] 3.3 [S] Add catalogue CSV/JSON export controls and guest-metadata boundary checks in catalogue tests; verify exports use real authorized records, guests see published metadata, View/Download are unavailable, and drafts/files stay protected.
-- [ ] 3.4 [S] Collections repo `src/lib/wills/contracts.ts` and new maps/admin contract modules: implement frozen DTO, validation and error shapes; verify shared contract fixtures pass.
-- [ ] 3.5 [M] Collections repo `src/lib/wills/server/*` and new maps server modules: implement versioned list/search/filter and guest-published-metadata reads; verify pagination, hidden drafts and direct file denial tests.
-- [ ] 3.6 [M] Collections repo `src/pages/api/admin/wills/*` and `src/pages/api/admin/maps/*`: implement authorized create/update/status/soft-delete with version checks; verify 401/403/409 and audit/rollback tests.
-- [ ] 3.7 [M] Collections repo private media/API modules: implement staged upload, checksum completion, limits, retry and partial cleanup; verify 413/429, private-before-complete and orphan cleanup fixtures.
-- [ ] 3.8 [S] Collections repo `src/pages/maps.astro` and related UI: deliver Maps catalogue against real API; verify guest metadata is visible while View/Download are unavailable and member access works.
-- [ ] 3.9 [S] Collections repo export/API tests: deliver CSV/JSON and revoke/cache checks; verify authoritative rows export without file bytes and unpublished files cannot be read.
+- [ ] 3.1 [S; owns collections `src/lib/admin/contracts.ts`; depends 1.5] Implement v1 DTO/validator/error mapping and consume shared fixtures; verify 400/422/409/413/429/503 shapes.
+- [ ] 3.2 [M; owns collections `src/lib/admin/records.ts`; depends 3.1] Implement versioned Wills/Maps repository and status/tombstone transitions; verify stale If-Match, same-key replay, guest hidden drafts and revocation tests.
+- [ ] 3.3 [M; owns collections `src/lib/admin/uploads.ts`; depends 3.1] Implement private staged upload/complete, checksum and expiry cleanup; verify 25 MiB/file, 100 MiB/record, 413, 429, idempotent retry and no partial public file.
+- [ ] 3.4 [S; owns collections `src/lib/admin/eligibility.ts`; depends 3.2,3.3] Evaluate versioned Wills/Maps PASS/HOLD for studio and recheck on publish; verify policy-version mismatch, stale/expired verdict and unavailable → hold.
+- [ ] 3.5 [M; owns collections `src/pages/api/admin/wills/*`; depends 3.1,3.2,3.3,3.4] Wire Wills CRUD/status/uploads/export endpoints; verify contract suite including manager assertion and direct file denial.
+- [ ] 3.6 [M; owns collections `src/pages/api/admin/maps/*`; depends 3.1,3.2,3.3,3.4] Wire Maps CRUD/status/uploads/export endpoints; verify contract suite, rights and revoke/cache behavior.
+- [ ] 3.7 [S; owns collections `src/pages/api/public/{wills,maps}/*`; depends 3.2] Reconcile existing public Wills routes and add published metadata read without file access; verify guests see metadata but View/Download endpoints deny them.
+- [ ] 3.8 [M; owns collections `src/pages/maps.astro` and Maps page style/client; depends 3.7] Build Maps page with real public DTOs; verify guest/member screenshots and disabled guest View/Download.
+- [ ] 3.9 [S; owns collections Admin route registration only; depends 3.5,3.6,3.7] Integrate disjoint route files and run collections contract/CI gates; verify same master fixture revision and no overlapping route.
 
-## 4. Blog/review lane (platform UI; `editorial-studio` owns backend)
+## 4. Studio Blog/review/policy backend (editorial-studio repo; after 1.5)
 
-- [ ] 4.1 [S] Build typed Blog/review client and list UI in `src/admin/publishing/*`; verify real pagination, review count consistency, loading/unavailable and 409 states against fixtures.
-- [ ] 4.2 [M] Build article drawer limited to Title, Summary, Category, Featured and two thumbnails, plus publish/unpublish/delete confirmation; verify persistence and Discover projection tests.
-- [ ] 4.3 [M] Build review decisions and auto-publish switches from frozen policy, with Edit first opening the target editor; verify Muse-origin self-approval is rejected by backend contract tests.
-- [ ] 4.4 [S] Add Blog/review CSV/JSON export UI and lane screenshot/inventory evidence; verify exports work while Muse is idle and no fake cards ship.
-- [ ] 4.5 [S] `editorial-studio` repo `src/research/*` and migration area: define Blog/review/auto-publish DTOs, status transitions and audit schema from frozen fixtures; verify migration up/down on a dev database.
-- [ ] 4.6 [M] `editorial-studio` repo Blog Admin routes: implement list, metadata edit, publish/unpublish and soft-delete; verify Title/Summary/Category/Featured/two thumbnails persist and Discover projection revokes correctly.
-- [ ] 4.7 [M] `editorial-studio` repo review routes: implement paginated held items and idempotent approve/reject; verify conflict, evidence, audit and Muse self-approval denial tests.
-- [ ] 4.8 [M] `editorial-studio` repo publishing policy: implement durable per-category switches and eligibility pass/hold, with narrow Muse scope; verify off/unknown/conflict routes to review and draft-only token cannot auto-publish.
-- [ ] 4.9 [S] `editorial-studio` repo activity API: emit accepted-work events and derive 5-minute Muse presence without keepalive; verify active/idle/unknown and last-activity tests.
-- [ ] 4.10 [S] `editorial-studio` repo export API: deliver authorized Blog/review CSV/JSON; verify no file bytes, credentials or hidden source text and output works while Muse is idle.
+- [ ] 4.1 [S; owns studio `src/admin/v1-contract.ts`; depends 1.5] Implement DTO/validation/error/idempotency utilities and consume shared studio fixtures; verify current 422 semantics and ETag/Retry-After mapping.
+- [ ] 4.2 [S; owns studio new migration `0027_admin_blog_metadata.*.sql`; depends 5.1,5.2] Add Featured and second card image fields through working/revision/projection without editing applied 0023; verify up/down and immutable revision tests on dev DB.
+- [ ] 4.3 [S; owns studio new migration `0029_admin_held_queue.*.sql`; depends 5.3] Add held-item state/version/target/origin distinct from `editorial.review`; verify unique decision and concurrent lock tests on dev DB.
+- [ ] 4.4 [S; owns studio new migration `0030_admin_policy_activity.*.sql`; depends 4.3] Add durable switches and accepted-work activity timestamps; verify up/down and no fake heartbeat.
+- [ ] 4.5 [M; owns studio `src/admin/article-store.ts`; depends 4.1,4.2,5.3] Implement six-field working-copy update and revision/projection transition; verify live edits stay private, explicit publish updates Discover and unpublish revokes.
+- [ ] 4.6 [S; owns studio `src/admin/article-routes.ts`; depends 4.5,5.5] Expose list/get/patch/publish/unpublish/soft-delete; verify 422 metadata, 409 versions, scoped authorization and safe export columns.
+- [ ] 4.7 [M; owns studio `src/admin/review-store.ts`; depends 4.1,4.3,5.3,5.5] Implement held-item atomic decision/reconciliation, including collections 503; verify one decision, idempotent replay, version conflict and Muse self-approval denial.
+- [ ] 4.8 [S; owns studio `src/admin/review-routes.ts`; depends 4.7] Expose held list/get/approve/reject and review export; verify safe evidence, editorTarget and no hidden source export.
+- [ ] 4.9 [M; owns studio `src/admin/policy.ts` and token seam `src/research/routes.ts`; depends 4.4,5.4,5.5] Implement Blog eligibility, three switches, narrow Muse auto-publish scope and collections verdict orchestration in one owner lane; verify off/unknown/503/expired verdict hold and draft-only token denied.
+- [ ] 4.10 [S; owns studio `src/admin/activity-routes.ts`; depends 4.4,5.5] Expose real audit activity and 5-minute Muse WORKING/IDLE/UNKNOWN; verify stale/telemetry-failure tests without polling.
 
-## 5. Admin access/rights lane (platform UI; `editorial-studio` owns backend)
+## 5. Studio grants/invite/audit backend (editorial-studio repo; after 1.5)
 
-- [ ] 5.1 [S] Build access list and invite UI in `src/admin/access/*` from real DTOs; verify Admin/Editor display only, pending/revoked/error states and Editor denial.
-- [ ] 5.2 [M] Build grant edit/revoke interactions for humans and Muse; verify server-side revocation, no self-change, retained MEMBER access and no optimistic success.
-- [ ] 5.3 [M] `editorial-studio` repo `db/migrations/*` and `src/wall/session.ts`: add management-grant overlay with MEMBER retained; verify migration up/down and OWNER dual-read tests on dev data.
-- [ ] 5.4 [S] `editorial-studio` repo `src/wall/*` access API: expose Admin/Editor grant DTO and enforce server-side role matrix; verify MEMBER and Editor forbidden cases.
-- [ ] 5.5 [M] `editorial-studio` repo invite API/email flow: implement expiring single-use link, email verification, member linking and pending revoke; verify replay/expiry/delivery failure tests.
-- [ ] 5.6 [S] `editorial-studio` repo grant mutation API: implement human and Muse edit/revoke with audit; verify immediate denial after revoke, retained MEMBER account and no self-change.
-- [ ] 5.7 [S] `editorial-studio` repo `src/research/routes.ts` token checks: provision separate narrow Muse auto-publish capability; verify existing draft token remains draft-only and revoked grant blocks use.
-- [ ] 5.8 [M] Prepare separate OWNER→Admin compatibility and real-first-Admin bootstrap plan in master OpenSpec, grounded in `editorial-studio/scripts/owner-bootstrap.mjs`; verify non-production backfill, dual-read, rollback and synthetic-account exclusion evidence before any production action.
+- [ ] 5.1 [S; owns studio new migration `0025_admin_grants_actor.*.sql`; depends 1.5] Add separate human/Muse grant and actor identity, retaining MEMBER/OWNER role rows; verify up/down, unique active grant and no synthetic account on dev DB.
+- [ ] 5.2 [S; owns studio new migration `0026_admin_invites.*.sql`; depends 5.1] Add hashed single-use 72-hour invites and pending email uniqueness; verify expiry/replay/revoke and down migration on dev DB.
+- [ ] 5.3 [M; owns studio new migration `0028_admin_authorization.*.sql` and `src/admin/grant-store.ts`; depends 5.1,4.2] Dual-read Admin/Editor and legacy OWNER across new SQL and TS, without editing 0023; verify actual SQL permits new Admin and denies MEMBER/Editor where required.
+- [ ] 5.4 [S; owns studio `src/admin/grant-routes.ts`; depends 5.3,5.5] Expose access/grant edit/revoke and internal current-grant authorize endpoint; verify collections 503 when studio is down, Muse self-change denied, last Admin protected and MEMBER retained on revoke.
+- [ ] 5.5 [S; owns studio new migration `0031_admin_audit_outcome.*.sql`; depends 4.4] Add audit actor kind and outcome, preserve append-only history; verify USER/MUSE success/denied rows and no token/body leakage on dev DB.
+- [ ] 5.6 [M; owns studio `src/admin/invites.ts`; depends 5.2,5.3,5.5] Implement invite/revoke/accept and changed-email verification state; verify duplicate email, delivery failure leaves no active invite, existing MEMBER linking and one-time consumption.
+- [ ] 5.7 [S; owns studio `src/wall/session.ts`, `owner.ts`, `setup.ts`, `profile.ts` compatibility seam; depends 5.3] Dual-read effective grant without changing the MEMBER base; verify OWNER and new Admin behavior plus rollback tests.
+- [ ] 5.8 [M; owns master OpenSpec compatibility artifact only; depends 5.3,5.7] Plan real first Admin linking Michael's verified MEMBER account and OWNER cutover/rollback; verify full TS/SQL inventory, dev backfill and no claim that existing `owner-bootstrap.mjs` creates MEMBER/Admin. Real bootstrap is a separate approval gate.
 
-## 6. Integration lane (exclusive common-file owner)
+## 6. Integration and verification (single integrator per repo; after lane outputs)
 
-- [ ] 6.1 [M] Wire frozen routes/proxies in `src/app.ts` and shared exports only after lane PRs are ready; verify same-origin session, CSRF, backend authorization and no direct browser service credential.
-- [ ] 6.2 [M] Run cross-repo contract and end-to-end preview flows, including unavailable backend, conflict, revocation, publish/hold, export and Muse idle; verify evidence references exact revisions.
-- [ ] 6.3 [M] Compare every inventory item and screenshots at 1440/700/390/360px across Admin, Discover, My research and Write; verify keyboard/focus, reduced motion, no overflow and no unresolved acceptance row.
-- [ ] 6.4 [S] Run `pnpm typecheck`, `pnpm test`, `pnpm build` before any push; verify results and any limitations in the Vietnamese handoff report. Keep preview configuration without production route/domain.
+- [ ] 6.1 [S; owns studio `src/app.ts` and `src/editor/routes.ts` registration/compatibility only; depends 4.6,4.8,4.9,4.10,5.4,5.6,5.7] Register Admin routes and finish OWNER SQL/TS inventory; verify public/member/editor regressions and contract fixtures.
+- [ ] 6.2 [S; owns platform `src/app.ts` and Admin proxy; depends 2.1–2.5,3.9,6.1] Wire same-origin routes to each owner, preserving 422/ETag/Retry-After and no browser service secret; verify proxy tests.
+- [ ] 6.3 [M; owns integration evidence in this change; depends 6.2] Run cross-repo preview flows for permissions, 409, 413, 429, 503, held decisions, public projection, export and Muse presence; verify exact commits and fixture IDs.
+- [ ] 6.4 [M; owns integration screenshots/inventory; depends 6.2] Compare all v26 inventory rows at 1440/700/390/360px across Admin, Discover, My research and Write; verify focus, reduced motion, no overflow and no unresolved row.
+- [ ] 6.5 [S; owns platform handoff report; depends 6.3,6.4] Run `pnpm typecheck`, `pnpm test`, `pnpm build` before any implementation push; report real results and limitations, keeping preview config free of production routes/domains.
 
 ## Workflow follow-up
 
-- Michael reviews the frozen contract and integrated preview before assigning small models or approving a merge/production change.
-- Archive this change only after the implementation and review requirements are satisfied.
+- Michael separately approves production migration, first real Admin bootstrap/grant change, enabling switches, deploy and merge.
+- Archive after implementation and review requirements are satisfied.

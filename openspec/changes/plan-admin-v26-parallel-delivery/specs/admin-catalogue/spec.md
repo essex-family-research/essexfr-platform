@@ -58,3 +58,17 @@ An authorized Admin or Editor SHALL be able to export their permitted catalogue 
 #### Scenario: Export without Muse
 - **WHEN** an Admin requests a Wills CSV export while Muse is unavailable
 - **THEN** the server returns a valid export of authoritative Wills records without depending on Muse
+
+### Requirement: Versioned catalogue and upload contract
+Collections SHALL implement the exact Wills/Maps Admin routes and DTO fields in `design.md` Contract v1, with record-version If-Match, bounded private staged uploads, checksum completion, idempotent retries and 25 MiB/file and 100 MiB/record limits.
+
+#### Scenario: Stale Map update
+- **WHEN** two Editors update one Map from the same record version
+- **THEN** one succeeds and the other receives 409 with the current version and no overwrite
+
+### Requirement: Collections verdict is bounded and authoritative
+Collections SHALL return a versioned PASS or HOLD verdict for Wills/Maps bound to record and studio policy versions for at most 60 seconds, and SHALL recheck record, rights and file readiness at publication. An unavailable evaluation SHALL never count as PASS.
+
+#### Scenario: File rights change after PASS
+- **WHEN** file rights change before publication uses a PASS verdict
+- **THEN** collections rejects auto-publication and the item remains non-public for review

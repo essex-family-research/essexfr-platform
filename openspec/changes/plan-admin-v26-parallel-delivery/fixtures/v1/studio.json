@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "owner": "editorial-studio",
+  "syntheticOnly": true,
+  "cases": [
+    {
+      "id": "studio-article-patch-success",
+      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
+      "before": { "articleId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "workingVersion": 3, "publicVersion": 2, "publicTitle": "Old title" },
+      "request": { "method": "PATCH", "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "headers": { "If-Match": "\"v3\"" }, "body": { "title": "Updated research title", "featured": true } },
+      "response": { "status": 200, "headers": { "ETag": "\"v4\"" }, "body": { "data": { "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "status": "PUBLISHED", "workingVersion": 4, "publicVersion": 2, "approvedRevisionId": "ffffffff-ffff-4fff-8fff-ffffffffffff", "title": "Updated research title", "summary": "Synthetic summary", "categoryId": null, "featured": true, "thumbnail1MediaId": null, "thumbnail2MediaId": null, "updatedAt": "2026-12-29T12:00:00Z" } } },
+      "after": { "workingVersion": 4, "publicVersion": 2, "publicTitle": "Old title" },
+      "audit": { "action": "admin.article.metadata_updated", "outcome": "SUCCESS", "count": 1 }
+    },
+    {
+      "id": "studio-article-stale",
+      "actor": { "kind": "USER", "id": "22222222-2222-4222-8222-222222222222", "grant": "EDITOR" },
+      "before": { "articleId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "workingVersion": 4 },
+      "request": { "method": "PATCH", "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "headers": { "If-Match": "\"v3\"" }, "body": { "summary": "Late edit" } },
+      "response": { "status": 409, "body": { "error": { "code": "version_conflict", "message": "The record changed; reload and retry.", "details": { "currentVersion": 4 } }, "requestId": "fixture-studio-stale" } },
+      "after": { "workingVersion": 4 },
+      "audit": { "action": "admin.article.metadata_update_denied", "outcome": "DENIED", "count": 1 }
+    },
+    {
+      "id": "studio-held-approve-success",
+      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
+      "before": { "heldId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "version": 1, "status": "OPEN", "originKind": "MUSE" },
+      "request": { "method": "POST", "path": "/api/admin/review/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/approve", "headers": { "If-Match": "\"v1\"", "Idempotency-Key": "33333333-3333-4333-8333-333333333333" }, "body": {} },
+      "response": { "status": 200, "headers": { "ETag": "\"v2\"" }, "body": { "data": { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "status": "APPROVED", "version": 2, "decisionId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc", "decidedAt": "2026-12-29T12:00:00Z" } } },
+      "after": { "version": 2, "status": "APPROVED", "targetPublished": true },
+      "audit": { "action": "admin.review.approved", "outcome": "SUCCESS", "count": 1 }
+    },
+    {
+      "id": "studio-invalid-category",
+      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
+      "before": { "workingVersion": 4 },
+      "request": { "method": "PATCH", "path": "/api/admin/articles/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "headers": { "If-Match": "\"v4\"" }, "body": { "categoryId": "not-a-uuid" } },
+      "response": { "status": 422, "body": { "error": { "code": "invalid_input", "message": "Category is invalid.", "details": { "field": "categoryId" } }, "requestId": "fixture-studio-422" } },
+      "after": { "workingVersion": 4 },
+      "audit": { "outcome": "DENIED", "count": 0 }
+    }
+  ]
+}

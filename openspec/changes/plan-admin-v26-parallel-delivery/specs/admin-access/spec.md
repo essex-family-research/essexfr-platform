@@ -54,3 +54,31 @@ The first real Admin SHALL be provisioned through a verified operator flow with 
 #### Scenario: Duplicate bootstrap attempt
 - **WHEN** a second first-Admin claim is attempted
 - **THEN** it is rejected without granting another account
+
+### Requirement: OWNER compatibility covers server and SQL checks
+Studio SHALL dual-read the new management grant and legacy OWNER across TypeScript and new SQL authorization functions until a separately approved cutover. Historical OWNER roles and applied migrations SHALL remain intact during compatibility.
+
+#### Scenario: New Admin reaches editorial SQL
+- **WHEN** a verified MEMBER with Admin grant performs an authorized article action
+- **THEN** both route and SQL checks accept the grant without requiring an OWNER row
+
+### Requirement: First Admin links a verified member
+The first Admin grant SHALL attach to Michael's existing verified MEMBER identity through a separately approved audited operator step. The current OWNER bootstrap script alone SHALL NOT count as an Admin bootstrap.
+
+#### Scenario: Unverified account name matches Michael
+- **WHEN** an unverified or synthetic account presents the expected name or email
+- **THEN** no first Admin grant is created
+
+### Requirement: Invite lifecycle is bounded and verified
+An Admin invite SHALL use a hashed single-use token expiring after 72 hours. Acceptance SHALL require verified email and an existing or newly created MEMBER account; duplicate pending email, changed email, delivery failure and revoke SHALL be handled without activating an unintended grant.
+
+#### Scenario: Send fails
+- **WHEN** the email provider fails to send an invite
+- **THEN** the request reports 503 and no active invitation link or grant remains
+
+### Requirement: Audit identifies Muse and outcome
+Admin actions SHALL append audit events with actor kind USER or MUSE, actor ID, target, action, outcome and timestamp without credentials or hidden record content.
+
+#### Scenario: Muse action denied
+- **WHEN** Muse attempts to change its own grant
+- **THEN** the request is forbidden and a denial audit event identifies Muse without logging its token

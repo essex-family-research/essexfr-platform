@@ -33,3 +33,17 @@ Shared tooltips, drawers, dialogs, switches and toasts SHALL work by keyboard an
 #### Scenario: Mobile dialog
 - **WHEN** a confirmation dialog opens at 360px width
 - **THEN** it is operable without horizontal scrolling and focus returns to its trigger on close
+
+### Requirement: Admin v1 proxy preserves contract responses
+Platform SHALL expose only the versioned Admin routes listed in `design.md` Contract v1, forward authenticated requests to the owning backend, and preserve status, ETag, Retry-After, request ID and 422 validation responses. It SHALL NOT expose backend credentials or fabricate success.
+
+#### Scenario: Backend validation error
+- **WHEN** studio rejects a Blog metadata update with 422
+- **THEN** the browser receives the same status and safe error body and no success toast
+
+### Requirement: Contract freeze precedes implementation lanes
+The v1 contract SHALL remain unfrozen until both backend owners accept the same master OpenSpec revision and fixtures and Michael approves it. Code lanes SHALL NOT start before that gate.
+
+#### Scenario: One backend has not accepted fixtures
+- **WHEN** collections or studio has not confirmed the fixture set
+- **THEN** task 1.4 remains open and no small-model code lane is assigned

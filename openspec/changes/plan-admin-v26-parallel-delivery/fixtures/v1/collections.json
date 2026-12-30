@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "owner": "collections",
+  "syntheticOnly": true,
+  "cases": [
+    {
+      "id": "collections-will-create-success",
+      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
+      "before": { "recordExists": false },
+      "request": { "method": "POST", "path": "/api/admin/wills", "headers": { "Idempotency-Key": "44444444-4444-4444-8444-444444444444" }, "body": { "fields": { "surname": "Example", "firstName": "Alex", "occupation": null, "yearProved": 1857, "parish": "Sample Parish", "county": "Essex", "archive": null, "reference": null, "about": null }, "downloadRights": "VIEW_ONLY" } },
+      "response": { "status": 201, "headers": { "ETag": "\"v1\"" }, "body": { "data": { "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "kind": "WILL", "status": "DRAFT", "version": 1, "fields": { "surname": "Example", "firstName": "Alex", "occupation": null, "yearProved": 1857, "parish": "Sample Parish", "county": "Essex", "archive": null, "reference": null, "about": null }, "downloadRights": "VIEW_ONLY", "fileIds": [], "updatedAt": "2026-12-29T12:00:00Z" } } },
+      "after": { "recordExists": true, "status": "DRAFT", "version": 1 },
+      "audit": { "action": "admin.will.created", "outcome": "SUCCESS", "count": 1 }
+    },
+    {
+      "id": "collections-map-update-success",
+      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
+      "before": { "mapId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "version": 6, "title": "Old sample map" },
+      "request": { "method": "PATCH", "path": "/api/admin/maps/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "headers": { "If-Match": "\"v6\"" }, "body": { "fields": { "title": "Updated sample map" } } },
+      "response": { "status": 200, "headers": { "ETag": "\"v7\"" }, "body": { "data": { "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "kind": "MAP", "status": "DRAFT", "version": 7, "fields": { "title": "Updated sample map", "date": "1794", "place": "Essex", "archive": null, "reference": null, "collection": null, "rights": null, "about": null }, "downloadRights": "PRIVATE", "fileIds": [], "updatedAt": "2026-12-29T12:01:00Z" } } },
+      "after": { "version": 7, "title": "Updated sample map" },
+      "audit": { "action": "admin.map.updated", "outcome": "SUCCESS", "count": 1 }
+    },
+    {
+      "id": "collections-map-stale",
+      "actor": { "kind": "USER", "id": "22222222-2222-4222-8222-222222222222", "grant": "EDITOR" },
+      "before": { "mapId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "version": 7 },
+      "request": { "method": "PATCH", "path": "/api/admin/maps/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "headers": { "If-Match": "\"v6\"" }, "body": { "fields": { "title": "Stale write" } } },
+      "response": { "status": 409, "body": { "error": { "code": "version_conflict", "message": "The record changed; reload and retry.", "details": { "currentVersion": 7 } }, "requestId": "fixture-collections-stale" } },
+      "after": { "version": 7 },
+      "audit": { "action": "admin.map.update_denied", "outcome": "DENIED", "count": 1 }
+    },
+    {
+      "id": "collections-upload-too-large",
+      "actor": { "kind": "USER", "id": "11111111-1111-4111-8111-111111111111", "grant": "EDITOR" },
+      "before": { "fileCount": 0 },
+      "request": { "method": "POST", "path": "/api/admin/maps/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/uploads", "headers": { "If-Match": "\"v7\"", "Idempotency-Key": "55555555-5555-4555-8555-555555555555" }, "body": { "fileName": "large.pdf", "mimeType": "application/pdf", "byteLength": 26214401, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
+      "response": { "status": 413, "body": { "error": { "code": "payload_too_large", "message": "File exceeds the 25 MiB limit." }, "requestId": "fixture-collections-413" } },
+      "after": { "fileCount": 0 },
+      "audit": { "outcome": "DENIED", "count": 0 }
+    }
+  ]
+}

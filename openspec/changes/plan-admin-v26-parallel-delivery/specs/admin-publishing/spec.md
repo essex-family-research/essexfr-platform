@@ -47,3 +47,31 @@ An authorized Admin or Editor SHALL export permitted Blog and review records as 
 #### Scenario: JSON export while Muse is idle
 - **WHEN** an Editor requests an export while Muse has no live activity
 - **THEN** the server returns current authoritative records without invoking Muse
+
+### Requirement: Blog metadata follows revision lifecycle
+Admin metadata changes SHALL update the working copy and its version only. Title, Summary, one Category, Featured, Thumbnail 1 and Thumbnail 2 SHALL enter a new immutable approved revision and public projection only through explicit approval/publish; edits to live articles SHALL remain private meanwhile.
+
+#### Scenario: Edit a live article
+- **WHEN** an Editor saves a new title and Featured value on a published article
+- **THEN** workingVersion increases but the public title, ordering and publicVersion remain unchanged until approval/publish
+
+### Requirement: Held queue is distinct from review history
+A versioned held item SHALL store target, origin actor, decision question, reason, suggestion, safe evidence, state and editor target. `editorial.review` SHALL remain decision history. A held decision SHALL be idempotent, concurrency-checked and atomic with its target effect; unavailable collections SHALL leave the item OPEN.
+
+#### Scenario: Collections unavailable during approval
+- **WHEN** an Editor approves a held Map but collections cannot confirm the target transition
+- **THEN** the item stays OPEN and no approved success is reported
+
+### Requirement: Switch and verdict ownership is explicit
+Studio SHALL own durable Blog/Wills/Maps switches; only Admin SHALL change them. Collections SHALL own versioned Wills/Maps eligibility verdicts and file/rights checks; an unavailable, stale or uncertain verdict SHALL hold the item for review.
+
+#### Scenario: Editor changes switch
+- **WHEN** an Editor submits a switch update
+- **THEN** studio rejects it with 403 without changing policy
+
+### Requirement: Export has explicit safe columns and bounds
+CSV/JSON exports SHALL include only the columns and row bounds in `design.md` Contract v1, escape CSV formula cells, and exclude hidden evidence, source text, protected file bytes and credentials.
+
+#### Scenario: Hidden evidence present
+- **WHEN** an Editor exports review items with reviewer-only evidence
+- **THEN** no evidence value appears in CSV or JSON
