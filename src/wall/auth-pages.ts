@@ -246,10 +246,6 @@ body.auth-shell .app,
 body.auth-shell .app-main {
   min-height: 100dvh;
 }
-body.auth-shell .site-header-inner {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
 body.auth-shell .app-main > main {
   flex: 1 1 auto;
   display: flex;

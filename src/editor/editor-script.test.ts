@@ -14,6 +14,7 @@ import { EDITOR_SCRIPT, EDITOR_SCRIPT_HASH } from "./editor-script";
 import { REAL_RIBBON_ACTS, SOON_RIBBON_ACTS } from "./ribbon-inventory";
 import type { EditorModel } from "./types";
 import { v50Csp, SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 
 function sha256Base64(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("base64");
@@ -59,10 +60,15 @@ describe("EDITOR_SCRIPT hash and CSP", () => {
     expect(EDITOR_SCRIPT).not.toContain("${");
   });
 
-  it("serves beside the shell hash in the editor CSP without unsafe-inline", () => {
+  it("serves beside the shell + menubar hashes in the generic v50 CSP without unsafe-inline", () => {
+    // Generic v50Csp shape test (base = SHELL + MENUBAR + extras). The editor
+    // ROUTE keeps its own editorCsp() — it renders no menubar and never lists
+    // the menubar hash (asserted separately in app/editor route tests).
     const csp = v50Csp([EDITOR_SCRIPT_HASH]);
-    expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${EDITOR_SCRIPT_HASH}'`);
-    expect(csp.match(/sha256-/g)).toHaveLength(2);
+    expect(csp).toContain(
+      `script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${EDITOR_SCRIPT_HASH}'`,
+    );
+    expect(csp.match(/sha256-/g)).toHaveLength(3);
     expect(csp.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
   });
 

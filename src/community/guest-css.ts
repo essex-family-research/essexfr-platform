@@ -22,39 +22,14 @@ button,input{font:inherit;color:inherit}
 /* platform: skip link (keyboard users) */
 .skip-link{position:absolute;left:-9999px;top:0;z-index:30;background:#1d1d1f;color:#fff;padding:10px 16px;border-radius:0 0 12px 0;font-size:14.5px}
 .skip-link:focus{left:0}
-.bar{position:sticky;top:0;z-index:9;background:rgba(251,251,253,.82);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
-.bar-in{max-width:1120px;margin:auto;padding:0 22px;height:56px;display:flex;align-items:center;gap:28px}
-.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:16px;letter-spacing:-.01em;white-space:nowrap}
-.brand img{width:30px;height:30px}
-nav{display:flex;gap:26px;margin:auto;font-size:14.5px;color:#333336}
-nav a{padding:6px 2px}nav a.on{color:#1d1d1f;font-weight:700}
-/* platform: Collections / Mysteries dropdowns (real links, work without JS) */
-.g-drop{position:relative}
-.g-drop summary{list-style:none;cursor:pointer;padding:6px 2px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-.g-drop summary::-webkit-details-marker{display:none}
-.g-drop summary svg{width:11px;height:11px;transition:transform .25s}
-.g-drop[open] summary{color:#1d1d1f;font-weight:700}
-.g-drop[open] summary svg{transform:rotate(180deg)}
-.g-drop-panel{position:absolute;top:calc(100% + 2px);left:-12px;z-index:20;min-width:210px;display:flex;flex-direction:column;gap:2px;padding:10px;border-radius:18px;background:rgba(251,251,253,.96);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);box-shadow:0 12px 40px rgba(0,0,0,.14);font-size:15px;color:#1d1d1f}
-.g-drop-panel a{padding:10px 12px;border-radius:12px;white-space:nowrap}
-.g-drop-panel a:hover{background:#f5f5f7}
-.actions{display:flex;align-items:center;gap:16px;font-size:14.5px;white-space:nowrap}
-.actions .signin{display:inline-flex;align-items:center;min-height:24px;padding:6px 2px}
+/* Menubar v11: the thin frosted bar + nav/burger/actions moved to the shared
+   MENUBAR_CSS (src/shell/menubar-css.ts) — this sheet keeps the page only. */
 .btn{display:inline-block;background:#8b071c;color:#fff;border-radius:980px;padding:8px 17px;font-weight:600;font-size:14.5px;cursor:pointer}
 /* platform: neutral black pill for non-Create-account buttons (Search, Show Latest, Load more) */
 .btn--dark{background:#1d1d1f;color:#fff}
-.burger{display:none;font-size:22px;position:relative}
-.burger summary{list-style:none;cursor:pointer;padding:6px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
-.burger summary::-webkit-details-marker{display:none}
-.mnav{position:absolute;right:0;top:48px;background:rgba(251,251,253,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.14);padding:14px 18px;display:flex;flex-direction:column;gap:4px;font-size:16px;min-width:210px;max-height:calc(100vh - 72px);max-height:calc(100dvh - 72px);overflow-y:auto}
-.mnav a{padding:9px 4px;display:flex;align-items:center;min-height:44px}
-.mnav a.on{color:#1d1d1f;font-weight:700}
-.mnav hr{border:0;border-top:1px solid #e8e8ed;margin:6px 0}
-.mnav .btn{text-align:center;margin-top:6px;justify-content:center}
-/* platform: Collections / Mysteries groups inside the burger menu */
-.mnav-label{padding:8px 4px 2px;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#86868b}
-.mnav a.mnav-sub{padding:8px 4px 8px 16px}
-.wrap{max-width:1120px;margin:auto;padding:0 22px}
+/* page container standard (v11 supplement): 1280px max, 22px side padding
+   (16px <=760px) — text edge 102px each side at a 1440px viewport. */
+.wrap{max-width:1280px;margin:auto;padding:0 22px}
 .hero{padding-top:30px;padding-bottom:22px;text-align:center;position:relative}
 .hero::before{content:"";position:absolute;top:-56px;bottom:0;left:calc(50% - 50vw);right:calc(50% - 50vw);background:linear-gradient(180deg,rgba(255,255,255,.93),rgba(255,255,255,.97) 70%,#fff),url("/hero-thorndon.webp") center 32%/cover;z-index:-1}
 .parishes{margin-top:18px;font-family:Georgia,serif;font-style:italic;font-size:14.5px;color:#a1a1a6;letter-spacing:.02em}
@@ -143,7 +118,7 @@ h2{font-size:30px;font-weight:700;letter-spacing:-.018em}
 .cta h2{font-size:34px;line-height:1.12;letter-spacing:-.02em;text-wrap:balance}.cta p{color:#6e6e73;margin:12px auto 24px;max-width:min(520px,100%);font-size:18px;padding:0 4px}
 .cta .btn{display:inline-block;padding:13px 28px;font-size:16px}
 footer{background:#f5f5f7;color:#6e6e73;font-size:13.5px;padding:36px 0 44px}
-.f-in{max-width:1120px;margin:auto;padding:0 22px;display:flex;gap:40px;flex-wrap:wrap;justify-content:space-between}
+.f-in{max-width:1280px;margin:auto;padding:0 22px;display:flex;gap:40px;flex-wrap:wrap;justify-content:space-between}
 footer b{color:#333336}
 /* platform: honest empty / error / load-more states (same palette + type scale) */
 .g-results{display:block;min-width:0}
@@ -154,13 +129,12 @@ footer b{color:#333336}
 .g-empty .btn,.g-error .btn{margin-top:8px;padding:12px 24px;font-size:15.5px}
 .g-more{margin-top:26px;text-align:center}
 .g-more .btn{padding:11px 24px;font-size:15px}
-/* platform: tablet widths (761–880px) keep the desktop type/layout but cannot
-   fit brand + nav + actions on one 56px row, so the menubar collapses to the
-   burger there (the mockup's 760px block below keeps its exact rules). */
-@media(max-width:880px){nav.g-nav,.actions{display:none}.burger{display:block;margin-left:auto}}
+/* platform: menubar v11 owns its 980/760/480 breakpoints (MENUBAR_CSS);
+   this block keeps the page rules at the mockup's 760px phone breakpoint. */
 @media(max-width:760px){
- nav.g-nav,.actions{display:none}.burger{display:block;margin-left:auto}
- .bar-in{gap:14px}.hero{padding-top:24px;padding-bottom:18px}h1{font-size:34px}.sub{font-size:17px}.parishes{display:none}
+ .wrap{padding:0 16px}
+ .f-in{padding:0 16px}
+ .hero{padding-top:24px;padding-bottom:18px}h1{font-size:34px}.sub{font-size:17px}.parishes{display:none}
  .search{padding-left:16px}.search button{padding:10px 18px}
  .grid{grid-template-columns:1fr}.card.feat{grid-column:auto;min-height:300px}
  /* QA round 2: featured card title smaller on phones (max 3 lines), excerpt 2. */

@@ -4,9 +4,11 @@
 // real router. Adapted from V50-01 to the V50-02 Discover feed contract:
 // no-cookie requests hit only the public discover/facets calls (never
 // /api/wall/me), backend failure renders the honest 503 error state, and the
-// feed page ships two inline scripts under a two-hash CSP. The V50-01
+// feed page ships three inline scripts under a three-hash CSP. The V50-01
 // rollback view itself is covered by pages.test.ts (render) and
-// discover.test.ts (V50_DISCOVERY=off route matrix).
+// discover.test.ts (V50_DISCOVERY=off route matrix). Menubar v11: the feed
+// ships three inline scripts (dashboard + menubar + guest) under a three-hash
+// CSP; shell pages (rollback/404) ship two (shell + menubar).
 
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -14,7 +16,8 @@ import worker from "../index";
 import type { Env } from "../env";
 import { GUEST_SCRIPT_HASH } from "./guest-script";
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
-import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { cspHeaderHashes, SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import type { WallOwnerSummary } from "../wall/backend";
 
 const ORIGIN = "https://preview.example";
@@ -175,6 +178,7 @@ describe("/community route (v50 default)", () => {
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("sha256-");
     expect(csp).toContain(`sha256-${DASHBOARD_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${MENUBAR_SCRIPT_HASH}`);
     expect(csp).toContain(`sha256-${GUEST_SCRIPT_HASH}`);
 
     const html = await res.text();
@@ -228,18 +232,26 @@ describe("/community route (v50 default)", () => {
     await expect(res.json()).resolves.toEqual({ error: "method_not_allowed" });
   });
 
-  it("serves exactly two inline scripts whose hashes match the CSP (signed-in feed)", async () => {
+  it("serves exactly three inline scripts whose hashes match the CSP (signed-in feed)", async () => {
     const { env } = feedEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     const html = await res.text();
     const scripts = html.match(/<script>[\s\S]*?<\/script>/g) ?? [];
-    expect(scripts).toHaveLength(2);
+    expect(scripts).toHaveLength(3);
     const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
     const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
-    expect(digests).toContain(DASHBOARD_SCRIPT_HASH);
-    expect(digests).toContain(GUEST_SCRIPT_HASH); // the ONE shared Discover script
+    // Document order: dashboard shell script, shared menubar script,
+    // the ONE shared Discover script.
+    expect(digests).toEqual([DASHBOARD_SCRIPT_HASH, MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH]);
     const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toBe(
+      cspHeaderHashes(
+        [DASHBOARD_SCRIPT_HASH, MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH],
+        { connectSelf: true },
+      ),
+    );
     expect(csp).toContain(`sha256-${DASHBOARD_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${MENUBAR_SCRIPT_HASH}`);
     expect(csp).toContain(`sha256-${GUEST_SCRIPT_HASH}`);
   });
 
@@ -261,10 +273,12 @@ describe("/community route (v50 default)", () => {
       expect(res.headers.get("content-type"), path).toContain("text/html");
       const csp = res.headers.get("content-security-policy") ?? "";
       expect(csp, path).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
-      expect(csp, path).not.toContain(GUEST_SCRIPT_HASH); // 404 keeps one script
+      expect(csp, path).toContain(`sha256-${MENUBAR_SCRIPT_HASH}`);
+      expect(csp, path).not.toContain(GUEST_SCRIPT_HASH); // 404 keeps no Discover script
       const html = await res.text();
       expect(html, path).toContain("<h1>Page not found</h1>");
-      expect(html, path).toContain('class="pill-nav"');
+      expect(html, path).toContain('<header class="mb-top" id="mb-top">');
+      expect(html, path).toContain('<nav class="mb-nav" aria-label="Primary">');
       expect(html, path).toMatch(/<script>/g);
       // No link to the requested destination anywhere in the shell.
       expect(html, path).not.toContain(`href="${path}"`);

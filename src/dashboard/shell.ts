@@ -34,6 +34,9 @@ import {
   PROFILE_HREF,
   WALL_HREF,
 } from "../shell/nav";
+import { MENUBAR_CSS } from "../shell/menubar-css";
+import { MENUBAR_SCRIPT } from "../shell/menubar-script";
+import { renderMenubar } from "../shell/menubar";
 import { AVATAR_THEMES, initialsOf, type AvatarTheme, type DashboardNav, type DashboardUser } from "./types";
 import { DASHBOARD_CSS } from "./shell-css";
 import { DASHBOARD_SCRIPT, DASHBOARD_SCRIPT_HASH } from "./shell-script";
@@ -75,6 +78,19 @@ export interface DashboardPageOptions {
    * sidebar added. Default (false) keeps the mockup's 840px column.
    */
   wide?: boolean;
+  /**
+   * Menubar v11: every signed-in page renders the ONE shared menubar above
+   * the sidebar frame EXCEPT the /editor page (it never rendered a menubar —
+   * the brief gates integration to pages that already have one — so the
+   * editor opts out and its CSP stays byte-identical). Default: true.
+   */
+  menubar?: boolean;
+  /**
+   * Current path for the menubar's aria-current="page" comparison (the
+   * Community link is active on Discover + signed-in articles; "/community"
+   * vs "/community/:slug" decides page vs true). Default "/".
+   */
+  currentPath?: string;
 }
 
 /* ---- icons (Lucide-style stroke SVG; never glyph characters) ---- */
@@ -323,7 +339,13 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
       : `<meta name="robots" content="noindex, nofollow">\n<title>${escapeHtml(
           opts.title,
         )} — Essex Family Research</title>`;
+  // Menubar v11 on by default; the editor page passes `menubar: false`.
+  const withMenubar = opts.menubar !== false;
   const extraCss = opts.extraCss !== undefined && opts.extraCss !== "" ? `\n\n${opts.extraCss}` : "";
+  // The shared menubar sheet injects LAST so its page-standard rules (fixed
+  // 52px bar offsets, 22/16 padding, blur) win over page sheets at equal
+  // specificity. The editor (no menubar) stays byte-identical to before.
+  const menubarCss = withMenubar ? `\n\n${MENUBAR_CSS}` : "";
   const extraScript =
     opts.extraScript !== undefined && opts.extraScript !== ""
       ? `\n<script>${opts.extraScript}</script>`
@@ -337,6 +359,19 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
   const wide = opts.wide === true;
   const contentClass = wide ? "dash-content dash-content--wide" : "dash-content";
   const wrapClass = wide ? "dash-wrap dash-wrap--wide" : "dash-wrap";
+  // Signed-in bar: avatar + triangle + burger, Community current on Discover.
+  const menubar = withMenubar
+    ? renderMenubar({
+        account: {
+          displayName: opts.user.displayName,
+          username: opts.user.username,
+        },
+        active: opts.activeNav === "discover" ? "community" : null,
+        currentPath: opts.currentPath ?? "/",
+        panelAuth: "none",
+      })
+    : "";
+  const menubarScript = withMenubar ? `\n<script>${MENUBAR_SCRIPT}</script>` : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -345,11 +380,12 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ${headMeta}
 <style>
-${DASHBOARD_CSS}${extraCss}
+${DASHBOARD_CSS}${extraCss}${menubarCss}
 </style>${headExtra}
 </head>
 <body${bodyClass}>
 <a class="skip-link" href="#main">Skip to content</a>
+${menubar}
 <div class="dash-frame">
 ${renderDesktopSidebar(opts.user, opts.activeNav)}
 <div class="dash-main">
@@ -361,7 +397,7 @@ ${renderMobileBar(opts.user)}
 <aside class="dash-drawer" id="dash-drawer" data-drawer aria-label="Menu">
 ${renderSideInner(opts.user, opts.activeNav, "drawer")}
 </aside>
-<script>${DASHBOARD_SCRIPT}</script>${extraScript}
+<script>${DASHBOARD_SCRIPT}</script>${menubarScript}${extraScript}
 </body>
 </html>`;
 }

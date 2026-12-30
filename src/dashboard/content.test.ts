@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { renderDashboardContent } from "./content";
 import { DASHBOARD_SCRIPT_HASH } from "./shell";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import type { DashboardUser } from "./types";
 
 const USER: DashboardUser = {
@@ -65,7 +66,7 @@ describe("renderDashboardContent", () => {
     expect(style).toContain("/* PAGE-CSS */");
   });
 
-  it("emits the shell script plus an optional page script, both CSP-hashed", () => {
+  it("emits the dashboard shell script, the menubar script and an optional page script, all CSP-hashed", () => {
     const html = renderDashboardContent({
       title: "Community",
       user: USER,
@@ -75,10 +76,14 @@ describe("renderDashboardContent", () => {
       extraScript: "console.log('page');",
     });
     const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-    expect(bodies).toHaveLength(2);
+    expect(bodies).toHaveLength(3);
     const digests = bodies.map((b) => createHash("sha256").update(b, "utf8").digest("base64"));
     expect(digests).toContain(DASHBOARD_SCRIPT_HASH);
+    expect(digests).toContain(MENUBAR_SCRIPT_HASH);
     expect(digests).toContain(createHash("sha256").update("console.log('page');", "utf8").digest("base64"));
+    // order: dashboard shell, then menubar, then the page script
+    expect(digests[0]).toBe(DASHBOARD_SCRIPT_HASH);
+    expect(digests[1]).toBe(MENUBAR_SCRIPT_HASH);
   });
 
   it("inserts headExtra (blog article script) in the head", () => {

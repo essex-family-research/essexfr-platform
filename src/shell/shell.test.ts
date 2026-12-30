@@ -1,10 +1,11 @@
 /**
  * `shellEnabled` + `renderShellPage` invariants (w1b-brief §Tests, contract
- * `shell.ts`): document structure (one header/footer/main/script/toast, no
- * menubar, sidebar app-only), escaping of owner displayName, hidden-slot
- * silence, aria-current normalisation, mobile-menu completeness, link
- * allowlist inventory, icon/brand hygiene, CSP hash of the inline script and
- * the single live region.
+ * `shell.ts`): document structure (one header/footer/main/toast, two inline
+ * scripts — shell + menubar v11 — no legacy menubar, sidebar app-only),
+ * escaping of owner displayName, hidden-slot silence, aria-current
+ * normalisation, mobile-menu completeness, link allowlist inventory,
+ * icon/brand hygiene, CSP hashes of the inline scripts and the single live
+ * region.
  *
  * Imports nav/overlays/shell-css (W1a) — runs after the integration merge.
  */
@@ -12,6 +13,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { escapeHtml } from "../design/components";
 import type { Env } from "../env";
+import { MENUBAR_SCRIPT_HASH } from "./menubar-script";
 import { SHELL_SCRIPT_HASH } from "./script-hash";
 import {
   EXTERNAL_ALLOWLIST,
@@ -73,6 +75,11 @@ function currentAnchors(
   );
 }
 
+/** Bodies of every inline <script>…</script>, in document order. */
+function inlineScriptBodies(html: string): string[] {
+  return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+}
+
 const ALLOWLIST = new Set<string>([...EXTERNAL_ALLOWLIST, ...INTERNAL_ALLOWLIST]);
 
 const MEGA_LINK_PAIRS = MEGA_PANELS.flatMap((panel) =>
@@ -110,13 +117,17 @@ describe("shellEnabled", () => {
 describe("public page structure", () => {
   const html = page();
 
-  it("emits exactly one header, footer, main, toast region and script", () => {
+  it("emits exactly one header, footer, main, toast region and two inline scripts", () => {
     expect(html.match(/<header/g) ?? []).toHaveLength(1);
     expect(html.match(/<footer/g) ?? []).toHaveLength(1);
     expect(html.match(/<main id="main"/g) ?? []).toHaveLength(1);
     expect(html.match(/<div class="toast-region"/g) ?? []).toHaveLength(1);
-    expect(html.match(/<script>/g) ?? []).toHaveLength(1);
-    expect(html.match(/<\/script>/g) ?? []).toHaveLength(1);
+    expect(html.match(/<script>/g) ?? []).toHaveLength(2);
+    expect(html.match(/<\/script>/g) ?? []).toHaveLength(2);
+    // Menubar v11: shell behaviour first, then the shared menubar behaviour.
+    const scripts = inlineScriptBodies(html);
+    expect(sha256Base64(scripts[0])).toBe(SHELL_SCRIPT_HASH);
+    expect(sha256Base64(scripts[1])).toBe(MENUBAR_SCRIPT_HASH);
   });
 
   it("renders no menubar, menubar-account or sidebar in public context", () => {
@@ -127,21 +138,30 @@ describe("public page structure", () => {
     expect(body).not.toContain("<aside");
   });
 
-  it("lists every pill label in the primary nav", () => {
-    const pill = region(html, '<nav class="pill-nav"', "</nav>");
+  it("lists every nav label in the primary menubar nav", () => {
+    const nav = region(html, '<nav class="mb-nav"', "</nav>");
     for (const label of ["Home", "Collections", "Learning", "Mysteries", "Community"]) {
-      expect(pill, `pill label ${label}`).toContain(`>${label}<`);
+      expect(nav, `nav label ${label}`).toContain(`>${label}<`);
     }
   });
 
-  it("keeps mega markup out of the header and renders it after the footer", () => {
+  it("renders the mega sections inside the header, with no legacy mega markup", () => {
     const header = region(html, "<header", "</header>");
-    expect(header).not.toContain('data-mega-panel');
-    expect(header).not.toContain("data-mega-blur");
-    expect(header).not.toContain('<div class="mega');
-    expect(html.indexOf('<div class="mega-blur"')).toBeGreaterThan(
-      html.indexOf("</footer>"),
+    // Menubar v11: the full-width mega sections are part of the shared header.
+    expect(header).toContain(
+      '<section class="mb-mega" id="mb-mega-collections" data-mb-panel="collections"',
     );
+    expect(header).toContain(
+      '<section class="mb-mega" id="mb-mega-mysteries" data-mb-panel="mysteries"',
+    );
+    // The v50 post-footer mega panel / blur wrapper never survives (the
+    // byte-identical shell script still names its old selector strings, so
+    // strip the inline scripts before checking the document markup).
+    const markup = html.replace(/<script>[\s\S]*?<\/script>/g, "");
+    expect(markup).not.toContain("data-mega-panel");
+    expect(markup).not.toContain("data-mega-blur");
+    expect(markup).not.toContain("mega-blur");
+    expect(markup).not.toContain('<div class="mega');
   });
 });
 
@@ -185,7 +205,14 @@ describe("app page with an owner", () => {
     ]) {
       expect(html, `mock token ${token}`).not.toContain(token);
     }
-    expect(html).not.toMatch(/bell|badge|notif/i);
+    // No fabricated bell/badge/notification chrome: the ONLY notification
+    // text is the account mega's real "Notifications ›" link to the Profile
+    // email settings (menubar v11).
+    expect(html).not.toMatch(/bell|badge/i);
+    expect(html.match(/notif/gi) ?? []).toHaveLength(1);
+    expect(html).toContain(
+      'class="mb-small" href="/wall/profile?section=email">Notifications ›</a>',
+    );
   });
 });
 
@@ -206,19 +233,24 @@ describe("app page, anonymous", () => {
 });
 
 describe("aria-current rules", () => {
-  it(" '/' marks the active Home pill aria-current=true (external href never equals the path)", () => {
+  it(" '/' marks the active Home link aria-current=true (external href never equals the path)", () => {
     const html = page({ currentPath: "/", active: "home" });
-    const pill = region(html, '<nav class="pill-nav"', "</nav>");
-    expect(currentAnchors(pill)).toEqual([
+    const nav = region(html, '<nav class="mb-nav"', "</nav>");
+    expect(currentAnchors(nav)).toEqual([
       { href: "https://essexfr.org/", value: "true" },
     ]);
-    expect(currentAnchors(bodyOf(html))).toHaveLength(1);
+    // Whole body: the nav's Home link plus the burger panel's Community link,
+    // which the v11 panel always marks current ("true" away from /community).
+    expect(currentAnchors(bodyOf(html))).toEqual([
+      { href: "https://essexfr.org/", value: "true" },
+      { href: "/community", value: "true" },
+    ]);
   });
 
-  it(" /community marks the Community pill aria-current=page", () => {
+  it(" /community marks the Community link aria-current=page", () => {
     const html = page({ currentPath: "/community", active: "community" });
-    const pill = region(html, '<nav class="pill-nav"', "</nav>");
-    expect(currentAnchors(pill)).toEqual([{ href: "/community", value: "page" }]);
+    const nav = region(html, '<nav class="mb-nav"', "</nav>");
+    expect(currentAnchors(nav)).toEqual([{ href: "/community", value: "page" }]);
   });
 
   it(" /wall marks only the sidebar My research link as page", () => {
@@ -230,8 +262,8 @@ describe("aria-current rules", () => {
     });
     const sidebar = region(html, "<aside", "</aside>");
     expect(currentAnchors(sidebar)).toEqual([{ href: "/wall", value: "page" }]);
-    const pill = region(html, '<nav class="pill-nav"', "</nav>");
-    expect(currentAnchors(pill)).toEqual([
+    const nav = region(html, '<nav class="mb-nav"', "</nav>");
+    expect(currentAnchors(nav)).toEqual([
       { href: "https://essexfr.org/", value: "true" },
     ]);
   });
@@ -241,8 +273,9 @@ describe("aria-current rules", () => {
     const body = bodyOf(html);
     expect(currentAnchors(body)).toEqual([
       { href: "https://essexfr.org/", value: "true" },
+      { href: "/community", value: "true" },
     ]);
-    // Not even in the inline script (which has no aria-current at all).
+    // Not even in the inline scripts (neither has aria-current at all).
     expect(body).not.toContain('aria-current="page"');
   });
 
@@ -264,7 +297,7 @@ describe("aria-current rules", () => {
 
 describe("mobile menu", () => {
   function mobileMenu(html: string): string {
-    return region(html, '<nav class="mobile-menu"', "</nav>");
+    return region(html, '<nav class="mb-mobile"', "</nav>");
   }
 
   it("contains every href from mobileMenuDestinations() on public pages", () => {
@@ -293,13 +326,14 @@ describe("link inventory", () => {
     currentPath: "/community",
     owner: null,
   });
-  const megaStart = html.indexOf('<div class="mega-blur"');
-  const toastStart = html.indexOf('<div class="toast-region"');
+  // Menubar v11: the mega sections are the tail of the shared header (after
+  // .mb-bar, before the burger panel).
+  const mega = region(html, '<section class="mb-mega"', "</header>");
   const regions = {
     header: region(html, "<header", "</header>"),
     sidebar: region(html, "<aside", "</aside>"),
     footer: region(html, "<footer", "</footer>"),
-    mega: html.slice(megaStart, toastStart),
+    mega,
   };
 
   it("keeps every header/sidebar/mega/footer href on an allowlist", () => {
@@ -310,10 +344,10 @@ describe("link inventory", () => {
     }
   });
 
-  it("mega panel links equal MEGA_PANELS in order", () => {
+  it("mega section links equal MEGA_PANELS in order", () => {
     const pairs = [
       ...regions.mega.matchAll(
-        /<a class="mega-(?:link|sub)" href="([^"]*)">([^<]*)<\/a>/g,
+        /<a class="mb-(?:big|small)" href="([^"]*)">([^<]*)<\/a>/g,
       ),
     ].map((match) => ({ href: match[1], label: match[2] }));
     expect(pairs).toEqual(MEGA_LINK_PAIRS);
@@ -405,7 +439,14 @@ describe("markup hygiene", () => {
     expect(html).not.toMatch(/sitepage/i);
     expect(html).not.toMatch(/backCommunity/i);
     expect(html).not.toContain("collectionsMenu");
-    expect(html).not.toMatch(/bell|badge|notif/i);
+    // No fabricated bell/badge/notification chrome: the ONLY notification
+    // text is the account mega's real "Notifications ›" link to the Profile
+    // email settings (menubar v11).
+    expect(html).not.toMatch(/bell|badge/i);
+    expect(html.match(/notif/gi) ?? []).toHaveLength(1);
+    expect(html).toContain(
+      'class="mb-small" href="/wall/profile?section=email">Notifications ›</a>',
+    );
   });
 
   it("uses no glyph characters as icons", () => {
@@ -416,11 +457,11 @@ describe("markup hygiene", () => {
 describe("inline script and live region", () => {
   const html = page({ main: "" });
 
-  it("the single inline script body hashes to SHELL_SCRIPT_HASH", () => {
-    const match = /<script>([\s\S]*?)<\/script>/.exec(html);
-    expect(match).not.toBeNull();
-    const body = match?.[1] ?? "";
-    expect(sha256Base64(body)).toBe(SHELL_SCRIPT_HASH);
+  it("the two inline script bodies hash to SHELL_SCRIPT_HASH then MENUBAR_SCRIPT_HASH", () => {
+    const scripts = inlineScriptBodies(html);
+    expect(scripts).toHaveLength(2);
+    expect(sha256Base64(scripts[0])).toBe(SHELL_SCRIPT_HASH);
+    expect(sha256Base64(scripts[1])).toBe(MENUBAR_SCRIPT_HASH);
   });
 
   it("the toast region is the only status/live element when main is empty", () => {

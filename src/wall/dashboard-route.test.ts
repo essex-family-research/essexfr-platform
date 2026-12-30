@@ -127,7 +127,10 @@ describe("/wall dashboard route (V50_DISCOVERY on, v50 shell)", () => {
     expect(html).toContain('src="/media/44444444-4444-4444-8444-444444444444"');
     expect(html).toContain('src="/wall/media/55555555-5555-4555-8555-555555555555"');
     // Design directives: no red eyebrow, no documents tile/tab, no social proof.
-    expect(html).not.toMatch(/class="[^"]*kicker/);
+    // The shared v11 menubar's mega columns legitimately carry .mb-kicker
+    // chrome — slice the fixed header off and hold the page content to it.
+    const withoutMenubar = html.replace(/<header class="mb-top"[\s\S]*?<\/header>/, "");
+    expect(withoutMenubar).not.toMatch(/class="[^"]*kicker/);
     expect(html).not.toContain(">Documents<");
     expect(html).not.toMatch(/heart|appreciat|bookmark|comment/i);
     // Calls: session + summary + recent page (4, updated order).

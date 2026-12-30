@@ -1,18 +1,21 @@
 /**
  * V50 shell stylesheet (inline in `<style>` alongside designCss()).
  *
+ * Menubar v11: the header/pill/mega/mobile-menu rules moved to the shared
+ * MENUBAR_CSS (src/shell/menubar-css.ts) — this sheet keeps the app frame,
+ * sidebar, toast, generic dropdown and footer.
+ *
  * Hard rules, enforced by shell-css.test.ts:
  * - Colour only via `var(--...)` tokens from src/design/tokens.ts; `transparent`,
  *   `currentColor`, `inherit` and `color-mix(in srgb, var(...) N%, transparent)`
  *   are the only non-token colour forms. No hex, rgb/hsl(), or named colours.
  * - No divider declarations: separation is background colour only. Focus
- *   outlines come from the global `:focus-visible` rule in designCss(); the
- *   active burgundy pill uses an inset box-shadow ring instead.
+ *   outlines come from the global `:focus-visible` rule in designCss().
  * - Motion is transition-only (designCss() disables both under
  *   prefers-reduced-motion); no keyframe animations, no external assets.
- * - Breakpoints: 768px (mobile: pill hidden, burger + brand shown, sidebar
- *   hidden, mega hidden, mobile menu visible only with .mobile-menu--open) and
- *   1119px (sidebar column 220px instead of 250px).
+ * - Breakpoint: 1119px (sidebar column 220px instead of 250px); 768px keeps
+ *   the desktop sidebar + toast anchoring flips (the menubar owns its own
+ *   980/760/480 breakpoints).
  * - No overflow: every grid track that must shrink is minmax(0, 1fr) and the
  *   main column carries min-width: 0.
  */
@@ -181,317 +184,11 @@ a.sidebar-profile--link:hover {
   color: var(--colors-on-accent);
 }
 
-/* ---- Sticky frosted site header: brand (col 1), pill (col 2), burger (col 3) ---- */
-
-.site-header {
-  position: sticky;
-  top: 0;
-  z-index: 80;
-  background: color-mix(in srgb, var(--colors-surface) 92%, transparent);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-}
-
-.site-header-inner {
-  min-width: 0;
-  max-width: var(--spacing-wrap);
-  margin: 0 auto;
-  padding: 10px var(--spacing-gutter);
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 12px;
-}
-
-.site-header-brand {
-  grid-column: 1;
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  color: var(--colors-title);
-  font-family: var(--fonts-sans);
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.site-header-brand img {
-  width: 30px;
-  height: 30px;
-  object-fit: contain;
-}
-
-.site-header-brand span {
-  font-size: 0.95rem;
-  white-space: nowrap;
-}
-
-/* ---- Pill menubar ---- */
-
-.pill-nav {
-  grid-column: 2;
-  display: none;
-  justify-self: center;
-  min-width: 0;
-}
-
-.pill-list {
-  list-style: none;
-  margin: 0;
-  padding: 5px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--colors-surface) 92%, transparent);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: var(--shadows-card);
-}
-
-.pill-item {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 44px;
-  padding: 8px 20px;
-  appearance: none;
-  border: 0;
-  background: transparent;
-  border-radius: var(--radius-pill);
-  color: var(--colors-ink);
-  font-family: var(--fonts-sans);
-  font-size: 0.98rem;
-  font-weight: 600;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-durations-fast) var(--motion-easing-standard),
-    color var(--motion-durations-fast) var(--motion-easing-standard);
-}
-
-.pill-item:hover {
-  background: var(--colors-cream);
-  color: var(--colors-accent);
-}
-
-.pill-item.is-active,
-.pill-item.is-active:hover {
-  background: var(--colors-accent);
-  color: var(--colors-on-accent);
-  font-weight: 700;
-}
-
-/* Inner on-accent ring on burgundy fills only while keyboard-focused (design D8). */
-.pill-item.is-active:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--colors-on-accent);
-}
-
-.pill-toggle[aria-expanded="true"] {
-  background: var(--colors-cream);
-  color: var(--colors-accent);
-}
-
-.pill-toggle[aria-expanded="true"].is-active,
-.pill-toggle[aria-expanded="true"].is-active:hover {
-  background: var(--colors-accent);
-  color: var(--colors-on-accent);
-}
-
-.pill-chev {
-  flex: none;
-  transition: transform var(--motion-durations-fast) var(--motion-easing-standard);
-}
-
-.pill-toggle[aria-expanded="true"] .pill-chev {
-  transform: rotate(180deg);
-}
-
 /* Sample <button> elements using the shared .btn styles: reset the UA button
    border (a reset, not a divider); the secondary variant keeps the existing
    design-system outline. */
 button.btn { border: 0; }
 button.btn--secondary { border: 2px solid var(--colors-accent); }
-
-/* ---- Frosted mega panels (desktop only; JS also closes them below 768px) ---- */
-
-.mega-blur {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: color-mix(in srgb, var(--colors-tile) 38%, transparent);
-  backdrop-filter: blur(16px) saturate(1.3);
-  -webkit-backdrop-filter: blur(16px) saturate(1.3);
-}
-
-.mega-panel {
-  display: none;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 70;
-  background: color-mix(in srgb, var(--colors-bg) 94%, transparent);
-  backdrop-filter: blur(20px) saturate(1.4);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  box-shadow: var(--shadows-raised);
-}
-
-.mega-inner {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 32px 40px;
-  max-width: var(--spacing-wrap);
-  margin: 0 auto;
-  padding: 96px 40px 40px;
-}
-
-
-.mega-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 190px;
-}
-
-.mega-col--lead {
-  min-width: 280px;
-}
-
-.mega-label {
-  margin: 0 0 8px;
-  font-family: var(--fonts-sans);
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--colors-gray);
-}
-
-.mega-link {
-  color: var(--colors-ink);
-  font-family: var(--fonts-sans);
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  text-decoration: none;
-  transition: color var(--motion-durations-fast) var(--motion-easing-standard);
-}
-
-.mega-link:hover {
-  color: var(--colors-accent);
-}
-
-.mega-sub {
-  color: var(--colors-ink);
-  font-family: var(--fonts-sans);
-  font-size: 0.95rem;
-  font-weight: 600;
-  line-height: 1.45;
-  text-decoration: none;
-  transition: color var(--motion-durations-fast) var(--motion-easing-standard);
-}
-
-.mega-sub:hover {
-  color: var(--colors-accent);
-  text-decoration-line: underline;
-}
-
-/* ---- Burger (mobile, base layout) ---- */
-
-.burger {
-  grid-column: 3;
-  justify-self: end;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  appearance: none;
-  border: 0;
-  background: transparent;
-  border-radius: var(--radius-control);
-  color: var(--colors-ink);
-  cursor: pointer;
-  transition: color var(--motion-durations-fast) var(--motion-easing-standard);
-}
-
-.burger:hover {
-  color: var(--colors-accent);
-}
-
-.burger[aria-expanded="true"] .burger-open {
-  display: none;
-}
-
-.burger[aria-expanded="false"] .burger-close {
-  display: none;
-}
-
-/* ---- Mobile menu panel: out of the tab order when closed via visibility ---- */
-
-.mobile-menu {
-  display: block;
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  max-height: calc(100vh - 72px);
-  overflow-y: auto;
-  background: var(--colors-menu-bg);
-  box-shadow: var(--shadows-raised);
-  visibility: hidden;
-}
-
-.mobile-menu.mobile-menu--open {
-  visibility: visible;
-}
-
-.mobile-menu-label {
-  margin: 16px var(--spacing-gutter) 6px;
-  font-family: var(--fonts-sans);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--colors-gray);
-}
-
-.mobile-menu-list {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 8px;
-  display: flex;
-  flex-direction: column;
-}
-
-.mobile-menu-list a {
-  display: flex;
-  align-items: center;
-  min-height: 48px;
-  padding: 0 var(--spacing-gutter);
-  color: var(--colors-ink);
-  font-family: var(--fonts-sans);
-  font-size: 1.02rem;
-  text-decoration: none;
-  transition: background-color var(--motion-durations-fast) var(--motion-easing-standard);
-}
-
-.mobile-menu-list a:hover {
-  background: var(--colors-tile);
-}
-
-.mobile-menu-list a[aria-current="page"] {
-  color: var(--colors-accent);
-  font-weight: 600;
-}
 
 /* ---- Toast region: fixed, never intercepts pointer events itself ---- */
 
@@ -659,20 +356,21 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
   color: var(--colors-accent);
 }
 
-/* ---- Footer (flat band, v50 copy of the Phase 1 editorial footer) ---- */
+/* ---- Footer (flat band, v50 copy of the Phase 1 editorial footer) ----
+   Horizontal inset lives on .wrap (1280/22 container standard); the band
+   itself is full-bleed. */
 
 .site-footer {
   background: var(--colors-footer-bg);
   color: var(--colors-footer-text);
-  padding: var(--spacing-section-pad) var(--spacing-gutter);
+  padding: var(--spacing-section-pad) 0;
 }
 
 .footer-grid {
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr 1fr;
   gap: 40px var(--spacing-gutter);
-  max-width: var(--spacing-wrap);
-  margin: 0 auto;
+  /* .wrap (1280/22 container standard) supplies max-width + side padding. */
   padding-bottom: 36px;
 }
 
@@ -730,8 +428,6 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
 }
 
 .footer-note {
-  max-width: var(--spacing-wrap);
-  margin: 0 auto;
   color: var(--colors-footer-muted);
   font-size: var(--type-small);
 }
@@ -742,7 +438,7 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
   }
 }
 
-/* ---- Desktop: at 768px and up show pill + sidebar + mega, hide burger + mobile panel ---- */
+/* ---- Desktop: at 768px and up show the app sidebar + anchor the toast ---- */
 
 @media (min-width: 768px) {
   .site--app .app {
@@ -751,37 +447,6 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
 
   .sidebar {
     display: flex;
-  }
-
-  .site-header-inner {
-    grid-template-columns: 1fr auto 1fr;
-    gap: var(--spacing-gutter);
-    padding-top: 12px;
-    padding-bottom: 12px;
-  }
-
-  .site--app .site-header-brand {
-    display: none;
-  }
-
-  .pill-nav {
-    display: block;
-  }
-
-  .burger {
-    display: none;
-  }
-
-  .mobile-menu {
-    display: none;
-  }
-
-  .mega-blur {
-    display: block;
-  }
-
-  .mega-panel {
-    display: block;
   }
 
   .toast-region {
@@ -798,25 +463,5 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
   .site--app .app {
     grid-template-columns: 220px minmax(0, 1fr);
   }
-
-  /* Compact pill so the 5 items fit beside the 220px sidebar from 768px up. */
-  .pill-list { gap: 2px; padding: 4px; }
-  .pill-item { gap: 4px; padding: 8px 10px; font-size: 0.86rem; }
-  .pill-chev { width: 14px; height: 14px; }
-
-  /* Public header: the wordmark cannot collide with the centred pill between
-     768px and 959px, so only the logo shows there (the link keeps aria-label). */
-  .site--public .site-header-brand span { display: none; }
-  .site--public .site-header-brand { gap: 8px; }
-
-  .mega-inner { padding-left: calc(220px + 32px); }
-}
-
-@media (min-width: 960px) and (max-width: 1119px) {
-  .site--public .site-header-brand span { display: block; }
-}
-
-@media (min-width: 1120px) {
-  .mega-inner { padding-left: calc(250px + 40px); padding-right: 48px; gap: 40px 48px; }
 }
 `;

@@ -5,8 +5,11 @@
 // contract in discover.test.ts (route) + guest.test.ts (markup). Not
 // weakened — split by the contracts.
 
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { COMMUNITY_CSS, renderCommunityNotFoundPage, renderCommunityPage, renderCommunityRollbackPage } from "./pages";
+import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import type { DashboardUser } from "../dashboard/types";
 
 const rollbackAnonymous = renderCommunityRollbackPage();
@@ -74,10 +77,11 @@ function mainOf(html: string): string {
 /* ------------------------------------------------------------------ */
 
 describe("community rollback page (anonymous)", () => {
-  it("renders the app-context shell with sidebar, pill nav and hero", () => {
+  it("renders the app-context shell with sidebar, menubar and hero", () => {
     expect(rollbackAnonymous).toContain('class="site site--app"');
     expect(rollbackAnonymous).toContain('<aside class="sidebar"');
-    expect(rollbackAnonymous).toContain('class="pill-nav"');
+    expect(rollbackAnonymous).toContain('<header class="mb-top" id="mb-top">');
+    expect(rollbackAnonymous).toContain('<nav class="mb-nav" aria-label="Primary">');
     expect(rollbackAnonymous).toContain('class="site-footer"');
     expect(rollbackAnonymous).toContain("<h1>Find research that helps yours.</h1>");
     expect(rollbackAnonymous).toContain('<p class="kicker">Community</p>');
@@ -151,7 +155,7 @@ describe("community rollback content boundary", () => {
     }
   });
 
-  it("renders exactly one live region (the toast region) and one script", () => {
+  it("renders exactly one live region (the toast region) and the shell + menubar scripts", () => {
     for (const html of [rollbackAnonymous, rollbackOwner]) {
       expect(html.match(/<div class="toast-region"/g) ?? []).toHaveLength(1);
       expect(html.match(/role="status"/g) ?? []).toHaveLength(1);
@@ -159,8 +163,12 @@ describe("community rollback content boundary", () => {
       expect(html).toContain(
         '<div class="toast-region" role="status" aria-live="polite" aria-atomic="true" data-toast-region></div>',
       );
-      expect(html.match(/<script>/g) ?? []).toHaveLength(1);
-      expect(html.match(/<\/script>/g) ?? []).toHaveLength(1);
+      // TWO inline scripts in document order: SHELL then MENUBAR.
+      expect(html.match(/<script>/g) ?? []).toHaveLength(2);
+      expect(html.match(/<\/script>/g) ?? []).toHaveLength(2);
+      const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? "");
+      const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
+      expect(digests).toEqual([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]);
     }
   });
 });
@@ -181,12 +189,15 @@ describe("community feed page (discover-sync)", () => {
       expect(main).not.toContain('class="kicker"');
       expect(main).not.toContain("Find research that helps yours.");
     }
-    // No session → the standalone guest document with the public menubar.
-    expect(feed).toContain('<header class="bar">');
+    // No session → the standalone guest document with the guest-state menubar.
+    expect(feed).toContain('<header class="mb-top" id="mb-top">');
+    expect(feed).toContain('class="mb-signin"');
     expect(feed).not.toContain('<aside class="dash-side"');
-    // Signed in → the dashboard shell, no guest menubar.
+    // Signed in → the dashboard shell with the logged-in (avatar) menubar.
     expect(feedMember).toContain('<aside class="dash-side"');
-    expect(feedMember).not.toContain('<header class="bar">');
+    expect(feedMember).toContain('class="mb-avatarbtn"');
+    expect(feedMember).not.toContain('class="mb-signin"');
+    expect(feedMember).not.toContain('class="mb-cta"');
     expect(feedMember).toContain('aria-current="page"');
   });
 
@@ -197,10 +208,11 @@ describe("community feed page (discover-sync)", () => {
       expect(html).toContain('data-discover-results');
       expect(html).toContain('class="chips"');
     }
-    // Guest: ONE inline script (GUEST_SCRIPT). Signed-in: shell + guest.
-    expect(feed.match(/<script>/g) ?? []).toHaveLength(1);
-    expect(feedMember.match(/<script>/g) ?? []).toHaveLength(2);
-    expect(feedMember.match(/<\/script>/g) ?? []).toHaveLength(2);
+    // Guest: TWO inline scripts (GUEST in <head> + MENUBAR before </body>).
+    expect(feed.match(/<script>/g) ?? []).toHaveLength(2);
+    // Signed-in: dashboard shell + menubar + shared Discover script.
+    expect(feedMember.match(/<script>/g) ?? []).toHaveLength(3);
+    expect(feedMember.match(/<\/script>/g) ?? []).toHaveLength(3);
   });
 
   it("drops every guest auth CTA inside the dashboard shell (no Sign in / Create account)", () => {
@@ -215,9 +227,13 @@ describe("community feed page (discover-sync)", () => {
   });
 
   it("renders the brand-free shared sidebar: no logo, Discover first, ONE profile button", () => {
-    // V50-04 M3: the signed-in Discover shell is brand-free by default, the
-    // same chrome every signed-in page gets — no logo/brand name anywhere…
-    expect(feedMember).not.toContain("/logo-wood.svg");
+    // V50-04 M3: the signed-in Discover shell is brand-free by default — the
+    // dashboard chrome (sidebar, drawer, mobile bar) carries no logo/brand
+    // name. The ONE logo on the page is the shared menubar's 36×36 mark.
+    expect(feedMember.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(1);
+    expect(feedMember).toContain(
+      '<img class="mb-logo" src="/logo-wood.svg" width="36" height="36" alt="">',
+    );
     expect(feedMember).not.toContain('aria-label="Essex Family Research home"');
     expect(feedMember).not.toContain("dash-logo");
     expect(
@@ -297,18 +313,21 @@ describe("community not-found page", () => {
     expect(notFound).toContain('content="noindex, nofollow"');
   });
 
-  it("marks the Community pill aria-current=page only when the requested path really is /community", () => {
-    const onIndex = notFound.match(/<a class="pill-item is-active" href="\/community"[^>]*>/)?.[0] ?? "";
+  it("marks the Community nav link aria-current=page only when the requested path really is /community", () => {
+    const onIndex = notFound.match(/<a class="mb-link current" href="\/community"[^>]*>/)?.[0] ?? "";
     expect(onIndex).toContain('aria-current="page"');
     const deeper = renderCommunityNotFoundPage("/community/not-a-real-page");
-    const deepPill = deeper.match(/<a class="pill-item is-active" href="\/community"[^>]*>/)?.[0] ?? "";
-    expect(deepPill).toContain('aria-current="true"');
-    expect(deepPill).not.toContain('aria-current="page"');
+    const deepLink = deeper.match(/<a class="mb-link current" href="\/community"[^>]*>/)?.[0] ?? "";
+    expect(deepLink).toContain('aria-current="true"');
+    expect(deepLink).not.toContain('aria-current="page"');
   });
 
-  it("keeps the toast region, one script and no hidden destination names", () => {
+  it("keeps the toast region, the two shell scripts and no hidden destination names", () => {
     expect(notFound).toContain('<div class="toast-region"');
-    expect(notFound.match(/<script>/g) ?? []).toHaveLength(1);
+    expect(notFound.match(/<script>/g) ?? []).toHaveLength(2);
+    const bodies = [...notFound.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? "");
+    const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
+    expect(digests).toEqual([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]);
     for (const label of HIDDEN_SLOT_LABELS) {
       expect(notFound, `hidden slot label ${label}`).not.toContain(label);
     }

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { escapeHtml } from "../design/components";
 import { DASHBOARD_CSS } from "./shell-css";
 import { DASHBOARD_SCRIPT, DASHBOARD_SCRIPT_HASH } from "./shell-script";
+import { MENUBAR_SCRIPT, MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import { renderAvatar, renderDashboardPage, type DashboardPageOptions } from "./shell";
 import { AVATAR_THEMES, initialsOf, type AvatarTheme, type DashboardNav, type DashboardUser } from "./types";
 
@@ -59,19 +60,21 @@ describe("CSP hash", () => {
     expect(sha256Base64(DASHBOARD_SCRIPT)).toBe(DASHBOARD_SCRIPT_HASH);
   });
 
-  it("the single inline script in a rendered page hashes to DASHBOARD_SCRIPT_HASH", () => {
+  it("the two inline scripts in a rendered page hash to DASHBOARD_SCRIPT_HASH then MENUBAR_SCRIPT_HASH", () => {
     const html = page();
     const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    expect(matches).toHaveLength(1);
+    expect(matches).toHaveLength(2);
     expect(sha256Base64(matches[0]?.[1] ?? "")).toBe(DASHBOARD_SCRIPT_HASH);
+    expect(sha256Base64(matches[1]?.[1] ?? "")).toBe(MENUBAR_SCRIPT_HASH);
   });
 
-  it("extraScript is emitted as a second inline script after the shell script", () => {
+  it("extraScript is emitted as a third inline script after the dashboard and menubar scripts", () => {
     const html = page({ extraScript: "var extra = 1;" });
     const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    expect(matches).toHaveLength(2);
+    expect(matches).toHaveLength(3);
     expect(matches[0]?.[1]).toBe(DASHBOARD_SCRIPT);
-    expect(matches[1]?.[1]).toBe("var extra = 1;");
+    expect(matches[1]?.[1]).toBe(MENUBAR_SCRIPT);
+    expect(matches[2]?.[1]).toBe("var extra = 1;");
     expect(page({ extraScript: "" })).toBe(page());
     expect(page({ extraScript: undefined })).toBe(page());
   });
@@ -198,16 +201,31 @@ describe("document structure", () => {
     expect(page({ bodyClass: "auth-shell" })).toContain('<body class="auth-shell">');
   });
 
-  it("every svg is a 24x24 aria-hidden icon and NO brand logo/brand name ever renders", () => {
+  it("every svg is a 24x24 aria-hidden icon and the brand renders ONLY in the v11 menubar", () => {
     const svgs = html.match(/<svg[^>]*>/g) ?? [];
     expect(svgs.length).toBeGreaterThan(0);
     for (const svg of svgs) {
       expect(svg, svg).toContain('viewBox="0 0 24 24"');
       expect(svg, svg).toContain('aria-hidden="true"');
     }
-    // V50-04 M3 brand-free default: no logo asset, no .dash-logo element and
-    // no brand-name link in the sidebar, the drawer or the mobile bar.
-    expect(html).not.toContain("/logo-wood.svg");
+    // V50-04 M3, scoped for menubar v11: the sidebar, the drawer and the
+    // mobile bar stay brand-free — the ONE brand lockup (logo + name) lives
+    // inside the shared <header class="mb-top"> above the frame.
+    for (const [name, start, end] of [
+      ["sidebar", '<aside class="dash-side"', "</aside>"],
+      ["drawer", '<aside class="dash-drawer"', "</aside>"],
+      ["mobile bar", '<header class="dash-mobilebar">', "</header>"],
+    ] as const) {
+      const slice = region(html, start, end);
+      expect(slice, name).not.toContain("/logo-wood.svg");
+      expect(slice, name).not.toContain("Essex Family Research");
+    }
+    // exactly one logo asset on the page, inside the menubar
+    expect(html.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(1);
+    const menubar = region(html, '<header class="mb-top"', "</header>");
+    expect(menubar).toContain("/logo-wood.svg");
+    expect(menubar).toContain(">Essex Family Research</span>");
+    // no legacy brand chrome anywhere on the page
     expect(html).not.toContain('aria-label="Essex Family Research home"');
     expect(html).not.toContain("dash-logo");
     expect(html).not.toMatch(/[♡◯▱✕✓→]/);
@@ -300,9 +318,23 @@ describe("sidebar nav", () => {
 });
 
 describe("brand-free default on every signed-in page (V50-04 M3)", () => {
-  it("renders no logo and no brand name in the sidebar, drawer or mobile bar", () => {
+  it("renders no logo and no brand name in the sidebar, drawer or mobile bar (the v11 menubar carries the brand)", () => {
     const html = page();
-    expect(html).not.toContain("/logo-wood.svg");
+    // The brand lives ONLY in the shared menubar header above the frame…
+    expect(html.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(1);
+    const menubar = region(html, '<header class="mb-top"', "</header>");
+    expect(menubar).toContain("/logo-wood.svg");
+    expect(menubar).toContain(">Essex Family Research</span>");
+    // …and never inside the sidebar, the drawer or the mobile bar.
+    for (const [name, start, end] of [
+      ["sidebar", '<aside class="dash-side"', "</aside>"],
+      ["drawer", '<aside class="dash-drawer"', "</aside>"],
+      ["mobile bar", '<header class="dash-mobilebar">', "</header>"],
+    ] as const) {
+      const slice = region(html, start, end);
+      expect(slice, name).not.toContain("/logo-wood.svg");
+      expect(slice, name).not.toContain("Essex Family Research");
+    }
     expect(html).not.toContain('aria-label="Essex Family Research home"');
     expect(html).not.toContain('class="dash-logo"');
     expect(html).not.toContain('class="dash-logo dash-logo--sm"');
@@ -521,9 +553,13 @@ describe("mobile drawer + top bar", () => {
     expect(html).toContain(
       'data-drawer-open aria-expanded="false" aria-controls="dash-drawer" aria-label="Open menu"',
     );
-    // V50-04 M3: the mobile bar is brand-free too — burger, spacer, avatar.
+    // V50-04 M3: the mobile bar itself is brand-free too — burger, spacer,
+    // avatar (the brand lockup lives only in the v11 mb-top menubar above).
+    const mobilebar = region(html, '<header class="dash-mobilebar">', "</header>");
+    expect(mobilebar).not.toContain('class="dash-logo dash-logo--sm"');
+    expect(mobilebar).not.toContain("/logo-wood.svg");
+    expect(mobilebar).not.toContain("Essex Family Research");
     expect(html).not.toContain('class="dash-logo dash-logo--sm"');
-    expect(html).not.toContain("/logo-wood.svg");
     expect(html).toContain('<span class="dash-spacer"></span>');
     expect(html).toContain('class="dash-menu dash-menu--down"');
   });

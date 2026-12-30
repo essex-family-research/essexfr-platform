@@ -23,6 +23,9 @@ export const SHELL_SCRIPT_HASH = "ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=";
 // place that knows the full editor script-src list.
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell-script";
 import { EDITOR_SCRIPT_HASH } from "../editor/editor-script";
+// Menubar v11: the shared menubar behaviour ships as its own inline script on
+// every menubar page (shell, guest Discover, dashboard — never the editor).
+import { MENUBAR_SCRIPT_HASH } from "./menubar-script";
 
 export const LEGACY_CSP_HASH = "LuVRGmJs5/sUJqUt/rgc0ypG8BOORAkgtJ1VCzMgi28=";
 
@@ -63,15 +66,16 @@ export function cspHeaderHashes(
 }
 
 /**
- * v50 CSP for the current page's inline scripts: always the shell script,
- * plus any `extraHashes` (e.g. the Discover script on /community).
- * `v50Csp()` is byte-identical to the single-hash `cspHeader(SHELL_SCRIPT_HASH)`.
+ * v50 CSP for the current page's inline scripts: always the shell script and
+ * the shared menubar v11 script, plus any `extraHashes` (e.g. the Discover
+ * script on /community). The /editor/* page keeps its own editorCsp() — the
+ * editor renders no menubar and therefore never lists this hash.
  */
 export function v50Csp(
   extraHashes: string[] = [],
   options: { connectSelf?: boolean; imgPublicMedia?: boolean; imgData?: boolean } = {},
 ): string {
-  return cspHeaderHashes([SHELL_SCRIPT_HASH, ...extraHashes], options);
+  return cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH, ...extraHashes], options);
 }
 
 export function legacyCsp(): string {
