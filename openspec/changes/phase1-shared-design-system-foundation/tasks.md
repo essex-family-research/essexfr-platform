@@ -1,9 +1,11 @@
 # Tasks — Phase 1: Shared Design System Foundation
 
 Status: implementation complete and verified against the Phase 1 PR head SHAs.
-All implementation tasks below are checked. Only owner approval/merge and the
-immutable release tag/release remain pending; see tasks 10.4 and 11.2 and the
-PR reports for exact SHAs, checksums and Independent QA results.
+Remaining unchecked: 8.2 (collections pin check/build/unit/e2e pass; CI
+`security-audit`/trusted Independent QA pending separate PR #20 and reviewer
+approval), 10.4 and 11.2 (owner approval/merge and immutable release tag
+pending). See the PR reports for exact SHAs, checksums and Independent QA
+results.
 
 ## 1. Repository decision and scaffold
 
