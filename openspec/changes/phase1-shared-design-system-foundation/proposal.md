@@ -1,10 +1,12 @@
 # Proposal — Phase 1: Shared Design System Foundation
 
-Status: Phase 1 planning only — proposal, design, specifications, repository /
-generator / versioning / CI / consumer-integration strategies, test matrix,
-acceptance criteria and rollback strategy. No repository is created and no
-implementation, UI, schema, auth, DNS, routing, merge or deploy change is
-authorised by this planning turn.
+Status: Phase 1 implemented on feature-branch PRs under owner authorization;
+see `tasks.md` for verification status. Owner merge approval and the immutable
+release tag remain pending. The original planning turn authorized this
+proposal, design, specifications, repository / generator / versioning / CI /
+consumer-integration strategies, test matrix, acceptance criteria and rollback
+strategy; no merge, production deploy, UI adoption, schema, auth, DNS or
+routing change is included.
 
 Baseline: Phase 0 merged into `essexfr-platform` `main`
 (`929263c88baf6fdaeee4b61ac6b5aaf1305e1fd0`, PR #36); its approved specs and

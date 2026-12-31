@@ -47,15 +47,15 @@ PR reports for exact SHAs, checksums and Independent QA results.
 ## 7. Engineering Standards publication and pins
 
 - [x] 7.1 Publish canonical approved Engineering Standards doc + version manifest as generated artifacts with checksum/header; verify `tests/standards.test.ts` validates version/checksum and mismatch failure.
-- [x] 7.2 Prepare per-consumer standards pins/references for `static-page`, `collections`, `essexfr-platform`, `editorial-studio` (AGENTS/OpenSpec config/docs/CI check) in separate PRs; verify each pin check fails on mismatch and no independent standards copy exists.
+- [x] 7.2 Prepare per-consumer standards pins/references for `static-page`, `collections`, `essexfr-platform`, `editorial-studio` (AGENTS/OpenSpec config/docs/CI check) in separate PRs; verify each pin check fails on mismatch and no independent standards copy exists. — All four consumer PRs are open and pin source tree `a84aca5f...`; merge pending owner approval.
 
 ## 8. Consumer integration (pins/checks only, no UI change)
 
 - [x] 8.1 Add generated design-system artifacts, `design-system.lock.json` and local check script to `static-page` in a dedicated PR; verify `design-system:check` + existing typecheck/test/build pass and no page UI/CSS is wired to shared artifacts.
-- [x] 8.2 Add generated artifacts/lock/check script to `collections` in a dedicated PR; verify check + existing gates pass, `maps.css` formatting debt remains separate and no UI changes.
+- [ ] 8.2 Add generated artifacts/lock/check script to `collections` in a dedicated PR; verify check + existing gates pass, `maps.css` formatting debt remains separate and no UI changes. — Pin/lock/check added and local check/build/unit/e2e pass; CI `security-audit` is blocked by pre-existing high `ws` advisories (separate PR #20) and trusted Independent QA review is pending.
 - [x] 8.3 Add generated artifacts/lock/check script to `essexfr-platform` in a dedicated PR; verify check + typecheck/test/build pass and Editor/Pages remain visually unchanged.
 - [x] 8.4 Add standards-only generated artifact/pin/check to `editorial-studio` in a dedicated PR; verify check + typecheck/test/build pass.
-- [x] 8.5 Add the local check commands to each consumer CI; verify a CI-equivalent run fails on a tampered artifact fixture and passes on the committed pin.
+- [x] 8.5 Add the local check commands to each consumer CI; verify a CI-equivalent run fails on a tampered artifact fixture and passes on the committed pin. — Added to all four consumer CI workflows; canonical tamper fixtures and consumer local checks pass (collections overall CI remains blocked by separate security/QA gates).
 
 ## 9. Human Maintenance Guide
 
