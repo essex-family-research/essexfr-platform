@@ -131,7 +131,9 @@ function section(
     "</div>" +
     '<div class="rows" id="' +
     view +
-    'Rows"><p class="adm-state">Loading…</p></div>' +
+    'Rows" tabindex="0" role="region" aria-label="' +
+    opts.title +
+    ' list"><p class="adm-state">Loading…</p></div>' +
     '<div class="load-more" id="' +
     view +
     'More" hidden></div>' +
@@ -184,7 +186,7 @@ var admCatState = {
   wills: { q: "", status: "ALL", cursor: null, records: {} },
   maps: { q: "", status: "ALL", cursor: null, records: {} },
 };
-var admCatDrawer = { key: null, rec: null };
+var admCatDrawer = { key: null, rec: null, pending: null };
 
 function admCatPath(key) {
   return key === "maps" ? "/api/admin/maps" : "/api/admin/wills";
@@ -309,6 +311,10 @@ function admField(name, label, tip, opts) {
     el = "<textarea " + common + ' rows="' + (opts.rows || 3) + '" placeholder="' + admEsc(opts.placeholder || "") + '">' + val + "</textarea>";
   } else if (opts.type === "select") {
     var options = "";
+    if (opts.placeholder) {
+      var emptySelected = opts.value === undefined || opts.value === null || opts.value === "" ? " selected" : "";
+      options += '<option value="" disabled' + emptySelected + ">" + admEsc(opts.placeholder) + "</option>";
+    }
     var opts2 = opts.options || [];
     for (var i = 0; i < opts2.length; i++) {
       var selected = String(opts2[i][0]) === String(opts.value) ? " selected" : "";
@@ -319,7 +325,10 @@ function admField(name, label, tip, opts) {
     el = "<input " + common + ' type="' + (opts.type || "text") + '" placeholder="' + admEsc(opts.placeholder || "") +
       '" value="' + val + '"' + (opts.inputmode ? ' inputmode="' + opts.inputmode + '"' : "") + ">";
   }
-  return '<div class="field"><label for="admF_' + name + '">' + admEsc(label) + "</label>" + el + "</div>";
+  // Field names live in placeholders only (no visible label above the input).
+  // The tooltip lives on the .field wrapper because CSS ::after is not painted
+  // on replaced form controls (input/select/textarea) in browsers.
+  return '<div class="field" data-tooltip="' + admEsc(tip) + '">' + el + "</div>";
 }
 
 var ADM_RIGHTS = [
@@ -347,7 +356,7 @@ function admWillFieldsHtml(v) {
     admField("archive", "Archive", "Archive that holds the original will", { value: v.archive, placeholder: "Archive" }) +
     admField("reference", "Reference", "Archive code to find the original", { value: v.reference, placeholder: "Reference" }) +
     "</div>" +
-    admField("downloadRights", "Download rights", "Who can download the files", { type: "select", options: ADM_RIGHTS, value: v.downloadRights || "" }) +
+    admField("downloadRights", "Download rights", "Who can download the files", { type: "select", options: ADM_RIGHTS, value: v.downloadRights || "", placeholder: "Download rights" }) +
     admField("about", "About", "Extra notes about this will", { type: "textarea", value: v.about, placeholder: "About", rows: 3 })
   );
 }
@@ -364,15 +373,15 @@ function admMapFieldsHtml(v) {
     admField("collection", "Collection", "Collection this map belongs to", { value: v.collection, placeholder: "Collection" }) +
     admField("rights", "Rights", "Who owns the map and reuse rules", { value: v.rights, placeholder: "Rights" }) +
     "</div>" +
-    admField("downloadRights", "Download rights", "Who can download the file", { type: "select", options: ADM_RIGHTS, value: v.downloadRights || "" }) +
+    admField("downloadRights", "Download rights", "Who can download the file", { type: "select", options: ADM_RIGHTS, value: v.downloadRights || "", placeholder: "Download rights" }) +
     admField("about", "About", "Extra notes about this map", { type: "textarea", value: v.about, placeholder: "About", rows: 3 })
   );
 }
 
 function admUploadHtml() {
   return (
-    '<label class="drop" data-tooltip="Add the files for this record">' +
-    '<input type="file" data-upload accept=".jpg,.jpeg,.png,.pdf,.docx,image/jpeg,image/png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Choose a file for this record">' +
+    '<label class="drop" data-drop data-tooltip="Add the files for this record">' +
+    '<input type="file" data-upload accept=".jpg,.jpeg,.png,.pdf,.docx,image/jpeg,image/png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Choose a file for this record" data-tooltip="Add the files for this record">' +
     '<span class="ic">' + admIcon("upload", 22) + "</span>" +
     "<b>Drop files here, or tap to choose</b>" +
     "<span>Files for this record — JPG, PNG, PDF, DOCX, up to 25 MiB each</span>" +
@@ -451,6 +460,7 @@ function admCatOpen(key, rec) {
       ? "Fill in what you know and save a draft. Attach files once the draft exists, then publish."
       : "Fill in what you know and save a draft. Attach the file once the draft exists, then publish.";
   var fields = key === "wills" ? admWillFieldsHtml(rec ? rec.fields : {}) : admMapFieldsHtml(rec ? rec.fields : {});
+  admCatDrawer.pending = null;
   admOpenDrawer({
     title: rec ? title : addLabel,
     hint: hint,
@@ -460,23 +470,70 @@ function admCatOpen(key, rec) {
   });
   var file = document.querySelector("#admDrawerExtra [data-upload]");
   if (file) {
-    if (!rec) file.disabled = true;
     file.addEventListener("change", function () {
-      if (file.files && file.files[0]) admCatUpload(file.files[0]);
+      if (file.files && file.files[0]) admCatPickFile(file.files[0]);
+      file.value = "";
+    });
+  }
+  var drop = document.querySelector("#admDrawerExtra [data-drop]");
+  if (drop) {
+    drop.addEventListener("dragover", function (e) {
+      e.preventDefault();
+      drop.classList.add("dragover");
+    });
+    drop.addEventListener("dragleave", function (e) {
+      e.preventDefault();
+      drop.classList.remove("dragover");
+    });
+    drop.addEventListener("drop", function (e) {
+      e.preventDefault();
+      drop.classList.remove("dragover");
+      var files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files[0]) admCatPickFile(files[0]);
     });
   }
   if (rec && rec.downloadRights) {
     var sel = document.querySelector('#admDrawerFields [data-f="downloadRights"]');
     if (sel) sel.value = rec.downloadRights;
   }
+  if (rec && rec.fileIds && rec.fileIds.length) {
+    admUploadState(rec.fileIds.length + " file(s) already attached.", false, true);
+  }
 }
 
-function admUploadState(text, isError) {
+function admUploadState(text, isError, isOk) {
   var el = document.querySelector("#admDrawerExtra [data-upload-state]");
   if (!el) return;
   el.textContent = text || "";
   el.hidden = !text;
   el.classList.toggle("err", isError === true);
+  el.classList.toggle("ok", isOk === true);
+}
+
+function admUploadValidate(file) {
+  if (!file) return "Choose a file first.";
+  if (!admMimeFor(file.name)) return "Only JPG, PNG, PDF and DOCX files are allowed.";
+  if (file.size < 1) return "This file is empty — it was not sent.";
+  if (file.size > 25 * 1024 * 1024) return "This file is larger than the 25 MiB limit — it was not sent.";
+  return "";
+}
+
+/* A file chosen before the record exists is kept as a pending upload and
+   sent automatically once Save draft / Publish creates the record. */
+function admCatPickFile(file) {
+  var bad = admUploadValidate(file);
+  if (bad) {
+    admCatDrawer.pending = null;
+    admUploadState(bad, true);
+    return;
+  }
+  if (admCatDrawer.rec) {
+    admCatDrawer.pending = null;
+    admCatUpload(file, false);
+    return;
+  }
+  admCatDrawer.pending = file;
+  admUploadState("Ready to upload: " + file.name + " — it is sent when you save the draft.", false, true);
 }
 
 function admHex(buf) {
@@ -497,29 +554,27 @@ function admMimeFor(name) {
 
 /* Staged upload: hash locally (crypto.subtle sha256) → POST uploads
    (If-Match record) → PUT raw content (If-Match session) → POST complete
-   with the same sha256. 413 and friends surface truthfully. */
-async function admCatUpload(file) {
+   with the same sha256. 413 and friends surface truthfully. Returns true
+   only after the server confirmed COMPLETE. */
+async function admCatUpload(file, quiet) {
   var key = admCatDrawer.key;
   var rec = admCatDrawer.rec;
   if (!rec) {
     admUploadState("Save the draft first, then attach files.", true);
-    return;
+    return false;
+  }
+  var bad = admUploadValidate(file);
+  if (bad) {
+    admUploadState(bad, true);
+    return false;
   }
   var mime = admMimeFor(file.name);
-  if (!mime) {
-    admUploadState("Only JPG, PNG, PDF and DOCX files are allowed.", true);
-    return;
-  }
-  if (file.size > 25 * 1024 * 1024) {
-    admUploadState("This file is larger than the 25 MiB limit — it was not sent.", true);
-    return;
-  }
   try {
-    admUploadState("Hashing the file…");
+    admUploadState("Hashing the file…", false, false);
     var buf = await file.arrayBuffer();
     var digest = await crypto.subtle.digest("SHA-256", buf);
     var sha = admHex(digest);
-    admUploadState("Staging the upload…");
+    admUploadState("Staging the upload…", false, false);
     var attempt = admAttempt();
     var staged = await admSend("POST", admCatPath(key) + "/" + rec.id + "/uploads", {
       ifMatch: rec.version,
@@ -528,9 +583,9 @@ async function admCatUpload(file) {
     });
     if (!staged.ok || !staged.data) {
       admUploadState(admMessage(staged), true);
-      return;
+      return false;
     }
-    admUploadState("Sending the file…");
+    admUploadState("Sending the file…", false, false);
     var session = staged.data;
     var put = await admSend("PUT", admCatPath(key) + "/" + rec.id + "/uploads/" + session.id + "/content", {
       ifMatch: session.version,
@@ -539,9 +594,9 @@ async function admCatUpload(file) {
     });
     if (!put.ok) {
       admUploadState(admMessage(put), true);
-      return;
+      return false;
     }
-    admUploadState("Verifying the checksum…");
+    admUploadState("Verifying the checksum…", false, false);
     var uploaded = put.data || {};
     var done = await admSend("POST", admCatPath(key) + "/" + rec.id + "/uploads/" + session.id + "/complete", {
       ifMatch: uploaded.version,
@@ -550,18 +605,20 @@ async function admCatUpload(file) {
     });
     if (!done.ok) {
       admUploadState(admMessage(done), true);
-      return;
+      return false;
     }
-    admUploadState("Uploaded and verified.", false);
-    admToast("File uploaded and verified.", false);
+    admUploadState("Uploaded and verified: " + file.name, false, true);
+    if (!quiet) admToast("File uploaded and verified.", false);
     var fresh = await admGet(admCatPath(key) + "/" + rec.id);
     if (fresh.ok && fresh.data) {
       admCatDrawer.rec = fresh.data;
       admCatState[key].records[fresh.data.id] = fresh.data;
     }
-    admCatLoad(key, false);
+    if (!quiet) admCatLoad(key, false);
+    return true;
   } catch (e) {
     admUploadState("The upload could not be completed — nothing was published.", true);
+    return false;
   }
 }
 
@@ -591,14 +648,32 @@ async function admCatSave(key, thenPublish) {
   admDrawerError("");
   admCatDrawer.rec = saved.data;
   admCatState[key].records[saved.data.id] = saved.data;
+  var hadPending = admCatDrawer.pending;
+  if (hadPending) {
+    admUploadState("Saving the draft, then uploading " + hadPending.name + "…", false, false);
+    var upOk = await admCatUpload(hadPending, true);
+    if (!upOk) {
+      // Draft exists now and the drawer keeps the fresh version; the upload
+      // error stays visible so the user can retry without losing anything.
+      admCatLoad(key, false);
+      return;
+    }
+    admCatDrawer.pending = null;
+  }
   if (!thenPublish) {
     admCloseDrawer();
-    admToast(rec ? "Saved." : "Saved as draft — only you can see it.", false);
+    admToast(
+      hadPending
+        ? rec ? "Saved and file uploaded." : "Saved as draft and file uploaded."
+        : rec ? "Saved." : "Saved as draft — only you can see it.",
+      false,
+    );
     admCatLoad(key, false);
     return;
   }
-  var pub = await admSend("POST", admCatPath(key) + "/" + saved.data.id + "/publish", {
-    ifMatch: saved.data.version,
+  var current = admCatDrawer.rec || saved.data;
+  var pub = await admSend("POST", admCatPath(key) + "/" + current.id + "/publish", {
+    ifMatch: current.version,
     body: {},
     attempt: admAttempt(),
   });
@@ -609,7 +684,7 @@ async function admCatSave(key, thenPublish) {
     return;
   }
   admCloseDrawer();
-  admToast("Published. Members can see it now.", false);
+  admToast(hadPending ? "Published with file. Members can see it now." : "Published. Members can see it now.", false);
   admCatLoad(key, false);
 }
 
@@ -773,6 +848,7 @@ function admCatInit() {
   admCloseHooks.push(function () {
     admCatDrawer.key = null;
     admCatDrawer.rec = null;
+    admCatDrawer.pending = null;
   });
 }
 

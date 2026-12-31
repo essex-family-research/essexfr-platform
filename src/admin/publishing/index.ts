@@ -29,7 +29,6 @@ export const PUBLISHING_CSS = `/* Publishing lane: blog drawer specifics (shared
 .adm .thumb-img { height: 72px; display: grid; place-items: center; color: var(--faint); background: var(--tile); gap: 4px;
   font-size: 12px; font-weight: 650; }
 .adm .thumb-slot .field { margin-top: 0; }
-.adm .thumb-slot .field label { display: none; }
 .adm .thumb-slot .field input { border: 0; border-top: 1.5px solid #d8d8de; border-radius: 0; font-size: 13.5px; }
 .adm .featured-row { display: flex; align-items: center; justify-content: space-between; gap: 14px;
   margin-top: 11px; border: 1.5px solid #d8d8de; border-radius: 12px; padding: 10px 13px; background: #fff; min-width: 0; }
@@ -54,7 +53,7 @@ export const html: string = `
       <button type="button" class="chip" data-status="UNPUBLISHED" data-tooltip="Show only: Unpublished" aria-label="Unpublished — show only unpublished">Unpublished</button>
     </div>
   </div>
-  <div class="rows" id="blogRows"><p class="adm-state">Loading…</p></div>
+  <div class="rows" id="blogRows" tabindex="0" role="region" aria-label="Blog articles"><p class="adm-state">Loading…</p></div>
   <div class="load-more" id="blogMore" hidden></div>
   <div class="empty" id="blogEmpty" hidden>No articles match. Try another search.</div>
 </section>`;
@@ -80,6 +79,7 @@ function admBlogPending(rec) {
 function admBlogRow(rec) {
   var title = String(rec.title || "Untitled article");
   var parts = [];
+  if (rec.summary) parts.push(String(rec.summary).slice(0, 140));
   if (rec.featured) parts.push("Featured");
   if (admBlogPending(rec)) parts.push("working copy ahead of live");
   if (rec.updatedAt) parts.push(admTime(rec.updatedAt));
@@ -155,7 +155,9 @@ function admBlogField(name, label, tip, opts) {
     el = "<input " + common + ' type="text" placeholder="' + admEsc(opts.placeholder || "") + '" value="' + val + '">';
   }
   var after = opts.after || "";
-  return '<div class="field"><label for="admBF_' + name + '">' + admEsc(label) + "</label>" + el + after + "</div>";
+  // Field names live in placeholders only (no visible label above the input).
+  // Tooltip on the .field wrapper: ::after is not painted on form controls.
+  return '<div class="field" data-tooltip="' + admEsc(tip) + '">' + el + after + "</div>";
 }
 
 function admBlogFieldsHtml(rec) {
@@ -194,11 +196,11 @@ function admBlogFieldsHtml(rec) {
     '" data-featured aria-label="Featured" data-tooltip="Pin this article at the top of Discover"></button></div>' +
     '<div class="thumb-grid">' +
     '<div class="thumb-slot"><div class="thumb-img">' + admIcon("image", 22) + "Cover</div>" +
-    '<div class="field"><input data-bf="thumbnail1MediaId" type="text" placeholder="Media ID" value="' +
-    admEsc(rec.thumbnail1MediaId || "") + '" aria-label="Thumbnail 1 media ID" data-tooltip="Media ID for thumbnail 1 (the cover)"></div></div>' +
+    '<div class="field" data-tooltip="Media ID for thumbnail 1 (the cover)"><input data-bf="thumbnail1MediaId" type="text" placeholder="Media ID" aria-label="Thumbnail 1 media ID" data-tooltip="Media ID for thumbnail 1 (the cover)" value="' +
+    admEsc(rec.thumbnail1MediaId || "") + '"></div></div>' +
     '<div class="thumb-slot"><div class="thumb-img">' + admIcon("image", 22) + "Second</div>" +
-    '<div class="field"><input data-bf="thumbnail2MediaId" type="text" placeholder="Media ID" value="' +
-    admEsc(rec.thumbnail2MediaId || "") + '" aria-label="Thumbnail 2 media ID" data-tooltip="Media ID for thumbnail 2 (the distinct second image)"></div></div>' +
+    '<div class="field" data-tooltip="Media ID for thumbnail 2 (the distinct second image)"><input data-bf="thumbnail2MediaId" type="text" placeholder="Media ID" aria-label="Thumbnail 2 media ID" data-tooltip="Media ID for thumbnail 2 (the distinct second image)" value="' +
+    admEsc(rec.thumbnail2MediaId || "") + '"></div></div>' +
     "</div>" +
     '<p class="hint" style="margin-top:12px">Only these six fields change here — never the article body.</p>'
   );

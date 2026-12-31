@@ -3,9 +3,10 @@
  * `src/app.ts`):
  *
  *   renderAdminMain({grant}) : string  — main content HTML for all six views
- *       (tab nav with tooltips + honest initial loading/unavailable states,
- *       no fake counts or rows), wrapped in <div class="adm" id="admRoot"
- *       data-grant="ADMIN|EDITOR">.
+ *       (honest initial loading/unavailable states, no fake counts or rows),
+ *       wrapped in <div class="adm" id="admRoot" data-grant="ADMIN|EDITOR">.
+ *       The six section links live in the shared dashboard sidebar under the
+ *       "Admin" label (dashboard/shell.ts), never as page tabs.
  *   ADMIN_CSS     : string  — composed stylesheet (console + catalogue +
  *                   publishing + access), scoped under `.adm`.
  *   ADMIN_SCRIPT  : string  — composed raw JS body (no <script> tags):
@@ -21,7 +22,7 @@
 import { html as catalogueHtml, css as catalogueCss, script as catalogueScript } from "../catalogue/index.js";
 import { html as publishingHtml, css as publishingCss, script as publishingScript } from "../publishing/index.js";
 import { html as accessHtml, css as accessCss, script as accessScript } from "../access/index.js";
-import { overlaysHtml, overviewHtml, renderTabs, reviewHtml } from "./markup.js";
+import { overlaysHtml, overviewHtml, reviewHtml } from "./markup.js";
 import { CONSOLE_SCRIPT } from "./client.js";
 import { CONSOLE_CSS } from "./styles.js";
 
@@ -39,7 +40,6 @@ export function renderAdminMain(opts: { grant: AdminGrant }): string {
     '<div class="adm" id="admRoot" data-grant="' +
     grant +
     '">' +
-    renderTabs() +
     overviewHtml(grant) +
     reviewHtml() +
     catalogueHtml +
@@ -90,4 +90,4 @@ export const ADMIN_SCRIPT: string =
  * base64 SHA-256 of ADMIN_SCRIPT — paste the value computed by
  * console.test.ts ("pins ADMIN_SCRIPT_HASH…") when the script changes.
  */
-export const ADMIN_SCRIPT_HASH = "mQehmOpsalgs0zuXjUQVNIRXxeZYi1ET4gEe9XjbLoA=";
+export const ADMIN_SCRIPT_HASH = "owQCvXkiw9swWoPXa6G00NWDU45OA9gQzWm9cbV35yI=";

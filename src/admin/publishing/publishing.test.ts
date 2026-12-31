@@ -71,6 +71,11 @@ describe("publishing script", () => {
     expect(script).toContain("copy is ahead of the live version");
   });
 
+  it("renders the article title and a summary excerpt in each list row", () => {
+    expect(script).toContain('String(rec.title || "Untitled article")');
+    expect(script).toContain("if (rec.summary) parts.push(String(rec.summary).slice(0, 140))");
+  });
+
   it("keeps string hygiene: no sample data, no script-breakers", () => {
     for (const s of ["Gazette", "Probate records", "Chelmsford"]) {
       expect(script).not.toContain(s);
@@ -78,6 +83,12 @@ describe("publishing script", () => {
     expect(script).not.toContain("</script");
     expect(script).not.toContain("${");
     expect(script).not.toMatch(/\beval\(/);
+  });
+
+  it("renders blog field names in placeholders, never visible labels", () => {
+    expect(script).not.toContain('<label for="admBF_');
+    expect(script).toContain("placeholder");
+    expect(script).toContain('class="field" data-tooltip="');
   });
 });
 

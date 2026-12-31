@@ -154,7 +154,7 @@ import {
   renderDashboardProfilePage,
 } from "./dashboard/profile-page";
 import { isAvatarTheme, type DashboardSection, type DashboardUser, type ProfileSnapshot } from "./dashboard/types";
-import { DASHBOARD_SCRIPT_HASH } from "./dashboard/shell";
+import { DASHBOARD_SCRIPT_HASH, resolveAdminView } from "./dashboard/shell";
 import {
   renderArticleDetailPage,
   shellOwnerOf,
@@ -3334,13 +3334,19 @@ async function handleAdminPage(request: Request, env: Env, mode: ShellMode): Pro
     role: actor.role,
     grant: actor.grant,
   };
+  const adminView = resolveAdminView(new URL(request.url).searchParams.get("view"));
   const html = renderDashboardContent({
     title: "Admin",
     user,
     activeNav: "admin",
+    adminView,
     main: renderAdminMain({ grant: actor.grant }),
     contentCss: ADMIN_CSS,
     extraScript: ADMIN_SCRIPT,
+    // Admin workspace uses the shared shell's centred column + padding (mockup
+    // v26 `.main` 34/40/72, `.wrap` max-width 1060px), never edge-to-edge.
+    wide: false,
+    bodyClass: "admin-page",
   });
   return htmlResponse(html, 200, adminHeaders());
 }
