@@ -1,5 +1,13 @@
 schema: spec-driven
 
+context: |
+  Engineering Standards v1.0.0 and Shared Design System v1.0.0 are pinned in
+  docs/design-system-pin.md (generated under src/generated/design-system/ with
+  design-system.lock.json). Run `pnpm design-system:check`; CI also verifies
+  the official release manifest. Never edit generated artifacts or the lock by
+  hand. Phase 1 adds pins/checks only: no UI adoption, auth/session, database,
+  DNS, routing or production change.
+
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the code.
