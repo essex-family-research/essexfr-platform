@@ -68,6 +68,7 @@ function admResult(status, ok, body) {
     status: status,
     ok: ok,
     data: null,
+    raw: null,
     items: null,
     nextCursor: null,
     code: "",
@@ -76,6 +77,7 @@ function admResult(status, ok, body) {
     retryAfter: null,
   };
   if (body && typeof body === "object") {
+    out.raw = body;
     if ("data" in body) out.data = body.data;
     if ("items" in body) {
       out.items = body.items;
@@ -258,8 +260,9 @@ function admOpenDrawer(opts) {
     scrim.classList.add("on");
   });
   admTooltips(document.getElementById("admDrawer"));
-  var first = drawer.querySelector(".drawer-body input, .drawer-body select, .drawer-body textarea, .drawer-body button");
-  if (first) first.focus();
+  /* Focus the dialog container itself (tabindex=-1): keyboard focus enters
+     the drawer without auto-opening the first field's tooltip on mobile. */
+  if (typeof drawer.focus === "function") drawer.focus();
   else document.getElementById("admDrawerClose").focus();
 }
 function admCloseDrawer() {
@@ -364,7 +367,7 @@ function admTooltips(scope) {
   }
 }
 
-/* ===== View switching (tab nav) ===== */
+/* ===== View switching (shared sidebar Admin links) ===== */
 function admShow(view) {
   var valid = { overview: 1, review: 1, wills: 1, maps: 1, blog: 1, access: 1 };
   if (!valid[view]) view = "overview";
@@ -374,27 +377,33 @@ function admShow(view) {
     secs[i].classList.toggle("on", on);
     secs[i].hidden = !on;
   }
-  var tabs = document.querySelectorAll("#admRoot .adm-tab");
-  for (var j = 0; j < tabs.length; j++) {
-    var active = tabs[j].getAttribute("data-view") === view;
-    tabs[j].classList.toggle("on", active);
-    if (active) tabs[j].setAttribute("aria-current", "page");
-    else tabs[j].removeAttribute("aria-current");
+  var links = document.querySelectorAll("[data-admin-view]");
+  for (var j = 0; j < links.length; j++) {
+    var active = links[j].getAttribute("data-admin-view") === view;
+    links[j].classList.toggle("is-active", active);
+    if (active) links[j].setAttribute("aria-current", "page");
+    else links[j].removeAttribute("aria-current");
   }
   admCurrentView = view;
+  try {
+    var nextUrl = view === "overview" ? "/admin" : "/admin?view=" + encodeURIComponent(view);
+    if (window.history && window.history.replaceState) window.history.replaceState(null, "", nextUrl);
+  } catch (e) { /* history may be unavailable */ }
   if (window.scrollTo) window.scrollTo(0, 0);
   if (admLoaders[view]) admLoaders[view]();
 }
 
 function admSetBadge(n) {
-  var b = document.getElementById("admTabBadge");
-  if (!b) return;
-  if (typeof n !== "number" || !(n > 0)) {
-    b.hidden = true;
-    b.textContent = "";
-  } else {
-    b.hidden = false;
-    b.textContent = String(n);
+  var badges = document.querySelectorAll("[data-admin-count]");
+  for (var i = 0; i < badges.length; i++) {
+    var b = badges[i];
+    if (typeof n !== "number" || !(n > 0)) {
+      b.hidden = true;
+      b.textContent = "";
+    } else {
+      b.hidden = false;
+      b.textContent = String(n);
+    }
   }
 }
 
@@ -409,9 +418,19 @@ function admSetCount(tile, value) {
     num.textContent = String(value);
     lbl.textContent = tile.getAttribute("data-label") || "";
   }
+  if (tile.tagName === "BUTTON") {
+    /* WCAG 2.5.3 (label in name): visible tokens incl. the number/sub-line
+       must be contiguous in the accessible name. */
+    var main = tile.querySelector(".lbl");
+    tile.setAttribute(
+      "aria-label",
+      num.textContent + " " + (main ? main.textContent : "") + " " + lbl.textContent + " — open the review queue",
+    );
+  }
 }
 
 var admPolicy = null;
+var admMuseTimer = null;
 function admSyncSwitches() {
   var sws = document.querySelectorAll("#view-overview .switch[data-auto]");
   for (var i = 0; i < sws.length; i++) {
@@ -428,11 +447,45 @@ function admSyncSwitches() {
   }
 }
 
+function admMuseApply(m) {
+  var box = document.getElementById("museState");
+  var line = document.getElementById("museLine");
+  var sub = document.getElementById("museSub");
+  if (!box || !line || !sub) return;
+  if (m && m.state) {
+    var state = m.state;
+    var last = m.lastActivityAt || null;
+    box.classList.toggle("working", state === "WORKING");
+    if (state === "WORKING") {
+      line.textContent = "Muse is working";
+      // Mockup sub-line while working: "Auto-publish".
+      sub.textContent = "Auto-publish";
+    } else if (state === "IDLE") {
+      line.textContent = "Muse is idle";
+      sub.textContent = last ? "Last activity " + admTime(last) : "No recent activity yet";
+    } else {
+      line.textContent = "Muse state unknown";
+      sub.textContent = last ? "Last activity " + admTime(last) : "Activity feed unavailable";
+    }
+  } else {
+    box.classList.remove("working");
+    line.textContent = "Muse state unknown";
+    sub.textContent = "Activity feed unavailable";
+  }
+}
+
+async function admLoadMuse() {
+  var muse = await admGet("/api/admin/muse-activity");
+  var data = muse.ok ? (muse.data || muse.raw) : null;
+  admMuseApply(data);
+}
+
 async function admLoadOverview() {
   var ov = await admGet("/api/admin/overview");
   var tiles = document.querySelectorAll("#view-overview [data-count]");
-  if (ov.ok && ov.data && ov.data.counts) {
-    var c = ov.data.counts;
+  var ovData = ov.ok ? (ov.data || ov.raw) : null;
+  if (ov.ok && ovData && ovData.counts) {
+    var c = ovData.counts;
     var map = { wills: c.wills, maps: c.maps, articles: c.articlesLive, waiting: c.waiting };
     for (var i = 0; i < tiles.length; i++) {
       var key = tiles[i].getAttribute("data-count");
@@ -442,26 +495,13 @@ async function admLoadOverview() {
     for (var j = 0; j < tiles.length; j++) admSetCount(tiles[j], null);
   }
 
-  var muse = await admGet("/api/admin/muse-activity");
-  var box = document.getElementById("museState");
-  var line = document.getElementById("museLine");
-  var sub = document.getElementById("museSub");
-  if (muse.ok && muse.data && muse.data.state) {
-    var state = muse.data.state;
-    box.classList.toggle("working", state === "WORKING");
-    line.textContent = state === "WORKING" ? "Muse is working" : state === "IDLE" ? "Muse is idle" : "Muse state unknown";
-    if (muse.data.lastActivityAt) sub.textContent = "Last activity " + admTime(muse.data.lastActivityAt);
-    else sub.textContent = state === "UNKNOWN" ? "Activity feed unavailable" : "No recent activity yet";
-  } else {
-    box.classList.remove("working");
-    line.textContent = "Muse state unknown";
-    sub.textContent = "Activity feed unavailable";
-  }
+  await admLoadMuse();
 
   var pol = await admGet("/api/admin/auto-publish");
+  var polData = pol.ok ? (pol.data || pol.raw) : null;
   var polErr = document.getElementById("admPolicyError");
-  if (pol.ok && pol.data) {
-    admPolicy = pol.data;
+  if (pol.ok && polData) {
+    admPolicy = polData;
     admSyncSwitches();
     if (polErr) polErr.hidden = true;
   } else {
@@ -509,10 +549,13 @@ async function admLoadOverview() {
   if (!attn.ok || !attn.items) {
     admState(attnBox, "Unavailable");
     attnCount.hidden = true;
+    admSetBadge(null);
   } else if (!attn.items.length) {
     admState(attnBox, "Nothing needs attention right now.");
     attnCount.hidden = true;
+    admSetBadge(null);
   } else {
+    admSetBadge(attn.items.length);
     attnCount.hidden = false;
     attnCount.textContent = attn.nextCursor ? attn.items.length + "+" : String(attn.items.length);
     attnBox.innerHTML = "";
@@ -550,6 +593,12 @@ async function admLoadOverview() {
 
 function admOverviewInit() {
   admLoaders.overview = admLoadOverview;
+  /* Keep the real Muse presence signal fresh while Overview is visible. */
+  if (!admMuseTimer) {
+    admMuseTimer = setInterval(function () {
+      if (admCurrentView === "overview" && !document.hidden) admLoadMuse();
+    }, 30000);
+  }
   var view = document.getElementById("view-overview");
   view.addEventListener("click", function (e) {
     var btn = e.target && e.target.closest ? e.target.closest(".switch[data-auto]") : null;
@@ -576,8 +625,9 @@ function admOverviewInit() {
       // Re-enable for ADMIN after BOTH a successful and a failed PUT (Editor
       // stays read-only; admSyncSwitches enforces the disabled state too).
       for (var i = 0; i < sws.length; i++) sws[i].disabled = admGrant !== "ADMIN";
-      if (r.ok && r.data && r.data.version !== undefined) {
-        admPolicy = r.data;
+      var nextPol = r.ok ? (r.data || r.raw) : null;
+      if (r.ok && nextPol && nextPol.version !== undefined) {
+        admPolicy = nextPol;
         admSyncSwitches();
         admToast(
           "Auto-publish " + key + (next[key] ? " is on — Muse may publish automatically." : " is off — Muse will wait for you."),
@@ -768,16 +818,19 @@ function admChromeInit() {
     }
     admModalSettle(true);
   });
-  admRootEl.addEventListener("click", function (e) {
-    var el = e.target && e.target.closest ? e.target.closest("[data-view],[data-goto]") : null;
-    if (!el || !admRootEl.contains(el)) return;
-    if (el.classList.contains("adm-tab")) {
+  /* Admin section links live in the shared sidebar/drawer (outside
+     #admRoot), so wire them at document level for SPA switching. */
+  var adminLinks = document.querySelectorAll("[data-admin-view]");
+  for (var ai = 0; ai < adminLinks.length; ai++) {
+    adminLinks[ai].addEventListener("click", function (e) {
       e.preventDefault();
-      admShow(el.getAttribute("data-view"));
-      return;
-    }
-    var goto = el.getAttribute("data-goto");
-    if (goto) admShow(goto);
+      admShow(this.getAttribute("data-admin-view"));
+    });
+  }
+  admRootEl.addEventListener("click", function (e) {
+    var goto = e.target && e.target.closest ? e.target.closest("[data-goto]") : null;
+    if (!goto || !admRootEl.contains(goto)) return;
+    admShow(goto.getAttribute("data-goto"));
   });
   document.addEventListener("keydown", function (e) {
     var modalOpen = !document.getElementById("admModalScrim").hidden;

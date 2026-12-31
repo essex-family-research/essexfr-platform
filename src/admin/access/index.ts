@@ -29,14 +29,30 @@ export const ACCESS_CSS = `/* Access lane: compact grid + invite row (mockup lin
 .adm .access-grid .row.is-revoked { opacity: .62; }
 .adm .access-grid .field input, .adm .access-grid .field select { padding: 9px 12px; font-size: 14.5px; }
 .adm .access-grid .btn { padding: 9px 15px; font-size: 14px; }
-.adm .invite-row { display: flex; gap: 9px; margin-top: 12px; flex-wrap: wrap; }
+.adm .invite-row { display: flex; gap: 9px; margin-top: 12px; flex-wrap: wrap; align-items: flex-end; }
 .adm .invite-row .field { margin-top: 0; min-width: 0; flex: 1; }
 .adm .invite-row .field:first-child { flex: 1.7; }
 .adm .invite-row .field:nth-child(2) { flex: 1; }
-.adm .invite-row .btn { flex: none; }
+.adm .invite-row .btn { flex: none; align-self: flex-end; min-height: 40px; }
 @media (max-width: 980px) { .adm .access-grid { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 760px) {
+  /* Mobile compact controls apply to the access lane too: Send invite and
+     the Admin pill share the same 32px / 13px size (mockup F08/F10). */
+  .adm .access-grid .btn { padding: 7px 12px; font-size: 13px; line-height: 1.2; min-height: 32px; }
+  .adm .access-grid .field input, .adm .access-grid .field select { padding: 8px 11px; font-size: 13.5px; }
+  .adm .invite-row .btn { min-height: 32px; }
+  .adm .access-grid .row { grid-template-columns: 36px minmax(0,1fr) auto; gap: 4px 11px; }
+  .adm .access-grid .row .pill { grid-column: auto; justify-self: end; margin-top: 0; }
+  /* Admin role pill and Send invite share the exact same 32px / 13px size. */
+  .adm .access-grid .pill-align { height: 32px; min-height: 32px; padding: 0 12px; font-size: 13px; }
+  .adm .access-grid .row-actions { grid-column: 2 / -1; justify-self: end; margin-top: 2px; }
+  .adm .access-grid .thumb { width: 36px; height: 36px; border-radius: 11px; }
+}
 @media (max-width: 560px) {
+  .adm .invite-row { flex-wrap: wrap; }
   .adm .invite-row .field:first-child { flex: 1 1 100%; }
+  .adm .invite-row .field:nth-child(2) { flex: 1; }
+  .adm .invite-row .btn { flex: none; }
 }
 `;
 
@@ -45,9 +61,9 @@ export function html(grant: "ADMIN" | "EDITOR"): string {
   const invitePanel = isAdmin
     ? `
     <div class="invite-row">
-      <div class="field"><label for="admInviteEmail">Email</label>
+      <div class="field" data-tooltip="Email of the person you invite">
         <input id="admInviteEmail" type="email" placeholder="Email address" aria-label="Email of the person you invite" data-tooltip="Email of the person you invite"></div>
-      <div class="field"><label for="admInviteRole">Role</label>
+      <div class="field" data-tooltip="What this person may do">
         <select id="admInviteRole" aria-label="Role — what this person may do" data-tooltip="What this person may do">
           <option value="ADMIN">Admin</option><option value="EDITOR">Editor</option></select></div>
       <button type="button" class="btn btn-black" id="admSendInvite" data-tooltip="Email them an invite link" aria-label="Send invite">Send invite</button>
@@ -64,7 +80,7 @@ export function html(grant: "ADMIN" | "EDITOR"): string {
   </div></div>
   <div class="access-grid">
     <div class="panel"><h2>People with access</h2>
-      <div class="rows" id="admPeople"><p class="adm-state">Loading…</p></div>
+      <div class="rows" id="admPeople" tabindex="0" role="region" aria-label="People with access"><p class="adm-state">Loading…</p></div>
     </div>
     <div class="panel"><h2>${isAdmin ? "Invite a second admin" : "Invitations"}</h2>
       ${invitePanel}
@@ -210,11 +226,11 @@ async function admLoadAccess() {
 function admPersonOpen(p) {
   admPersonDrawer.grant = p;
   var fields =
-    '<div class="field"><label for="admPF_name">Name</label><input id="admPF_name" data-pf="name" type="text" placeholder="Name" value="' +
+    '<div class="field" data-tooltip="Name shown in Admin"><input id="admPF_name" data-pf="name" type="text" placeholder="Name" value="' +
     admEsc(p.name || "") + '" aria-label="Name shown in Admin" data-tooltip="Name shown in Admin"></div>' +
-    '<div class="field"><label for="admPF_email">Email</label><input id="admPF_email" data-pf="email" type="email" placeholder="Email address" value="' +
+    '<div class="field" data-tooltip="Email they sign in with"><input id="admPF_email" data-pf="email" type="email" placeholder="Email address" value="' +
     admEsc(p.email || "") + '" aria-label="Email they sign in with" data-tooltip="Email they sign in with"></div>' +
-    '<div class="field"><label for="admPF_role">Role</label><select id="admPF_role" data-pf="role" aria-label="Role — what this person may do" data-tooltip="What this person may do">' +
+    '<div class="field" data-tooltip="What this person may do"><select id="admPF_role" data-pf="role" aria-label="Role — what this person may do" data-tooltip="What this person may do">' +
     '<option value="ADMIN"' + (p.role === "ADMIN" ? " selected" : "") + ">Admin</option>" +
     '<option value="EDITOR"' + (p.role === "EDITOR" ? " selected" : "") + ">Editor</option></select></div>" +
     '<p class="hint" style="margin-top:12px">Changing the email sends a confirmation link to the new address. It stays pending until confirmed.</p>';

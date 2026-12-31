@@ -87,6 +87,28 @@ describe("catalogue script", () => {
     expect(script).toContain("Save the draft first");
   });
 
+  it("supports drag/drop and pending uploads in Add so upload works for new records too", () => {
+    expect(script).toContain("admCatPickFile");
+    expect(script).toContain("dragover");
+    expect(script).toContain("dataTransfer");
+    expect(script).toContain("admCatDrawer.pending");
+    expect(script).toContain("Ready to upload:");
+    // file input is never hard-disabled in Add; pending file uploads after save
+    expect(script).not.toContain("file.disabled = true");
+    expect(script).toContain("admCatUpload(hadPending, true)");
+  });
+
+  it("renders field names as placeholders/aria-labels, never visible labels", () => {
+    expect(script).not.toContain('<label for="admF_');
+    for (const f of ["surname", "firstName", "occupation", "yearProved", "parish", "county", "archive", "reference", "about"]) {
+      expect(script).toContain(f);
+    }
+    expect(script).toContain("placeholder");
+    // tooltip text sits on the .field wrapper so browsers paint it above the
+    // input/select/textarea on hover/focus
+    expect(script).toContain('class="field" data-tooltip="');
+  });
+
   it("exposes the exact WillFields and MapFields sets plus downloadRights", () => {
     for (const f of ["surname", "firstName", "occupation", "yearProved", "parish", "county", "archive", "reference", "about"]) {
       expect(script).toContain(`"${f}"`);

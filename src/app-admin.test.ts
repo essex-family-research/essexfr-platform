@@ -96,6 +96,27 @@ describe("GET /admin", () => {
     expect(html).toContain('href="/admin"');
     expect(html).toContain("data-tooltip=");
     expect(res.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    // Admin section links live in the shared sidebar (mockup #adminNav),
+    // under the "Admin" label — never as a page-level tab row.
+    expect(html).toContain('<div class="dash-side-label">Admin</div>');
+    expect(html).not.toContain("adm-tabs");
+    for (const view of ["overview", "review", "wills", "maps", "blog", "access"]) {
+      expect(html.match(new RegExp(`data-admin-view="${view}"`, "g")) ?? []).toHaveLength(2);
+    }
+    // Centred 1060px workspace inside the shell: not the full-bleed wide layout.
+    expect(html).toContain('<body class="admin-page">');
+    expect(html).toContain('<b class="dash-mobilebar-title">Admin</b>');
+    expect(html).toContain('class="dash-content"');
+    expect(html).not.toContain('class="dash-content dash-content--wide"');
+    expect(html).not.toContain('class="dash-wrap dash-wrap--wide"');
+  });
+
+  it("highlights the ?view= section in the sidebar for deep links", async () => {
+    const { env } = makeEnv({});
+    const res = await worker.fetch(req("/admin?view=wills"), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html.match(/href="\/admin\?view=wills"[^>]*aria-current="page"/g) ?? []).toHaveLength(2);
   });
 
   it("denies a MEMBER without a grant and redirects anonymous to login", async () => {

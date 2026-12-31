@@ -43,6 +43,10 @@ describe("access html", () => {
     expect(admin).not.toMatch(/\son(click|change|input)=/i);
     expect(admin).not.toMatch(/>OWNER</);
     expect(admin).not.toContain("OWNER");
+    // field names live in placeholders/aria-labels, no visible labels
+    expect(admin).not.toContain("<label");
+    // tooltips live on the .field wrapper so they paint over form controls
+    expect(admin).toContain('class="field" data-tooltip="');
   });
 });
 
@@ -142,5 +146,10 @@ describe("access css", () => {
     expect(css).toContain("minmax(0,1.25fr)");
     expect(css).toContain("invite-row");
     expect(css).toContain("max-width: 560px");
+    // Send invite aligns with the invite row controls and shares the 32px /
+    // 13px mobile size with the Admin pill.
+    expect(css).toContain("align-items: flex-end");
+    expect(css).toContain("min-height: 32px");
+    expect(css).toContain("height: 32px");
   });
 });

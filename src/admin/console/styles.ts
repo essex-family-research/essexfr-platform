@@ -24,7 +24,35 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
   position: relative; max-width: 100%; overflow-x: clip;
   background: var(--bg); color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
-  font-size: 16px; line-height: 1.45; padding: 10px 0 48px;
+  font-size: 16px; line-height: 1.45; padding: 0;
+}
+
+/* Admin workspace inside the shared dashboard shell (mockup v26 main + wrap):
+   centred 1060px column with 34/40 padding on desktop, narrower padding on
+   tablet/mobile — never edge-to-edge and never touching the sidebar or the
+   right viewport edge.
+   APP-SHELL LAYOUT: the page itself never scrolls and the sidebar stays put;
+   each view keeps its title/subtitle/toolbar fixed and only the list regions
+   (wills/maps/blog rows, review cards, People with access, Needs your
+   attention, Recent activity) scroll inside their own remaining height. */
+body.admin-page .dash-frame { height: 100dvh; min-height: 100dvh; overflow: hidden; }
+body.admin-page .dash-main { height: 100dvh; min-height: 0; overflow: hidden; }
+body.admin-page .dash-content {
+  flex: 1 1 auto; height: auto; min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+  padding: 34px 40px 20px;
+}
+body.admin-page .dash-wrap {
+  flex: 1 1 auto; min-height: 0; width: 100%;
+  display: flex; flex-direction: column;
+  max-width: 1060px; margin-left: auto; margin-right: auto;
+}
+@media (max-width: 1020px) {
+  body.admin-page .dash-content { padding: 28px 26px 18px; }
+}
+@media (max-width: 760px) {
+  body.admin-page .dash-content { padding: 14px 16px 12px; }
+  body.admin-page .dash-wrap { max-width: 100%; }
 }
 .adm *, .adm *::before, .adm *::after { box-sizing: border-box; }
 .adm [hidden] { display: none !important; }
@@ -41,24 +69,70 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
 .adm .adm-state { color: var(--gray); font-size: 15px; padding: 26px 6px; text-align: center; }
 .adm .adm-error { color: var(--red); font-size: 14px; margin-top: 10px; font-weight: 600; }
 
-/* ---------- Tab nav (six Admin views) ---------- */
-.adm .adm-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; }
-.adm .adm-tab { display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px;
-  border-radius: 999px; background: var(--tile); color: var(--ink);
-  font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap;
-  transition: background .15s ease, color .15s ease; }
-.adm .adm-tab:hover { background: var(--tile2); }
-.adm .adm-tab.on { background: var(--ink); color: #fff; box-shadow: var(--shadow); }
-.adm .adm-tab .ic { display: grid; place-items: center; color: var(--red); }
-.adm .adm-tab.on .ic { color: #fff; }
-.adm .adm-badge { background: var(--red); color: #fff; font-size: 12px; font-weight: 700;
-  min-width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; padding: 0 6px; }
-.adm .adm-tab.on .adm-badge { background: #fff; color: var(--red); }
-
-/* ---------- Views + tab motion (.5s contract curve) ---------- */
+/* ---------- Views (switch from the shared sidebar Admin links) ---------- */
 .adm .view { display: none; }
 .adm .view.on { display: block; animation: adm-tab-in .5s cubic-bezier(.22,1,.36,1); }
 @keyframes adm-tab-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Admin app-shell: .adm fills the shell column; the active view is a flex
+   column whose header/toolbar stay fixed and whose list regions scroll. */
+body.admin-page .adm {
+  flex: 1 1 auto; min-height: 0; height: 100%;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+body.admin-page .adm .view.on {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;
+}
+body.admin-page .adm .view.on > * { flex: none; }
+
+/* Scrollable list regions (the only parts that scroll vertically). */
+.adm #willsRows, .adm #mapsRows, .adm #blogRows, .adm #reviewList,
+.adm #attnList, .adm #actList, .adm #admPeople {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.adm #willsRows, .adm #mapsRows, .adm #blogRows {
+  padding: 2px 6px 16px; margin: -2px -6px 0;
+}
+.adm #reviewList { padding: 2px 4px 16px; margin: -2px -4px 0; }
+.adm #attnList, .adm #actList { padding-right: 4px; }
+.adm .rows:empty, .adm #reviewList:empty { display: none; }
+.adm .empty, .adm #reviewEmpty {
+  flex: 1 1 auto; display: grid; place-items: center;
+}
+
+/* Overview: both panels share the remaining height; each list scrolls in
+   its own panel so the stat tiles / Muse strip / panel headings stay fixed. */
+body.admin-page #view-overview .ov-grid {
+  flex: 1 1 auto; min-height: 0; align-items: stretch;
+}
+body.admin-page #view-overview .ov-grid .panel {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+}
+body.admin-page #view-overview .ov-panel-head { flex: none; }
+
+/* Access: People with access list scrolls when taller than the viewport. */
+body.admin-page #view-access .access-grid {
+  flex: 1 1 auto; min-height: 0; align-items: stretch;
+}
+body.admin-page #view-access .access-grid .panel {
+  display: flex; flex-direction: column; min-height: 0;
+}
+body.admin-page #view-access .access-grid .panel:nth-child(2) { overflow-y: auto; overscroll-behavior: contain; }
+body.admin-page #view-access #admPeople { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+body.admin-page #view-access .access-grid .panel > * { flex: none; }
+body.admin-page #view-access #admPeople { flex: 1 1 auto; }
+
+/* Short viewports / mobile Overview: keep header, stats and Muse fixed and
+   let the two list panels scroll together inside the remaining height. */
+@media (max-width: 760px) {
+  body.admin-page #view-overview .ov-grid {
+    display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
+    padding-right: 2px;
+  }
+  body.admin-page #view-overview .ov-grid .panel { flex: none; overflow: visible; }
+  body.admin-page #view-overview #attnList,
+  body.admin-page #view-overview #actList { overflow: visible; flex: none; }
+}
 
 /* ---------- Buttons / heads ---------- */
 .adm .head-row, .adm .ov-head, .adm .rq-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
@@ -195,6 +269,7 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
   z-index: 61; transform: translateX(105%); transition: transform .5s cubic-bezier(.22,1,.36,1);
   display: flex; flex-direction: column; box-shadow: -18px 0 50px rgba(0,0,0,.16); }
 .adm .drawer.on { transform: none; }
+.adm .drawer:focus { outline: none; }
 .adm .drawer-head { display: flex; align-items: center; justify-content: space-between;
   padding: 18px 20px 0; gap: 10px; }
 .adm .drawer-head h2 { font-size: 24px; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; }
@@ -203,7 +278,8 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
 .adm .drawer-foot { padding: 14px 20px; display: flex; gap: 10px; border-top: 1px solid var(--tile2); }
 .adm .drawer-foot .btn { flex: 1; justify-content: center; }
 .adm .field { margin-top: 11px; position: relative; min-width: 0; }
-.adm .field label { display: block; font-size: 13.5px; font-weight: 650; margin-bottom: 7px; }
+/* Field names live in placeholders (mockup v26 / user requirement): no
+   visible labels above inputs; aria-label + tooltip keep them accessible. */
 .adm .field input, .adm .field select, .adm .field textarea {
   width: 100%; min-width: 0; max-width: 100%; background: #fff; border: 1.5px solid #d8d8de;
   border-radius: 12px; padding: 10px 13px; font-size: 15px; outline: none; appearance: none;
@@ -215,19 +291,22 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
   border-color: var(--red); box-shadow: 0 0 0 3px rgba(139,7,28,.10); }
 .adm .field-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 11px; }
 .adm .field-row.wide-left { grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); }
-.adm .drop { border: 2px dashed var(--tile2); border-radius: 18px; background: var(--bg);
-  padding: 18px 14px; text-align: center; color: var(--gray); display: block; cursor: pointer; margin-bottom: 6px; }
+.adm .drop { position: relative; border: 2px dashed var(--tile2); border-radius: 18px; background: var(--bg);
+  padding: 18px 14px; text-align: center; color: var(--gray); display: block; cursor: pointer; margin-bottom: 6px;
+  transition: border-color .15s ease, background .15s ease; }
+.adm .drop.dragover { border-color: var(--red); background: #fdf3f4; }
 .adm .drop .ic { width: 48px; height: 48px; border-radius: 50%; background: var(--tile);
   display: grid; place-items: center; color: var(--red); margin: 0 auto 10px; }
 .adm .drop b { color: var(--ink); display: block; font-size: 16px; }
 .adm .drop span { font-size: 13.5px; overflow-wrap: anywhere; }
 .adm .upload-state { font-size: 13.5px; color: var(--gray); margin-top: 8px; font-weight: 600; overflow-wrap: anywhere; }
 .adm .upload-state.err { color: var(--red); }
+.adm .upload-state.ok { color: var(--ink); }
 .adm .modal-scrim { position: fixed; inset: 0; background: rgba(29,29,31,.42); backdrop-filter: blur(3px);
   z-index: 70; display: grid; place-items: center; padding: 20px;
   opacity: 0; transition: opacity .5s cubic-bezier(.22,1,.36,1); }
 .adm .modal-scrim.on { opacity: 1; }
-.adm .modal { background: #fff; border-radius: 24px; padding: 28px; max-width: 420px; width: calc(100vw - 32px);
+.adm .modal { background: #fff; border-radius: 24px; padding: 28px; max-width: min(420px, calc(100vw - 32px)); width: calc(100vw - 32px);
   text-align: center; }
 .adm .modal .ic { width: 56px; height: 56px; border-radius: 50%; background: var(--tile);
   display: grid; place-items: center; color: var(--red); margin: 0 auto 14px; }
@@ -251,18 +330,24 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
   font-weight: 550; line-height: 1.35; text-align: center; padding: 7px 11px; border-radius: 9px;
   opacity: 0; pointer-events: none; transition: opacity .16s; z-index: 90; width: max-content;
   max-width: min(230px, 78vw); white-space: normal; }
-.adm [data-tooltip]:hover::after, .adm [data-tooltip]:focus-visible::after { opacity: 1; }
-.adm .field [data-tooltip]::after { left: 14px; transform: translateY(-100%); text-align: left;
-  max-width: min(210px, 70vw); }
+.adm [data-tooltip]:hover::after, .adm [data-tooltip]:focus-visible::after,
+.adm [data-tooltip]:focus-within::after { opacity: 1; }
+/* Field tooltips live on the .field wrapper (browsers do not paint ::after
+   on replaced input/select/textarea controls), anchored to the field. */
+.adm .field[data-tooltip]::after, .adm .field [data-tooltip]::after { left: 14px; right: auto;
+  transform: translateY(-100%); text-align: left; max-width: min(210px, 70vw); }
 .adm .row-actions [data-tooltip]::after { left: auto; right: 0; transform: translateY(-100%); }
 .adm .drawer [data-tooltip]::after { max-width: min(210px, 70vw); }
+.adm .field-row .field:last-child[data-tooltip]::after,
 .adm .field-row .field:last-child [data-tooltip]::after { left: auto; right: 0; }
+.adm .featured-row [data-tooltip]::after { left: auto; right: 0; transform: translateY(-100%); }
+.adm .thumb-slot .field[data-tooltip]::after { left: auto; right: 0; }
 .adm .toast [data-tooltip]::after, .adm .rq-actions [data-tooltip]::after,
 .adm .drawer-foot [data-tooltip]::after, .adm .modal [data-tooltip]::after { top: -8px; }
 
 /* ---------- Horizontal-overflow guards (1440 / 700 / 390 / 360) ---------- */
 .adm .panel, .adm .row, .adm .review-card, .adm .ov-stat, .adm .ov-auto, .adm .toolbar { min-width: 0; }
-.adm .toast, .adm .modal { max-width: calc(100vw - 32px); }
+.adm .toast { max-width: calc(100vw - 32px); }
 
 /* ---------- Responsive cascade (mockup breakpoints) ---------- */
 @media (max-width: 1020px) {
@@ -286,6 +371,7 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
   .adm .rq-progress { min-width: 0; width: 100%; }
   .adm .btn { padding: 7px 12px; font-size: 13px; min-height: 32px; max-width: 100%; }
   .adm .btn-ghost { padding: 7px 6px; }
+  .adm .rq-actions .btn { padding: 7px 6px; font-size: 13px; }
   .adm .chip { padding: 6px 11px; font-size: 12px; }
   .adm .icon-btn { width: 30px; height: 30px; flex: none; }
   .adm .pill { min-height: 32px; padding: 7px 12px; font-size: 13px; }
@@ -298,8 +384,14 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
   .adm .row-main b, .adm .row-title { font-size: 15px; line-height: 1.3; }
   .adm .row-main p, .adm .row-meta { font-size: 12.5px; white-space: normal; }
   .adm .row-main { min-width: 0; }
-  .adm .row .pill { grid-column: 2; justify-self: start; margin-top: 4px; }
-  .adm .row-actions { grid-column: 2; justify-self: end; margin-top: -30px; gap: 6px; }
+  .adm .row .pill { grid-column: 2; justify-self: start; margin-top: 4px;
+    height: 28px; min-height: 28px; padding: 0 11px; font-size: 12px; }
+  /* Mockup v21 mobile list cards: pill and the three icon buttons share the
+     same 28px height on one line. */
+  .adm .row .pill-align { height: 28px; min-height: 28px; }
+  .adm .row .icon-btn { width: 28px; height: 28px; }
+  .adm .ref { font-size: 11.5px; padding: 2px 7px; }
+  .adm .row-actions { grid-column: 2; justify-self: end; margin-top: -28px; gap: 6px; }
   .adm .ov-stats { gap: 10px; margin-top: 16px; }
   .adm .ov-stat { padding: 14px; border-radius: 16px; }
   .adm .ov-stat b { font-size: 28px; }
@@ -316,7 +408,10 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
   .adm .drawer-head { padding: 16px 16px 0; }
   .adm .drawer-body { padding: 10px 16px 18px; }
   .adm .drawer-foot { padding: 12px 16px; }
-  .adm .field-row, .adm .field-row.wide-left { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  /* Mockup v26 keeps short drawer fields in two columns on mobile (gap 9px);
+     only the wide-left ratio differs. */
+  .adm .field-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px; }
+  .adm .field-row.wide-left { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 9px; }
 }
 @media (max-width: 560px) {
   .adm .ov-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

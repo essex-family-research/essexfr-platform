@@ -1,6 +1,7 @@
 /**
- * Console-owned markup: the 6-view tab nav, the Overview view, the Review
- * queue view and the shared overlay chrome (drawer, confirm modal, toast).
+ * Console-owned markup: the Overview view, the Review queue view and the
+ * shared overlay chrome (drawer, confirm modal, toast). The six section
+ * links live in the shared dashboard sidebar (dashboard/shell.ts).
  *
  * Honesty rules (spec "Truthful operational overview"):
  *  - every count renders an em dash + "Unavailable" until the server supplies
@@ -17,49 +18,11 @@ import { svg } from "./icons.js";
 
 type Grant = "ADMIN" | "EDITOR";
 
-const TAB_DEFS: Array<{ id: string; icon: string; label: string; tip: string }> = [
-  { id: "overview", icon: "grid", label: "Overview", tip: "Summary and Muse status" },
-  { id: "review", icon: "inbox", label: "Review queue", tip: "Things waiting for your decision" },
-  { id: "wills", icon: "scroll", label: "Wills", tip: "Add, edit or remove wills" },
-  { id: "maps", icon: "map", label: "Maps", tip: "Add, edit or remove maps" },
-  { id: "blog", icon: "news", label: "Blog", tip: "Rename, unpublish or delete articles" },
-  { id: "access", icon: "shield", label: "Admin access", tip: "Give another person admin access" },
-];
-
-/** Tab nav across the six Admin views (tooltips per mockup `#adminNav`). */
-export function renderTabs(): string {
-  const links = TAB_DEFS.map((t, i) => {
-    const active = i === 0 ? " on" : "";
-    const badge =
-      t.id === "review"
-        ? '<span class="adm-badge" id="admTabBadge" hidden></span>'
-        : "";
-    return (
-      '<a class="adm-tab' +
-      active +
-      '" href="/admin?view=' +
-      t.id +
-      '" data-view="' +
-      t.id +
-      '" data-tooltip="' +
-      t.tip +
-      '" aria-label="' +
-      t.label +
-      " — " +
-      t.tip +
-      '"><span class="ic">' +
-      svg(t.icon, 18) +
-      '</span><span class="nav-lbl">' +
-      t.label +
-      "</span>" +
-      badge +
-      "</a>"
-    );
-  }).join("");
-  return (
-    '<nav class="adm-tabs" aria-label="Admin sections">' + links + "</nav>"
-  );
-}
+/*
+ * The six Admin section links live in the shared dashboard sidebar/drawer
+ * under the "Admin" label (mockup v26 `#adminNav`) — rendered by
+ * dashboard/shell.ts as part of the one shared sidebar, never as page tabs.
+ */
 
 /** Overview view — honest initial states only (no fake counts/rows). */
 export function overviewHtml(grant: Grant): string {
@@ -112,10 +75,10 @@ export function overviewHtml(grant: Grant): string {
     countTile("wills", "scroll", "Wills", "in catalogue") +
     countTile("maps", "map", "Maps", "documents") +
     countTile("articles", "news", "Articles", "live on Discover") +
-    '<button type="button" class="ov-stat alert" data-goto="review" data-count="waiting" data-label="tap to review" data-tooltip="Open the review queue" aria-label="Waiting for you — open the review queue">' +
+    '<button type="button" class="ov-stat alert" data-goto="review" data-count="waiting" data-label="tap to review" data-tooltip="Open the review queue" aria-label="— Waiting for you Unavailable — open the review queue">' +
     '<span class="ic">' +
     svg("inbox", 20) +
-    '</span><b class="ov-num">—</b><span class="lbl">Waiting for you</span><span class="sub ov-lbl">Unavailable</span></button>' +
+    '</span> <b class="ov-num">—</b> <span class="lbl">Waiting for you</span> <span class="sub ov-lbl">Unavailable</span></button>' +
     "</div>" +
     '<div class="ov-auto">' +
     '<div class="muse-state" id="museState" data-tooltip="Muse writes and uploads by itself">' +
@@ -129,9 +92,9 @@ export function overviewHtml(grant: Grant): string {
     '<div class="ov-grid">' +
     '<div class="panel"><div class="ov-panel-head"><h2>Needs your attention</h2>' +
     '<span class="ov-count" id="attnCount" hidden></span></div>' +
-    '<div id="attnList"><p class="adm-state">Loading…</p></div></div>' +
+    '<div id="attnList" tabindex="0" role="region" aria-label="Needs your attention"><p class="adm-state">Loading…</p></div></div>' +
     '<div class="panel"><div class="ov-panel-head"><h2>Recent activity</h2></div>' +
-    '<div id="actList"><p class="adm-state">Loading…</p></div></div>' +
+    '<div id="actList" tabindex="0" role="region" aria-label="Recent activity"><p class="adm-state">Loading…</p></div></div>' +
     "</div>" +
     "</section>"
   );
@@ -147,7 +110,7 @@ export function reviewHtml(): string {
     '<div class="rq-progress" data-tooltip="Decisions you have finished this session">' +
     '<b id="rqProgress">Loading…</b>' +
     '<div class="rq-bar"><i id="rqBar"></i></div></div></div>' +
-    '<div id="reviewList"><p class="adm-state">Loading…</p></div>' +
+    '<div id="reviewList" tabindex="0" role="region" aria-label="Review queue items"><p class="adm-state">Loading…</p></div>' +
     '<div class="empty" id="reviewEmpty" hidden>All clear. Nothing is waiting for you.</div>' +
     "</section>"
   );
@@ -161,7 +124,7 @@ export function reviewHtml(): string {
 export function overlaysHtml(): string {
   return (
     '<div class="drawer-scrim" id="admDrawerScrim" hidden></div>' +
-    '<aside class="drawer" id="admDrawer" role="dialog" aria-modal="true" aria-labelledby="admDrawerTitle" hidden>' +
+    '<aside class="drawer" id="admDrawer" role="dialog" aria-modal="true" aria-labelledby="admDrawerTitle" tabindex="-1" hidden>' +
     '<div class="drawer-head"><h2 id="admDrawerTitle">Add</h2>' +
     '<button type="button" class="icon-btn" id="admDrawerClose" aria-label="Close" data-tooltip="Close without saving">' +
     svg("x", 20) +
@@ -180,9 +143,8 @@ export function overlaysHtml(): string {
     svg("trash", 24) +
     '</span><h2 id="admModalTitle">Delete this?</h2>' +
     '<p id="admModalText"></p>' +
-    '<div class="field" id="admModalReasonWrap" hidden>' +
-    '<label for="admModalReason">Reason</label>' +
-    '<textarea id="admModalReason" rows="2" aria-label="Reason" data-tooltip="Why you are removing it — required"></textarea>' +
+    '<div class="field" id="admModalReasonWrap" data-tooltip="Why you are removing it — required" hidden>' +
+    '<textarea id="admModalReason" rows="2" placeholder="Reason" aria-label="Reason" data-tooltip="Why you are removing it — required"></textarea>' +
     '<p class="adm-error" id="admModalReasonError" hidden>A reason is required.</p></div>' +
     '<div class="acts">' +
     '<button type="button" class="btn btn-soft" id="admModalCancel" data-tooltip="Go back and keep it" aria-label="Keep it — go back and keep it">Keep it</button>' +

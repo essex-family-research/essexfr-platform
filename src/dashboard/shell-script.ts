@@ -95,7 +95,12 @@ export const DASHBOARD_SCRIPT = `(function () {
 
     if (collapseButton) {
       collapseButton.addEventListener("click", function () {
-        applyCollapsed(!isCollapsed(), true);
+        var next = !isCollapsed();
+        applyCollapsed(next, true);
+        // Collapsed rail hides the wrap control completely (mockup
+        // .side.mini .collapse { display: none }): drop focus after a
+        // mouse/keyboard activation so it cannot reappear via :focus.
+        if (next && typeof collapseButton.blur === "function") collapseButton.blur();
       });
     }
 
@@ -381,4 +386,4 @@ export const DASHBOARD_SCRIPT = `(function () {
  * edit that forgets to update this constant fails the suite — same pattern as
  * src/shell/script-hash.ts SHELL_SCRIPT_HASH.
  */
-export const DASHBOARD_SCRIPT_HASH = "g3BdWO9E13pT8yg1ERCWIr4+gan2OEvp+4RdV3FCmV0=";
+export const DASHBOARD_SCRIPT_HASH = "VSwXbnciHvOIC+n/cTHTQVbHuukbeKJ/EYQZPJ+MuMg=";

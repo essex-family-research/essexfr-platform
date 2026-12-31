@@ -242,7 +242,7 @@ describe("ONE profile button (avatar + name + handle) opens the account menu", (
   const drawerEnd = html.indexOf("</aside>", drawerStart);
   const drawer = html.slice(drawerStart, drawerEnd + "</aside>".length);
 
-  it("wraps avatar, name and @handle in ONE button — a single toggle per menu root", () => {
+  it("wraps avatar, name, role and chevron in ONE button — a single toggle per menu root", () => {
     // V50-04 M3: the old avatar-button + name-button pair is gone; everything
     // lives inside one .dash-profile-btn so there is exactly ONE click target
     // and one accessible name carrying every visible token (WCAG 2.5.3).
@@ -253,7 +253,7 @@ describe("ONE profile button (avatar + name + handle) opens the account menu", (
       expect(column.match(/data-menu-toggle/g) ?? [], name).toHaveLength(1);
       expect(column, name).not.toContain("dash-user-meta");
       expect(column, name).toMatch(
-        /<div class="dash-menu-anchor" data-menu-root>\n<button type="button" class="dash-profile-btn" data-menu-toggle[^>]*>[\s\S]*?class="dash-avatar"[\s\S]*?class="dash-user-name">Michael Bui<\/span><span class="dash-user-handle">@michael123<\/span><\/span><\/button>\n<div class="dash-menu /,
+        /<div class="dash-menu-anchor" data-menu-root>\n<button type="button" class="dash-profile-btn" data-menu-toggle[^>]*>[\s\S]*?class="dash-avatar"[\s\S]*?class="dash-user-name">Michael Bui<\/span><span class="dash-user-role">Admin<\/span><\/span><span class="dash-profile-chev">[\s\S]*?<\/span><\/button>\n<div class="dash-menu /,
       );
       // Name comes from the button's own content (context line is in-button
       // sr-only text, not an aria-label — axe normalisation).
@@ -276,17 +276,17 @@ describe("ONE profile button (avatar + name + handle) opens the account menu", (
     // cannot open a gap between Full name and @username; block display keeps
     // them on two lines like Profile & settings.
     expect(side).toContain(
-      '<span class="dash-user-name">Michael Bui</span><span class="dash-user-handle">@michael123</span>',
+      '<span class="dash-user-name">Michael Bui</span><span class="dash-user-role">Admin</span>',
     );
-    expect(side).not.toMatch(/<p class="dash-user-(name|handle)"/);
+    expect(side).not.toMatch(/<p class="dash-user-(name|role)"/);
     expect(DASHBOARD_CSS).toMatch(
       /\.dash-user-name\s*\{[^}]*display:\s*block;/,
     );
     expect(DASHBOARD_CSS).toMatch(
-      /\.dash-user-handle\s*\{[^}]*display:\s*block;/,
+      /\.dash-user-role\s*\{[^}]*display:\s*block;/,
     );
     expect(DASHBOARD_CSS).toMatch(
-      /\.dash-profile-btn\s*\{[^}]*display:\s*flex;[^}]*gap:\s*10px;/,
+      /\.dash-profile-btn\s*\{[^}]*display:\s*flex;[^}]*gap:\s*11px;/,
     );
   });
 

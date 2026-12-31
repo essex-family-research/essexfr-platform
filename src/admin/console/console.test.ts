@@ -1,8 +1,8 @@
 /**
  * Console invariants (contract: console/index.ts exports + honest rendering):
- *  - renderAdminMain emits all six views with tooltip-enabled tab nav and
- *    honest initial states (em dash / Unavailable / Loading) — and NONE of
- *    the mockup's sample counts or rows;
+ *  - renderAdminMain emits all six views with honest initial states (em dash
+ *    / Unavailable / Loading) — no page-level tab row, no visible field
+ *    labels, and NONE of the mockup's sample counts or rows;
  *  - ADMIN_SCRIPT carries the contract endpoints, If-Match and
  *    Idempotency-Key behaviour, and no sample data;
  *  - ADMIN_SCRIPT_HASH is the base64 SHA-256 of ADMIN_SCRIPT, recomputed
@@ -37,14 +37,23 @@ const SAMPLE_DATA = [
 describe("renderAdminMain", () => {
   const html = renderAdminMain({ grant: "ADMIN" });
 
-  it("emits all six views plus the tooltip-enabled tab nav", () => {
+  it("emits all six views without in-page tab nav (Admin links live in the shared sidebar)", () => {
     for (const view of ["overview", "review", "wills", "maps", "blog", "access"]) {
       expect(html).toContain(`id="view-${view}"`);
-      expect(html).toContain(`data-view="${view}"`);
     }
     expect(html).toContain('id="admRoot"');
     expect(html).toContain('data-grant="ADMIN"');
-    expect(html).toContain('aria-label="Admin sections"');
+    // no page-level tab row; the shell renders the sidebar Admin group
+    expect(html).not.toContain("adm-tabs");
+    expect(html).not.toContain("data-view=");
+    expect(html).not.toContain("admTabBadge");
+  });
+
+  it("has no visible field labels (names live in placeholders + aria-label)", () => {
+    expect(html).not.toMatch(/<label for=/);
+    for (const field of html.match(/<(input|select|textarea)[^>]*>/g) ?? []) {
+      expect(field).toContain("aria-label=");
+    }
   });
 
   it("gives every control a data-tooltip and an aria-label", () => {
@@ -67,7 +76,6 @@ describe("renderAdminMain", () => {
     expect(html).toContain("Unavailable");
     expect(html).toContain("Loading…");
     expect(html).toContain("Muse state unknown");
-    expect(html).toContain('id="admTabBadge" hidden');
     for (const sample of SAMPLE_DATA) {
       expect(html).not.toContain(sample);
     }
@@ -170,7 +178,8 @@ describe("auto-publish switches (grant-gated, honest state)", () => {
     );
     expect(settle).toContain("disabled = admGrant !== \"ADMIN\"");
     expect(settle).toContain("admSyncSwitches();");
-    expect(settle).toContain("if (r.ok && r.data");
+    expect(settle).toContain("var nextPol = r.ok ? (r.data || r.raw) : null");
+    expect(settle).toContain("if (r.ok && nextPol");
     expect(settle).toContain("admFail(r)");
   });
 
@@ -226,6 +235,18 @@ describe("ADMIN_CSS", () => {
     expect(ADMIN_CSS).toContain("cubic-bezier(.22,1,.36,1)");
     expect(ADMIN_CSS).toContain("prefers-reduced-motion");
     expect(ADMIN_CSS).toContain("data-tooltip");
+    // tooltips show on hover, keyboard focus and focus-within (mockup parity)
+    expect(ADMIN_CSS).toContain("[data-tooltip]:focus-within::after");
+    // field tooltips anchor to the .field wrapper (::after does not paint on
+    // replaced input/select/textarea elements)
+    expect(ADMIN_CSS).toContain(".adm .field[data-tooltip]::after");
+    // fixed app-shell: page/sidebar do not scroll; only list regions scroll
+    expect(ADMIN_CSS).toContain("body.admin-page .dash-frame { height: 100dvh");
+    expect(ADMIN_CSS).toContain("body.admin-page .adm .view.on");
+    for (const region of ["#willsRows", "#mapsRows", "#blogRows", "#reviewList", "#attnList", "#actList", "#admPeople"]) {
+      expect(ADMIN_CSS).toContain(region);
+    }
+    expect(ADMIN_CSS).toContain("overflow-y: auto; overscroll-behavior: contain;");
     expect(ADMIN_CSS).toContain("max-width: min(230px, 78vw)");
   });
 });

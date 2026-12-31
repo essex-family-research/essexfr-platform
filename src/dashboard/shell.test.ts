@@ -276,8 +276,8 @@ describe("sidebar nav", () => {
     expect(html).toContain('data-collapse aria-label="Collapse sidebar" title="Collapse sidebar"');
     // the PanelLeftClose glyph: rect + the short vertical rail path
     expect(html).toContain('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>');
-    // CSS: 260px sidebar collapses to 84px with .is-collapsed (>=1024px).
-    expect(DASHBOARD_CSS).toContain("width: 260px");
+    // CSS: 264px sidebar (mockup v26) collapses to 84px with .is-collapsed (>=1024px).
+    expect(DASHBOARD_CSS).toContain("width: 264px");
     expect(DASHBOARD_CSS).toContain("width: 84px");
     expect(DASHBOARD_CSS).toContain(".dash-side.is-collapsed {");
     expect(DASHBOARD_CSS).toContain("@media (min-width: 1024px)");
@@ -293,9 +293,15 @@ describe("sidebar nav", () => {
     expect(hidden).toContain("clip: rect(0 0 0 0)");
     expect(hidden).toContain("position: absolute");
     expect(hidden).not.toContain("display: none");
+    // :focus-visible (not :focus): a mouse click must never reveal the
+    // hidden wrap control, and the script blurs it after collapsing.
     expect(DASHBOARD_CSS).toMatch(
-      /\.dash-side\.is-collapsed \.dash-collapse-btn:focus \{[^}]*width: 36px[^}]*\}/,
+      /\.dash-side\.is-collapsed \.dash-collapse-btn:focus-visible \{[^}]*width: 36px[^}]*\}/,
     );
+    expect(DASHBOARD_CSS).not.toMatch(
+      /\.dash-side\.is-collapsed \.dash-collapse-btn:focus \{/,
+    );
+    expect(DASHBOARD_SCRIPT).toContain("collapseButton.blur()");
     expect(DASHBOARD_CSS).not.toContain(
       ".dash-side.is-collapsed .dash-collapse-btn svg { transform: rotate(180deg); }",
     );
@@ -339,10 +345,10 @@ describe("brand-free default on every signed-in page (V50-04 M3)", () => {
     // The 36px wrap/close control is pinned top-right of that same row, its
     // centre at 30 + 18 = 48px = the 56px nav link's centre (20 + 28).
     expect(DASHBOARD_CSS).toMatch(
-      /\.dash-side-inner--nologo \.dash-brand\s*\{[^}]*position:\s*absolute;[^}]*top:\s*30px;[^}]*right:\s*16px;/,
+      /\.dash-side-inner--nologo \.dash-brand\s*\{[^}]*position:\s*absolute;[^}]*top:\s*28px;[^}]*right:\s*14px;/,
     );
     expect(DASHBOARD_CSS).toMatch(
-      /\.dash-drawer \.dash-side-inner--nologo \.dash-brand\s*\{\s*top:\s*calc\(30px \+ var\(--safe-top\)\);\s*\}/,
+      /\.dash-drawer \.dash-side-inner--nologo \.dash-brand\s*\{\s*top:\s*calc\(28px \+ var\(--safe-top\)\);\s*\}/,
     );
   });
 });
@@ -352,7 +358,7 @@ describe("ONE profile button pinned to the sidebar foot (V50-04 M3)", () => {
   const side = region(html, '<aside class="dash-side"', "</aside>");
   const drawer = region(html, '<aside class="dash-drawer"', "</aside>");
 
-  it("wraps avatar + name + @handle in a single data-menu-toggle button", () => {
+  it("wraps avatar + name + role + chevron in a single data-menu-toggle button", () => {
     for (const [name, column] of [
       ["sidebar", side],
       ["drawer", drawer],
@@ -361,7 +367,7 @@ describe("ONE profile button pinned to the sidebar foot (V50-04 M3)", () => {
       expect(column, name).not.toContain("dash-user-meta");
       // avatar, name line and handle line are all INSIDE the one button
       expect(column, name).toMatch(
-        /<button type="button" class="dash-profile-btn" data-menu-toggle[^>]*>[\s\S]*?dash-avatar[\s\S]*?class="dash-user-name">Michael Bui<\/span><span class="dash-user-handle">@michael123<\/span><\/span><\/button>/,
+        /<button type="button" class="dash-profile-btn" data-menu-toggle[^>]*>[\s\S]*?dash-avatar[\s\S]*?class="dash-user-name">Michael Bui<\/span><span class="dash-user-role">Admin<\/span><\/span><span class="dash-profile-chev">/,
       );
       // …and that button's accessible name is derived from its own content:
       // in-button sr-only context + every visible token (WCAG 2.5.3).
@@ -442,9 +448,9 @@ describe("sidebar full height (regression)", () => {
   });
 
   it("the frame below the sticky sidebar is the sidebar's white, never body gray", () => {
-    // The strip beneath the viewport-tall sticky sidebar must be white so no
-    // gray gap appears on any page height / scroll / full-page capture.
-    expect(DASHBOARD_CSS).toMatch(/\.dash-frame\s*\{[^}]*background:\s*var\(--surface\)/);
+    // The strip beneath the viewport-tall sticky sidebar must be the sidebar's
+    // gray surface so no white/gray gap appears on any page height or capture.
+    expect(DASHBOARD_CSS).toMatch(/\.dash-frame\s*\{[^}]*background:\s*var\(--paper\)/);
     // ...and the content column re-paints the paper grey so it looks identical.
     expect(DASHBOARD_CSS).toMatch(/\.dash-main\s*\{[^}]*background:\s*var\(--paper\)/);
   });
@@ -461,8 +467,8 @@ describe("sidebar full height (regression)", () => {
     // not drop the whole declaration and collapse the sidebar to content height.
     expect(block).toContain("height: calc(100vh - var(--safe-top))");
     expect(block).toContain("height: calc(100dvh - var(--safe-top))");
-    // Still collapses to 84px alongside the 260px expanded width.
-    expect(DASHBOARD_CSS).toContain("width: 260px");
+    // Still collapses to 84px alongside the 264px expanded width (mockup v26).
+    expect(DASHBOARD_CSS).toContain("width: 264px");
     expect(DASHBOARD_CSS).toContain(".dash-side.is-collapsed {");
   });
 
@@ -470,8 +476,8 @@ describe("sidebar full height (regression)", () => {
     expect(DASHBOARD_CSS).toMatch(/\.dash-user\s*\{\s*margin-top:\s*auto;\s*\}/);
   });
 
-  it("the shared inner keeps its white surface for both sidebar and drawer", () => {
-    expect(DASHBOARD_CSS).toMatch(/\.dash-side-inner\s*\{[^}]*background:\s*var\(--surface\)/);
+  it("the shared inner keeps its mockup gray surface for both sidebar and drawer", () => {
+    expect(DASHBOARD_CSS).toMatch(/\.dash-side-inner\s*\{[^}]*background:\s*var\(--paper\)/);
     expect(DASHBOARD_CSS).toContain(".dash-drawer .dash-side-inner");
   });
 });
@@ -712,23 +718,54 @@ describe("Admin nav item (grant-gated, identical in sidebar and drawer)", () => 
     }
   });
 
-  it("appends Admin after Write / Editor and highlights activeNav=admin", () => {
-    const side = region(page({ activeNav: "admin" }), '<aside class="dash-side"', "</aside>");
-    const order = ["Discover", "My research", "Write / Editor", "Admin"].map((t) =>
-      side.indexOf(`data-nav-title="${t}"`),
-    );
-    expect(order.every((i) => i >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // one aria-current per column, both on /admin
+  it("shows the Admin group label + six section links in BOTH columns on /admin (mockup #adminNav)", () => {
+    const html = page({ activeNav: "admin", adminView: "wills" });
+    const side = region(html, '<aside class="dash-side"', "</aside>");
+    const drawer = region(html, '<aside class="dash-drawer"', "</aside>");
+    for (const [name, column] of [
+      ["sidebar", side],
+      ["drawer", drawer],
+    ] as const) {
+      // base nav stays Discover / My research / Write before the Admin group
+      const order = ["Discover", "My research", "Write / Editor"].map((t) =>
+        column.indexOf(`data-nav-title="${t}"`),
+      );
+      expect(order.every((i) => i >= 0), name).toBe(true);
+      expect([...order].sort((a, b) => a - b), name).toEqual(order);
+      expect(column, name).toContain('<div class="dash-side-label">Admin</div>');
+      expect(column, name).toContain('aria-label="Admin sections"');
+      for (const [id, label, tip] of [
+        ["overview", "Overview", "Summary and Muse status"],
+        ["review", "Review queue", "Things waiting for your decision"],
+        ["wills", "Wills", "Add, edit or remove wills"],
+        ["maps", "Maps", "Add, edit or remove maps"],
+        ["blog", "Blog", "Rename, unpublish or delete articles"],
+        ["access", "Admin access", "Give another person admin access"],
+      ] as const) {
+        expect(column, `${name} ${id}`).toContain(`data-admin-view="${id}"`);
+        expect(column, `${name} ${label}`).toContain(`>${label}</span>`);
+        expect(column, `${name} ${tip}`).toContain(`data-tooltip="${tip}"`);
+      }
+      // the single Admin entry is replaced by the group on /admin
+      expect(column, name).not.toContain('data-nav-title="Admin"');
+    }
+    // exactly one active link per column: the requested view (wills)
     const currents = [
+      ...bodyOf(html).matchAll(/<a [^>]*href="([^"]*)"[^>]*aria-current="page"/g),
+    ].map((m) => m[1]);
+    expect(currents).toEqual(["/admin?view=wills", "/admin?view=wills"]);
+    // default view is Overview (/admin)
+    const overviewCurrents = [
       ...bodyOf(page({ activeNav: "admin" })).matchAll(
         /<a [^>]*href="([^"]*)"[^>]*aria-current="page"/g,
       ),
     ].map((m) => m[1]);
-    expect(currents).toEqual(["/admin", "/admin"]);
-    // a member without a grant cannot highlight Admin (no such link)
+    expect(overviewCurrents).toEqual(["/admin", "/admin"]);
+    // a member without a grant has no Admin group to highlight
     const memberSide = bodyOf(page({ user: { ...USER, role: "MEMBER" }, activeNav: "admin" }));
     expect(memberSide).not.toContain('aria-current="page"');
+    expect(memberSide).not.toContain("dash-admin-nav");
+    expect(memberSide).not.toContain("dash-side-label");
   });
 });
 
