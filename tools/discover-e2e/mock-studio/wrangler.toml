@@ -1,0 +1,9 @@
+# In-memory mock editorial-studio preview Worker for Discover mock E2E
+# (task 2.6; docs/discover-testing.md). Same service name as the real preview
+# worker so the platform's wrangler.preview.jsonc EDITORIAL_STUDIO service
+# binding resolves to it in local dev mode. No database, no secrets, no
+# external routes: `workers_dev` only, local `wrangler dev` use.
+name = "editorial-studio-preview"
+main = "src/index.mjs"
+compatibility_date = "2025-12-01"
+workers_dev = true

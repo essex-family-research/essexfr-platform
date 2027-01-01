@@ -1,0 +1,198 @@
+{
+  "generatedAt": "2027-01-01T00:27:19.494Z",
+  "mode": "mock",
+  "suite": "smoke",
+  "runId": "discover-e2e-h44AEM",
+  "node": "v22.24.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "engines": [
+    {
+      "name": "chromium",
+      "available": true,
+      "version": "161.0.8219.4",
+      "error": null
+    }
+  ],
+  "viewports": [
+    {
+      "id": "1440x900",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "id": "820x1180",
+      "width": 820,
+      "height": 1180
+    },
+    {
+      "id": "390x844",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "id": "360x800",
+      "width": 360,
+      "height": 800
+    }
+  ],
+  "targets": {
+    "platform": "http://127.0.0.1:8791",
+    "mockStudio": "http://127.0.0.1:8787"
+  },
+  "summary": {
+    "total": 10,
+    "passed": 8,
+    "failed": 0,
+    "expectedFailed": 2,
+    "skipped": 0
+  },
+  "cases": [
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/smoke-community-1440x900.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-community-200",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
+      "durationMs": 175
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-api-proxy-contract",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
+      "durationMs": 53
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mock-contract",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
+      "durationMs": 130
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/expected-fail-smoke-proxy-extended-forwarding-1440x900.png"
+      ],
+      "error": "proxy forwarded only wrong facets (total 3, expected 1)",
+      "expectedFailure": true,
+      "id": "smoke-proxy-extended-forwarding",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "dependency": "Proxy helper wiring into src/app.ts (task 1.5, Agent 1 — Wave 1, not merged in Wave 0)",
+      "durationMs": 65
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-member-cursor-isolation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
+      "durationMs": 60
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "note": "scrollWidth 1440 <= innerWidth 1440",
+      "durationMs": 67
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "pass",
+      "note": "scrollWidth 820 <= innerWidth 820",
+      "durationMs": 65
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "note": "scrollWidth 390 <= innerWidth 390",
+      "durationMs": 64
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "note": "scrollWidth 360 <= innerWidth 360",
+      "durationMs": 71
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/expected-fail-smoke-mobile-themes-overlay-390x844.png"
+      ],
+      "error": "Themes panel outside viewport: box {\"x\":-152,\"y\":10.235458374023438,\"width\":322,\"height\":320.00001525878906} vs 390x844",
+      "expectedFailure": true,
+      "id": "smoke-mobile-themes-overlay",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "dependency": "Mobile overlay fix (task 1.4, Agent 1 — not yet merged in Wave 0)",
+      "durationMs": 510
+    }
+  ],
+  "screenshots": [
+    "docs/evidence/discover-v2/smoke-community-1440x900.png",
+    "docs/evidence/discover-v2/expected-fail-smoke-proxy-extended-forwarding-1440x900.png",
+    "docs/evidence/discover-v2/expected-fail-smoke-mobile-themes-overlay-390x844.png"
+  ],
+  "knownWave0Dependencies": [
+    "Mobile overlay fix (task 1.4, Agent 1 — not yet merged in Wave 0): smoke-mobile-themes-overlay may fail until pickers render in the top layer.",
+    "Proxy helper wiring into src/app.ts (task 1.5, Agent 1 — Wave 1, not merged in Wave 0): smoke-proxy-extended-forwarding may fail until the route uses src/discovery/proxy.ts."
+  ],
+  "fullSuitePending": [
+    "search-and-validation",
+    "legacy-301",
+    "multi-facet-filtering",
+    "sorting-across-pages",
+    "pagination-load-more",
+    "history-back-forward-reload",
+    "expired-cursor-prefix-restore",
+    "mobile-dropdown-native-and-fallback",
+    "keyboard-navigation",
+    "a11y-axe-and-contrast-timestamps",
+    "reduced-motion",
+    "no-js-including-cursor-upgrade",
+    "visual-regression"
+  ],
+  "logs": {
+    "mockStudio": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-h44AEM/mock-studio.log",
+    "platform": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-h44AEM/platform.log",
+    "tmpDir": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-h44AEM"
+  },
+  "completedAt": "2027-01-01T00:27:19.494Z"
+}
