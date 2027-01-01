@@ -58,12 +58,13 @@ import {
   WILLS_HREF,
 } from "../shell/nav";
 import { CANONICAL_ORIGIN } from "../blog/pages";
+import { FACET_KINDS, FACET_PARAM } from "../discovery/contract";
 import { discoverIcon } from "./design-adapter";
 import { renderFilters } from "./filters";
 import { GUEST_CSS } from "./guest-css";
 import { GUEST_SCRIPT } from "./guest-script";
 import { renderBand } from "./results";
-import { EMPTY_DISCOVER_VIEW } from "./view";
+import { EMPTY_DISCOVER_VIEW, viewCommunityHref, viewCriteria } from "./view";
 
 // Existing imports/tests keep using these helpers from ./guest; the
 // implementations live in Agent 3's ./cards module.
@@ -134,15 +135,32 @@ function guestHeader(): string {
  * ---------------------------------------------------------------------- */
 
 function guestSearchForm(view: DiscoverView): string {
-  const hiddenKind = view.kind ? `<input type="hidden" name="kind" value="${escapeAttr(view.kind)}">` : "";
-  const hiddenFacet =
-    view.kind && view.facet ? `<input type="hidden" name="facet" value="${escapeAttr(view.facet)}">` : "";
+  // No-JS search submit preserves every other active criterion in canonical
+  // parameter form (never a cursor: a new search starts at page 1).
+  const criteria = viewCriteria(view);
+  const facetList = FACET_KINDS.filter((kind) => {
+    const slug = criteria.facets?.[kind];
+    return typeof slug === "string" && slug !== "";
+  });
+  let hidden = "";
+  if (facetList.length > 0) {
+    for (const kind of facetList) {
+      const slug = criteria.facets?.[kind] ?? "";
+      hidden += `<input type="hidden" name="${escapeAttr(FACET_PARAM[kind])}" value="${escapeAttr(slug)}">`;
+    }
+  } else {
+    const kindOnly = FACET_KINDS.find((kind) => criteria.kinds?.[kind] === true);
+    if (kindOnly) hidden += `<input type="hidden" name="kind" value="${escapeAttr(kindOnly)}">`;
+  }
+  if (criteria.sort !== "newest") {
+    hidden += `<input type="hidden" name="sort" value="${escapeAttr(criteria.sort)}">`;
+  }
   return `<form class="search" method="get" action="/community" role="search" data-discover-form>
  ${discoverIcon("search")}
  <input id="discover-search" name="q" type="search" maxlength="100" placeholder="Surname or parish" autocomplete="off" aria-label="Search public research" value="${escapeAttr(
    view.q ?? "",
  )}">
- <button type="submit">Search</button>${hiddenKind}${hiddenFacet}
+ <button type="submit">Search</button>${hidden}
 </form>`;
 }
 
@@ -204,7 +222,8 @@ const GUEST_FOOTER = `<footer><div class="f-in">
 export function renderGuestCommunityPage(options: { view?: DiscoverView; origin?: string } = {}): string {
   const view = options.view ?? EMPTY_DISCOVER_VIEW;
   const origin = options.origin ?? CANONICAL_ORIGIN;
-  const pageUrl = `${origin}${COMMUNITY_HREF}`;
+  const canonicalPath = viewCommunityHref(view);
+  const pageUrl = `${origin}${canonicalPath}`;
   const imageUrl = `${origin}/hero-thorndon.webp`;
   // Real dimensions of public/hero-thorndon.webp (960×720, measured).
   const og = `<meta property="og:site_name" content="Essex Family Research">

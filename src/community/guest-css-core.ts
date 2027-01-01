@@ -87,6 +87,7 @@ footer b{color:#333336}
 /* platform: results region shell (states live in the filters/results lane) */
 .g-results{display:block;min-width:0}
 .g-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.g-restore-notice{margin:14px 0 0;padding:10px 14px;border-radius:var(--disc-radius-option);background:var(--disc-color-surface);color:var(--disc-color-ink);font-size:14.5px}
 /* platform: tablet widths (761–880px) keep the desktop type/layout but cannot
    fit brand + nav + actions on one 56px row, so the menubar collapses to the
    burger there (the mockup's 760px block below keeps its exact rules). */

@@ -1,8 +1,9 @@
 /**
  * OWNER: Agent 1 — Core & Navigation
  *
- * Status helpers (aria-busy + polite live-region announcements) and the
- * shared Discover result-region references every client module reads.
+ * Status helpers (aria-busy + polite live-region announcements), shared
+ * Discover result-region references every client module reads, and the
+ * Load-more focus helper.
  */
 
 export const STATUS_SCRIPT = `
@@ -28,5 +29,27 @@ export const STATUS_SCRIPT = `
 
   function announce(text) {
     setStatus(text);
+  }
+
+  // Move focus to a rendered card's primary link (Load more appended cards).
+  // Returns true when focus moved.
+  function focusResultItem(index) {
+    if (grid === null || !grid.children) {
+      return false;
+    }
+    var card = grid.children[index];
+    if (!card) {
+      return false;
+    }
+    var target = typeof card.querySelector === "function" ? card.querySelector("a[href]") : null;
+    if (target && typeof target.focus === "function") {
+      try {
+        target.focus();
+        return true;
+      } catch (error) {
+        return false;
+      }
+    }
+    return false;
   }
 `;

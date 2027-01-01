@@ -14,6 +14,11 @@ import type { Env } from "../env";
 import { GUEST_SCRIPT, GUEST_SCRIPT_HASH } from "./guest-script";
 import { renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./pages";
 import type { DiscoverItem } from "../discovery/api";
+import {
+  canonicalCommunityUrl,
+  legacyCommunityRedirect,
+  readCommunityCriteria,
+} from "./criteria";
 import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import type { WallOwnerSummary } from "../wall/backend";
@@ -130,13 +135,36 @@ describe("Discover feed render — hero and search band (shared fragment)", () =
     expect(main).toContain('aria-label="Search public research"');
   });
 
-  it("keeps the active filter in hidden inputs so no-JS search preserves it", () => {
+  it("keeps the active filter in canonical hidden inputs so no-JS search preserves it", () => {
     const withFilter = mainOf(
       feedHtml(view({ kind: "PARISH", facet: "synthetic-parish", q: "wood" })),
     );
-    expect(withFilter).toContain('<input type="hidden" name="kind" value="PARISH">');
-    expect(withFilter).toContain('<input type="hidden" name="facet" value="synthetic-parish">');
+    expect(withFilter).toContain('<input type="hidden" name="parish" value="synthetic-parish">');
+    expect(withFilter).not.toContain('name="facet"');
     expect(withFilter).toContain('value="wood"');
+
+    // Canonical multi-facet + sort view: every criterion rides along, never a cursor.
+    const multi = mainOf(
+      feedHtml(
+        view({
+          q: "wood",
+          facets: { SURNAME: "wood", PARISH: "thorndon" },
+          kinds: {},
+          sort: "oldest",
+          cursor: "cursor-2",
+        }),
+      ),
+    );
+    expect(multi).toContain('<input type="hidden" name="surname" value="wood">');
+    expect(multi).toContain('<input type="hidden" name="parish" value="thorndon">');
+    expect(multi).toContain('<input type="hidden" name="sort" value="oldest">');
+    expect(multi).not.toContain('name="cursor"');
+    expect(multi).not.toContain('name="kind"');
+
+    // Kind-only selection stays the canonical `kind` hidden input.
+    const kindOnly = mainOf(feedHtml(view({ kinds: { SURNAME: true } })));
+    expect(kindOnly).toContain('<input type="hidden" name="kind" value="SURNAME">');
+    expect(kindOnly).not.toContain('name="sort"');
   });
 
   it("shows the static Newest sort label (no relevance or appreciated option)", () => {
@@ -579,10 +607,10 @@ describe("/community feed route", () => {
     expect(html).not.toContain('href="/wall/signup"');
   });
 
-  it("forwards q/kind/facet/cursor to the SESSION-scoped /api/discover with sort=newest, limit=12 and the cookie", async () => {
+  it("forwards canonical q/facet/cursor to the SESSION-scoped /api/discover with sort and limit and the cookie", async () => {
     const { env, calls } = okEnv();
     const res = await worker.fetch(
-      new Request(`${ORIGIN}/community?q=wood&kind=SURNAME&facet=wood&cursor=opaque-cursor&junk=1`, {
+      new Request(`${ORIGIN}/community?q=wood&surname=wood&cursor=opaque-cursor&junk=1`, {
         headers: SIGNED_IN_HEADERS,
       }),
       env,
@@ -594,8 +622,8 @@ describe("/community feed route", () => {
     expect(url.hostname).toBe("editorial-studio.internal");
     expect(url.pathname).toBe("/api/discover");
     expect(url.searchParams.get("q")).toBe("wood");
-    expect(url.searchParams.get("kind")).toBe("SURNAME");
-    expect(url.searchParams.get("facet")).toBe("wood");
+    expect(url.searchParams.getAll("facet")).toEqual(["SURNAME:wood"]);
+    expect(url.searchParams.get("kind")).toBeNull();
     expect(url.searchParams.get("cursor")).toBe("opaque-cursor");
     expect(url.searchParams.get("sort")).toBe("newest");
     expect(url.searchParams.get("limit")).toBe("12");
@@ -609,8 +637,12 @@ describe("/community feed route", () => {
     expect(headers?.get("origin")).toBeNull();
     // The signed-in feed never reads the cookie-free public feed directly.
     expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(false);
-    const facets = calls.find((call) => call.url.includes("/api/public/facets"));
-    expect(new URL(facets?.url ?? "").searchParams.get("kind")).toBe("THEME");
+    // No `facets` array in the stub response → fallback fetches all five
+    // vocabularies in parallel (options without filtered counts).
+    const vocabKinds = calls
+      .filter((call) => call.url.includes("/api/public/facets"))
+      .map((call) => new URL(call.url).searchParams.get("kind"));
+    expect(vocabKinds).toEqual(["SURNAME", "PARISH", "RECORD_TYPE", "PERIOD", "THEME"]);
   });
 
   it("resolves the signed-in user only when a cookie is present; guests hit the public feed", async () => {
@@ -1155,5 +1187,407 @@ describe("GET /api/discover/* member sub-path proxies (discover-sync)", () => {
       expect(res.status, JSON.stringify(flagEnv)).toBe(404);
     }
     expect(calls).toHaveLength(0);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Task 1.5 — canonical criteria codec, legacy 301 and validation      */
+/* ------------------------------------------------------------------ */
+
+describe("canonical /community criteria codec", () => {
+  it("builds canonical URLs in the fixed order with defaults omitted and cursor last", () => {
+    expect(canonicalCommunityUrl({ q: null, facets: {}, kinds: {}, sort: "newest" })).toBe("/community");
+    expect(
+      canonicalCommunityUrl({
+        q: " wood ",
+        facets: { THEME: "probate", PARISH: "thorndon", SURNAME: "wood" },
+        kinds: {},
+        sort: "oldest",
+      }),
+    ).toBe("/community?q=wood&surname=wood&parish=thorndon&theme=probate&sort=oldest");
+    expect(
+      canonicalCommunityUrl(
+        {
+          q: "wood",
+          facets: {},
+          kinds: { SURNAME: true },
+          sort: "newest",
+        },
+        { cursor: "abc+def/==" },
+      ),
+    ).toBe("/community?q=wood&kind=SURNAME&cursor=abc%2Bdef%2F%3D%3D");
+    expect(
+      canonicalCommunityUrl({
+        q: null,
+        facets: { RECORD_TYPE: "wills", PERIOD: "1650-1700" },
+        kinds: {},
+        sort: "title",
+      }),
+    ).toBe("/community?record_type=wills&period=1650-1700&sort=title");
+  });
+
+  it("parses canonical criteria and normalizes whitespace q", () => {
+    const ok = readCommunityCriteria("?q=%20wood%20&surname=wood&parish=thorndon&sort=oldest&debug=1");
+    expect(ok.status).toBe("ok");
+    if (ok.status !== "ok") return;
+    expect(ok.criteria).toEqual({
+      q: "wood",
+      facets: { SURNAME: "wood", PARISH: "thorndon" },
+      kinds: {},
+      sort: "oldest",
+    });
+    expect(ok.canonicalPath).toBe("/community?q=wood&surname=wood&parish=thorndon&sort=oldest");
+
+    const blank = readCommunityCriteria("?q=%20%20%20&sort=");
+    expect(blank.status).toBe("ok");
+    if (blank.status !== "ok") return;
+    expect(blank.criteria.q).toBeNull();
+    expect(blank.criteria.sort).toBe("newest");
+
+    const relevance = readCommunityCriteria("?q=wood&sort=relevance");
+    expect(relevance.status).toBe("ok");
+    if (relevance.status === "ok") expect(relevance.criteria.sort).toBe("relevance");
+
+    const unknownSlug = readCommunityCriteria("?parish=nowhere");
+    expect(unknownSlug.status).toBe("ok");
+    if (unknownSlug.status === "ok") expect(unknownSlug.criteria.facets).toEqual({ PARISH: "nowhere" });
+
+    const kindOnly = readCommunityCriteria("?kind=SURNAME");
+    expect(kindOnly.status).toBe("ok");
+    if (kindOnly.status !== "ok") return;
+    expect(kindOnly.criteria.facets).toEqual({});
+    expect(kindOnly.criteria.kinds).toEqual({ SURNAME: true });
+  });
+
+  it("rejects every invalid case in the validation matrix", () => {
+    const invalidQueries: ReadonlyArray<[string, string]> = [
+      [`?q=${"a".repeat(101)}`, "q_too_long"],
+      ["?q=wood%0Aevil", "q_unsafe"],
+      ["?q=wood%E2%80%AEevil", "q_unsafe"],
+      ["?q=wood&q=turner", "duplicate_q"],
+      ["?sort=oldest&sort=newest", "duplicate_sort"],
+      ["?sort=banana", "invalid_sort"],
+      ["?sort=relevance", "relevance_requires_q"],
+      ["?q=%20%20&sort=relevance", "relevance_requires_q"],
+      ["?surname=Wood", "invalid_slug"],
+      [`?surname=${"x".repeat(65)}`, "invalid_slug"],
+      ["?surname=%E0%A4%A", "invalid_slug"],
+      ["?surname=wood-", "invalid_slug"],
+      ["?parish=thorndon&parish=hutton", "duplicate_facet_param"],
+      ["?kind=banana", "invalid_kind"],
+      ["?kind=SURNAME&surname=wood", "mixed_kind_slug"],
+      ["?kind=SURNAME&kind=PARISH", "duplicate_kind"],
+      ["?facet=wood", "facet_without_kind"],
+      ["?kind=SURNAME&facet=NOT_A_SLUG", "invalid_slug"],
+      ["?kind=SURNAME&facet=wood&surname=wood", "duplicate_facet_kind"],
+      ["?cursor=a&cursor=b", "duplicate_cursor"],
+    ];
+    for (const [query, reason] of invalidQueries) {
+      const parsed = readCommunityCriteria(query);
+      expect(parsed.status, query).toBe("invalid");
+      if (parsed.status === "invalid") expect(parsed.reason, query).toBe(reason);
+    }
+  });
+
+  it("maps legacy kind+facet to a canonical redirect and leaves kind-only alone", () => {
+    expect(legacyCommunityRedirect("?kind=THEME&facet=probate&q=woods&sort=oldest")).toBe(
+      "/community?q=woods&theme=probate&sort=oldest",
+    );
+    expect(legacyCommunityRedirect("?kind=SURNAME&facet=wood&cursor=p12")).toBe(
+      "/community?surname=wood&cursor=p12",
+    );
+    // Other canonical criteria are preserved alongside the legacy pair.
+    expect(
+      legacyCommunityRedirect("?kind=PARISH&facet=thorndon&q=wood&theme=probate&sort=title&cursor=c2"),
+    ).toBe("/community?q=wood&parish=thorndon&theme=probate&sort=title&cursor=c2");
+    // kind-only is already canonical, invalid input is never redirected.
+    expect(legacyCommunityRedirect("?kind=SURNAME")).toBeNull();
+    expect(legacyCommunityRedirect("?kind=SURNAME&facet=NOT_A_SLUG")).toBeNull();
+    expect(legacyCommunityRedirect("?facet=wood")).toBeNull();
+  });
+});
+
+describe("/community legacy 301, validation and multi-facet route wiring", () => {
+  it("answers GET/HEAD legacy kind+facet with 301 Location before any session or backend call", async () => {
+    for (const method of ["GET", "HEAD"] as const) {
+      const { env, calls } = okEnv();
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/community?kind=THEME&facet=probate&q=woods&sort=oldest`, {
+          method,
+          headers: SIGNED_IN_HEADERS,
+        }),
+        env,
+      );
+      expect(res.status, method).toBe(301);
+      expect(res.headers.get("location")).toBe("/community?q=woods&theme=probate&sort=oldest");
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(res.headers.get("pragma")).toBe("no-cache");
+      expect(res.headers.get("vary")).toContain("Cookie");
+      expect(await res.text()).toBe("");
+      // Cheap redirect: no session probe, no discovery call, no facets call.
+      expect(calls, method).toHaveLength(0);
+    }
+    const { env, calls } = okEnv();
+    const withCursor = await worker.fetch(
+      new Request(`${ORIGIN}/community?kind=SURNAME&facet=wood&q=wo&cursor=p12&junk=1`),
+      env,
+    );
+    expect(withCursor.status).toBe(301);
+    expect(withCursor.headers.get("location")).toBe("/community?q=wo&surname=wood&cursor=p12");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps kind-only URLs canonical at 200 and forwards kind=KIND", async () => {
+    const { env, calls } = okEnv();
+    const res = await worker.fetch(new Request(`${ORIGIN}/community?kind=SURNAME`), env);
+    expect(res.status).toBe(200);
+    const discover = calls.find((call) => call.url.includes("/api/public/discover"));
+    const url = new URL(discover?.url ?? "");
+    expect(url.searchParams.get("kind")).toBe("SURNAME");
+    expect(url.searchParams.get("facet")).toBeNull();
+    expect(url.searchParams.get("sort")).toBe("newest");
+    expect(url.searchParams.get("limit")).toBe("12");
+    const html = await res.text();
+    expect(html).toContain('aria-current="true">Surnames</a>');
+  });
+
+  it("answers every invalid matrix case with 422 and zero backend/session calls", async () => {
+    const badQueries = [
+      `?q=${"a".repeat(101)}`,
+      "?q=wood%0Aevil",
+      "?q=wood%E2%80%AEevil",
+      "?q=wood&q=turner",
+      "?sort=oldest&sort=newest",
+      "?sort=banana",
+      "?sort=relevance",
+      "?q=%20%20&sort=relevance",
+      "?kind=BANANA",
+      "?kind=SURNAME&surname=wood",
+      "?surname=Wood",
+      "?surname=%E0%A4%A",
+      `?surname=${"x".repeat(65)}`,
+      "?parish=thorndon&parish=hutton",
+      "?facet=wood",
+      "?kind=SURNAME&facet=NOT_A_SLUG",
+      "?kind=SURNAME&facet=wood&surname=wood",
+    ];
+    for (const query of badQueries) {
+      const { env, calls } = okEnv();
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/community${query}`, { headers: SIGNED_IN_HEADERS }),
+        env,
+      );
+      expect(res.status, query).toBe(422);
+      const html = await res.text();
+      expect(html, query).toContain('<div class="g-error" role="alert">');
+      expect(html, query).toContain("<h3>That search could not be run.</h3>");
+      expect(html, query).not.toContain('class="card');
+      // Validation happens before any discovery call; the signed-in session
+      // probe is the only call the route may make for rendering the shell.
+      expect(
+        calls.filter((call) => !call.url.includes("/api/wall/session")),
+        query,
+      ).toHaveLength(0);
+    }
+  });
+
+  it("treats whitespace-only q as absent and forwards multi-facet criteria in canonical order", async () => {
+    const blank = okEnv();
+    const blankRes = await worker.fetch(new Request(`${ORIGIN}/community?q=%20%20%20`), blank.env);
+    expect(blankRes.status).toBe(200);
+    const blankUrl = new URL(
+      blank.calls.find((call) => call.url.includes("/api/public/discover"))?.url ?? "",
+    );
+    expect(blankUrl.searchParams.get("q")).toBeNull();
+    expect(blankUrl.searchParams.get("sort")).toBe("newest");
+
+    const { env, calls } = okEnv();
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/community?q=wood&parish=thorndon&surname=wood&sort=title&junk=1`),
+      env,
+    );
+    expect(res.status).toBe(200);
+    const discover = calls.find((call) => call.url.includes("/api/public/discover"));
+    const url = new URL(discover?.url ?? "");
+    expect(url.searchParams.getAll("facet")).toEqual(["SURNAME:wood", "PARISH:thorndon"]);
+    expect(url.searchParams.get("sort")).toBe("title");
+    expect(url.searchParams.get("limit")).toBe("12");
+    expect(url.searchParams.get("junk")).toBeNull();
+    const html = await res.text();
+    // SSR composition uses the normalized criteria: canonical hidden inputs,
+    // canonical link and canonical shareable URL.
+    expect(html).toMatch(
+      /<link rel="canonical" href="https:\/\/preview\.example\/community\?q=wood&amp;surname=wood&amp;parish=thorndon&amp;sort=title"/,
+    );
+    expect(html).toContain('<input type="hidden" name="surname" value="wood">');
+    expect(html).toContain('<input type="hidden" name="parish" value="thorndon">');
+    expect(html).toContain('<input type="hidden" name="sort" value="title">');
+    expect(html).not.toContain('name="facet"');
+  });
+
+  it("renders the filtered empty state for an unknown well-formed slug (200)", async () => {
+    const { env, calls } = okEnv({
+      discover: () =>
+        Response.json({ items: [], nextCursor: null, total: 0, facets: [] }, { status: 200 }),
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/community?parish=nowhere`), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<div class="g-empty"><h3>No published research matches these filters.</h3>');
+    const url = new URL(
+      calls.find((call) => call.url.includes("/api/public/discover"))?.url ?? "",
+    );
+    expect(url.searchParams.getAll("facet")).toEqual(["PARISH:nowhere"]);
+    // `facets: []` is a present facets array → no vocabulary fallback calls.
+    expect(calls.some((call) => call.url.includes("/api/public/facets"))).toBe(false);
+  });
+
+  it("uses first-page API facets (filtered counts) without calling the vocabulary fallback", async () => {
+    const facets = [
+      { kind: "SURNAME", slug: "wood", label: "Wood Surname", count: 2 },
+      { kind: "THEME", slug: "probate", label: "Probate Theme", count: 4 },
+    ];
+    const { env, calls } = okEnv({
+      discover: () => Response.json({ items: [item()], nextCursor: null, total: 37, facets }, { status: 200 }),
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    // themeFacets derived from the THEME entries of the first-page facets.
+    expect(html).toContain('<a href="/community?kind=THEME&amp;facet=probate">Probate Theme</a>');
+    expect(calls.some((call) => call.url.includes("/api/public/facets"))).toBe(false);
+    // Counts are never rendered on cards (D9; lane 2 owns picker rendering).
+    expect(html).not.toMatch(/>4<\//);
+  });
+
+  it("falls back to all five vocabularies when the response lacks facets", async () => {
+    const vocab: Record<string, unknown[]> = {
+      SURNAME: [{ kind: "SURNAME", slug: "wood", label: "Wood Surname", count: 5 }],
+      PARISH: [{ kind: "PARISH", slug: "thorndon", label: "Thorndon Parish", count: 3 }],
+      RECORD_TYPE: [{ kind: "RECORD_TYPE", slug: "wills", label: "Wills", count: 2 }],
+      PERIOD: [{ kind: "PERIOD", slug: "1650-1700", label: "1650–1700", count: 1 }],
+      THEME: [{ kind: "THEME", slug: "probate", label: "Probate Theme", count: 4 }],
+    };
+    const { env, calls } = okEnv({
+      discover: () => Response.json({ items: [item()], nextCursor: null, total: 12 }, { status: 200 }),
+      facets: (call) => {
+        const kind = new URL(call.url).searchParams.get("kind") ?? "";
+        return Response.json({ data: { facets: vocab[kind] ?? [] } }, { status: 200 });
+      },
+    });
+    const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<a href="/community?kind=THEME&amp;facet=probate">Probate Theme</a>');
+    const kinds = calls
+      .filter((call) => call.url.includes("/api/public/facets"))
+      .map((call) => new URL(call.url).searchParams.get("kind"));
+    expect(kinds).toEqual(["SURNAME", "PARISH", "RECORD_TYPE", "PERIOD", "THEME"]);
+    // Fallback counts are vocabulary counts, never rendered on cards (D9).
+    expect(html).not.toMatch(/>4<\//);
+  });
+
+  it("forwards relevance only with a query and keeps unknown parameters dropped", async () => {
+    const bad = okEnv();
+    const badRes = await worker.fetch(new Request(`${ORIGIN}/community?sort=relevance`), bad.env);
+    expect(badRes.status).toBe(422);
+    expect(bad.calls).toHaveLength(0);
+
+    const good = okEnv();
+    const goodRes = await worker.fetch(
+      new Request(`${ORIGIN}/community?q=wood&sort=relevance&admin=true`),
+      good.env,
+    );
+    expect(goodRes.status).toBe(200);
+    const url = new URL(
+      good.calls.find((call) => call.url.includes("/api/public/discover"))?.url ?? "",
+    );
+    expect(url.searchParams.get("q")).toBe("wood");
+    expect(url.searchParams.get("sort")).toBe("relevance");
+    expect(url.searchParams.get("admin")).toBeNull();
+  });
+});
+
+describe("discover proxy uses the shared allowlist helper (repeated facet + duplicates)", () => {
+  it("forwards repeated facet params in order and drops unknown params", async () => {
+    const { env, calls } = proxyEnv(() => Response.json({ items: [], nextCursor: null }, { status: 200 }));
+    const res = await worker.fetch(
+      new Request(
+        `${ORIGIN}/api/public/discover?q=wood&facet=SURNAME:wood&facet=PARISH:thorndon&sort=oldest&limit=12&debug=1&admin=true`,
+        { headers: { cookie: "essexfr.session_token=s", authorization: "Bearer leaked" } },
+      ),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expectProxyHeaders(res);
+    const url = new URL(calls[0].url);
+    expect(url.pathname).toBe("/api/public/discover");
+    expect(url.searchParams.getAll("facet")).toEqual(["SURNAME:wood", "PARISH:thorndon"]);
+    expect(url.searchParams.get("q")).toBe("wood");
+    expect(url.searchParams.get("sort")).toBe("oldest");
+    expect(url.searchParams.get("limit")).toBe("12");
+    expect(url.searchParams.get("debug")).toBeNull();
+    expect(url.searchParams.get("admin")).toBeNull();
+    expect(calls[0].headers.get("cookie")).toBeNull();
+    expect(calls[0].headers.get("authorization")).toBeNull();
+  });
+
+  it("relays duplicate scalar params to the backend so its 422 invalid_input passes through", async () => {
+    const invalid = { error: { code: "invalid_input", message: "Duplicate q." } };
+    const { env, calls } = proxyEnv((call) => {
+      const url = new URL(call.url);
+      const duplicateQ = url.searchParams.getAll("q").length > 1;
+      const duplicateSort = url.searchParams.getAll("sort").length > 1;
+      return Response.json(invalid, { status: duplicateQ || duplicateSort ? 422 : 200 });
+    });
+    const dupQ = await worker.fetch(new Request(`${ORIGIN}/api/public/discover?q=wood&q=turner`), env);
+    expect(dupQ.status).toBe(422);
+    expect(await dupQ.json()).toEqual(invalid);
+    expect(new URL(calls[0].url).searchParams.getAll("q")).toEqual(["wood", "turner"]);
+
+    const dupSort = await worker.fetch(
+      new Request(`${ORIGIN}/api/public/discover?sort=oldest&sort=newest`),
+      env,
+    );
+    expect(dupSort.status).toBe(422);
+    expect(new URL(calls[1].url).searchParams.getAll("sort")).toEqual(["oldest", "newest"]);
+  });
+
+  it("keeps empty facet values for honest backend rejection and rejects oversized facets", async () => {
+    const { env, calls } = proxyEnv(() => Response.json({ items: [] }, { status: 200 }));
+    const emptyFacet = await worker.fetch(
+      new Request(`${ORIGIN}/api/public/discover?facet=&facet=PARISH:thorndon&q=`),
+      env,
+    );
+    expect(emptyFacet.status).toBe(200);
+    const forwarded = new URL(calls[0].url);
+    expect(forwarded.searchParams.getAll("facet")).toEqual(["", "PARISH:thorndon"]);
+    expect(forwarded.searchParams.has("q")).toBe(false);
+
+    const longEnv = proxyEnv(() => Response.json({ items: [] }, { status: 200 }));
+    const long = await worker.fetch(
+      new Request(`${ORIGIN}/api/public/discover?facet=${encodeURIComponent(`PARISH:${"x".repeat(2000)}`)}`),
+      longEnv.env,
+    );
+    expect(long.status).toBe(422);
+    await expect(long.json()).resolves.toMatchObject({ error: { code: "invalid_input" } });
+    expect(longEnv.calls).toHaveLength(0);
+  });
+
+  it("forwards repeated facet params on the member /api/discover path with the cookie only there", async () => {
+    const { env, calls } = proxyEnv(() => Response.json({ items: [], nextCursor: null }, { status: 200 }));
+    const res = await worker.fetch(
+      new Request(
+        `${ORIGIN}/api/discover?facet=PARISH:thorndon&facet=SURNAME:wood&sort=title`,
+        { headers: SIGNED_IN_HEADERS },
+      ),
+      env,
+    );
+    expect(res.status).toBe(200);
+    const url = new URL(calls[0].url);
+    expect(url.pathname).toBe("/api/discover");
+    expect(url.searchParams.getAll("facet")).toEqual(["PARISH:thorndon", "SURNAME:wood"]);
+    expect(url.searchParams.get("sort")).toBe("title");
+    expect(calls[0].headers.get("cookie")).toBe(SIGNED_IN_HEADERS.cookie);
   });
 });

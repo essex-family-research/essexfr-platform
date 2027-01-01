@@ -189,8 +189,8 @@ describe("guest Discover render — hero, search bar and chips", () => {
       '<input id="discover-search" name="q" type="search" maxlength="100" placeholder="Surname or parish" autocomplete="off" aria-label="Search public research" value="wood">',
     );
     expect(html).toContain('<button type="submit">Search</button>');
-    expect(html).toContain('<input type="hidden" name="kind" value="PARISH">');
-    expect(html).toContain('<input type="hidden" name="facet" value="synthetic-parish">');
+    expect(html).toContain('<input type="hidden" name="parish" value="synthetic-parish">');
+    expect(html).not.toContain('name="facet"');
     expect(html).toContain('stroke-width="2.4" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>');
   });
 
@@ -629,7 +629,7 @@ describe("GET /community as a guest", () => {
     expect(html).not.toMatch(/>3<\//);
   });
 
-  it("forwards q/kind/facet/cursor and keeps the guest page for /community/ and HEAD", async () => {
+  it("forwards canonical q/facet/cursor and keeps the guest page for /community/ and HEAD", async () => {
     const { env, calls } = makeEnv((call) => {
       if (call.url.includes("/api/public/discover")) {
         return Response.json({ items: [item()], nextCursor: null }, { status: 200 });
@@ -640,14 +640,14 @@ describe("GET /community as a guest", () => {
       return new Response("nope", { status: 404 });
     });
     const res = await worker.fetch(
-      new Request(`${ORIGIN}/community?q=wood&kind=SURNAME&facet=wood&cursor=opaque-cursor&junk=1`),
+      new Request(`${ORIGIN}/community?q=wood&surname=wood&cursor=opaque-cursor&junk=1`),
       env,
     );
     expect(res.status).toBe(200);
     const url = new URL(calls.find((call) => call.url.includes("/api/public/discover"))?.url ?? "");
     expect(url.searchParams.get("q")).toBe("wood");
-    expect(url.searchParams.get("kind")).toBe("SURNAME");
-    expect(url.searchParams.get("facet")).toBe("wood");
+    expect(url.searchParams.getAll("facet")).toEqual(["SURNAME:wood"]);
+    expect(url.searchParams.get("kind")).toBeNull();
     expect(url.searchParams.get("cursor")).toBe("opaque-cursor");
     expect(url.searchParams.get("sort")).toBe("newest");
     expect(url.searchParams.get("limit")).toBe("12");
@@ -764,6 +764,24 @@ describe("guest Discover social share meta (brief §6)", () => {
     const html = renderGuestCommunityPage();
     expect(html).toContain('property="og:url" content="https://www.essexfamilyresearch.org/community"');
     expect(html).toContain('property="og:image" content="https://www.essexfamilyresearch.org/hero-thorndon.webp"');
+  });
+
+  it("emits the canonical criteria URL for rel=canonical and og:url without any cursor", () => {
+    const html = renderGuestCommunityPage({
+      origin: "https://preview.example",
+      view: view({
+        q: "wood",
+        facets: { SURNAME: "wood", PARISH: "thorndon" },
+        kinds: {},
+        sort: "oldest",
+        cursor: "p12",
+      }),
+    });
+    const expected =
+      "https://preview.example/community?q=wood&amp;surname=wood&amp;parish=thorndon&amp;sort=oldest";
+    expect(html).toContain(`rel="canonical" href="${expected}"`);
+    expect(html).toContain(`property="og:url" content="${expected}"`);
+    expect(html).not.toContain("cursor=p12");
   });
 });
 

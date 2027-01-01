@@ -1,124 +1,154 @@
 /**
  * OWNER: Agent 1 — Core & Navigation
  *
- * Live search, fetch, abort and Load more (task 1.2 skeleton). Wave 0
- * preserves current behaviour (250 ms debounce, Enter/button, abort
- * superseded, same-origin /api/discover proxy, cursor Load more); tasks
- * 1.5–1.7 extend criteria, history and pagination behind the frozen
- * interface below.
+ * Discover client state machine (task 1.7; design D2/D3): criteria, pages,
+ * request lifecycle, history push/replace policy, Load more, no-JS cursor URL
+ * upgrade and best-effort prefix restore with notice.
  *
  * FROZEN INTERFACE for Agent 2 (Search, Filters & Sort):
  *   commitCriteria(nextCriteria, opts)
- *     Applies the next criteria object and runs one request.
- *     nextCriteria: { q?, kind?, facet?, facets?, kinds?, sort?, cursor? }
- *     opts: { push?: boolean } (history policy stays owned by history.ts).
+ *     Merges `nextCriteria` onto the applied criteria, resets pages to page 1
+ *     and runs one request. `nextCriteria` may carry `{ q, kind, facet,
+ *     facets, kinds, sort, cursor }`; explicit commits push a history entry
+ *     only when the resulting criteria differ from the applied ones (pass
+ *     `opts.push: false` to replace instead; `opts.force: true` to re-fetch
+ *     unchanged criteria). Unchanged criteria are a no-op.
  *   currentCriteria()
- *     Returns the criteria currently applied to the results:
- *     { q, kind, facet, facets, kinds, sort, cursor }.
+ *     Returns `{ q, kind, facet, facets, kinds, sort, cursor }` for the
+ *     applied criteria.
  *   retrySearch()
- *     Re-requests the last applied q/facets/sort (Retry / Show Latest).
+ *     Re-requests the last applied q/facets/sort (Retry / Show Latest),
+ *     replacing the current history entry (never pushing).
+ *   loadMore(cursorOrLink)
+ *     Fetches the next page for the given cursor (string or Load-more link),
+ *     appends via renderResultsUI({ replaceList: false }), stores the cursor
+ *     in history.state (never the address bar), updates total and focus.
  *
  * Results rendering is Agent 2's results-ui.ts: this module calls
  *   renderResultsUI(payload)
- * where payload is { status: number, body: object | null, replaceList: boolean }.
+ * where payload is { status, body, replaceList, criteria, notice }.
  * status 200 renders the items (replace or append), any other status renders
- * the error state for that status/body. Agent 3's cards.ts renders cards via
- * results-ui.
+ * the error state for that status/body. Optional hooks defined by Agent 2:
+ * setDiscoverLoading(bool) and setRestoreNotice(text); both are called
+ * guarded when present.
  */
 
 export const CLIENT_SCRIPT = `
   // OWNER: Agent 1 — Core & Navigation
-  // Live search, fetch, abort and Load more. Frozen interface for Agent 2:
-  // commitCriteria(nextCriteria, opts), currentCriteria(), retrySearch().
+  // Discover state machine, history policy, Load more, no-JS cursor upgrade
+  // and prefix restore. Frozen interface for Agent 2: commitCriteria,
+  // currentCriteria, retrySearch, loadMore (top-level function declaration).
   var searchController = null;
   var searchTimer = null;
-  var appliedCriteria = {
-    q: "",
-    kind: "",
-    facet: "",
-    facets: {},
-    kinds: {},
-    sort: "newest",
-    cursor: null
-  };
+  var appliedCriteria = emptyClientCriteria();
+  var loadingMoreCursor = null;
+  var lastNextCursor = null;
 
   function discoverInput() {
     return document.getElementById("discover-search");
   }
 
+  function typedQuery() {
+    var input = discoverInput();
+    if (input === null) {
+      return "";
+    }
+    var value = typeof input.value === "string" ? input.value.trim() : "";
+    return value.length > 100 ? value.slice(0, 100) : value;
+  }
+
   function activeKind() {
-    return results !== null ? results.getAttribute("data-kind") || "" : "";
+    return legacyFieldsForCriteria(appliedCriteria).kind;
   }
 
   function activeFacet() {
-    return results !== null ? results.getAttribute("data-facet") || "" : "";
+    return legacyFieldsForCriteria(appliedCriteria).facet;
   }
 
-  function typedQuery() {
-    var input = discoverInput();
-    return input !== null ? input.value.trim() : "";
-  }
-
-  function buildQuery() {
-    return writeCriteria({ q: typedQuery(), kind: activeKind(), facet: activeFacet() });
+  function isFilteredCriteria(criteria) {
+    if (criteria === null || criteria === undefined) {
+      return false;
+    }
+    if (criteria.q) {
+      return true;
+    }
+    var i;
+    if (criteria.facets) {
+      for (i = 0; i < DISCOVER_FACET_KINDS.length; i += 1) {
+        if (criteria.facets[DISCOVER_FACET_KINDS[i]]) {
+          return true;
+        }
+      }
+    }
+    if (criteria.kinds) {
+      for (i = 0; i < DISCOVER_FACET_KINDS.length; i += 1) {
+        if (criteria.kinds[DISCOVER_FACET_KINDS[i]] === true) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   function filtered() {
-    return typedQuery() !== "" || activeKind() !== "";
+    return isFilteredCriteria(appliedCriteria);
   }
 
   function currentCriteria() {
+    var c = shareableCriteria(appliedCriteria);
+    var legacy = legacyFieldsForCriteria(c);
     return {
-      q: appliedCriteria.q,
-      kind: appliedCriteria.kind,
-      facet: appliedCriteria.facet,
-      facets: appliedCriteria.facets,
-      kinds: appliedCriteria.kinds,
-      sort: appliedCriteria.sort,
-      cursor: appliedCriteria.cursor
+      q: c.q,
+      kind: legacy.kind,
+      facet: legacy.facet,
+      facets: c.facets,
+      kinds: c.kinds,
+      sort: c.sort,
+      cursor: null
     };
   }
 
-  function refreshAppliedCriteria() {
-    appliedCriteria.q = typedQuery();
-    appliedCriteria.kind = activeKind();
-    appliedCriteria.facet = activeFacet();
+  function updateInputForCriteria(criteria) {
+    var input = discoverInput();
+    if (input !== null) {
+      input.value = criteria && criteria.q ? criteria.q : "";
+    }
   }
 
-  function commitCriteria(nextCriteria, opts) {
-    var next = nextCriteria || {};
-    var input = discoverInput();
-    if (input !== null && typeof next.q === "string") {
-      input.value = next.q;
-    }
-    if (results !== null) {
-      if (typeof next.kind === "string") {
-        results.setAttribute("data-kind", next.kind);
-      }
-      if (typeof next.facet === "string") {
-        results.setAttribute("data-facet", next.facet);
-      }
-    }
-    if (typeof next.sort === "string" && next.sort) {
-      appliedCriteria.sort = next.sort;
-    }
-    if (next.facets && typeof next.facets === "object") {
-      appliedCriteria.facets = next.facets;
-    }
-    if (next.kinds && typeof next.kinds === "object") {
-      appliedCriteria.kinds = next.kinds;
-    }
-    if (opts && opts.push) {
-      // Explicit applications (facet/sort) push history in task 1.7; Wave 0
-      // keeps the existing replace-only behaviour.
-      runSearch();
+  function updateResultsAttrs(criteria) {
+    if (results === null) {
       return;
     }
-    runSearch();
+    var legacy = legacyFieldsForCriteria(criteria);
+    results.setAttribute("data-kind", legacy.kind);
+    results.setAttribute("data-facet", legacy.facet);
   }
 
-  function retrySearch() {
-    runSearch();
+  function buildQuery() {
+    baseParams = writeCriteria(appliedCriteria);
+    return baseParams;
+  }
+
+  function applyHook(name, value) {
+    if (name === "loading" && typeof setDiscoverLoading === "function") {
+      setDiscoverLoading(value);
+    }
+    if (name === "notice" && typeof setRestoreNotice === "function") {
+      setRestoreNotice(value);
+    }
+  }
+
+  function setLoadingState(isLoading) {
+    applyHook("loading", isLoading);
+    setBusy(isLoading);
+    if (isLoading) {
+      setStatus("Searching…");
+    }
+  }
+
+  function stopLoading() {
+    setBusy(false);
+    applyHook("loading", false);
   }
 
   function abortInFlight() {
@@ -146,101 +176,761 @@ export const CLIENT_SCRIPT = `
     );
   }
 
-  function runSearch() {
-    clearTimer();
-    abortInFlight();
-    baseParams = buildQuery();
-    refreshAppliedCriteria();
-    appliedCriteria.cursor = null;
-    var own = new AbortController();
-    searchController = own;
-    setBusy(true);
-    setStatus("Searching…");
-    // Same page size as the server render (12) so the first page and the
-    // Load more cursor line up; limit stays out of the visible URL.
-    fetch("/api/discover?" + (baseParams ? baseParams + "&" : "") + "limit=12", {
-      signal: own.signal,
+  // Single fetch site: same-origin /api/discover proxy with abort signal and
+  // same-origin credentials (guests are rewritten server-side to public).
+  function fetchDiscoverPage(criteria, cursor, signal) {
+    var query = criteriaToApiQuery(criteria, { cursor: cursor || null, limit: 12 });
+    return fetch("/api/discover?" + query, {
+      signal: signal,
       credentials: "same-origin",
       headers: { accept: "application/json" }
-    })
-      .then(handleResponse)
-      .then(function (result) {
-        if (own.signal.aborted) {
-          return;
-        }
-        searchController = null;
-        setBusy(false);
-        setStatus("");
-        if (result.status === 200) {
-          replaceHistoryUrl("/community" + (baseParams ? "?" + baseParams : ""));
-          renderResultsUI({ status: 200, body: result.body, replaceList: true });
-        } else {
-          renderResultsUI({ status: result.status, body: result.body, replaceList: true });
-        }
-      })
-      .catch(function (error) {
-        if (own.signal.aborted || (error && error.name === "AbortError")) {
-          return;
-        }
-        searchController = null;
-        setBusy(false);
-        setStatus("");
-        renderResultsUI({ status: 0, body: null, replaceList: true });
-      });
+    }).then(handleResponse);
   }
 
-  function loadMore(link) {
-    clearTimer();
-    abortInFlight();
+  function domCardCount() {
+    return grid !== null && grid.children ? grid.children.length : 0;
+  }
+
+  function firstNumberInText(text) {
+    if (typeof text !== "string") {
+      return null;
+    }
+    var digits = "";
+    for (var i = 0; i < text.length; i += 1) {
+      var ch = text.charAt(i);
+      if (ch >= "0" && ch <= "9") {
+        digits += ch;
+      } else if (digits) {
+        break;
+      }
+    }
+    return digits ? Number(digits) : null;
+  }
+
+  function displayedTotal() {
+    if (results === null) {
+      return null;
+    }
+    var attr = results.getAttribute("data-discover-total");
+    if (attr !== null && attr !== "") {
+      var direct = Number(attr);
+      if (!isNaN(direct)) {
+        return direct;
+      }
+    }
+    var node = results.querySelector("[data-discover-total]");
+    if (node !== null) {
+      var dataValue = node.getAttribute("data-total");
+      if (dataValue !== null && dataValue !== "") {
+        var dataTotal = Number(dataValue);
+        if (!isNaN(dataTotal)) {
+          return dataTotal;
+        }
+      }
+      return firstNumberInText(node.textContent || "");
+    }
+    return null;
+  }
+
+  function cursorFromLink(link) {
+    if (!link || typeof link.getAttribute !== "function") {
+      return "";
+    }
     var href = link.getAttribute("href") || "";
     var question = href.indexOf("?");
-    var query = question >= 0 ? href.slice(question + 1) : "";
+    if (question < 0) {
+      return "";
+    }
+    return new URLSearchParams(href.slice(question + 1)).get("cursor") || "";
+  }
+
+  function parseMoreCursor() {
+    if (results === null) {
+      return "";
+    }
+    return cursorFromLink(results.querySelector("[data-discover-more]"));
+  }
+
+  function restoreNoticeText(shown) {
+    var n = typeof shown === "number" && shown > 0 ? shown : 0;
+    return "Some results changed since you left — showing the latest " + n + " result" + (n === 1 ? "" : "s") + ".";
+  }
+
+  function showRestoreNotice(text) {
+    if (typeof setRestoreNotice === "function") {
+      setRestoreNotice(text);
+      announce(text);
+      return;
+    }
+    announce(text);
+    if (results === null) {
+      return;
+    }
+    var node = results.querySelector("[data-discover-restore-notice]");
+    if (node === null) {
+      node = el("p", "g-restore-notice", null);
+      node.setAttribute("data-discover-restore-notice", "");
+      if (grid !== null && grid.parentNode === results) {
+        results.insertBefore(node, grid);
+      } else {
+        results.appendChild(node);
+      }
+    }
+    node.textContent = text;
+  }
+
+  /* ---------- page 1 commit / live typing / retry ---------------------- */
+
+  function runCriteriaPageOne(criteria, opts) {
+    opts = opts || {};
+    clearTimer();
+    abortInFlight();
+    var next = normalizeCriteria(criteria);
+    appliedCriteria = next;
+    if (opts.setInput !== false) {
+      updateInputForCriteria(next);
+    }
+    updateResultsAttrs(next);
+    baseParams = writeCriteria(next);
+    var url = criteriaHref(next);
+    var scroll = typeof opts.scrollY === "number" ? opts.scrollY : currentScrollY();
+    var mode = opts.history || "replace";
+    var initialState = makeHistoryState(next, [{ cursor: null }], 0, null, scroll);
+    if (mode === "push") {
+      pushHistoryUrl(url, initialState);
+    } else if (mode === "replace") {
+      replaceHistoryUrl(url, initialState);
+    } else {
+      writeHistoryState(initialState, true);
+    }
     var own = new AbortController();
     searchController = own;
-    setBusy(true);
-    setStatus("Searching…");
-    fetch("/api/discover?" + query, {
-      signal: own.signal,
-      credentials: "same-origin",
-      headers: { accept: "application/json" }
-    })
-      .then(handleResponse)
-      .then(function (result) {
+    setLoadingState(true);
+    return fetchDiscoverPage(next, null, own.signal).then(
+      function (result) {
         if (own.signal.aborted) {
           return;
         }
         searchController = null;
-        setBusy(false);
+        loadingMoreCursor = null;
+        stopLoading();
         setStatus("");
         if (result.status === 200) {
-          if (query) {
-            replaceHistoryUrl("/community?" + query);
+          var body = result.body || {};
+          var items = body.items && body.items.length ? body.items : [];
+          var total = typeof body.total === "number" ? body.total : null;
+          lastNextCursor = body.nextCursor || null;
+          renderResultsUI({
+            status: 200,
+            body: result.body,
+            replaceList: true,
+            criteria: currentCriteria(),
+            notice: opts.notice || ""
+          });
+          var shown = domCardCount();
+          if (shown === 0 && items.length > 0) {
+            shown = items.length;
           }
-          renderResultsUI({ status: 200, body: result.body, replaceList: false });
+          var finalState = makeHistoryState(next, [{ cursor: null }], shown, total, scroll);
+          writeHistoryState(finalState, true);
         } else {
-          renderResultsUI({ status: result.status, body: result.body, replaceList: false });
+          renderResultsUI({
+            status: result.status,
+            body: result.body,
+            replaceList: true,
+            criteria: currentCriteria(),
+            notice: opts.notice || ""
+          });
         }
-      })
-      .catch(function (error) {
+      },
+      function (error) {
         if (own.signal.aborted || (error && error.name === "AbortError")) {
           return;
         }
         searchController = null;
-        setBusy(false);
+        loadingMoreCursor = null;
+        stopLoading();
         setStatus("");
-        renderResultsUI({ status: 0, body: null, replaceList: false });
-      });
+        renderResultsUI({
+          status: 0,
+          body: null,
+          replaceList: true,
+          criteria: currentCriteria(),
+          notice: opts.notice || ""
+        });
+      }
+    );
   }
+
+  function commitCriteria(nextCriteria, opts) {
+    var options = opts || {};
+    var next = normalizeCriteria(nextCriteria, appliedCriteria);
+    var changed = !sameCriteria(appliedCriteria, next);
+    if (!changed && !options.force) {
+      // Unchanged criteria: no fetch, no duplicate history entry (Enter after
+      // the debounced live search already applied the same query is a no-op).
+      if (nextCriteria && typeof nextCriteria.q === "string") {
+        var input = discoverInput();
+        if (input !== null) {
+          input.value = next.q || "";
+        }
+      }
+      return;
+    }
+    // Explicit commits push by default (facet/sort/clear); pass
+    // { push: false } for replace-only updates. Live typing calls
+    // runCriteriaPageOne directly with history "replace".
+    var push = options.push !== false;
+    runCriteriaPageOne(next, {
+      history: push ? "push" : "replace",
+      setInput: options.setInput !== false,
+      notice: options.notice || ""
+    });
+  }
+
+  function retrySearch() {
+    clearTimer();
+    var current = shareableCriteria(appliedCriteria);
+    runCriteriaPageOne(current, {
+      history: "replace",
+      setInput: true
+    });
+  }
+
+  // Debounced live typing: updates the current history entry (replaceState),
+  // never pushes, and leaves the input's draft text untouched.
+  function runSearch() {
+    clearTimer();
+    var q = typedQuery();
+    var next = normalizeCriteria({ q: q }, appliedCriteria);
+    if (sameCriteria(appliedCriteria, next)) {
+      return;
+    }
+    runCriteriaPageOne(next, { history: "replace", setInput: false });
+  }
+
+  /* ---------- Load more (top-level, visible to results-ui) ------------- */
+
+  function focusLoadedCard(previousCount) {
+    if (grid !== null && grid.children) {
+      var target = typeof focusResultItem === "function" ? focusResultItem(previousCount) : false;
+      if (target) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function loadMore(cursorOrLink) {
+    var cursor = typeof cursorOrLink === "string" ? cursorOrLink : cursorFromLink(cursorOrLink);
+    if (!cursor) {
+      return;
+    }
+    if (loadingMoreCursor === cursor) {
+      return;
+    }
+    var existingState = readHistoryState();
+    if (existingState !== null) {
+      for (var p = 0; p < existingState.pages.length; p += 1) {
+        if (existingState.pages[p].cursor === cursor) {
+          return;
+        }
+      }
+    }
+    clearTimer();
+    abortInFlight();
+    loadingMoreCursor = cursor;
+    var own = new AbortController();
+    searchController = own;
+    setLoadingState(true);
+    var previousCount = domCardCount();
+    var moreLink = results !== null ? results.querySelector("[data-discover-more]") : null;
+    var linkHadFocus = moreLink !== null && document.activeElement === moreLink;
+    var criteria = shareableCriteria(appliedCriteria);
+    return fetchDiscoverPage(criteria, cursor, own.signal).then(
+      function (result) {
+        if (own.signal.aborted) {
+          return;
+        }
+        searchController = null;
+        loadingMoreCursor = null;
+        stopLoading();
+        setStatus("");
+        if (result.status === 200) {
+          var body = result.body || {};
+          var items = body.items && body.items.length ? body.items : [];
+          var total = typeof body.total === "number" ? body.total : null;
+          var current = readHistoryState();
+          var pages = current ? current.pages.slice() : [{ cursor: null }];
+          if (pages.length === 0 || pages[0].cursor !== null) {
+            pages.unshift({ cursor: null });
+          }
+          var lastPage = pages[pages.length - 1];
+          if (!lastPage || lastPage.cursor !== cursor) {
+            pages.push({ cursor: cursor });
+          }
+          var savedScroll = current ? current.scrollY : currentScrollY();
+          var totalAtLoad = total !== null ? total : (current ? current.totalAtLoad : null);
+          var nextState = makeHistoryState(criteria, pages, previousCount, totalAtLoad, savedScroll);
+          // Never write the cursor into the address bar: the entry URL stays
+          // the canonical shareable criteria URL and the cursor lives only in
+          // history.state.
+          replaceHistoryUrl(criteriaHref(criteria), nextState);
+          lastNextCursor = body.nextCursor || null;
+          renderResultsUI({
+            status: 200,
+            body: result.body,
+            replaceList: false,
+            criteria: currentCriteria(),
+            notice: ""
+          });
+          nextState.loadedCount = domCardCount();
+          nextState.scrollY = savedScroll;
+          writeHistoryState(nextState, true);
+          var newMore = results !== null ? results.querySelector("[data-discover-more]") : null;
+          if (newMore !== null && linkHadFocus) {
+            try {
+              newMore.focus();
+            } catch (error) {
+              // keep going
+            }
+          } else if (items.length > 0 && (linkHadFocus || newMore === null)) {
+            focusLoadedCard(previousCount);
+          }
+          var totalText = total !== null ? " of " + total : "";
+          announce("Loaded " + items.length + " more, " + nextState.loadedCount + " shown" + totalText + ".");
+        } else {
+          renderResultsUI({
+            status: result.status,
+            body: result.body,
+            replaceList: false,
+            criteria: currentCriteria(),
+            notice: ""
+          });
+        }
+      },
+      function (error) {
+        if (own.signal.aborted || (error && error.name === "AbortError")) {
+          return;
+        }
+        searchController = null;
+        loadingMoreCursor = null;
+        stopLoading();
+        setStatus("");
+        renderResultsUI({
+          status: 0,
+          body: null,
+          replaceList: false,
+          criteria: currentCriteria(),
+          notice: ""
+        });
+      }
+    );
+  }
+
+  /* ---------- prefix restore (Back/Forward, reload, bfcache) ----------- */
+
+  function finishRestore(criteria, prefix, loadedCount, totalAtLoad, scrollY) {
+    var state = makeHistoryState(criteria, prefix, loadedCount, totalAtLoad, scrollY);
+    state.scrollY = typeof scrollY === "number" && scrollY > 0 ? Math.round(scrollY) : 0;
+    replaceHistoryUrl(criteriaHref(criteria), state);
+    restoreScroll(state.scrollY);
+  }
+
+  function restoreEntry(saved) {
+    clearTimer();
+    abortInFlight();
+    var criteria = normalizeCriteria(saved.criteria);
+    appliedCriteria = criteria;
+    updateInputForCriteria(criteria);
+    updateResultsAttrs(criteria);
+    baseParams = writeCriteria(criteria);
+    var snapshot = makeHistoryState(
+      criteria,
+      saved.pages,
+      saved.loadedCount,
+      saved.totalAtLoad,
+      saved.scrollY
+    );
+    replaceHistoryUrl(criteriaHref(criteria), snapshot);
+    var own = new AbortController();
+    searchController = own;
+    setLoadingState(true);
+    return fetchDiscoverPage(criteria, null, own.signal).then(
+      function (result) {
+        if (own.signal.aborted) {
+          return;
+        }
+        searchController = null;
+        stopLoading();
+        setStatus("");
+        if (result.status !== 200 || !result.body) {
+          renderResultsUI({
+            status: result.status,
+            body: result.body,
+            replaceList: true,
+            criteria: currentCriteria(),
+            notice: ""
+          });
+          return;
+        }
+        var body = result.body;
+        var total = typeof body.total === "number" ? body.total : null;
+        var totalChanged = total !== null && saved.totalAtLoad !== null && total !== saved.totalAtLoad;
+        renderResultsUI({
+          status: 200,
+          body: body,
+          replaceList: true,
+          criteria: currentCriteria(),
+          notice: ""
+        });
+        lastNextCursor = body.nextCursor || null;
+        var prefix = [{ cursor: null }];
+        var latestTotal = total !== null ? total : saved.totalAtLoad;
+        if (totalChanged || saved.pages.length <= 1) {
+          if (totalChanged) {
+            showRestoreNotice(restoreNoticeText(domCardCount()));
+          }
+          finishRestore(criteria, prefix, domCardCount(), latestTotal, saved.scrollY);
+          return;
+        }
+        var stopped = false;
+        var chain = Promise.resolve();
+        for (var i = 1; i < saved.pages.length; i += 1) {
+          (function (index) {
+            chain = chain.then(function () {
+              if (stopped || own.signal.aborted) {
+                return;
+              }
+              var pageCursor = saved.pages[index] ? saved.pages[index].cursor : null;
+              if (!pageCursor) {
+                stopped = true;
+                return;
+              }
+              return fetchDiscoverPage(criteria, pageCursor, own.signal).then(
+                function (pageResult) {
+                  if (stopped || own.signal.aborted) {
+                    return;
+                  }
+                  if (pageResult.status === 200 && pageResult.body) {
+                    var pageBody = pageResult.body;
+                    var pageTotal = typeof pageBody.total === "number" ? pageBody.total : null;
+                    if (saved.totalAtLoad !== null && pageTotal !== null && pageTotal !== saved.totalAtLoad) {
+                      stopped = true;
+                      latestTotal = pageTotal;
+                      return;
+                    }
+                    renderResultsUI({
+                      status: 200,
+                      body: pageBody,
+                      replaceList: false,
+                      criteria: currentCriteria(),
+                      notice: ""
+                    });
+                    lastNextCursor = pageBody.nextCursor || null;
+                    prefix.push({ cursor: pageCursor });
+                    if (pageTotal !== null) {
+                      latestTotal = pageTotal;
+                    }
+                  } else {
+                    stopped = true;
+                  }
+                },
+                function () {
+                  stopped = true;
+                }
+              );
+            });
+          })(i);
+        }
+        return chain.then(function () {
+          if (own.signal.aborted) {
+            return;
+          }
+          searchController = null;
+          stopLoading();
+          setStatus("");
+          if (stopped) {
+            showRestoreNotice(restoreNoticeText(domCardCount()));
+          }
+          finishRestore(criteria, prefix, domCardCount(), latestTotal, saved.scrollY);
+        });
+      },
+      function (error) {
+        if (own.signal.aborted || (error && error.name === "AbortError")) {
+          return;
+        }
+        searchController = null;
+        stopLoading();
+        setStatus("");
+        renderResultsUI({
+          status: 0,
+          body: null,
+          replaceList: true,
+          criteria: currentCriteria(),
+          notice: ""
+        });
+      }
+    );
+  }
+
+  // Reload / return from article: page 1 is the server-rendered baseline when
+  // its criteria match history.state; re-fetch the stored cursor pages in
+  // order, keeping the first valid prefix and showing an explicit notice on
+  // an expired cursor, a failed page or a changed total.
+  function restoreFromBaseline(saved) {
+    clearTimer();
+    abortInFlight();
+    var criteria = normalizeCriteria(saved.criteria);
+    appliedCriteria = criteria;
+    updateInputForCriteria(criteria);
+    updateResultsAttrs(criteria);
+    baseParams = writeCriteria(criteria);
+    replaceHistoryUrl(criteriaHref(criteria), saved);
+    lastNextCursor = parseMoreCursor();
+    var baselineTotal = displayedTotal();
+    var latestTotal = baselineTotal !== null ? baselineTotal : saved.totalAtLoad;
+    if (baselineTotal !== null && saved.totalAtLoad !== null && baselineTotal !== saved.totalAtLoad && saved.pages.length <= 1) {
+      latestTotal = baselineTotal;
+      showRestoreNotice(restoreNoticeText(domCardCount()));
+    }
+    if (saved.pages.length <= 1) {
+      var state = makeHistoryState(
+        criteria,
+        [{ cursor: null }],
+        domCardCount(),
+        latestTotal,
+        saved.scrollY
+      );
+      writeHistoryState(state, true);
+      restoreScroll(saved.scrollY);
+      return;
+    }
+    var own = new AbortController();
+    searchController = own;
+    setLoadingState(true);
+    var prefix = [{ cursor: null }];
+    var stopped = false;
+    var chain = Promise.resolve();
+    for (var i = 1; i < saved.pages.length; i += 1) {
+      (function (index) {
+        chain = chain.then(function () {
+          if (stopped || own.signal.aborted) {
+            return;
+          }
+          var pageCursor = saved.pages[index] ? saved.pages[index].cursor : null;
+          if (!pageCursor) {
+            stopped = true;
+            return;
+          }
+          return fetchDiscoverPage(criteria, pageCursor, own.signal).then(
+            function (pageResult) {
+              if (stopped || own.signal.aborted) {
+                return;
+              }
+              if (pageResult.status === 200 && pageResult.body) {
+                var pageBody = pageResult.body;
+                var pageTotal = typeof pageBody.total === "number" ? pageBody.total : null;
+                if (saved.totalAtLoad !== null && pageTotal !== null && pageTotal !== saved.totalAtLoad) {
+                  stopped = true;
+                  latestTotal = pageTotal;
+                  return;
+                }
+                renderResultsUI({
+                  status: 200,
+                  body: pageBody,
+                  replaceList: false,
+                  criteria: currentCriteria(),
+                  notice: ""
+                });
+                lastNextCursor = pageBody.nextCursor || null;
+                prefix.push({ cursor: pageCursor });
+                if (pageTotal !== null) {
+                  latestTotal = pageTotal;
+                }
+              } else {
+                stopped = true;
+              }
+            },
+            function () {
+              stopped = true;
+            }
+          );
+        });
+      })(i);
+    }
+    chain.then(function () {
+      if (own.signal.aborted) {
+        return;
+      }
+      searchController = null;
+      stopLoading();
+      setStatus("");
+      if (stopped) {
+        showRestoreNotice(restoreNoticeText(domCardCount()));
+      }
+      finishRestore(criteria, prefix, domCardCount(), latestTotal, saved.scrollY);
+    });
+  }
+
+  /* ---------- no-JS cursor URL upgrade (design D2, spec DX-4) ---------- */
+
+  function existingSlugSet() {
+    var seen = {};
+    if (grid === null) {
+      return seen;
+    }
+    var links = typeof grid.querySelectorAll === "function" ? grid.querySelectorAll("a[href]") : [];
+    for (var i = 0; i < links.length; i += 1) {
+      var href = links[i].getAttribute("href") || "";
+      if (href.indexOf("/community/") === 0) {
+        var slug = href.slice("/community/".length);
+        if (slug) {
+          seen["s:" + slug] = true;
+        }
+      }
+    }
+    if (grid.children) {
+      for (var j = 0; j < grid.children.length; j += 1) {
+        var card = grid.children[j];
+        var id = card && typeof card.getAttribute === "function" ? card.getAttribute("data-article-id") : null;
+        if (id) {
+          seen["id:" + id] = true;
+        }
+      }
+    }
+    return seen;
+  }
+
+  function prependCards(items) {
+    if (grid === null || !items || !items.length) {
+      return 0;
+    }
+    var seen = existingSlugSet();
+    var nodes = [];
+    for (var i = 0; i < items.length; i += 1) {
+      var item = items[i];
+      if (!item) {
+        continue;
+      }
+      var slug = item.slug ? "s:" + item.slug : "";
+      var idKey = item.articleId ? "id:" + item.articleId : "";
+      if ((slug && seen[slug]) || (idKey && seen[idKey])) {
+        continue;
+      }
+      if (slug) {
+        seen[slug] = true;
+      }
+      if (idKey) {
+        seen[idKey] = true;
+      }
+      if (typeof cardNode === "function") {
+        nodes.push(cardNode(item, i));
+      }
+    }
+    for (var j = nodes.length - 1; j >= 0; j -= 1) {
+      grid.insertBefore(nodes[j], grid.firstChild);
+    }
+    return nodes.length;
+  }
+
+  function upgradeCursorUrl(urlCriteria, cursor) {
+    var criteria = normalizeCriteria(urlCriteria);
+    appliedCriteria = criteria;
+    updateInputForCriteria(criteria);
+    updateResultsAttrs(criteria);
+    baseParams = writeCriteria(criteria);
+    var existingMore = results !== null ? results.querySelector("[data-discover-more]") : null;
+    var nextCursorAfterRemainder = cursorFromLink(existingMore);
+    var initialState = makeHistoryState(
+      criteria,
+      [{ cursor: null }, { cursor: cursor }],
+      domCardCount(),
+      displayedTotal(),
+      currentScrollY()
+    );
+    replaceHistoryUrl(criteriaHref(criteria), initialState);
+    lastNextCursor = nextCursorAfterRemainder || null;
+    var own = new AbortController();
+    searchController = own;
+    setLoadingState(true);
+    return fetchDiscoverPage(criteria, null, own.signal).then(
+      function (result) {
+        if (own.signal.aborted) {
+          return;
+        }
+        searchController = null;
+        stopLoading();
+        setStatus("");
+        if (result.status === 200 && result.body) {
+          var body = result.body;
+          var items = body.items && body.items.length ? body.items : [];
+          var total = typeof body.total === "number" ? body.total : null;
+          var oldHeight = document.documentElement ? document.documentElement.scrollHeight : 0;
+          var oldY = currentScrollY();
+          var added = prependCards(items);
+          if (added > 0 && typeof initReveal === "function") {
+            initReveal();
+          }
+          if (typeof wireSlides === "function" && grid !== null) {
+            wireSlides(grid);
+          }
+          var newHeight = document.documentElement ? document.documentElement.scrollHeight : 0;
+          var anchoredY = oldY + Math.max(0, newHeight - oldHeight);
+          if (nextCursorAfterRemainder === "" && body.nextCursor && body.nextCursor !== cursor) {
+            lastNextCursor = body.nextCursor;
+          }
+          var nextState = makeHistoryState(
+            criteria,
+            [{ cursor: null }, { cursor: cursor }],
+            domCardCount(),
+            total !== null ? total : initialState.totalAtLoad,
+            anchoredY
+          );
+          writeHistoryState(nextState, true);
+          if (initialState.totalAtLoad !== null && total !== null && total !== initialState.totalAtLoad) {
+            showRestoreNotice(restoreNoticeText(domCardCount()));
+          }
+          restoreScroll(anchoredY);
+        } else {
+          writeHistoryState(initialState, true);
+          showRestoreNotice(restoreNoticeText(domCardCount()));
+        }
+      },
+      function () {
+        searchController = null;
+        stopLoading();
+        setStatus("");
+        writeHistoryState(initialState, true);
+        showRestoreNotice(restoreNoticeText(domCardCount()));
+      }
+    );
+  }
+
+  /* ---------- wiring ---------------------------------------------------- */
 
   function wireDiscover() {
     var form = qs("[data-discover-form]");
     if (form === null || results === null) {
       return;
     }
+    wireHistoryScroll();
     var input = discoverInput();
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      runSearch();
+      clearTimer();
+      var inputNode = discoverInput();
+      var draft = typedQuery();
+      if (inputNode !== null) {
+        inputNode.value = draft;
+      }
+      var next = normalizeCriteria({ q: draft }, appliedCriteria);
+      var changed = !sameCriteria(appliedCriteria, next);
+      if (!changed) {
+        return;
+      }
+      // Explicit submit pushes only when the applied criteria differ.
+      runCriteriaPageOne(next, { history: "push", setInput: true });
     });
     if (input !== null) {
       input.addEventListener("input", function () {
@@ -252,16 +942,80 @@ export const CLIENT_SCRIPT = `
       var node = event.target;
       while (node !== null && node !== results) {
         if (node.getAttribute && node.getAttribute("data-discover-more") !== null) {
-          event.preventDefault();
-          loadMore(node);
+          if (!event.defaultPrevented) {
+            event.preventDefault();
+            loadMore(node);
+          }
           return;
+        }
+        if (
+          node.tagName === "A" &&
+          node.getAttribute &&
+          (node.getAttribute("href") || "").indexOf("/community/") === 0
+        ) {
+          // Record the scroll position before navigating to an article.
+          recordScrollState();
         }
         node = node.parentNode;
       }
     });
-    // Current filter state (matches the server-rendered links) so a Load more
-    // before any JS search keeps q/kind/facet in the next href.
-    baseParams = buildQuery();
-    refreshAppliedCriteria();
+    window.addEventListener("popstate", function () {
+      var state = readHistoryState();
+      if (state !== null) {
+        restoreEntry(state);
+        return;
+      }
+      var urlCriteria = readCriteria(window.location.search);
+      if (urlCriteria.cursor) {
+        upgradeCursorUrl(urlCriteria, urlCriteria.cursor);
+        return;
+      }
+      runCriteriaPageOne(normalizeCriteria(urlCriteria), {
+        history: "replace",
+        setInput: true
+      });
+    });
+    window.addEventListener("pageshow", function (event) {
+      if (!event || !event.persisted) {
+        return;
+      }
+      var state = readHistoryState();
+      if (state !== null) {
+        restoreEntry(state);
+      }
+    });
+
+    // Boot from the URL + existing history.state.
+    var urlCriteria = readCriteria(window.location.search);
+    var saved = readHistoryState();
+    var matchesSaved = saved !== null && sameCriteria(saved.criteria, urlCriteria);
+    if (urlCriteria.cursor) {
+      if (matchesSaved) {
+        replaceHistoryUrl(criteriaHref(saved.criteria), saved);
+        restoreEntry(saved);
+      } else {
+        upgradeCursorUrl(urlCriteria, urlCriteria.cursor);
+      }
+      return;
+    }
+    if (saved !== null && matchesSaved) {
+      restoreFromBaseline(saved);
+      return;
+    }
+    var base = normalizeCriteria(urlCriteria);
+    appliedCriteria = base;
+    updateInputForCriteria(base);
+    updateResultsAttrs(base);
+    baseParams = writeCriteria(base);
+    lastNextCursor = parseMoreCursor();
+    var baselineState = makeHistoryState(
+      base,
+      [{ cursor: null }],
+      domCardCount(),
+      displayedTotal(),
+      currentScrollY()
+    );
+    replaceHistoryUrl(criteriaHref(base), baselineState);
+    restoreScroll(baselineState.scrollY);
   }
 `;
