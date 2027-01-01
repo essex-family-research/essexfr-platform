@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-01T00:27:19.494Z",
+  "generatedAt": "2027-01-01T00:55:07.197Z",
   "mode": "mock",
-  "suite": "smoke",
-  "runId": "discover-e2e-h44AEM",
+  "suite": "full",
+  "runId": "discover-e2e-HsrZOt",
   "node": "v22.24.0",
   "platform": "darwin",
   "arch": "arm64",
@@ -40,141 +40,255 @@
     "platform": "http://127.0.0.1:8791",
     "mockStudio": "http://127.0.0.1:8787"
   },
-  "summary": {
-    "total": 10,
-    "passed": 8,
-    "failed": 0,
-    "expectedFailed": 2,
-    "skipped": 0
+  "capabilities": {
+    "core": false,
+    "proxyExtended": false,
+    "filters": false,
+    "cards": false
   },
-  "cases": [
+  "expectedFailRegistry": [
     {
-      "screenshots": [
-        "docs/evidence/discover-v2/smoke-community-1440x900.png"
-      ],
-      "error": null,
-      "expectedFailure": false,
-      "id": "smoke-community-200",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "pass",
-      "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
-      "durationMs": 175
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
-      "id": "smoke-api-proxy-contract",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "pass",
-      "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
-      "durationMs": 53
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
-      "id": "smoke-mock-contract",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "pass",
-      "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
-      "durationMs": 130
-    },
-    {
-      "screenshots": [
-        "docs/evidence/discover-v2/expected-fail-smoke-proxy-extended-forwarding-1440x900.png"
-      ],
-      "error": "proxy forwarded only wrong facets (total 3, expected 1)",
-      "expectedFailure": true,
       "id": "smoke-proxy-extended-forwarding",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "dependency": "Proxy helper wiring into src/app.ts (task 1.5, Agent 1 — Wave 1, not merged in Wave 0)",
-      "durationMs": 65
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
-      "id": "smoke-member-cursor-isolation",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "pass",
-      "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
-      "durationMs": 60
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
-      "id": "smoke-no-overflow",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "pass",
-      "note": "scrollWidth 1440 <= innerWidth 1440",
-      "durationMs": 67
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
-      "id": "smoke-no-overflow",
-      "engine": "chromium",
-      "viewport": "820x1180",
-      "status": "pass",
-      "note": "scrollWidth 820 <= innerWidth 820",
-      "durationMs": 65
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
-      "id": "smoke-no-overflow",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "pass",
-      "note": "scrollWidth 390 <= innerWidth 390",
-      "durationMs": 64
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
-      "id": "smoke-no-overflow",
-      "engine": "chromium",
-      "viewport": "360x800",
-      "status": "pass",
-      "note": "scrollWidth 360 <= innerWidth 360",
-      "durationMs": 71
-    },
-    {
-      "screenshots": [
-        "docs/evidence/discover-v2/expected-fail-smoke-mobile-themes-overlay-390x844.png"
+      "requires": [
+        "proxyExtended"
       ],
-      "error": "Themes panel outside viewport: box {\"x\":-152,\"y\":10.235458374023438,\"width\":322,\"height\":320.00001525878906} vs 390x844",
-      "expectedFailure": true,
+      "dependency": "Proxy helper wiring into src/app.ts (task 1.5, Agent 1 — Wave 1). Auto-detected: once the proxy forwards repeated facets this case must pass as a normal case."
+    },
+    {
       "id": "smoke-mobile-themes-overlay",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "dependency": "Mobile overlay fix (task 1.4, Agent 1 — not yet merged in Wave 0)",
-      "durationMs": 510
+      "requires": [
+        "filters"
+      ],
+      "dependency": "Picker/overlay markup + mobile overlay fix (tasks 1.4 Agent 1 + 3.1 Agent 2). Auto-detected: once the five pickers render in the top layer this case must pass as a normal case."
+    },
+    {
+      "id": "smoke-reduced-motion-quiet",
+      "requires": [
+        "filters"
+      ],
+      "dependency": "Wave 1 filters/cards markup (headings, pickers, cards)."
+    },
+    {
+      "id": "search-and-validation-matrix",
+      "requires": [
+        "core"
+      ],
+      "dependency": "Canonical criteria codec + validation matrix (task 1.5, Agent 1)."
+    },
+    {
+      "id": "legacy-301-redirect",
+      "requires": [
+        "core"
+      ],
+      "dependency": "Legacy 301 redirect (task 1.5, Agent 1)."
+    },
+    {
+      "id": "url-canonicalization-shared",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Canonical URL + SSR active filters/pickers/sort (Agent 1 task 1.5/1.6, Agent 2 tasks 3.2/3.5)."
+    },
+    {
+      "id": "history-push-replace-dedupe",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "History state + push/replace policy (task 1.7 Agent 1, task 3.6 Agent 2)."
+    },
+    {
+      "id": "history-back-forward-criteria",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "History restore on popstate (task 1.7, Agent 1)."
+    },
+    {
+      "id": "pagination-load-more",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Client pagination/history (task 1.7 Agent 1) + results status (Agent 2)."
+    },
+    {
+      "id": "reload-after-load-more",
+      "requires": [
+        "core"
+      ],
+      "dependency": "History-state pagination restore (task 1.7, Agent 1)."
+    },
+    {
+      "id": "expired-cursor-prefix-restore",
+      "requires": [
+        "core"
+      ],
+      "dependency": "Prefix restore + notice (task 1.7, Agent 1)."
+    },
+    {
+      "id": "scroll-restore-return-from-article",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Scroll restore + card navigation + history state (tasks 1.7 Agent 1, 4.1 Agent 3)."
+    },
+    {
+      "id": "multi-facet-filtering",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Five pickers + counts + active filters (task 3.1/3.2 Agent 2), criteria codec (Agent 1)."
+    },
+    {
+      "id": "active-filters-remove-clear",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Active filter region + clear controls (task 3.2, Agent 2)."
+    },
+    {
+      "id": "dynamic-heading-count",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Dynamic heading/count (task 3.3 Agent 2) + total mapping (Agent 1/4 contract)."
+    },
+    {
+      "id": "loading-feedback",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Loading feedback after delay (task 3.3 Agent 2; client abort Agent 1)."
+    },
+    {
+      "id": "error-503-retry-preserves-criteria",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Error/Retry states (task 3.4 Agent 2) + client retry (Agent 1)."
+    },
+    {
+      "id": "empty-states",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Empty states + actions (task 3.4 Agent 2)."
+    },
+    {
+      "id": "sorting-across-pages",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Server-side sort control (task 3.5 Agent 2) + criteria codec (Agent 1)."
+    },
+    {
+      "id": "no-js-including-cursor-upgrade",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "No-JS links + cursor URL upgrade (task 1.7 Agent 1) + active filter links (task 3.2 Agent 2)."
+    },
+    {
+      "id": "mobile-dropdown-native-and-fallback",
+      "requires": [
+        "filters"
+      ],
+      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1)."
+    },
+    {
+      "id": "keyboard-navigation",
+      "requires": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "Picker keyboard/overlay (Agent 1/2) + card stretched link/focus (Agent 3)."
+    },
+    {
+      "id": "tap-targets-mobile",
+      "requires": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "44px mobile targets + accessible names (task 4.6 Agent 3, task 3.x Agent 2)."
+    },
+    {
+      "id": "a11y-contrast-timeline-and-axe",
+      "requires": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "Transform-only reveal + contrast-safe text + axe-clean markup (task 4.6 Agent 3, lane 2 markup)."
+    },
+    {
+      "id": "reduced-motion",
+      "requires": [
+        "cards"
+      ],
+      "dependency": "Reduced-motion behaviour for slideshow/reveal (Agent 3, task 4.5/4.6)."
+    },
+    {
+      "id": "slideshow-pause-play",
+      "requires": [
+        "cards"
+      ],
+      "dependency": "Slideshow pause/play control (task 4.5 Agent 3)."
+    },
+    {
+      "id": "cards-whole-card-featured",
+      "requires": [
+        "cards"
+      ],
+      "dependency": "Stretched-link card + truthful featured (tasks 4.1/4.2, Agent 3)."
+    },
+    {
+      "id": "cards-metadata-grid-list",
+      "requires": [
+        "cards"
+      ],
+      "dependency": "Card metadata + grid/list toggle (tasks 4.3/4.4, Agent 3)."
+    },
+    {
+      "id": "member-shared-card-label",
+      "requires": [
+        "core",
+        "cards"
+      ],
+      "dependency": "Shared label + null-date tolerance (task 4.3 Agent 3) + member proxy path (Agent 1/4)."
+    },
+    {
+      "id": "overflow-all-states",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3)."
+    },
+    {
+      "id": "visual-regression",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines)."
     }
   ],
-  "screenshots": [
-    "docs/evidence/discover-v2/smoke-community-1440x900.png",
-    "docs/evidence/discover-v2/expected-fail-smoke-proxy-extended-forwarding-1440x900.png",
-    "docs/evidence/discover-v2/expected-fail-smoke-mobile-themes-overlay-390x844.png"
-  ],
-  "knownWave0Dependencies": [
-    "Mobile overlay fix (task 1.4, Agent 1 — not yet merged in Wave 0): smoke-mobile-themes-overlay may fail until pickers render in the top layer.",
-    "Proxy helper wiring into src/app.ts (task 1.5, Agent 1 — Wave 1, not merged in Wave 0): smoke-proxy-extended-forwarding may fail until the route uses src/discovery/proxy.ts."
-  ],
-  "fullSuitePending": [
+  "fullSuiteGroups": [
     "search-and-validation",
     "legacy-301",
     "multi-facet-filtering",
@@ -187,12 +301,1360 @@
     "a11y-axe-and-contrast-timestamps",
     "reduced-motion",
     "no-js-including-cursor-upgrade",
+    "card-navigation",
     "visual-regression"
   ],
-  "logs": {
-    "mockStudio": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-h44AEM/mock-studio.log",
-    "platform": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-h44AEM/platform.log",
-    "tmpDir": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-h44AEM"
+  "fullSuitePending": [],
+  "visualBaselines": {
+    "dir": "docs/evidence/discover-v2/baselines",
+    "tolerance": {
+      "pixelThreshold": 0.1,
+      "maxDiffPixelRatio": 0.002
+    },
+    "updateBaselines": false
   },
-  "completedAt": "2027-01-01T00:27:19.494Z"
+  "summary": {
+    "total": 70,
+    "passed": 10,
+    "failed": 0,
+    "expectedFailed": 60,
+    "skipped": 0
+  },
+  "cases": [
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/smoke-community-1440x900.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-community-200",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
+      "durationMs": 170
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-api-proxy-contract",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
+      "durationMs": 61
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mock-contract",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
+      "durationMs": 164
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/expected-fail-smoke-proxy-extended-forwarding-1440x900.png"
+      ],
+      "error": "proxy forwarded only some facets (total 3, expected 1)",
+      "expectedFailure": true,
+      "id": "smoke-proxy-extended-forwarding",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "proxyExtended"
+      ],
+      "missingCapabilities": [
+        "proxyExtended"
+      ],
+      "dependency": "Proxy helper wiring into src/app.ts (task 1.5, Agent 1 — Wave 1). Auto-detected: once the proxy forwards repeated facets this case must pass as a normal case.",
+      "durationMs": 71
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-member-cursor-isolation",
+      "group": "pagination-load-more",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
+      "durationMs": 69
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 1440 <= innerWidth 1440",
+      "durationMs": 77
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 820 <= innerWidth 820",
+      "durationMs": 80
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 390 <= innerWidth 390",
+      "durationMs": 87
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 360 <= innerWidth 360",
+      "durationMs": 71
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/themes-overlay-390x844.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mobile-themes-overlay",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "panel box 12,506 366x326 inside 390x844; clicked \"All themes\" (docs/evidence/discover-v2/themes-overlay-390x844.png)",
+      "durationMs": 971
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-reduced-motion-quiet",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "73 text samples checked; 0 axe violations",
+      "durationMs": 207
+    },
+    {
+      "screenshots": [],
+      "error": "whitespace q should list page 1 (12 cards), got 0",
+      "expectedFailure": true,
+      "id": "search-and-validation-matrix",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core"
+      ],
+      "missingCapabilities": [
+        "core"
+      ],
+      "dependency": "Canonical criteria codec + validation matrix (task 1.5, Agent 1).",
+      "durationMs": 86
+    },
+    {
+      "screenshots": [],
+      "error": "legacy theme + q + sort: expected 301, got 200",
+      "expectedFailure": true,
+      "id": "legacy-301-redirect",
+      "group": "legacy-301",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core"
+      ],
+      "missingCapabilities": [
+        "core"
+      ],
+      "dependency": "Legacy 301 redirect (task 1.5, Agent 1).",
+      "durationMs": 60
+    },
+    {
+      "screenshots": [],
+      "error": "legacy theme + q + sort: expected 301, got 200",
+      "expectedFailure": true,
+      "id": "legacy-301-redirect",
+      "group": "legacy-301",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core"
+      ],
+      "missingCapabilities": [
+        "core"
+      ],
+      "dependency": "Legacy 301 redirect (task 1.5, Agent 1).",
+      "durationMs": 47
+    },
+    {
+      "screenshots": [],
+      "error": "page.waitForFunction: Timeout 8000ms exceeded.",
+      "expectedFailure": true,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Canonical URL + SSR active filters/pickers/sort (Agent 1 task 1.5/1.6, Agent 2 tasks 3.2/3.5).",
+      "durationMs": 8093
+    },
+    {
+      "screenshots": [],
+      "error": "page.waitForFunction: Timeout 8000ms exceeded.",
+      "expectedFailure": true,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Canonical URL + SSR active filters/pickers/sort (Agent 1 task 1.5/1.6, Agent 2 tasks 3.2/3.5).",
+      "durationMs": 8076
+    },
+    {
+      "screenshots": [],
+      "error": "history.state.discover should be 1, got null",
+      "expectedFailure": true,
+      "id": "history-push-replace-dedupe",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "History state + push/replace policy (task 1.7 Agent 1, task 3.6 Agent 2).",
+      "durationMs": 822
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "History restore on popstate (task 1.7, Agent 1).",
+      "durationMs": 5079
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "History restore on popstate (task 1.7, Agent 1).",
+      "durationMs": 5069
+    },
+    {
+      "screenshots": [],
+      "error": "address bar must not contain cursor: http://127.0.0.1:8791/community?cursor=v1.12.79f5f98f",
+      "expectedFailure": true,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Client pagination/history (task 1.7 Agent 1) + results status (Agent 2).",
+      "durationMs": 322
+    },
+    {
+      "screenshots": [],
+      "error": "address bar must not contain cursor: http://127.0.0.1:8791/community?cursor=v1.12.79f5f98f",
+      "expectedFailure": true,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Client pagination/history (task 1.7 Agent 1) + results status (Agent 2).",
+      "durationMs": 298
+    },
+    {
+      "screenshots": [],
+      "error": "pre-reload history.state.pages should be 2: null",
+      "expectedFailure": true,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core"
+      ],
+      "missingCapabilities": [
+        "core"
+      ],
+      "dependency": "History-state pagination restore (task 1.7, Agent 1).",
+      "durationMs": 285
+    },
+    {
+      "screenshots": [],
+      "error": "pre-reload history.state.pages should be 2: null",
+      "expectedFailure": true,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core"
+      ],
+      "missingCapabilities": [
+        "core"
+      ],
+      "dependency": "History-state pagination restore (task 1.7, Agent 1).",
+      "durationMs": 298
+    },
+    {
+      "screenshots": [],
+      "error": "missing stored page 2 cursor: null",
+      "expectedFailure": true,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core"
+      ],
+      "missingCapabilities": [
+        "core"
+      ],
+      "dependency": "Prefix restore + notice (task 1.7, Agent 1).",
+      "durationMs": 295
+    },
+    {
+      "screenshots": [],
+      "error": "missing stored page 2 cursor: null",
+      "expectedFailure": true,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core"
+      ],
+      "missingCapabilities": [
+        "core"
+      ],
+      "dependency": "Prefix restore + notice (task 1.7, Agent 1).",
+      "durationMs": 283
+    },
+    {
+      "screenshots": [],
+      "error": "page.waitForURL: Timeout 10000ms exceeded.",
+      "expectedFailure": true,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Scroll restore + card navigation + history state (tasks 1.7 Agent 1, 4.1 Agent 3).",
+      "durationMs": 11053
+    },
+    {
+      "screenshots": [],
+      "error": "page.waitForURL: Timeout 10000ms exceeded.",
+      "expectedFailure": true,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Scroll restore + card navigation + history state (tasks 1.7 Agent 1, 4.1 Agent 3).",
+      "durationMs": 11066
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Five pickers + counts + active filters (task 3.1/3.2 Agent 2), criteria codec (Agent 1).",
+      "durationMs": 4316
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Five pickers + counts + active filters (task 3.1/3.2 Agent 2), criteria codec (Agent 1).",
+      "durationMs": 4126
+    },
+    {
+      "screenshots": [],
+      "error": "page.waitForFunction: Timeout 8000ms exceeded.",
+      "expectedFailure": true,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Active filter region + clear controls (task 3.2, Agent 2).",
+      "durationMs": 8128
+    },
+    {
+      "screenshots": [],
+      "error": "page.waitForFunction: Timeout 8000ms exceeded.",
+      "expectedFailure": true,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Active filter region + clear controls (task 3.2, Agent 2).",
+      "durationMs": 8091
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Dynamic heading/count (task 3.3 Agent 2) + total mapping (Agent 1/4 contract).",
+      "durationMs": 5074
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Dynamic heading/count (task 3.3 Agent 2) + total mapping (Agent 1/4 contract).",
+      "durationMs": 5110
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 3000ms exceeded.",
+      "expectedFailure": true,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Loading feedback after delay (task 3.3 Agent 2; client abort Agent 1).",
+      "durationMs": 3089
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 3000ms exceeded.",
+      "expectedFailure": true,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Loading feedback after delay (task 3.3 Agent 2; client abort Agent 1).",
+      "durationMs": 3100
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Error/Retry states (task 3.4 Agent 2) + client retry (Agent 1).",
+      "durationMs": 5098
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Error/Retry states (task 3.4 Agent 2) + client retry (Agent 1).",
+      "durationMs": 5125
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Empty states + actions (task 3.4 Agent 2).",
+      "durationMs": 5100
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Empty states + actions (task 3.4 Agent 2).",
+      "durationMs": 5104
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Server-side sort control (task 3.5 Agent 2) + criteria codec (Agent 1).",
+      "durationMs": 5136
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Server-side sort control (task 3.5 Agent 2) + criteria codec (Agent 1).",
+      "durationMs": 5127
+    },
+    {
+      "screenshots": [],
+      "error": "no-JS Load more href must keep sort=oldest: /community?cursor=v1.12.79f5f98f",
+      "expectedFailure": true,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "No-JS links + cursor URL upgrade (task 1.7 Agent 1) + active filter links (task 3.2 Agent 2).",
+      "durationMs": 137
+    },
+    {
+      "screenshots": [],
+      "error": "no-JS Load more href must keep sort=oldest: /community?cursor=v1.12.79f5f98f",
+      "expectedFailure": true,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters"
+      ],
+      "dependency": "No-JS links + cursor URL upgrade (task 1.7 Agent 1) + active filter links (task 3.2 Agent 2).",
+      "durationMs": 131
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "filters"
+      ],
+      "missingCapabilities": [
+        "filters"
+      ],
+      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1).",
+      "durationMs": 4105
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "expected-fail",
+      "requirements": [
+        "filters"
+      ],
+      "missingCapabilities": [
+        "filters"
+      ],
+      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1).",
+      "durationMs": 4120
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "filters"
+      ],
+      "missingCapabilities": [
+        "filters"
+      ],
+      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1).",
+      "durationMs": 4078
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "expected-fail",
+      "requirements": [
+        "filters"
+      ],
+      "missingCapabilities": [
+        "filters"
+      ],
+      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1).",
+      "durationMs": 4074
+    },
+    {
+      "screenshots": [],
+      "error": "locator.focus: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "Picker keyboard/overlay (Agent 1/2) + card stretched link/focus (Agent 3).",
+      "durationMs": 4079
+    },
+    {
+      "screenshots": [],
+      "error": "locator.focus: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "Picker keyboard/overlay (Agent 1/2) + card stretched link/focus (Agent 3).",
+      "durationMs": 4082
+    },
+    {
+      "screenshots": [],
+      "error": "expected >= 10 measurable primary controls, measured 4",
+      "expectedFailure": true,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "44px mobile targets + accessible names (task 4.6 Agent 3, task 3.x Agent 2).",
+      "durationMs": 96
+    },
+    {
+      "screenshots": [],
+      "error": "expected >= 10 measurable primary controls, measured 4",
+      "expectedFailure": true,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "expected-fail",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "44px mobile targets + accessible names (task 4.6 Agent 3, task 3.x Agent 2).",
+      "durationMs": 73
+    },
+    {
+      "screenshots": [],
+      "error": "timeline t=0ms (elapsed 3ms): 72/73 text samples failed opacity/contrast: [{\"tag\":\"SPAN\",\"text\":\"Wood · Featured\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":11.5,\"weight\":700},{\"tag\":\"A\",\"text\":\"Wood family of Thorndon: probate\",\"opacity\":0,\"contrast\":1,\"min\":3,\"fontSize\":30,\"weight\":600},{\"tag\":\"P\",\"text\":\"Probate inventories of the Wood \",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":14.5,\"weight\":400},{\"tag\":\"SPAN\",\"text\":\"ME\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":10.5,\"weight\":700},{\"tag\":\"B\",\"text\":\"Margaret Essex\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":13,\"weight\":600}]",
+      "expectedFailure": true,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "Transform-only reveal + contrast-safe text + axe-clean markup (task 4.6 Agent 3, lane 2 markup).",
+      "durationMs": 1480
+    },
+    {
+      "screenshots": [],
+      "error": "timeline t=0ms (elapsed 7ms): 72/73 text samples failed opacity/contrast: [{\"tag\":\"SPAN\",\"text\":\"Wood · Featured\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":11.5,\"weight\":700},{\"tag\":\"A\",\"text\":\"Wood family of Thorndon: probate\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":21,\"weight\":600},{\"tag\":\"P\",\"text\":\"Probate inventories of the Wood \",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":14.5,\"weight\":400},{\"tag\":\"SPAN\",\"text\":\"ME\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":10.5,\"weight\":700},{\"tag\":\"B\",\"text\":\"Margaret Essex\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":13,\"weight\":600}]",
+      "expectedFailure": true,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "Transform-only reveal + contrast-safe text + axe-clean markup (task 4.6 Agent 3, lane 2 markup).",
+      "durationMs": 1495
+    },
+    {
+      "screenshots": [],
+      "error": "slideshow toggle missing on multi-image card",
+      "expectedFailure": true,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "cards"
+      ],
+      "missingCapabilities": [
+        "cards"
+      ],
+      "dependency": "Reduced-motion behaviour for slideshow/reveal (Agent 3, task 4.5/4.6).",
+      "durationMs": 128
+    },
+    {
+      "screenshots": [],
+      "error": "slideshow toggle missing on multi-image card",
+      "expectedFailure": true,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "cards"
+      ],
+      "missingCapabilities": [
+        "cards"
+      ],
+      "dependency": "Reduced-motion behaviour for slideshow/reveal (Agent 3, task 4.5/4.6).",
+      "durationMs": 97
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "cards"
+      ],
+      "missingCapabilities": [
+        "cards"
+      ],
+      "dependency": "Slideshow pause/play control (task 4.5 Agent 3).",
+      "durationMs": 5071
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "cards"
+      ],
+      "missingCapabilities": [
+        "cards"
+      ],
+      "dependency": "Slideshow pause/play control (task 4.5 Agent 3).",
+      "durationMs": 5097
+    },
+    {
+      "screenshots": [],
+      "error": "card missing data-article-slug",
+      "expectedFailure": true,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "cards"
+      ],
+      "missingCapabilities": [
+        "cards"
+      ],
+      "dependency": "Stretched-link card + truthful featured (tasks 4.1/4.2, Agent 3).",
+      "durationMs": 83
+    },
+    {
+      "screenshots": [],
+      "error": "card missing data-article-slug",
+      "expectedFailure": true,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "cards"
+      ],
+      "missingCapabilities": [
+        "cards"
+      ],
+      "dependency": "Stretched-link card + truthful featured (tasks 4.1/4.2, Agent 3).",
+      "durationMs": 71
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "cards-metadata-grid-list",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "cards"
+      ],
+      "missingCapabilities": [
+        "cards"
+      ],
+      "dependency": "Card metadata + grid/list toggle (tasks 4.3/4.4, Agent 3).",
+      "durationMs": 5078
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "cards-metadata-grid-list",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "cards"
+      ],
+      "missingCapabilities": [
+        "cards"
+      ],
+      "dependency": "Card metadata + grid/list toggle (tasks 4.3/4.4, Agent 3).",
+      "durationMs": 5104
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 5000ms exceeded.",
+      "expectedFailure": true,
+      "id": "member-shared-card-label",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "cards"
+      ],
+      "dependency": "Shared label + null-date tolerance (task 4.3 Agent 3) + member proxy path (Agent 1/4).",
+      "durationMs": 5174
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3).",
+      "durationMs": 5836
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3).",
+      "durationMs": 5822
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3).",
+      "durationMs": 5327
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 4000ms exceeded.",
+      "expectedFailure": true,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3).",
+      "durationMs": 5308
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 2500ms exceeded.",
+      "expectedFailure": true,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines).",
+      "durationMs": 2634
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 2500ms exceeded.",
+      "expectedFailure": true,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines).",
+      "durationMs": 2627
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 2500ms exceeded.",
+      "expectedFailure": true,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines).",
+      "durationMs": 2624
+    },
+    {
+      "screenshots": [],
+      "error": "locator.waitFor: Timeout 2500ms exceeded.",
+      "expectedFailure": true,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "expected-fail",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "missingCapabilities": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines).",
+      "durationMs": 2628
+    }
+  ],
+  "screenshots": [
+    "docs/evidence/discover-v2/smoke-community-1440x900.png",
+    "docs/evidence/discover-v2/expected-fail-smoke-proxy-extended-forwarding-1440x900.png",
+    "docs/evidence/discover-v2/themes-overlay-390x844.png"
+  ],
+  "logs": {
+    "mockStudio": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-HsrZOt/mock-studio.log",
+    "platform": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-HsrZOt/platform.log",
+    "tmpDir": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-HsrZOt"
+  },
+  "completedAt": "2027-01-01T00:55:07.197Z"
 }

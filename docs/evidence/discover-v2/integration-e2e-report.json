@@ -1,0 +1,47 @@
+{
+  "generatedAt": "2027-01-01T00:46:26.397Z",
+  "mode": "integration",
+  "status": "refused",
+  "exitCode": 2,
+  "reason": "guardrails-refused-before-write",
+  "issues": [
+    {
+      "code": "MISSING_CONFIG",
+      "field": "DISCOVER_E2E_PLATFORM_URL",
+      "message": "required environment variable is missing or empty"
+    },
+    {
+      "code": "MISSING_CONFIG",
+      "field": "DISCOVER_E2E_STUDIO_URL",
+      "message": "required environment variable is missing or empty"
+    },
+    {
+      "code": "MISSING_CONFIG",
+      "field": "DISCOVER_E2E_DATABASE_URL",
+      "message": "required environment variable is missing or empty"
+    },
+    {
+      "code": "MISSING_CONFIG",
+      "field": "DISCOVER_E2E_BRANCH",
+      "message": "required environment variable is missing or empty"
+    },
+    {
+      "code": "MISSING_CONFIG",
+      "field": "DISCOVER_E2E_ALLOW_DEV",
+      "message": "required environment variable is missing or empty"
+    }
+  ],
+  "requiredEnvNames": [
+    "DISCOVER_E2E_PLATFORM_URL",
+    "DISCOVER_E2E_STUDIO_URL",
+    "DISCOVER_E2E_DATABASE_URL",
+    "DISCOVER_E2E_BRANCH",
+    "DISCOVER_E2E_ALLOW_DEV"
+  ],
+  "optionalEnvNames": [
+    "DISCOVER_E2E_RUN_ID",
+    "DISCOVER_E2E_ALLOW_DEV_BRANCH",
+    "DISCOVER_E2E_STUDIO_API_TOKEN"
+  ],
+  "docs": "docs/discover-testing.md#5-integration-e2e-architecture-and-guardrails-task-52"
+}
