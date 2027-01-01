@@ -24,11 +24,41 @@
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { build } from "../node_modules/.pnpm/node_modules/esbuild/lib/main.js";
 
-const STUDIO = "../phase8-publishing-export-studio-20270101";
+// Locate the studio worktree that owns document.ts/publishing.ts. Override
+// with STUDIO_DIR=<path> when the studio checkout lives elsewhere; otherwise
+// try common sibling layouts relative to this platform worktree.
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PLATFORM_ROOT = resolve(HERE, "..");
+function resolveStudioDir() {
+  const candidates = [
+    process.env.STUDIO_DIR,
+    process.env.STUDIO_REPO,
+    resolve(PLATFORM_ROOT, "../phase8-publishing-export-studio-20270101"),
+    resolve(PLATFORM_ROOT, "../phase7-collab-history-studio-20270101"),
+    resolve(PLATFORM_ROOT, "../editorial-studio"),
+    resolve(PLATFORM_ROOT, "../studio"),
+    resolve(PLATFORM_ROOT, "../studio-r2"),
+    resolve(process.cwd(), "../phase8-publishing-export-studio-20270101"),
+    resolve(process.cwd(), "../phase7-collab-history-studio-20270101"),
+    resolve(process.cwd(), "../editorial-studio"),
+  ].filter((value) => typeof value === "string" && value.trim() !== "");
+  for (const candidate of candidates) {
+    const dir = resolve(candidate);
+    if (existsSync(resolve(dir, "src/editor/document.ts")) && existsSync(resolve(dir, "src/editor/publishing.ts"))) {
+      return dir;
+    }
+  }
+  throw new Error(
+    "e2e-phase8-publishing: cannot find the studio worktree (src/editor/document.ts + publishing.ts). " +
+      "Set STUDIO_DIR=/absolute/path/to/editorial-studio and rerun.",
+  );
+}
+const STUDIO = resolveStudioDir();
 
 const bundled = await build({
   stdin: {
@@ -275,6 +305,21 @@ async function setupPage(browser, model, options = {}) {
         body: JSON.stringify(buildExportResult(payload, format)),
       });
     }
+    // Phase 7 collaboration panel counters load on startup; answer them empty.
+    if (req.method() === "GET" && path.endsWith("/comments")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ comments: [], capabilities: { canEdit: true, canModerate: true } }),
+      });
+    }
+    if (req.method() === "GET" && path.endsWith("/suggestions")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ suggestions: [], capabilities: { canEdit: true, canModerate: true } }),
+      });
+    }
     if (req.method() === "PUT" && path.endsWith("/working-copy")) {
       const body = req.postDataJSON();
       saved.push(body);
@@ -480,6 +525,24 @@ try {
   assert.equal(selectionAfter, "UNSAVED-EDIT-MARKER", "preview mode must preserve the editor selection");
   const docTextAfter = await a.page.locator(".jodit-wysiwyg").textContent();
   assert.ok(docTextAfter.includes("UNSAVED-EDIT-MARKER"), "editor content untouched by the preview");
+
+  // Regression (QA finding 3): the Phase 8 article preview mode must not
+  // clobber the device preview mode (previewMode vs articlePreviewMode).
+  await openTab(a.page, "view");
+  await a.page.locator('[data-act="preview-tablet"]').click();
+  assert.equal(await a.page.getAttribute("[data-ed-root]", "data-preview"), "tablet");
+  await openTab(a.page, "view");
+  await a.page.locator('[data-act="web-layout"]').click();
+  await a.page.waitForSelector("#ed-preview:not([hidden])");
+  await a.page.waitForFunction(() => document.querySelector("#ed-preview-article h1")?.textContent.length > 0);
+  await a.page.locator('[data-act="pv-close"]').click();
+  await a.page.waitForFunction(() => document.querySelector("#ed-preview").hasAttribute("hidden"));
+  // Device preview state survives opening/closing the article preview.
+  assert.equal(await a.page.getAttribute("[data-ed-root]", "data-preview"), "tablet");
+  await openTab(a.page, "view");
+  await a.page.locator('[data-act="preview-tablet"]').click();
+  assert.equal(await a.page.getAttribute("[data-ed-root]", "data-preview"), null);
+  assert.ok((await a.page.locator("#ed-workspace-label").textContent()).startsWith("Reading width"));
 
   // Escape closes the overlay too.
   await openTab(a.page, "view");

@@ -10,6 +10,8 @@
  * overflow menu · ≥44px touch targets on coarse pointers and ≤900 · ribbon and
  * tabs always scroll horizontally without page overflow.
  */
+import { COLLABORATION_CSS } from "./collaboration";
+
 
 export const EDITOR_CSS = `[hidden] { display: none !important; }
 
@@ -633,6 +635,7 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   .ed-root .docname { width: auto; flex: 1 1 auto; min-width: 0; }
   .ed-root .titlebar { gap: 8px; }
 }
+${COLLABORATION_CSS}
 
 /* ---- Phase 8: Article preview, print layout, SEO, share preview, export ---- */
 .ed-root[data-preview-open="on"] .titlebar,
@@ -710,22 +713,23 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .ed-preview-article[data-efr-width="full"] { width: min(var(--efr-pv-full), 100%); }
 .ed-root .ed-preview-empty { color: #6e6e73; font-size: 14px; text-align: center; padding: 40px 0; }
 .ed-root .ed-preview-article h1 {
-  font-family: Georgia, serif; font-size: clamp(30px, 4.2vw, 44px); line-height: 1.12;
+  font-family: Georgia, serif; font-size: clamp(34px, 4.2vw, 52px); line-height: 1.08;
+  letter-spacing: -0.015em; max-width: 24ch;
   margin: 0 0 14px; font-weight: 600; color: #1d1d1f; overflow-wrap: anywhere;
 }
 .ed-root .ed-preview-article .blog-article-meta {
   display: flex; flex-wrap: wrap; gap: 8px 18px; color: #6e6e73; font-size: 13.5px; margin: 0 0 14px;
 }
 .ed-root .ed-preview-article .standfirst {
-  margin: 0 0 22px; max-width: 62ch; font-size: clamp(17px, 2vw, 19px); line-height: 1.5; color: #3f3f44;
+  margin: 0 0 22px; max-width: 62ch; font-size: clamp(18px, 2vw, 20px); line-height: 1.5; color: #3f3f44;
 }
 .ed-root .ed-preview-article .blog-body {
-  font-family: Georgia, serif; font-size: 17.5px; line-height: 1.68; color: #242426;
-  overflow-wrap: anywhere;
+  font-family: Georgia, serif; font-size: clamp(18px, 1.6vw, 19px); line-height: 1.68; max-width: 70ch;
+  color: #242426; overflow-wrap: anywhere;
 }
-.ed-root .ed-preview-article .blog-body h2 { font-family: Georgia, serif; font-size: clamp(24px, 3.4vw, 32px); line-height: 1.22; margin: 32px 0 12px; clear: both; }
-.ed-root .ed-preview-article .blog-body h3 { font-size: clamp(20px, 2.6vw, 25px); margin: 26px 0 10px; clear: both; }
-.ed-root .ed-preview-article .blog-body h4 { font-size: 1.1rem; margin: 22px 0 8px; }
+.ed-root .ed-preview-article .blog-body h2 { font-family: Georgia, serif; font-size: clamp(24px, 4vw, 38px); line-height: 1.22; margin: 32px 0 12px; clear: both; }
+.ed-root .ed-preview-article .blog-body h3 { font-size: clamp(20px, 2.6vw, 28px); margin: 28px 0 10px; clear: both; }
+.ed-root .ed-preview-article .blog-body h4 { font-size: 1.15rem; margin: 22px 0 8px; }
 .ed-root .ed-preview-article .blog-body p { margin: 0 0 1.2em; }
 .ed-root .ed-preview-article .blog-body a { color: #1d4e89; text-decoration: underline; }
 .ed-root .ed-preview-article .blog-body blockquote {
@@ -787,8 +791,8 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .ed-preview-article .blog-body .efr-table--evidence-comparison td:nth-child(2),
 .ed-root .ed-preview-article .blog-body .efr-table--evidence-comparison td:nth-child(3) { min-width: 120px; }
 .ed-root .ed-preview-article .blog-body .efr-table-scroll--evidence-comparison { border-left: 3px solid var(--burgundy); padding-left: 2px; }
-.ed-root .ed-preview-article .blog-section-card { border-top: 1px solid #e3e3e8; margin-top: 32px; padding-top: 18px; }
-.ed-root .ed-preview-article .blog-section-card h2 { font-family: -apple-system, "Segoe UI", Inter, sans-serif; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; margin: 0 0 10px; }
+.ed-root .ed-preview-article .blog-section-card { background: #fff; border: 1px solid #ececf0; border-radius: 18px; padding: 24px; box-shadow: 0 2px 8px rgba(29, 29, 31, .05), 0 14px 34px rgba(29, 29, 31, .07); margin-top: 32px; }
+.ed-root .ed-preview-article .blog-section-card h2 { font-family: Georgia, serif; font-size: clamp(21px, 2.4vw, 28px); letter-spacing: 0; text-transform: none; margin: 0 0 12px; }
 .ed-root .ed-preview-article .blog-citations { padding-left: 1.4em; margin: 0; }
 .ed-root .ed-preview-article .blog-citations li { margin-bottom: 8px; font-size: 13.5px; color: #515154; overflow-wrap: anywhere; }
 .ed-root .ed-preview-article .blog-citations a { color: var(--burgundy); }
@@ -838,11 +842,14 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .ed-preview-article .blog-body .efr-doc[data-efr-theme="archive"] .efr-table th, .ed-root .ed-preview-article .blog-body .efr-doc[data-efr-theme="archive"] .efr-table td { border: 1px solid #b8b0a2; }
 .ed-root[data-pv-mode="print"] .ed-preview-device,
 .ed-root[data-pv-mode="print"] .ed-preview-width { display: none !important; }
+/* ELC-3: print layout preview keeps the same continuous responsive reading
+   frame as web preview — no simulated A4 sheet, fixed 794px page, wide paper
+   padding or paper shadow. Actual printing is governed by @media print. */
 .ed-root[data-pv-mode="print"] .ed-preview-frame {
-  max-width: 794px; padding: 56px 64px; --efr-pv-reading: 100%; --efr-pv-wide: 100%; --efr-pv-full: 100%;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .14);
+  max-width: var(--efr-editorial-container);
+  padding: 30px var(--efr-preview-pad) 48px;
+  box-shadow: none;
 }
-.ed-root[data-pv-mode="print"] .ed-preview-article { width: 100%; }
 .ed-root .ed-print-actions {
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px;
   background: #fbfbfd; border-top: 1px solid #e3e3e8; flex: none;

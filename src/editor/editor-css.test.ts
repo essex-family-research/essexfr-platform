@@ -245,6 +245,10 @@ describe("EDITOR_CSS Phase 8 publishing presentation", () => {
 
   it("styles print layout mode, print actions, SEO items, share preview and export list", () => {
     expect(EDITOR_CSS).toContain('.ed-root[data-pv-mode="print"] .ed-preview-frame');
+    // ELC-3: no simulated A4 sheet in print layout preview.
+    expect(EDITOR_CSS).not.toContain("max-width: 794px");
+    expect(EDITOR_CSS).not.toContain("padding: 56px 64px");
+    expect(EDITOR_CSS).toContain("box-shadow: none;");
     expect(EDITOR_CSS).toContain(".ed-root .ed-print-actions {");
     expect(EDITOR_CSS).toContain('.ed-root .ed-seo-item[data-seo-status="warning"] i');
     expect(EDITOR_CSS).toContain('.ed-root .ed-seo-item[data-seo-status="fail"] i');
@@ -274,6 +278,18 @@ describe("EDITOR_CSS Phase 8 publishing presentation", () => {
     expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .research-block .rb-events li");
     expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table--evidence-matrix td:first-child");
     expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table--evidence-comparison th");
+  });
+
+  it("aligns Preview typography with the Article Reader (h1, body 70ch, section cards)", () => {
+    expect(EDITOR_CSS).toContain("font-size: clamp(34px, 4.2vw, 52px); line-height: 1.08;");
+    expect(EDITOR_CSS).toContain("font-size: clamp(18px, 1.6vw, 19px); line-height: 1.68; max-width: 70ch;");
+    expect(EDITOR_CSS).toContain("font-size: clamp(24px, 4vw, 38px); line-height: 1.22;");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-section-card { background: #fff; border: 1px solid #ececf0; border-radius: 18px; padding: 24px;");
+    expect(EDITOR_CSS).toContain("font-size: clamp(21px, 2.4vw, 28px); letter-spacing: 0; text-transform: none;");
+    // ELC widths stay untouched.
+    expect(EDITOR_CSS).toContain("--efr-article-reading: 800px;");
+    expect(EDITOR_CSS).toContain("--efr-pv-reading: 752px; --efr-pv-wide: 776px; --efr-pv-full: 776px;");
+    expect(EDITOR_CSS).toContain("--efr-pv-reading: 358px; --efr-pv-wide: 358px; --efr-pv-full: 358px;");
   });
 });
 

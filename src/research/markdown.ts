@@ -511,6 +511,57 @@ interface ProtectedFormat {
 }
 
 const FORMAT_PLACEHOLDER_RE = /\uE000([0-9]+)\uE001/g;
+const AUTHOR_FORMAT_PLACEHOLDER_RE = /\uE000([0-9]+)\uE001/g;
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Pick one private-use code point absent from the author input (skipping
+ * U+E000/U+E001 used by internal placeholders and the studio literal-marker
+ * sentinel). Pathological input containing every candidate gets a run longer
+ * than the input, which cannot occur inside it.
+ */
+function pickFormatEscapeChar(input: string): string {
+  for (let code = 0xe100; code <= 0xf8ff; code += 1) {
+    const ch = String.fromCharCode(code);
+    if (!input.includes(ch)) return ch;
+  }
+  for (let code = 0xf0000; code <= 0xffffd; code += 1) {
+    const ch = String.fromCodePoint(code);
+    if (!input.includes(ch)) return ch;
+  }
+  return "\uE100".repeat(input.length + 1);
+}
+
+/**
+ * QA: author literal text that looks like an internal format placeholder
+ * (`U+E000 <digits> U+E001`) must stay literal rather than being substituted
+ * or stripped by restoreFormatHtml/restoreFormatText. Swap both delimiters
+ * for an absent private-use escape char before markers are parsed, then
+ * restore the exact literal sequence after all generated placeholders have
+ * been resolved. The studio literal-marker sentinel `{{<U+E000>efr` is not
+ * digits+U+E001, so it is untouched and still restored by restoreLiteralMarkers.
+ */
+function escapeAuthorFormatPlaceholders(input: string): {
+  text: string;
+  restore: (output: string) => string;
+} {
+  if (!/\uE000[0-9]+\uE001/.test(input)) {
+    return { text: input, restore: (output) => output };
+  }
+  const marker = pickFormatEscapeChar(input);
+  const text = input.replace(
+    AUTHOR_FORMAT_PLACEHOLDER_RE,
+    (_m, digits: string) => marker + digits + marker,
+  );
+  const re = new RegExp(
+    escapeRegex(marker) + "([0-9]+)" + escapeRegex(marker),
+    "g",
+  );
+  return { text, restore: (output) => output.replace(re, "\uE000$1\uE001") };
+}
 
 function restoreFormatText(input: string, formats: readonly ProtectedFormat[]): string {
   return input.replace(FORMAT_PLACEHOLDER_RE, (_m, i: string) => formats[Number(i)]?.text ?? "");
@@ -524,8 +575,10 @@ function renderInline(input: string, state: RenderState, allowTerms: boolean): s
   // Protect Phase 4 formatting markers BEFORE code-span tokenisation: a
   // formatted run may itself contain backticks, and the marker body is not
   // markdown to be interpreted. The placeholder survives escaping/strong/em.
+  // Author text that merely looks like a placeholder is escaped first.
+  const authorLiteral = escapeAuthorFormatPlaceholders(input);
   const formats: ProtectedFormat[] = [];
-  const protectedInput = input
+  const protectedInput = authorLiteral.text
     .replace(INLINE_FORMAT_RE, (match, attrs: string, body: string) => {
       const text = escapeHtml(restoreLiteralMarkers(unescapeFormatBody(body)));
       const idx = formats.push({ html: wrapInlineFormat(text, attrs), text, raw: match }) - 1;
@@ -543,7 +596,7 @@ function renderInline(input: string, state: RenderState, allowTerms: boolean): s
     });
   // Tokenise code spans next so their content is never interpreted.
   const parts = protectedInput.split(/(`[^`\n]+`)/g);
-  return parts
+  const out = parts
     .map((part) => {
       if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
         const inner = part
@@ -554,6 +607,7 @@ function renderInline(input: string, state: RenderState, allowTerms: boolean): s
       return renderInlineNoCode(part, state, allowTerms, formats);
     })
     .join("");
+  return authorLiteral.restore(out);
 }
 
 function renderInlineNoCode(

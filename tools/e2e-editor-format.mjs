@@ -132,6 +132,20 @@ async function wireRoutes(page) {
   });
   await page.route("https://editor.test/api/editor/articles/**", async (route) => {
     const req = route.request();
+    if (req.method() === "GET" && req.url().endsWith("/comments")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ comments: [], capabilities: { canEdit: true, canModerate: true } }),
+      });
+    }
+    if (req.method() === "GET" && req.url().endsWith("/suggestions")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ suggestions: [], capabilities: { canEdit: true, canModerate: true } }),
+      });
+    }
     if (req.method() === "PUT" && req.url().endsWith("/working-copy")) {
       const body = JSON.parse(req.postData() || "{}");
       saved.push(body);

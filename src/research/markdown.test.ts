@@ -556,3 +556,53 @@ describe("Phase 5 QA F2 — literal marker text renders as visible text", () => 
     expect(html).not.toMatch(/<script|onerror=/i);
   });
 });
+
+
+describe("Phase 7 QA — author literal format placeholders are collision-safe", () => {
+  const PH = (n: number | string) => "\uE000" + n + "\uE001";
+
+  it("keeps author literal placeholder sequences intact when no markers exist", () => {
+    expect(renderMarkdown("Before " + PH(0) + " after")).toBe(
+      "<p>Before " + PH(0) + " after</p>",
+    );
+    expect(renderMarkdown(PH(12) + " and " + PH(3))).toBe(
+      "<p>" + PH(12) + " and " + PH(3) + "</p>",
+    );
+  });
+
+  it("never substitutes or strips author literals that match a genuine format index", () => {
+    const html = renderMarkdown("{{efr|m=u|x}} " + PH(0) + " " + PH(1));
+    expect(html).toBe("<p><u>x</u> " + PH(0) + " " + PH(1) + "</p>");
+    expect(html).not.toContain("<u>" + PH(0));
+    const html2 = renderMarkdown("{{efr|m=s|y}} and {{efr|m=u|z}} then " + PH(1) + " / " + PH(0));
+    expect(html2).toBe("<p><s>y</s> and <u>z</u> then " + PH(1) + " / " + PH(0) + "</p>");
+  });
+
+  it("keeps literals inside code spans, image alt text and links without stripping", () => {
+    expect(renderMarkdown("`" + PH(0) + "`")).toBe("<p><code>" + PH(0) + "</code></p>");
+    const MEDIA = "6f5f0000-0000-4000-8000-000000000000";
+    const alt = renderMarkdown("![alt " + PH(0) + "](/media/" + MEDIA + ")");
+    expect(alt).toContain('alt="alt ' + PH(0) + '"');
+    const link = renderMarkdown("[text " + PH(0) + "](https://example.org/" + PH(1) + ")");
+    expect(link).toContain(">text " + PH(0) + "</a>");
+    expect(link).not.toContain(PH(1) + '"');
+  });
+
+  it("keeps the studio literal-marker sentinel working alongside escaped placeholders", () => {
+    const S = "{{\uE000efr";
+    expect(renderMarkdown("Use " + S + "|m=u|x}} and " + PH(0))).toBe(
+      "<p>Use {{efr|m=u|x}} and " + PH(0) + "</p>",
+    );
+  });
+
+  it("handles many consecutive literal placeholders and mixed PUA candidates", () => {
+    const many = Array.from({ length: 12 }, (_, i) => PH(i)).join(" ");
+    const html = renderMarkdown("{{efr|m=u|ok}} " + many);
+    expect(html).toBe("<p><u>ok</u> " + many + "</p>");
+    // Input containing many private-use chars still escapes safely.
+    const crowded = "\uE100\uE101\uE102 " + PH(0) + " {{efr|m=s|yes}}";
+    const crowdedHtml = renderMarkdown(crowded);
+    expect(crowdedHtml).toContain("\uE100\uE101\uE102 " + PH(0));
+    expect(crowdedHtml).toContain("<s>yes</s>");
+  });
+});

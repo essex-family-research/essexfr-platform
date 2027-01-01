@@ -393,7 +393,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("routes every not-yet-built ribbon control to the honest notice, never to a no-op", () => {
-    expect(SOON_RIBBON_ACTS.length).toBe(14);
+    expect(SOON_RIBBON_ACTS.length).toBe(9);
     for (const act of SOON_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must map to actSoon`).toContain(`"${act}": actSoon`);
     }
@@ -457,8 +457,64 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     expect(EDITOR_SCRIPT).not.toContain("window.find(");
   });
 
+  it("keeps the device preview mode separate from the Phase 8 article preview mode", () => {
+    expect(EDITOR_SCRIPT).toContain('var previewMode = "off";');
+    expect(EDITOR_SCRIPT).toContain('var articlePreviewMode = "web";');
+    expect(EDITOR_SCRIPT.match(/var previewMode\b/g) ?? []).toHaveLength(1);
+    expect(EDITOR_SCRIPT).not.toContain('var previewMode = "web"');
+    expect(EDITOR_SCRIPT).toContain("articlePreviewMode === \"print\"");
+    expect(EDITOR_SCRIPT).toContain("articlePreviewMode = mode === \"print\"");
+  });
+
+  it("wires the Phase 7 Review controls to real collaboration handlers", () => {
+    for (const [act, handler] of [
+      ["comments", "collabActComments"],
+      ["suggesting", "collabActSuggesting"],
+      ["accept-changes", "collabActAcceptChanges"],
+      ["versions", "collabActVersions"],
+      ["compare", "collabActCompare"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+    for (const endpoint of [
+      '"/comments"',
+      '"/suggestions"',
+      '"/versions"',
+      '"/compare?a="',
+      '"/accept"',
+      '"/reject"',
+      '"/restore"',
+      '"/resolve"',
+    ]) {
+      expect(EDITOR_SCRIPT).toContain(endpoint);
+    }
+    expect(EDITOR_SCRIPT).toContain("function collabInit()");
+    expect(EDITOR_SCRIPT).toContain("collabInit();");
+    for (const act of [
+      "comment-add",
+      "comment-reply",
+      "comment-reply-cancel",
+      "comment-reply-submit",
+      "comment-resolve",
+      "comment-delete",
+      "comment-jump",
+      "suggest-insert",
+      "suggest-delete",
+      "suggest-replace",
+      "suggestion-accept",
+      "suggestion-reject",
+      "version-save",
+      "version-open",
+      "version-restore",
+      "compare-run",
+    ]) {
+      expect(EDITOR_SCRIPT, `missing Phase 7 handler ${act}`).toContain(`"${act}":`);
+    }
+  });
+
   it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
-    expect(REAL_RIBBON_ACTS.length).toBe(87);
+    expect(REAL_RIBBON_ACTS.length).toBe(92);
     expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
     expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
     expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');

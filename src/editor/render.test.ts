@@ -181,7 +181,7 @@ function makeModel(overrides: Partial<EditorModel> = {}): EditorModel {
 const CHROME_ACTS = [
   "undo",
   "redo",
-  "version-history",
+  "versions",
   "share",
   "publish",
   "overflow",
@@ -205,6 +205,14 @@ const CHROME_ACTS = [
   "share-add",
   "share-remove",
   "dlg-close",
+  "comment-add",
+  "comment-reply-cancel",
+  "comment-reply-submit",
+  "suggest-replace",
+  "suggest-delete",
+  "suggest-insert",
+  "version-save",
+  "compare-run",
 ] as const;
 
 /** The whole opening tag of the first element carrying `data-act`. */
@@ -278,11 +286,15 @@ describe("renderEditorMain skeleton", () => {
     expect(html).toMatch(/ed-overflow-menu[^>]*hidden/);
   });
 
-  it("keeps Version history visible but disabled with a reason tooltip (D)", () => {
-    const line = html.slice(html.indexOf("version-history") - 120, html.indexOf("version-history") + 220);
-    expect(line).toContain('aria-disabled="true"');
-    expect(line).toContain("not available yet");
-    expect(line).toContain("is-disabled");
+  it("makes Version history real (QAT opens the versions dialog, no longer disabled)", () => {
+    const at = html.indexOf('class="qat-btn" data-act="versions"');
+    expect(at).toBeGreaterThan(-1);
+    const line = html.slice(at - 60, at + 220);
+    expect(line).toContain('aria-label="Version history"');
+    expect(line).toContain('title="Version history"');
+    expect(line).not.toContain("aria-disabled");
+    expect(line).not.toContain("is-disabled");
+    expect(html).not.toContain("version-history");
   });
 
   it("renders exactly nine ribbon tabs with the Home tab active and Research styled", () => {

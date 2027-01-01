@@ -498,7 +498,10 @@ describe("Phase 8 preview / SEO / export routes", () => {
   });
 
   it("POST /export builds markdown, standalone HTML and print-ready HTML", async () => {
-    const { env } = publishingEnv(() => json({ data: payload() }));
+    const { env, calls } = publishingEnv((call) => {
+      if (call.url.endsWith(`/api/editor/articles/${AID}/export`)) return json({ data: payload() });
+      return json({ error: { code: "not_found", message: "nope" } }, 404);
+    });
     const md = await post(env, `/api/editor/articles/${AID}/export?format=markdown`, "{}", { origin: ORIGIN });
     expect(md.status).toBe(200);
     const mdBody = (await md.json()) as Record<string, any>;
@@ -520,6 +523,28 @@ describe("Phase 8 preview / SEO / export routes", () => {
     // Default format is html.
     const defaulted = await post(env, `/api/editor/articles/${AID}/export`, "{}", { origin: ORIGIN });
     expect(((await defaulted.json()) as Record<string, any>).format).toBe("html");
+    // Every export hits the REAL studio export route path (POST .../export,
+    // format stays a platform query and is not forwarded) with the snapshot body.
+    const exportCalls = calls.filter((call) => call.url.endsWith(`/api/editor/articles/${AID}/export`));
+    expect(exportCalls).toHaveLength(4);
+    for (const call of exportCalls) {
+      expect(call.method).toBe("POST");
+      expect(call.url).not.toContain("format=");
+      expect(new TextDecoder().decode(call.bytes ?? new Uint8Array())).toBe("{}");
+    }
+  });
+
+  it("propagates a studio export 404 (missing studio route) instead of fabricating output", async () => {
+    const { env, calls } = publishingEnv((call) => {
+      if (call.url.endsWith(`/api/editor/articles/${AID}/export`)) {
+        return json({ error: { code: "not_found", message: "Not found." } }, 404);
+      }
+      return json({ data: payload() });
+    });
+    const res = await post(env, `/api/editor/articles/${AID}/export?format=html`, "{}", { origin: ORIGIN });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ code: "not_found", message: "Not found." });
+    expect(calls.some((call) => call.url.endsWith(`/api/editor/articles/${AID}/export`))).toBe(true);
   });
 
   it("rejects bad format, wrong method, cross-origin and missing snapshot before any backend call", async () => {

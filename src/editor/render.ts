@@ -42,6 +42,7 @@ import {
   type EditorBlockFormat,
   type EditorLineHeight,
 } from "./format";
+import { collaborationDialogsHtml, collaborationPanelCard } from "./collaboration";
 import { editorIconSvg } from "./icons";
 import {
   citationMarkerText,
@@ -522,11 +523,11 @@ function ribbonFor(
         ) +
         group(
           "Collaboration",
-          big("comments", "doc", "Comments", true) +
-            big("suggesting", "eye", "Suggesting", true) +
-            big("accept-changes", "check", "Accept changes", true),
+          big("comments", "doc", "Comments") +
+            big("suggesting", "eye", "Suggesting") +
+            big("accept-changes", "check", "Accept changes"),
         ) +
-        group("History", big("versions", "doc", "Versions", true) + big("compare", "doc", "Compare", true))
+        group("History", big("versions", "doc", "Versions") + big("compare", "doc", "Compare"))
       );
     case "view":
       return (
@@ -606,7 +607,7 @@ function titleBar(model: EditorModel): string {
  <nav class="qat" aria-label="Quick actions">
   <button type="button" class="qat-btn" data-act="undo" aria-label="Undo" title="Undo">${iconSvg("undo")}</button>
   <button type="button" class="qat-btn" data-act="redo" aria-label="Redo" title="Redo">${iconSvg("redo")}</button>
-  <button type="button" class="qat-btn is-disabled" data-act="version-history" aria-disabled="true" aria-label="Version history" title="Version history arrives in a later change — not available yet">${iconSvg(
+  <button type="button" class="qat-btn" data-act="versions" aria-label="Version history" title="Version history">${iconSvg(
     "history",
   )}</button>
  </nav>
@@ -1127,6 +1128,7 @@ function panelHtml(model: EditorModel, refs: RenderRefs): string {
      model,
    )}</div></div>
   </div>
+  ${collaborationPanelCard()}
 </aside>`;
 }
 
@@ -1743,6 +1745,7 @@ ${ownerReviewHtml(model)}
 ${statusBarHtml(model)}
 ${previewHtml()}
 ${dialogsHtml(model)}
+${collaborationDialogsHtml()}
 ${toastHtml()}
 <div class="ed-live ed-visually-hidden" id="ed-live" role="status" aria-live="polite"></div>
 <div id="ed-seo-data" hidden>${escapeHtml(JSON.stringify(model.document.publishing?.seo ?? null))}</div>

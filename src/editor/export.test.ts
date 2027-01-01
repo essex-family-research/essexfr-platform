@@ -214,6 +214,18 @@ describe("standalone HTML export", () => {
     expect(mdOut).not.toContain("## Sources");
   });
 
+  it("aligns export typography with the Article Reader (h1, body 70ch, section cards)", () => {
+    expect(EXPORT_CSS).toContain("font-size: clamp(34px, 4.2vw, 52px); line-height: 1.08; letter-spacing: -0.015em; max-width: 24ch;");
+    expect(EXPORT_CSS).toContain("font-size: clamp(18px, 1.6vw, 19px); line-height: 1.68; max-width: 70ch;");
+    expect(EXPORT_CSS).toContain("font-size: clamp(24px, 4vw, 38px);");
+    expect(EXPORT_CSS).toContain(".blog-section-card { background: #fff; border: 1px solid #ececf0; border-radius: 18px; padding: 24px;");
+    expect(EXPORT_CSS).toContain("font-size: clamp(21px, 2.4vw, 28px); letter-spacing: 0; text-transform: none;");
+    // ELC responsive widths stay 800/752/358.
+    expect(EXPORT_CSS).toContain("--efr-export-reading, 800px");
+    expect(EXPORT_CSS).toContain("--efr-export-reading: 752px");
+    expect(EXPORT_CSS).toContain("--efr-export-reading: 358px");
+  });
+
   it("print-ready HTML carries print rules and the print class", () => {
     const html = buildExportHtml(payload(), "print");
     expect(html).toContain('<body class="export--print">');

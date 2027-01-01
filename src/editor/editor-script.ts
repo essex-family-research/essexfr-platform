@@ -42,6 +42,7 @@
  *    reader view, mobile checklist disclosure focus management.
  */
 import { EDITOR_FORMAT } from "./format";
+import { COLLABORATION_SCRIPT } from "./collaboration";
 import { EDITOR_ICON_D } from "./icons";
 
 export const EDITOR_SCRIPT = `(function () {
@@ -4699,9 +4700,10 @@ export const EDITOR_SCRIPT = `(function () {
   function actConflictReload() { reloadServerCopy(); }
   function actConflictCopy() { copyLocalChanges(); }
 
+${COLLABORATION_SCRIPT}
   /* ---- Phase 8: Article preview (reader pipeline), print layout, SEO check, share preview, export ---- */
   var previewOpen = false;
-  var previewMode = "web";
+  var articlePreviewMode = "web";
   var previewDevice = "desktop";
   var previewWidth = "reading";
   var previewSeq = 0;
@@ -4825,7 +4827,7 @@ export const EDITOR_SCRIPT = `(function () {
         }
         renderPreviewHtml(data.html);
         if (data.seo) renderSeoReport(data.seo, false);
-        var modeLabel = previewMode === "print" ? "Print layout" : "Web layout";
+        var modeLabel = articlePreviewMode === "print" ? "Print layout" : "Web layout";
         previewStatusText(modeLabel + " · " + (data.authorName || "") + " · " + (data.minutesRead || 1) + " min read · " + (data.wordCount || 0) + " words · includes unsaved edits");
         if (done) done(true);
       }, function () {
@@ -4860,21 +4862,21 @@ export const EDITOR_SCRIPT = `(function () {
     announce(width === "wide" ? "Wide article width." : width === "full" ? "Full article width." : "Reading article width.");
   }
   function setArticlePreviewMode(mode) {
-    previewMode = mode === "print" ? "print" : "web";
-    root.setAttribute("data-pv-mode", previewMode);
+    articlePreviewMode = mode === "print" ? "print" : "web";
+    root.setAttribute("data-pv-mode", articlePreviewMode);
     var kind = q("ed-preview-kind");
-    if (kind) kind.textContent = previewMode === "print" ? "Print layout" : "Web layout";
+    if (kind) kind.textContent = articlePreviewMode === "print" ? "Print layout" : "Web layout";
     var actions = q("ed-print-actions");
     if (actions) {
-      if (previewMode === "print") actions.removeAttribute("hidden");
+      if (articlePreviewMode === "print") actions.removeAttribute("hidden");
       else actions.setAttribute("hidden", "");
     }
-    if (previewMode === "print") document.body.classList.add("ed-printing");
+    if (articlePreviewMode === "print") document.body.classList.add("ed-printing");
     else document.body.classList.remove("ed-printing");
-    setPressed("pv-print", previewMode === "print");
+    setPressed("pv-print", articlePreviewMode === "print");
     var status = q("ed-preview-status");
     if (status && status.textContent && status.textContent.indexOf("Rendering") !== 0) {
-      if (previewMode === "print") previewStatusText("Print layout · choose Print / Save as PDF to print or save a PDF");
+      if (articlePreviewMode === "print") previewStatusText("Print layout · choose Print / Save as PDF to print or save a PDF");
     }
   }
   function openArticlePreview(mode, device) {
@@ -4889,7 +4891,7 @@ export const EDITOR_SCRIPT = `(function () {
     setArticlePreviewMode(mode === "print" ? "print" : "web");
     var heading = q("ed-preview-title");
     if (heading && heading.focus) heading.focus();
-    announce(previewMode === "print" ? "Print layout opened." : "Article preview opened.");
+    announce(articlePreviewMode === "print" ? "Print layout opened." : "Article preview opened.");
     refreshPreview();
   }
   function closeArticlePreview() {
@@ -4914,7 +4916,7 @@ export const EDITOR_SCRIPT = `(function () {
   function actPvWidthReading() { setPreviewWidth("reading"); }
   function actPvWidthWide() { setPreviewWidth("wide"); }
   function actPvWidthFull() { setPreviewWidth("full"); }
-  function actPvPrint() { setArticlePreviewMode(previewMode === "print" ? "web" : "print"); }
+  function actPvPrint() { setArticlePreviewMode(articlePreviewMode === "print" ? "web" : "print"); }
   function actPvRefresh() { refreshPreview(); }
   function actPvClose() { closeArticlePreview(); }
   function actPvExport() { openExportDialog(true); }
@@ -5824,11 +5826,27 @@ export const EDITOR_SCRIPT = `(function () {
     "page-size": actSoon,
     "record-image": actSoon,
     "readability": actSoon,
-    "comments": actSoon,
-    "suggesting": actSoon,
-    "accept-changes": actSoon,
-    "versions": actSoon,
-    "compare": actSoon,
+    "comments": collabActComments,
+    "suggesting": collabActSuggesting,
+    "accept-changes": collabActAcceptChanges,
+    "versions": collabActVersions,
+    "compare": collabActCompare,
+    "comment-add": collabActCommentAdd,
+    "comment-reply": collabActCommentReply,
+    "comment-reply-cancel": collabActCommentReplyCancel,
+    "comment-reply-submit": collabActCommentReplySubmit,
+    "comment-resolve": collabActCommentResolve,
+    "comment-delete": collabActCommentDelete,
+    "comment-jump": collabActCommentJump,
+    "suggest-insert": collabActSuggestInsert,
+    "suggest-delete": collabActSuggestDelete,
+    "suggest-replace": collabActSuggestReplace,
+    "suggestion-accept": collabActSuggestionAccept,
+    "suggestion-reject": collabActSuggestionReject,
+    "version-save": collabActVersionSave,
+    "version-open": collabActVersionOpen,
+    "version-restore": collabActVersionRestore,
+    "compare-run": collabActCompareRun,
     "fit-page": actSoon,
     "date-check": actSoon,
     "duplicate-check": actSoon,
@@ -5932,6 +5950,7 @@ export const EDITOR_SCRIPT = `(function () {
     updateDek();
     updateWorkspaceLabel();
     refreshShareList();
+    collabInit();
     refreshCitationStyleUi();
     refreshSourcesPanel();
     refreshNotes();
@@ -5946,4 +5965,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "L17p+5OafWK5KEsg72I5sR72d+qrSTiCifyxw0odXMI=";
+export const EDITOR_SCRIPT_HASH = "cPcX0HkoB1G2OdFihqbQiM4fR/s8GhkHPim6//LaU4U=";

@@ -125,11 +125,11 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   /* ---- Review ---- */
   b("review", "Proofing", "Spelling", "spelling", false),
   b("review", "Proofing", "Readability", "readability", true),
-  b("review", "Collaboration", "Comments", "comments", true),
-  b("review", "Collaboration", "Suggesting", "suggesting", true),
-  b("review", "Collaboration", "Accept changes", "accept-changes", true),
-  b("review", "History", "Versions", "versions", true),
-  b("review", "History", "Compare", "compare", true),
+  b("review", "Collaboration", "Comments", "comments", false),
+  b("review", "Collaboration", "Suggesting", "suggesting", false),
+  b("review", "Collaboration", "Accept changes", "accept-changes", false),
+  b("review", "History", "Versions", "versions", false),
+  b("review", "History", "Compare", "compare", false),
 
   /* ---- View ---- */
   b("view", "Width", "Reading width", "width-reading", false),
