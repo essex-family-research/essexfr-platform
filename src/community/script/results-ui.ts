@@ -107,8 +107,9 @@ export const RESULTS_UI_SCRIPT = `
           parts.push("any " + PICKER_SINGULAR[kind].toLowerCase());
         }
       }
-      if (parts.length === 0) return "Latest public research";
-      return "Research matching " + parts.join(" · ");
+      if (parts.length > 0) return "Research matching " + parts.join(" · ");
+      if (criteria.sort && criteria.sort !== "newest") return "Research sorted by " + (SORT_LABELS[criteria.sort] || "Newest");
+      return "Latest public research";
     }
 
     function updateCount(total) {
@@ -461,7 +462,7 @@ export const RESULTS_UI_SCRIPT = `
             event.preventDefault();
             var next = currentCriteriaCopy();
             next.cursor = null;
-            if (typeof commitCriteria === "function") commitCriteria(next, { push: true });
+            if (typeof commitCriteria === "function") commitCriteria(next, { push: true, force: true });
             return;
           }
         }
@@ -654,6 +655,7 @@ export const RESULTS_UI_SCRIPT = `
       var list = body && body.items && body.items.length ? body.items : [];
       removeByClass("g-error");
       removeByClass("g-empty");
+      removeByClass("g-start-over");
       var added = list.length;
       if (grid !== null) {
         if (replaceList) {

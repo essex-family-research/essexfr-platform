@@ -169,7 +169,7 @@ Cards with 2+ valid images (max 4) render:
   ≤767px stack; list toggle/meta wrap; long titles/excerpts/facet labels
   use `overflow-wrap:break-word`/`min-width:0`.
 
-## Visual baselines and evidence (task 4.7 — pending Agent 4 run)
+## Visual baselines and evidence (task 4.7 — Chromium/WebKit done, Firefox pending)
 
 Agent 4 owns `tools/e2e-discover.mjs` and `tools/discover-e2e/**`; this lane
 does not edit the rig. Task 4.7 baselines/evidence screenshots must be
@@ -199,9 +199,10 @@ cards/a11y:
 8. **Overflow** — 1440/820/390/360 grid and list with shared/long metadata:
    `scrollWidth <= innerWidth`.
 
-Until Agent 4 runs the rig, 4.7 remains open (pending baseline capture and a
-clean repeat run); no baseline files or evidence screenshots are committed
-by this lane.
+Baselines for Chromium and WebKit (7 states × 4 viewports) are committed
+under `docs/evidence/discover-v2/baselines/` and compare clean on a repeat
+run. Firefox baseline capture remains open (browser launch fails in the
+current environment: `Could not find profile folder`).
 
 ## Tests and commands
 

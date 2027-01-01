@@ -17,11 +17,10 @@ pixels) and per-channel `pixelThreshold: 0.1` (10% of 255). Diff images for
 failures are written to `../visual-diff/<engine>/`; the captured actuals are
 written to `../visual/<engine>/`.
 
-**These baselines are intentionally NOT committed from the Wave 1 branch.**
-Wave 1 lanes change the Discover markup/CSS in every state, so baselines
-generated before the Wave 1 PRs merge would be invalid immediately. After
-Agent 1–3 PRs are merged into `feat/discover-research-experience`, regenerate
-on the integration branch and commit the resulting PNGs + `manifest.json`:
+**Committed baselines (integration branch):** Chromium and WebKit baselines
+(`baselines/chromium/`, `baselines/webkit/`, `manifest.json`) are committed
+after Wave 1 merge and compare clean on a repeat run. Firefox baselines are
+pending a working Firefox launch environment. Regenerate with:
 
 ```bash
 node tools/e2e-discover.mjs --mode=mock --suite=full \

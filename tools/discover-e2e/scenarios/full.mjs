@@ -1110,6 +1110,85 @@ export function registerFullScenarios(registerScenario) {
     },
   });
 
+  registerScenario({
+    id: "qa-error-boot-and-picker-focus",
+    group: "no-js-including-cursor-upgrade",
+    description:
+      "Independent-QA regressions: server-rendered 400/422 error pages stay intact under JS; valid cursor upgrade removes Start-over and shows the full result set; picker keyboard selection returns focus to its trigger; Enter opens the panel with focus inside",
+    viewports: ["1440x900", "390x844"],
+    requires: ["core", "filters", "cards"],
+    dependency: "Boot error guard + cursor upgrade (Agent 1), picker focus handoff (Agent 2), overlay keyboard (Agent 1).",
+    async run({ baseUrl, mockUrl, page }) {
+      // 1) Valid no-JS cursor URL upgraded by JS: 18 cards, count, no stale
+      //    Start-over, URL canonical, no error block.
+      const apiRes = await apiGet(page.context().request, `${mockUrl}/api/public/discover?kind=SURNAME&limit=12`);
+      const cursor = apiRes.body?.nextCursor;
+      assert(typeof cursor === "string" && cursor.length > 0, "mock API missing nextCursor for cursor-upgrade check");
+      await page.goto(`${baseUrl}/community?kind=SURNAME&cursor=${encodeURIComponent(cursor)}`, {
+        waitUntil: "domcontentloaded",
+        timeout: 30000,
+      });
+      await waitForUrl(page, (u) => u.pathname === "/community" && u.searchParams.get("kind") === "SURNAME" && !u.searchParams.has("cursor"));
+      await page.waitForFunction(() => document.querySelectorAll("[data-discover-items] article.card").length === 18, undefined, { timeout: 10000 });
+      await waitForIdle(page);
+      assert((await page.locator(SEL.startOver).count()) === 0, "valid cursor upgrade must remove the stale Start-from-beginning control");
+      assert((await page.locator(SEL.error).count()) === 0, "valid cursor upgrade must not leave an error block");
+      const count = await textOf(page, SEL.count);
+      assert(/18/.test(count), `cursor upgrade should show total 18, got ${JSON.stringify(count)}`);
+
+      // 2) Invalid cursor with JS: honest 400 page stays intact (no cards
+      //    prepended, URL untouched, exactly one Start-over link).
+      const bad = await gotoCommunity(page, baseUrl, "kind=SURNAME&cursor=definitely-invalid");
+      assert(bad?.status() === 400, `invalid cursor with JS expected HTTP 400, got ${bad?.status()}`);
+      await page.waitForTimeout(350);
+      assert(new URL(page.url()).searchParams.get("cursor") === "definitely-invalid", `invalid cursor URL must not be rewritten: ${page.url()}`);
+      assert((await cardCount(page)) === 0, `invalid cursor page must not receive prepended cards, got ${await cardCount(page)}`);
+      assert((await page.locator(SEL.error).count()) > 0, "invalid cursor page must keep its role=alert error block");
+      assert((await page.locator(SEL.startOver).count()) === 1, `invalid cursor page should have exactly one Start-over link, got ${await page.locator(SEL.startOver).count()}`);
+
+      // 3) Invalid 422 URL with JS: URL and alert remain; no silent rewrite/fetch.
+      const badInput = await gotoCommunity(page, baseUrl, "parish=Wood");
+      assert(badInput?.status() === 422, `invalid input with JS expected HTTP 422, got ${badInput?.status()}`);
+      await page.waitForTimeout(300);
+      assert(new URL(page.url()).searchParams.get("parish") === "Wood", `422 URL must not be rewritten: ${page.url()}`);
+      assert((await page.locator(SEL.error).count()) > 0, "422 page must keep its alert");
+      assert((await cardCount(page)) === 0, "422 page must not show cards");
+
+      // 4) Picker keyboard: ArrowDown opens + focuses option; ArrowDown moves;
+      //    Enter selects and focus returns to the picker trigger (not body).
+      await gotoCommunity(page, baseUrl);
+      await waitForResults(page);
+      const trigger = page.locator(pickerSelector("surname")).first();
+      await trigger.focus();
+      await page.keyboard.press("ArrowDown");
+      const panel = page.locator(panelSelector("surname")).first();
+      await panel.waitFor({ state: "visible", timeout: 4000 });
+      await page.waitForTimeout(80);
+      const inPanel = await page.evaluate((sel) => Boolean(document.activeElement?.closest(sel)), panelSelector("surname"));
+      assert(inPanel, "ArrowDown on trigger should move focus into the panel");
+      await page.keyboard.press("ArrowDown");
+      await page.waitForTimeout(60);
+      await page.keyboard.press("Enter");
+      await waitForUrl(page, (u) => u.searchParams.get("surname") !== null);
+      await waitForIdle(page);
+      const active = await page.evaluate(() => ({
+        tag: document.activeElement?.tagName ?? "",
+        picker: document.activeElement?.getAttribute?.("data-discover-picker") ?? null,
+      }));
+      assert(active.picker === "surname", `focus should return to the surname picker trigger, got ${JSON.stringify(active)}`);
+
+      // 5) Enter on a trigger opens the panel with focus inside.
+      await page.locator(pickerSelector("parish")).first().focus();
+      await page.keyboard.press("Enter");
+      await page.locator(panelSelector("parish")).first().waitFor({ state: "visible", timeout: 4000 });
+      await page.waitForTimeout(80);
+      const enterFocus = await page.evaluate((sel) => Boolean(document.activeElement?.closest(sel)), panelSelector("parish"));
+      assert(enterFocus, "Enter on a trigger should open the panel with focus inside");
+      await page.keyboard.press("Escape");
+      return { note: "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside" };
+    },
+  });
+
   // -------------------------------------------------------------------------
   // DX-5/DX-13 — mobile pickers native + forced fallback, keyboard, targets
   // -------------------------------------------------------------------------

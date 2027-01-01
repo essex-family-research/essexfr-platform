@@ -154,10 +154,14 @@ generated value; resolve rebase conflicts by re-running the tool).
   platform D4 (2.4–2.6), and the discoverable mock E2E infrastructure
   (0.2, 0.4). `pnpm typecheck`, `pnpm test` (60 files / 1306 tests) and
   `pnpm build` pass.
-- **Mock E2E:** 36 scenarios × 4 viewports (1440×900, 820×1180, 390×844,
-  360×800) → **140 passed, 0 failed, 0 expected-fail, 0 skipped** on
-  Chromium 161.0.8219.4 and WebKit 27.2, including visual baselines in
-  `docs/evidence/discover-v2/baselines/`.
+- **Mock E2E:** 37 scenarios, 72 case/viewport runs per engine → **144
+  passed, 0 failed, 0 expected-fail, 0 skipped** on Chromium 161.0.8219.4 +
+  WebKit 27.2, including visual baselines in
+  `docs/evidence/discover-v2/baselines/`. Coverage is NOT "36 × 4 viewports":
+  only four scenarios run at all four viewports; the report exposes
+  `coverage.runsByEngineViewport` and `summary.omittedViewportRuns` (76 per
+  engine). Full four-viewport coverage remains a follow-up; mock signed-in
+  SSR and private/revoked checks remain for the integration run.
 - **Blockers (not silently skipped):**
   - Studio-R2 sign-off on the query contract and the separately owned
     `editorial-studio` companion PR are pending (no head SHA recorded in
@@ -169,8 +173,11 @@ generated value; resolve rebase conflicts by re-running the tool).
     (`Could not find profile folder`, reproduced with an explicit profile);
     `--engines=firefox` reports unavailable and exits 2. Task 4.7/5.1 Firefox
     and all-engine acceptance remain open.
-  - Independent QA on the exact final PR head SHA has not been performed;
-    no PR was opened/pushed/merged and no production deploy occurred.
+  - Shared Design System pin #38 is not yet adopted (adapter fallback only);
+    no competing token/icon registry was added.
+  - Independent QA was run on `29cc36d` and returned PASS WITH FINDINGS
+    (MEDIUM fixes applied in the follow-up commit; re-run required on the new
+    head). No merge to `main` and no production deploy occurred.
 
 ## Workflow follow-up
 

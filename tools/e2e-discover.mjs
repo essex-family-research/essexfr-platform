@@ -577,7 +577,7 @@ async function runMockMode(args) {
       tolerance: DEFAULT_VISUAL_TOLERANCE,
       updateBaselines: args.updateBaselines,
     },
-    summary: { total: 0, passed: 0, failed: 0, expectedFailed: 0, skipped: 0 },
+    summary: { total: 0, passed: 0, failed: 0, expectedFailed: 0, skipped: 0, omittedViewportRuns: 0 },
     cases: [],
     screenshots: [],
     logs: { mockStudio: mockLog, platform: platformLog, tmpDir },
@@ -763,12 +763,33 @@ async function runMockMode(args) {
       await stopWorker(mockWorker);
     }
     report.generatedAt = new Date().toISOString();
+    const availableEngines = report.engines.filter((e) => e.available).map((e) => e.name);
+    const runsByEngineViewport = {};
+    for (const r of results) {
+      const key = `${r.engine}:${r.viewport}`;
+      runsByEngineViewport[key] = (runsByEngineViewport[key] ?? 0) + 1;
+    }
+    const omittedPerEngine = suiteScenarios.reduce((sum, sc) => {
+      const covered = VIEWPORTS.filter((v) => sc.viewports.includes(v.id)).length;
+      return sum + Math.max(0, VIEWPORTS.length - covered);
+    }, 0);
     report.summary = {
       total: results.length,
       passed: results.filter((r) => r.status === "pass").length,
       failed: results.filter((r) => r.status === "fail").length,
       expectedFailed: results.filter((r) => r.status === "expected-fail").length,
-      skipped: 0,
+      // Runtime skips only (the runner never marks a dependency case skipped).
+      skipped: results.filter((r) => r.status === "skip").length,
+      // Scenario/viewport pairs declared out of scope by the scenario's own
+      // viewport list — surfaced so reduced coverage is never hidden.
+      omittedViewportRuns: omittedPerEngine * availableEngines.length,
+    };
+    report.coverage = {
+      scenarios: suiteScenarios.length,
+      viewports: VIEWPORTS.map((v) => v.id),
+      engines: availableEngines,
+      runsByEngineViewport,
+      omittedViewportRuns: report.summary.omittedViewportRuns,
     };
     report.cases = results;
     report.screenshots = [...new Set(screenshots)];
@@ -802,7 +823,7 @@ async function runMockMode(args) {
     );
   }
   console.log(
-    `Summary: ${report.summary.passed} passed, ${report.summary.failed} failed, ${report.summary.expectedFailed} expected-fail, ${report.summary.skipped} skipped`,
+    `Summary: ${report.summary.passed} passed, ${report.summary.failed} failed, ${report.summary.expectedFailed} expected-fail, ${report.summary.skipped} skipped, ${report.summary.omittedViewportRuns} omitted-viewport runs`,
   );
   for (const e of report.engines) {
     console.log(`Engine ${e.name}: ${e.available ? `v${e.version}` : `unavailable (${e.error?.split("\n")[0]})`}`);

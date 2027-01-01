@@ -705,4 +705,49 @@ describe("renderBand — results container and states", () => {
       'href="/community?q=wood&amp;parish=thorndon&amp;sort=oldest&amp;cursor=p24"',
     );
   });
+
+  it("renders exactly one start-over link on a cursor error page", () => {
+    const html = renderBand(
+      {
+        q: null,
+        kind: null,
+        facet: null,
+        cursor: "bad-cursor",
+        items: [],
+        nextCursor: null,
+        themeFacets: [],
+        error: { kind: "cursor" },
+        sort: "newest",
+        facets: {},
+        kinds: {},
+        total: null,
+        facetCounts: [],
+      } as never,
+      false,
+    );
+    expect((html.match(/data-discover-start-over/g) ?? []).length).toBe(1);
+  });
+
+  it("reflects a non-default sort in the heading when no filters are active", () => {
+    const html = renderBand(
+      {
+        q: null,
+        kind: null,
+        facet: null,
+        cursor: null,
+        items: [item()],
+        nextCursor: null,
+        themeFacets: [],
+        error: null,
+        sort: "oldest",
+        facets: {},
+        kinds: {},
+        total: 1,
+        facetCounts: [],
+      } as never,
+      false,
+    );
+    expect(html).toContain("Research sorted by Oldest");
+    expect(html).not.toContain("Latest public research");
+  });
 });

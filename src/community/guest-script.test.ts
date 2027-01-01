@@ -954,8 +954,13 @@ describe("client history, Load more, restore and no-JS cursor lifecycle", () => 
     expect(GUEST_SCRIPT).toContain("seen[slug] = true;");
     expect(GUEST_SCRIPT).toContain('var idKey = item.articleId ? "id:" + item.articleId : "";');
     expect(GUEST_SCRIPT).toContain("seen[idKey] = true;");
-    expect(GUEST_SCRIPT).toContain("var anchoredY = oldY + Math.max(0, newHeight - oldHeight);");
-    expect(GUEST_SCRIPT).toContain("restoreScroll(anchoredY);");
+    // Upgrade re-fetches page 1, combines the stored remainder page and
+    // renders through the shared results UI (no stale Start-from-beginning).
+    expect(GUEST_SCRIPT).toContain("function finish(items, facets, nextCursor, total, notice) {");
+    expect(GUEST_SCRIPT).toContain("return fetchDiscoverPage(criteria, cursor, own.signal).then(");
+    expect(GUEST_SCRIPT).toContain("finish(combined, page1.facets, nextCursor, latestTotal, null);");
+    // Server-rendered error pages (400 cursor/422 input/503) are left intact.
+    expect(GUEST_SCRIPT).toContain('document.querySelector("[data-discover-error]") !== null');
     // A matching saved state skips the upgrade and restores from state.
     expect(GUEST_SCRIPT).toContain("if (matchesSaved) {");
     expect(GUEST_SCRIPT).toContain("restoreEntry(saved);");

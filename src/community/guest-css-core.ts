@@ -110,5 +110,5 @@ footer b{color:#333336}
 /* platform: stronger focus-within ring + 44px touch targets for the search field */
 .search input{min-height:44px}
 .search button{min-height:44px}
-.search:focus-within{border-color:var(--disc-color-ink);box-shadow:0 0 0 2px rgba(29,29,31,.35)}
+.search:focus-within{border-color:var(--disc-color-ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--disc-color-ink) 35%,transparent)}
 `;

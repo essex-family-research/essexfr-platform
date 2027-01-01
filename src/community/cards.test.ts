@@ -224,6 +224,11 @@ describe("card metadata — real API fields only, canonical facet order (DX-11)"
     expect(bare).not.toContain("facet-kind-sr");
   });
 
+  it("formats the published date in UTC so SSR and runtime cards agree", () => {
+    const early = guestPublishedDate(item({ publishedAt: "2026-10-01T02:00:00.000Z" }));
+    expect(early).toEqual({ iso: "2026-10-01T02:00:00.000Z", label: "1 Oct 2026" });
+  });
+
   it("formats published date as en-GB inside <time datetime> and omits null/missing/invalid", () => {
     const card = guestCard(item({ publishedAt: "2026-12-30T09:00:00.000Z" }), 0);
     expect(card).toContain('<time datetime="2026-12-30T09:00:00.000Z">30 Dec 2026</time>');

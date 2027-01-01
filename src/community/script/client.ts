@@ -836,12 +836,11 @@ export const CLIENT_SCRIPT = `
 
   function upgradeCursorUrl(urlCriteria, cursor) {
     var criteria = normalizeCriteria(urlCriteria);
+    criteria.cursor = null;
     appliedCriteria = criteria;
     updateInputForCriteria(criteria);
     updateResultsAttrs(criteria);
     baseParams = writeCriteria(criteria);
-    var existingMore = results !== null ? results.querySelector("[data-discover-more]") : null;
-    var nextCursorAfterRemainder = cursorFromLink(existingMore);
     var initialState = makeHistoryState(
       criteria,
       [{ cursor: null }, { cursor: cursor }],
@@ -850,54 +849,110 @@ export const CLIENT_SCRIPT = `
       currentScrollY()
     );
     replaceHistoryUrl(criteriaHref(criteria), initialState);
-    lastNextCursor = nextCursorAfterRemainder || null;
+    lastNextCursor = null;
     var own = new AbortController();
     searchController = own;
     setLoadingState(true);
+
+    function finish(items, facets, nextCursor, total, notice) {
+      if (own.signal.aborted) {
+        return;
+      }
+      searchController = null;
+      stopLoading();
+      setStatus("");
+      lastNextCursor = nextCursor || null;
+      var combinedBody = {
+        items: items,
+        nextCursor: nextCursor || null,
+        total: total,
+        facets: facets
+      };
+      if (typeof renderResultsUI === "function") {
+        renderResultsUI({
+          status: 200,
+          body: combinedBody,
+          replaceList: true,
+          criteria: criteria,
+          notice: notice || null
+        });
+      }
+      var state = makeHistoryState(
+        criteria,
+        [{ cursor: null }, { cursor: cursor }],
+        items.length,
+        total !== null ? total : initialState.totalAtLoad,
+        currentScrollY()
+      );
+      writeHistoryState(state, true);
+    }
+
     return fetchDiscoverPage(criteria, null, own.signal).then(
       function (result) {
         if (own.signal.aborted) {
           return;
         }
-        searchController = null;
-        stopLoading();
-        setStatus("");
-        if (result.status === 200 && result.body) {
-          var body = result.body;
-          var items = body.items && body.items.length ? body.items : [];
-          var total = typeof body.total === "number" ? body.total : null;
-          var oldHeight = document.documentElement ? document.documentElement.scrollHeight : 0;
-          var oldY = currentScrollY();
-          var added = prependCards(items);
-          if (added > 0 && typeof initReveal === "function") {
-            initReveal();
-          }
-          if (typeof wireSlides === "function" && grid !== null) {
-            wireSlides(grid);
-          }
-          var newHeight = document.documentElement ? document.documentElement.scrollHeight : 0;
-          var anchoredY = oldY + Math.max(0, newHeight - oldHeight);
-          if (nextCursorAfterRemainder === "" && body.nextCursor && body.nextCursor !== cursor) {
-            lastNextCursor = body.nextCursor;
-          }
-          var nextState = makeHistoryState(
-            criteria,
-            [{ cursor: null }, { cursor: cursor }],
-            domCardCount(),
-            total !== null ? total : initialState.totalAtLoad,
-            anchoredY
-          );
-          writeHistoryState(nextState, true);
-          if (initialState.totalAtLoad !== null && total !== null && total !== initialState.totalAtLoad) {
-            showRestoreNotice(restoreNoticeText(domCardCount()));
-          }
-          restoreScroll(anchoredY);
-        } else {
+        if (result.status !== 200 || !result.body) {
+          searchController = null;
+          stopLoading();
+          setStatus("");
           writeHistoryState(initialState, true);
           showRestoreNotice(restoreNoticeText(domCardCount()));
+          return;
         }
+        var page1 = result.body;
+        var p1items = page1.items && page1.items.length ? page1.items : [];
+        var total = typeof page1.total === "number" ? page1.total : null;
+        var p1next = page1.nextCursor || null;
+        return fetchDiscoverPage(criteria, cursor, own.signal).then(
+          function (second) {
+            if (own.signal.aborted) {
+              return;
+            }
+            if (second && second.status === 200 && second.body) {
+              var p2 = second.body;
+              var p2items = p2.items && p2.items.length ? p2.items : [];
+              var seen = {};
+              var combined = [];
+              var all = p1items.concat(p2items);
+              var i;
+              for (i = 0; i < all.length; i += 1) {
+                var item = all[i];
+                if (!item) {
+                  continue;
+                }
+                var slugKey = item.slug ? "s:" + item.slug : "";
+                var idKey = item.articleId ? "id:" + item.articleId : "";
+                if ((slugKey && seen[slugKey]) || (idKey && seen[idKey])) {
+                  continue;
+                }
+                if (slugKey) {
+                  seen[slugKey] = true;
+                }
+                if (idKey) {
+                  seen[idKey] = true;
+                }
+                combined.push(item);
+              }
+              var nextCursor = Object.prototype.hasOwnProperty.call(p2, "nextCursor") ? p2.nextCursor : null;
+              var latestTotal = typeof p2.total === "number" ? p2.total : total;
+              finish(combined, page1.facets, nextCursor, latestTotal, null);
+            } else {
+              finish(p1items, page1.facets, p1next, total, restoreNoticeText(p1items.length));
+            }
+          },
+          function () {
+            if (own.signal.aborted) {
+              return;
+            }
+            finish(p1items, page1.facets, p1next, total, restoreNoticeText(p1items.length));
+          }
+        );
       },
       function () {
+        if (own.signal.aborted) {
+          return;
+        }
         searchController = null;
         stopLoading();
         setStatus("");
@@ -984,6 +1039,20 @@ export const CLIENT_SCRIPT = `
         restoreEntry(state);
       }
     });
+
+    // Server-rendered error pages (400 invalid cursor, 422 invalid input,
+    // 503) are already honest: keep the URL and input untouched and do not
+    // upgrade cursors or re-fetch. Listeners above still power Retry / links.
+    if (document.querySelector("[data-discover-error]") !== null) {
+      var errorCriteria = normalizeCriteria(readCriteria(window.location.search));
+      errorCriteria.cursor = null;
+      appliedCriteria = errorCriteria;
+      updateInputForCriteria(errorCriteria);
+      updateResultsAttrs(errorCriteria);
+      baseParams = writeCriteria(errorCriteria);
+      lastNextCursor = null;
+      return;
+    }
 
     // Boot from the URL + existing history.state.
     var urlCriteria = readCriteria(window.location.search);

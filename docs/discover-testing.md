@@ -132,7 +132,7 @@ tools/e2e-discover.mjs (Node ESM orchestrator)
   `expected-fail/<engine>/*.png`, `visual/<engine>/*.png`, `visual-diff/…`).
   The directory is tracked (`README.md`).
 
-### Scenario matrix (task 5.1 — 36 scenarios)
+### Scenario matrix (task 5.1 — 37 scenarios, incl. the QA regression scenario `qa-error-boot-and-picker-focus`)
 
 `SCENARIOS` is assembled from `registerSmokeScenarios`,
 `registerFullScenarios` and `registerVisualScenarios`; each entry is
@@ -305,11 +305,13 @@ node tools/e2e-discover.mjs --mode=integration
   `2026-12-31T12:00:00Z`, `reducedMotion: "reduce"` context, Playwright
   `animations: "disabled"` + `caret: "hide"`, local media fixture.
   A second run without `--update-baselines` must compare clean.
-- Baselines are **not committed from this branch**: Wave 1 changes every
-  state's markup/CSS. Wave 2/Agent 3 regenerate them on the integration branch
-  with `--update-baselines` (task 4.7) and verify the repeat run.
+- Baselines were generated on the integration branch after Wave 1 merge
+  (`--update-baselines`) and are committed under
+  `docs/evidence/discover-v2/baselines/` for Chromium and WebKit; the repeat
+  run without `--update-baselines` compares clean. Firefox baselines are
+  pending a working Firefox launch environment.
 
-### Current mock-suite status on this branch (before Wave 1 merge)
+### Historical mock-suite status on the Wave 1 branch (before Wave 1 merge — superseded)
 
 Recorded from `node tools/e2e-discover.mjs --mode=mock --engines=chromium`
 (see `docs/evidence/discover-v2/mock-e2e-report.json` for the exact case
@@ -321,8 +323,9 @@ list):
   10 passed / 1 expected-fail / 0 failed). Detected capabilities:
   `core=pending, proxyExtended=pending, filters=pending, cards=pending`
   because Agents 1–3 Wave 1 PRs are not merged on this branch yet.
-- Result: **10 passed, 0 failed, 60 expected-fail, 0 skipped** across 70
-  case/viewport runs (36 scenarios; exit code 0). No case was skipped.
+- Historical result (superseded by the Final integration run below): 10
+  passed, 0 failed, 60 expected-fail, 0 skipped across 70 case/viewport runs
+  (36 scenarios; exit code 0). Captured before the Wave 1 lane PRs merged.
   - Passed: `smoke-community-200`, `smoke-api-proxy-contract`,
     `smoke-mock-contract`, `smoke-member-cursor-isolation`,
     `smoke-no-overflow` (×4 viewports), `smoke-mobile-themes-overlay`
@@ -454,9 +457,23 @@ without owner approval.
 
 - `pnpm typecheck && pnpm test && pnpm build`: pass (60 files / 1306 tests).
 - `node tools/e2e-discover.mjs --mode=mock --engines=chromium,webkit`:
-  **140 passed, 0 failed, 0 expected-fail, 0 skipped** (36 scenarios × four
-  viewports, Chromium 161.0.8219.4 + WebKit 27.2), including visual baselines
-  regenerated and repeat-clean under `docs/evidence/discover-v2/baselines/`.
+  **144 passed, 0 failed, 0 expected-fail, 0 skipped** across 37 scenarios
+  (72 case/viewport runs per engine; Chromium 161.0.8219.4 + WebKit 27.2),
+  including visual baselines regenerated and repeat-clean under
+  `docs/evidence/discover-v2/baselines/`.
+  - **Viewport coverage is not uniform:** only four scenarios
+    (`smoke-no-overflow`, `mobile-dropdown-native-and-fallback`,
+    `overflow-all-states`, `visual-regression`) run at all four viewports;
+    the report now exposes `coverage.runsByEngineViewport` and
+    `summary.omittedViewportRuns` (currently 76 omitted scenario/viewport
+    pairs per engine) instead of hard-coding skipped to 0. Full four-viewport
+    coverage for every flow is a follow-up; do not read the 144-pass total as
+    "37 scenarios × 4 viewports".
+  - Mock limitations: signed-in dashboard-shell SSR is not exercised (the
+    mock studio has no `/api/wall/session`, so cookie requests fall back to
+    the guest shell); `member-shared-card-label` exercises the client-side
+    member fetch only; private/revoked visibility is asserted in the unrun
+    integration harness.
 - Firefox: binary installed (162.0.1) but the browser process fails to start
   in this environment (`Could not find profile folder`), reported as
   unavailable with exit 2 — not counted as pass or silently skipped.

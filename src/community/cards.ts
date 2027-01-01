@@ -43,6 +43,8 @@ const PUBLISHED_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   year: "numeric",
+  // Fixed UTC so SSR (Worker) and runtime cards (browser) always agree.
+  timeZone: "UTC",
 });
 
 /** One facet rendered on a card, in canonical kind order. */

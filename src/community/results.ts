@@ -62,7 +62,9 @@ export function headingText(view: DiscoverView, criteria: NormalizedCriteria): s
       parts.push(pickerForKind(kind).anyLabel.toLowerCase());
     }
   }
-  return parts.length === 0 ? "Latest public research" : `Research matching ${parts.join(" · ")}`;
+  if (parts.length > 0) return `Research matching ${parts.join(" · ")}`;
+  if (criteria.sort !== "newest") return `Research sorted by ${SORT_LABELS[criteria.sort]}`;
+  return "Latest public research";
 }
 
 /** Sort options the control may expose: only SUPPORTED_SORTS; Relevance only
@@ -193,7 +195,7 @@ function guestResultsExtended(view: DiscoverView, member: boolean): string {
   const cards = view.items.map((item, index) => guestCard(item, index)).join("");
   const filtered = hasActiveCriteria(criteria);
   let startOver = "";
-  if (criteria.cursor) {
+  if (criteria.cursor && view.error === null) {
     startOver = `<p class="g-start-over"><a class="btn" data-discover-start-over href="${escapeAttr(
       criteriaHref(criteria),
     )}">Start from the beginning</a></p>`;

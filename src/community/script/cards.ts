@@ -144,7 +144,8 @@ export const CARDS_SCRIPT = `
       label = new Intl.DateTimeFormat("en-GB", {
         day: "numeric",
         month: "short",
-        year: "numeric"
+        year: "numeric",
+        timeZone: "UTC"
       }).format(date);
     } catch (error) {
       label = "";

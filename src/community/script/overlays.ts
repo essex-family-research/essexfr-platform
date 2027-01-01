@@ -207,12 +207,12 @@ export const OVERLAYS_SCRIPT = `
     }
   }
 
-  function overlayToggle(trigger, panel, native) {
+  function overlayToggle(trigger, panel, native, focusFirst) {
     if (overlayState !== null && overlayState.trigger === trigger) {
       overlayClose(true);
       return;
     }
-    overlayOpen(trigger, panel, native, false);
+    overlayOpen(trigger, panel, native, focusFirst === true);
   }
 
   function overlayPanelKeydown(event) {
@@ -289,12 +289,19 @@ export const OVERLAYS_SCRIPT = `
       (function (boundTrigger, boundPanel, boundNative) {
         boundTrigger.addEventListener("click", function (event) {
           event.preventDefault();
-          overlayToggle(boundTrigger, boundPanel, boundNative);
+          // Keyboard activation (Enter/Space) reports detail 0: move focus
+          // into the panel so options are immediately reachable.
+          overlayToggle(boundTrigger, boundPanel, boundNative, event.detail === 0);
         });
         boundTrigger.addEventListener("keydown", function (event) {
-          if (event.key === "ArrowDown" && overlayState === null) {
-            event.preventDefault();
+          if (event.key !== "ArrowDown") {
+            return;
+          }
+          event.preventDefault();
+          if (overlayState === null) {
             overlayOpen(boundTrigger, boundPanel, boundNative, true);
+          } else if (overlayState.trigger === boundTrigger) {
+            overlayFocusOption(boundPanel, 0);
           }
         });
         boundPanel.addEventListener("keydown", overlayPanelKeydown);

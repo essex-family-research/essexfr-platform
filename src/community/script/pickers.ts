@@ -243,6 +243,11 @@ export const PICKERS_SCRIPT = `
     }
     if (next.sort === "relevance" && !next.q) next.sort = "newest";
     next.cursor = null;
+    // Keep keyboard focus logical: after the DOM update, return focus to the
+    // picker trigger for the kind that changed (results-ui consumes this).
+    if (typeof FACET_PARAM_BY_KIND === "object" && FACET_PARAM_BY_KIND[kind]) {
+      pendingFilterFocus = { mode: "remove", key: FACET_PARAM_BY_KIND[kind] };
+    }
     closePickerOverlays();
     commitCriteria(next, { push: true });
   }
