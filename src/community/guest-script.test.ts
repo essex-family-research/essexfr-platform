@@ -355,3 +355,156 @@ describe("JS empty state honours data-member (qa BUG-2)", () => {
     }
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Module split + overlay controller hooks (tasks 1.2 / 1.4)           */
+/* ------------------------------------------------------------------ */
+
+/** Lift a top-level function out of the shipped script and close over the
+ *  named globals (window/document/helpers) as parameters. */
+function liftWithParams(
+  signature: string,
+  endMarker: string,
+  params: string[],
+): (...scope: unknown[]) => (...args: unknown[]) => unknown {
+  const start = GUEST_SCRIPT.indexOf(signature);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const end = GUEST_SCRIPT.indexOf(endMarker, start + signature.length);
+  expect(end).toBeGreaterThan(start);
+  const source = GUEST_SCRIPT.slice(start, end + endMarker.length);
+  const name = signature.trim().replace(/^function\s+/, "").split("(")[0].trim();
+  const factory = new Function(...params, `${source}\nreturn ${name};`) as (
+    ...scope: unknown[]
+  ) => (...args: unknown[]) => unknown;
+  return (...scope: unknown[]) => factory(...scope);
+}
+
+describe("guest script module split and overlay controller", () => {
+  it("carries the single-writer OWNER headers for every lane", () => {
+    expect(GUEST_SCRIPT).toContain("// OWNER: Agent 1 — Core & Navigation");
+    expect(GUEST_SCRIPT).toContain("// OWNER: Agent 2 — Search, Filters & Sort");
+    expect(GUEST_SCRIPT).toContain("// OWNER: Agent 3 — Cards, Grid/List & Accessibility");
+  });
+
+  it("boots every lane initialiser guarded by typeof", () => {
+    expect(GUEST_SCRIPT).toContain('if (typeof initPickers === "function")');
+    expect(GUEST_SCRIPT).toContain('if (typeof initFiltersUI === "function")');
+    expect(GUEST_SCRIPT).toContain('if (typeof initSort === "function")');
+    expect(GUEST_SCRIPT).toContain('if (typeof initResultsUI === "function")');
+    expect(GUEST_SCRIPT).toContain('if (typeof initCards === "function")');
+    expect(GUEST_SCRIPT).toContain('if (typeof initReveal === "function")');
+    expect(GUEST_SCRIPT).toContain('if (typeof initSlideshow === "function")');
+    expect(GUEST_SCRIPT).toContain("initOverlays();");
+    expect(GUEST_SCRIPT).toContain("function initSlideshow() {");
+    expect(GUEST_SCRIPT).toContain("function initReveal() {");
+    expect(GUEST_SCRIPT).toContain("function initTyping() {");
+  });
+
+  it("declares the frozen client interface for Agent 2", () => {
+    expect(GUEST_SCRIPT).toContain("function commitCriteria(nextCriteria, opts) {");
+    expect(GUEST_SCRIPT).toContain("function currentCriteria() {");
+    expect(GUEST_SCRIPT).toContain("function retrySearch() {");
+    expect(GUEST_SCRIPT).toContain("function renderResultsUI(payload) {");
+    expect(GUEST_SCRIPT).toContain("renderResultsUI({ status: 200, body: result.body, replaceList: true })");
+    expect(GUEST_SCRIPT).toContain("renderResultsUI({ status: 200, body: result.body, replaceList: false })");
+  });
+
+  it("uses native Popover when available and honours the forced-fallback test hook", () => {
+    const liftPopover = liftWithParams(
+      "  function overlayPopoverAvailable() {",
+      "\n  }",
+      ["window", "HTMLElement"],
+    );
+    const run = (win: Record<string, unknown>, he: unknown): boolean => {
+      const fn = liftPopover(win, he) as () => boolean;
+      return fn();
+    };
+    const withPopover = { showPopover: () => {}, hidePopover: () => {} };
+    expect(run({}, { prototype: withPopover })).toBe(true);
+    expect(run({}, { prototype: {} })).toBe(false);
+    expect(run({ __discoverForceOverlayFallback: true }, { prototype: withPopover })).toBe(false);
+  });
+
+  it("clamps and flips the fixed overlay position inside the viewport", () => {
+    const liftPosition = liftWithParams(
+      "  function overlayPosition(trigger, panel) {",
+      "\n  }",
+      ["window", "document", "overlayIsMobileSheet", "overlayClearPosition"],
+    );
+    const makeWin = (w: number, h: number) => ({
+      innerWidth: w,
+      innerHeight: h,
+      matchMedia: () => ({ matches: false }),
+    });
+    const makeDoc = (w: number, h: number) => ({ documentElement: { clientWidth: w, clientHeight: h } });
+    const makePanel = (w: number, h: number) => ({
+      style: {} as Record<string, string>,
+      offsetWidth: w,
+      offsetHeight: h,
+      getBoundingClientRect: () => ({ width: w, height: h }),
+    });
+    const overlayIsMobileSheet = () => false;
+    const overlayClearPosition = (panel: { style: Record<string, string> }) => {
+      panel.style.top = "";
+      panel.style.left = "";
+      panel.style.right = "";
+      panel.style.bottom = "";
+      panel.style.width = "";
+      panel.style.maxHeight = "";
+    };
+    const call = (
+      win: unknown,
+      doc: unknown,
+      rect: { left: number; top: number; bottom: number },
+      panel: { style: Record<string, string> },
+    ) => {
+      const position = liftPosition(win, doc, overlayIsMobileSheet, overlayClearPosition) as (
+        trigger: unknown,
+        target: unknown,
+      ) => void;
+      position({ getBoundingClientRect: () => rect }, panel);
+    };
+
+    // Near the right edge: clamp left to viewport - margin - width.
+    const rightPanel = makePanel(250, 200);
+    call(makeWin(390, 800), makeDoc(390, 800), { left: 360, top: 40, bottom: 72 }, rightPanel);
+    expect(rightPanel.style.left).toBe("132px");
+    expect(rightPanel.style.top).toBe("80px");
+
+    // Not enough room below: flip above the trigger.
+    const flipPanel = makePanel(200, 200);
+    call(makeWin(1440, 800), makeDoc(1440, 800), { left: 100, top: 668, bottom: 700 }, flipPanel);
+    expect(flipPanel.style.top).toBe("460px");
+    expect(flipPanel.style.left).toBe("100px");
+
+    // Too tall for either side: clamp to viewport and cap max-height.
+    const tallPanel = makePanel(200, 900);
+    call(makeWin(1440, 800), makeDoc(1440, 800), { left: 100, top: 300, bottom: 332 }, tallPanel);
+    expect(tallPanel.style.top).toBe("8px");
+    expect(tallPanel.style.maxHeight).toBe("784px");
+  });
+
+  it("clears inline coordinates on the mobile bottom-sheet path", () => {
+    const liftPosition = liftWithParams(
+      "  function overlayPosition(trigger, panel) {",
+      "\n  }",
+      ["window", "document", "overlayIsMobileSheet", "overlayClearPosition"],
+    );
+    const cleared: string[] = [];
+    const panel = { style: { top: "40px", left: "10px" } as Record<string, string> };
+    const position = liftPosition(
+      { innerWidth: 360, innerHeight: 800 },
+      { documentElement: { clientWidth: 360, clientHeight: 800 } },
+      () => true,
+      (target: { style: Record<string, string> }) => {
+        cleared.push("cleared");
+        target.style.top = "";
+        target.style.left = "";
+      },
+    ) as (trigger: unknown, target: unknown) => void;
+    position({ getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }) }, panel);
+    expect(cleared).toEqual(["cleared"]);
+    expect(panel.style.top).toBe("");
+    expect(panel.style.left).toBe("");
+  });
+});

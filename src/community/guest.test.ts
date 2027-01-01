@@ -766,3 +766,91 @@ describe("guest Discover social share meta (brief §6)", () => {
     expect(html).toContain('property="og:image" content="https://www.essexfamilyresearch.org/hero-thorndon.webp"');
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Themes picker overlay (task 1.4)                                    */
+/* ------------------------------------------------------------------ */
+
+describe("Themes picker overlay — panels outside .chips, mobile bottom sheet", () => {
+  const html = renderGuestCommunityPage({ view: view({ themeFacets: THEME_FACETS }) });
+  const chipsStart = html.indexOf('<nav class="chips" aria-label="Filter by facet">');
+  const chipsEnd = html.indexOf("</nav>", chipsStart);
+  const chips = html.slice(chipsStart, chipsEnd);
+
+  it("keeps the Themes trigger inside .chips but renders overlay panels OUTSIDE the scroller", () => {
+    expect(chipsStart).toBeGreaterThan(0);
+    expect(chipsEnd).toBeGreaterThan(chipsStart);
+    // Trigger is a real link (All themes with JS off) upgraded by the controller.
+    expect(chips).toContain('data-discover-picker="themes"');
+    expect(chips).toContain('aria-controls="discover-panel-themes"');
+    expect(chips).toContain('aria-expanded="false"');
+    expect(chips).toContain('href="/community?kind=THEME"');
+    // The old in-place <details> dropdown and its menu are gone from .chips.
+    expect(chips).not.toContain("<details");
+    expect(chips).not.toContain("g-themes-menu");
+    expect(chips).not.toContain("data-discover-panel");
+    // Overlay container + panel render after the .chips scroller.
+    const overlaysAt = html.indexOf('<div class="g-overlays" id="discover-overlays" data-discover-overlays>');
+    expect(overlaysAt).toBeGreaterThan(chipsEnd);
+    const panelStart = html.indexOf('id="discover-panel-themes"');
+    expect(panelStart).toBeGreaterThan(overlaysAt);
+    const panelEnd = html.indexOf("</div>", panelStart);
+    const panel = html.slice(panelStart, panelEnd);
+    expect(panel).toContain('data-discover-panel="themes"');
+    expect(panel).toContain('popover="auto"');
+    expect(panel).toContain('<a data-discover-option href="/community?kind=THEME">All themes</a>');
+    expect(panel).toContain(
+      '<a data-discover-option href="/community?kind=THEME&amp;facet=synthetic-theme-one">Synthetic Theme One</a>',
+    );
+    expect(panel).toContain(
+      '<a data-discover-option href="/community?kind=THEME&amp;facet=synthetic-theme-two">Synthetic Theme Two</a>',
+    );
+  });
+
+  it("keeps a no-JS <details> fallback with every Themes link outside the scroller", () => {
+    const fallbackAt = html.indexOf('<div class="g-themes-fallback">');
+    expect(fallbackAt).toBeGreaterThan(chipsEnd);
+    const fallback = html.slice(fallbackAt, html.indexOf("</details>", fallbackAt));
+    expect(fallback).toContain('<details class="g-themes"><summary class="chip">Themes ');
+    expect(fallback).toContain('<a href="/community?kind=THEME">All themes</a>');
+    expect(fallback).toContain('href="/community?kind=THEME&amp;facet=synthetic-theme-one"');
+    // Preserves q in overlay/fallback links too.
+    const withQ = renderGuestCommunityPage({ view: view({ q: "wood", themeFacets: THEME_FACETS }) });
+    expect(withQ).toContain('<a data-discover-option href="/community?q=wood&amp;kind=THEME">All themes</a>');
+    expect(withQ).toContain('<a href="/community?q=wood&amp;kind=THEME&amp;facet=synthetic-theme-one">Synthetic Theme One</a>');
+    expect(withQ).not.toContain('href="#"');
+  });
+
+  it("ships the overlay controller hooks and the mobile bottom-sheet CSS", () => {
+    // Native Popover API + JS-positioned fixed fallback + test hook.
+    expect(GUEST_SCRIPT).toContain("window.__discoverForceOverlayFallback");
+    expect(GUEST_SCRIPT).toContain("showPopover");
+    expect(GUEST_SCRIPT).toContain("hidePopover");
+    expect(GUEST_SCRIPT).toContain('panel.setAttribute("popover", "auto")');
+    expect(GUEST_SCRIPT).toContain("getBoundingClientRect");
+    expect(GUEST_SCRIPT).toContain('matchMedia("(max-width: 760px)")');
+    expect(GUEST_SCRIPT).toContain("aria-expanded");
+    expect(GUEST_SCRIPT).toContain("aria-controls");
+    expect(GUEST_SCRIPT).toContain("Escape");
+    expect(GUEST_SCRIPT).toContain("ArrowDown");
+    expect(GUEST_SCRIPT).toContain("ArrowUp");
+    expect(GUEST_SCRIPT).toContain('"Home"');
+    expect(GUEST_SCRIPT).toContain('"End"');
+    // Overlay container is display:contents (panels are fixed/top-layer), the
+    // panel rule is fixed and the <=760px rule is the bottom sheet.
+    expect(GUEST_CSS).toContain(".g-overlays{display:contents}");
+    expect(GUEST_CSS).toContain(".g-overlay-panel{display:none;position:fixed;");
+    expect(GUEST_CSS).toContain(
+      ".g-overlay-panel{position:fixed;inset:auto 12px 12px 12px;width:auto;min-width:0;max-width:none;max-height:70dvh;overflow:auto;border-radius:var(--disc-radius-panel)}",
+    );
+    expect(GUEST_CSS).toContain(".js .g-themes-fallback{display:none}");
+  });
+
+  it("renders no Themes overlay/panel and no g-themes markup when there are no THEME facets", () => {
+    const empty = bodyOf(renderGuestCommunityPage({ view: view({ themeFacets: [] }) }));
+    expect(empty).toContain('<span class="chip chip--off" aria-disabled="true">Themes</span>');
+    expect(empty).not.toContain("data-discover-picker");
+    expect(empty).not.toContain("data-discover-panel");
+    expect(empty).not.toContain("g-themes");
+  });
+});

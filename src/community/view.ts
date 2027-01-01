@@ -9,6 +9,17 @@
 
 import type { DiscoverItem, FacetKind, PublicFacet } from "../discovery/api";
 
+/** Frozen sort keys for Discover (task 1.2). */
+export type DiscoverSort = "newest" | "oldest" | "title" | "relevance";
+
+/** One facet option + count from the first-page API `facets` array. */
+export interface DiscoverFacetCount {
+  kind: string;
+  slug: string;
+  label: string;
+  count: number;
+}
+
 /** One server-rendered Discover result set (built by app.ts handleCommunity). */
 export interface DiscoverView {
   q: string | null;
@@ -20,6 +31,18 @@ export interface DiscoverView {
   /** Real THEME facets for the Themes menu (may be []). */
   themeFacets: PublicFacet[];
   error: null | { kind: "cursor" | "input" | "unavailable" };
+  /* ---- Frozen fields (task 1.2); optional while callers migrate in task 1.6.
+   * Defaults are published on EMPTY_DISCOVER_VIEW. ---- */
+  /** Sort key; defaults to "newest" when absent. */
+  sort?: DiscoverSort;
+  /** Selected facet slug per kind (canonical multi-facet form); defaults to {}. */
+  facets?: Partial<Record<FacetKind, string>>;
+  /** Kind-only selection when no facet slug is chosen; defaults to {}. */
+  kinds?: Partial<Record<FacetKind, true>>;
+  /** Total matching items from the API when supplied; defaults to null. */
+  total?: number | null;
+  /** Complete visible facet vocabulary + counts for the first page; defaults to []. */
+  facetCounts?: DiscoverFacetCount[];
 }
 
 export const EMPTY_DISCOVER_VIEW: DiscoverView = {
@@ -31,6 +54,11 @@ export const EMPTY_DISCOVER_VIEW: DiscoverView = {
   nextCursor: null,
   themeFacets: [],
   error: null,
+  sort: "newest",
+  facets: {},
+  kinds: {},
+  total: null,
+  facetCounts: [],
 };
 
 /** /community href from the current filter state (omits empty params). */
