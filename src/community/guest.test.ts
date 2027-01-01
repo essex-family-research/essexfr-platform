@@ -72,7 +72,7 @@ function bodyOf(html: string): string {
 }
 
 function cardOf(html: string, index = 0): string {
-  const starts = [...html.matchAll(/<article class="card[^"]*">/g)].map((match) => match.index ?? -1);
+  const starts = [...html.matchAll(/<article class="card[^"]*"[^>]*>/g)].map((match) => match.index ?? -1);
   expect(starts.length).toBeGreaterThan(index);
   const start = starts[index] ?? 0;
   const end = html.indexOf("</article>", start) + "</article>".length;
@@ -233,33 +233,33 @@ describe("guest Discover render — hero, search bar and chips", () => {
 
 describe("guest Discover render — cards (mockup card anatomy)", () => {
   const html = renderGuestCommunityPage({
-    view: view({ items: [item(), item({ slug: "second-card", title: "Second synthetic card", facets: [] })], themeFacets: THEME_FACETS }),
+    view: view({ items: [item({ featured: true }), item({ slug: "second-card", title: "Second synthetic card", facets: [], featured: false })], themeFacets: THEME_FACETS }),
   });
   const first = cardOf(html, 0);
   const second = cardOf(html, 1);
 
   it("renders the first card Featured spanning two columns, with the real cover image and tag", () => {
-    expect(first).toContain('<article class="card feat rv">');
+    expect(first).toContain('<article class="card feat rv" data-article-slug="synthetic-guest-card" data-featured="true" tabindex="-1">');
     expect(first).toContain(`<img src="/media/${COVER_ID}" alt="" decoding="async">`);
     expect(first).toContain('<div class="scrim"></div>');
     expect(first).toContain('<span class="tag">Synthetic Wills · Featured</span>');
-    expect(first).toContain('<h3><a href="/community/synthetic-guest-card">Synthetic guest card</a></h3>');
+    expect(first).toContain('<h3><a href="/community/synthetic-guest-card" data-discover-card-link>Synthetic guest card</a></h3>');
     expect(first).toContain("<p>A synthetic excerpt for the guest feed.</p>");
-    expect(first).toContain('<div class="meta"><span class="av" aria-hidden="true">SO</span><b>Synthetic Owner</b><span>· 6 min read</span></div>');
+    expect(first).toContain('<div class="meta"><span class="av" aria-hidden="true">SO</span><b>Synthetic Owner</b><span>· 6 min read</span><time datetime="2026-12-26T09:30:00.000Z">26 Dec 2026</time></div>');
   });
 
   it("keeps the author non-clickable and the title link real", () => {
     const meta = first.slice(first.indexOf('<div class="meta">'));
     expect(meta).not.toContain("<a");
-    expect(first).toContain('<a href="/community/synthetic-guest-card">');
+    expect(first).toContain('<a href="/community/synthetic-guest-card" data-discover-card-link>');
   });
 
   it("renders later cards without the Featured class; a facetless non-featured card has no tag", () => {
-    expect(second).toContain('<article class="card rv">');
+    expect(second).toContain('<article class="card rv" data-article-slug="second-card" data-featured="false" tabindex="-1">');
     expect(second).toContain("Second synthetic card");
     expect(second).not.toContain('class="tag"');
-    // The first card keeps the mockup's Featured tag even with no facet label.
-    const noFacets = cardOf(renderGuestCommunityPage({ view: view({ items: [item({ facets: [] })] }) }), 0);
+    // A featured card with no facet label keeps only the Featured marker.
+    const noFacets = cardOf(renderGuestCommunityPage({ view: view({ items: [item({ facets: [], featured: true })] }) }), 0);
     expect(noFacets).toContain('<span class="tag">Featured</span>');
   });
 
@@ -275,15 +275,15 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
 
   it("runs a crossfade slideshow with dot indicators when the article has 2+ real images", () => {
     const slides = renderGuestCommunityPage({
-      view: view({ items: [item({ mediaIds: [COVER_ID, SECOND_ID] }), item({ mediaIds: [SECOND_ID] })] }),
+      view: view({ items: [item({ mediaIds: [COVER_ID, SECOND_ID], featured: true }), item({ mediaIds: [SECOND_ID] })] }),
     });
     const slideCard = cardOf(slides, 0);
-    expect(slideCard).toContain('<article class="card feat slide rv">');
+    expect(slideCard).toContain('<article class="card feat slide rv" data-article-slug="synthetic-guest-card" data-featured="true" tabindex="-1">');
     expect(slideCard).toContain(`<img class="on" src="/media/${COVER_ID}" alt="" decoding="async"><img src="/media/${SECOND_ID}" alt="" loading="eager" decoding="async">`);
     expect(slideCard).toContain('<span class="dots" aria-hidden="true"><i class="on"></i><i></i></span>');
     // Single-image card: no slide class, no dots, no "on" class.
     const single = cardOf(slides, 1);
-    expect(single).toContain('<article class="card rv">');
+    expect(single).toContain('<article class="card rv" data-article-slug="synthetic-guest-card" data-featured="false" tabindex="-1">');
     expect(single).toContain(`<img src="/media/${SECOND_ID}" alt="" decoding="async">`);
     expect(single).not.toContain('class="dots"');
   });
@@ -310,7 +310,7 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
   it("shows a reading time only when the API provides one (never estimated on the page)", () => {
     const without = cardOf(renderGuestCommunityPage({ view: view({ items: [item({ readingMinutes: undefined })] }) }), 0);
     expect(without).not.toContain("min read");
-    expect(without).toContain('<b>Synthetic Owner</b></div>');
+    expect(without).toContain('<b>Synthetic Owner</b>');
     const zero = cardOf(renderGuestCommunityPage({ view: view({ items: [item({ readingMinutes: 0 })] }) }), 0);
     expect(zero).not.toContain("min read");
   });
@@ -325,6 +325,7 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
             excerpt: nasty,
             author: { displayName: nasty, initials: "<>" },
             facets: [{ kind: "THEME", slug: "synthetic-theme", label: nasty }],
+            featured: true,
           }),
         ],
       }),
@@ -584,7 +585,7 @@ describe("GET /community as a guest", () => {
     const { env, calls } = makeEnv((call) => {
       if (call.url.includes("/api/public/discover")) {
         return Response.json(
-          { items: [item({ mediaIds: [COVER_ID, SECOND_ID], readingMinutes: 9 })], nextCursor: "next-cursor" },
+          { items: [item({ mediaIds: [COVER_ID, SECOND_ID], readingMinutes: 9, featured: true })], nextCursor: "next-cursor" },
           { status: 200 },
         );
       }
@@ -619,7 +620,7 @@ describe("GET /community as a guest", () => {
 
     const html = await res.text();
     expect(html).toContain("<h1>Discover</h1>");
-    expect(html).toContain('<article class="card feat slide rv">');
+    expect(html).toContain('<article class="card feat slide rv" data-article-slug="synthetic-guest-card" data-featured="true" tabindex="-1">');
     expect(html).toContain(`<img class="on" src="/media/${COVER_ID}" alt="" decoding="async"><img src="/media/${SECOND_ID}" alt="" loading="eager" decoding="async">`);
     expect(html).toContain("· 9 min read");
     expect(html).toContain("Synthetic Theme One");

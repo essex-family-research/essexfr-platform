@@ -268,14 +268,14 @@ describe("Discover feed render — chips and Themes menu (shared fragment)", () 
 });
 
 describe("Discover feed render — cards (shared fragment, DSC-14)", () => {
-  const html = feedHtml(view({ items: [item()] }));
+  const html = feedHtml(view({ items: [item({ featured: true })] }));
   const card = cardOf(html);
 
   it("renders the first card as Featured with the real cover through the media gateway", () => {
     // One cover id → a single-image Featured card (no slideshow, no dots).
-    expect(card).toContain('<article class="card feat rv">');
+    expect(card).toContain('<article class="card feat rv" data-article-slug="synthetic-cover-card" data-featured="true" tabindex="-1">');
     expect(card).toContain(`<img src="/media/${COVER_ID}" alt="" decoding="async">`);
-    expect(card).toContain('<a href="/community/synthetic-cover-card">Synthetic cover card</a>');
+    expect(card).toContain('<a href="/community/synthetic-cover-card" data-discover-card-link>Synthetic cover card</a>');
     expect(card).not.toContain('class="dots"');
     expect(card).not.toMatch(/data:image\//);
     expect(card).not.toMatch(/https?:\/\//);
@@ -288,12 +288,13 @@ describe("Discover feed render — cards (shared fragment, DSC-14)", () => {
           items: [
             item({
               mediaIds: [COVER_ID, "33333333-3333-4333-8333-333333333333"],
+              featured: true,
             }),
           ],
         }),
       ),
     );
-    expect(slide).toContain('<article class="card feat slide rv">');
+    expect(slide).toContain('<article class="card feat slide rv" data-article-slug="synthetic-cover-card" data-featured="true" tabindex="-1">');
     expect(slide).toContain('<span class="dots" aria-hidden="true">');
     expect(slide.match(/<img /g) ?? []).toHaveLength(2);
     expect(slide).toContain(' src="/media/33333333-3333-4333-8333-333333333333" alt="" loading="eager"');
@@ -319,7 +320,7 @@ describe("Discover feed render — cards (shared fragment, DSC-14)", () => {
     expect(card).toContain("Shared with you · Synthetic Sharer");
     expect(card).toContain("<p>A synthetic excerpt for the feed.</p>");
     expect(card).toContain('<div class="meta"><span class="av" aria-hidden="true">SO</span><b>Synthetic Owner</b>');
-    expect(card).toContain('<a href="/community/synthetic-cover-card">Synthetic cover card</a>');
+    expect(card).toContain('<a href="/community/synthetic-cover-card" data-discover-card-link>Synthetic cover card</a>');
     expect(card).toContain("Synthetic Surname"); // category chip (grid shows the same one)
   });
 
@@ -339,8 +340,8 @@ describe("Discover feed render — cards (shared fragment, DSC-14)", () => {
     expect(card).toContain("<p>A synthetic excerpt for the feed.</p>");
     const bare = cardOf(feedHtml(view({ items: [item({ excerpt: null, facets: [], coverMediaId: null })] })));
     expect(bare).not.toContain("<p>A synthetic");
-    // No facet → the chip keeps only the Featured marker, never a fake label.
-    expect(bare).toContain('<span class="tag">Featured</span>');
+    // Missing featured is false and no facet → no tag at all, never a fake label.
+    expect(bare).not.toContain('class="tag"');
     expect(bare).not.toContain("Synthetic Surname");
     expect(bare).not.toContain("<img"); // no cover → no image, honest card
   });
@@ -592,8 +593,8 @@ describe("/community feed route", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain(`<img src="/media/${COVER_ID}" alt="" decoding="async">`);
-    expect(html).toContain('<a href="/community/synthetic-cover-card">Synthetic cover card</a>');
-    expect(html).toContain('<a href="/community/synthetic-bare-card">Synthetic bare card</a>');
+    expect(html).toContain('<a href="/community/synthetic-cover-card" data-discover-card-link>Synthetic cover card</a>');
+    expect(html).toContain('<a href="/community/synthetic-bare-card" data-discover-card-link>Synthetic bare card</a>');
     expect(html).toContain('data-discover-more href="/community?cursor=next-cursor"');
     expect(html).toContain("Synthetic Theme One"); // real THEME menu
     expect(html).not.toContain('<div class="g-empty">');
