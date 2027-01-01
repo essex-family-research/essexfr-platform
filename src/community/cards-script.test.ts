@@ -327,6 +327,10 @@ describe("runtime cardNode — stretched link and real metadata", () => {
     expect(cardPublishedAt(runtimeItem({ publishedAt: "2026-12-30T09:00:00.000Z" }))?.label).toBe(
       "30 Dec 2026",
     );
+    // Early-morning UTC must format in UTC (not the browser's local zone).
+    expect(cardPublishedAt(runtimeItem({ publishedAt: "2026-10-01T02:00:00.000Z" }))?.label).toBe(
+      "1 Oct 2026",
+    );
     for (const publishedAt of [null, "", "not-a-date"]) {
       expect(cardPublishedAt(runtimeItem({ publishedAt: publishedAt as unknown as string }))).toBeNull();
     }

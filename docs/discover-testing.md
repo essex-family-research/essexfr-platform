@@ -167,6 +167,7 @@ tools/e2e-discover.mjs (Node ESM orchestrator)
 | `empty-states` | search-and-validation | 1440, 390 | core, filters | Filtered empty keeps criteria + working clear; injected unfiltered empty uses honest copy |
 | `sorting-across-pages` | sorting-across-pages | 1440, 390 | core, filters | Oldest/Top A–Z/Relevance only with q; server order across pages; all paged requests carry sort; sort change resets pages to 1; label reflects sort |
 | `no-js-including-cursor-upgrade` | no-js-including-cursor-upgrade | 1440, 390 | core, filters | No-JS Load more 12→6 + Start over; invalid cursor 400 alert + reset link; legacy redirect; filter remove/Clear all links; JS cursor-URL upgrade replaceState + 18 cards + reload keeps 18 |
+| `qa-error-boot-and-picker-focus` | no-js-including-cursor-upgrade | 1440, 390 | core, filters, cards | QA regressions: 400/422 error pages intact under JS (URL, no cards, single Start-over); valid cursor upgrade 18 cards/count/no Start-over; picker keyboard select returns focus to trigger; Enter opens with focus inside |
 | `mobile-dropdown-native-and-fallback` | mobile-dropdown-native-and-fallback | all 4 | filters | Each of five pickers: panel inside viewport, outside `.chips`, ≥ vocabulary options, option hit-test, `aria-expanded`, Escape close; native Popover path and forced fallback (`__discoverForceOverlayFallback` + no `showPopover`); theme=probate → 4 cards |
 | `keyboard-navigation` | keyboard-navigation | 1440, 390 | filters, cards | Picker Enter/Arrow/Escape focus-return + outside click; cards exactly one link, accessible name, no nested interactive; Tab focus-visible rings; icon controls named; Load more focus stays + announcement |
 | `tap-targets-mobile` | keyboard-navigation | 390, 360 | filters, cards | Primary controls (pickers, sort, view toggle, search input/submit, Load more, slideshow toggle, active filter controls) ≥ 44px |
@@ -455,7 +456,7 @@ without owner approval.
 
 ## Final integration run (2026-12-31)
 
-- `pnpm typecheck && pnpm test && pnpm build`: pass (60 files / 1306 tests).
+- `pnpm typecheck && pnpm test && pnpm build`: pass (60 files / 1309 tests).
 - `node tools/e2e-discover.mjs --mode=mock --engines=chromium,webkit`:
   **144 passed, 0 failed, 0 expected-fail, 0 skipped** across 37 scenarios
   (72 case/viewport runs per engine; Chromium 161.0.8219.4 + WebKit 27.2),

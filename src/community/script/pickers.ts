@@ -245,7 +245,9 @@ export const PICKERS_SCRIPT = `
     next.cursor = null;
     // Keep keyboard focus logical: after the DOM update, return focus to the
     // picker trigger for the kind that changed (results-ui consumes this).
-    if (typeof FACET_PARAM_BY_KIND === "object" && FACET_PARAM_BY_KIND[kind]) {
+    var focusChanged = !sameCriteria(currentCriteria(), next);
+    pendingFilterFocus = null;
+    if (focusChanged && typeof FACET_PARAM_BY_KIND === "object" && FACET_PARAM_BY_KIND[kind]) {
       pendingFilterFocus = { mode: "remove", key: FACET_PARAM_BY_KIND[kind] };
     }
     closePickerOverlays();

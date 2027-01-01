@@ -22,6 +22,31 @@ import {
   waitForResults,
 } from "./helpers.mjs";
 
+async function waitForShotSettle(page) {
+  // Deterministic screenshots: wait for fonts and card images to load before
+  // capture (otherwise a fast run can capture dark placeholders).
+  await page.evaluate(async () => {
+    if (document.fonts && document.fonts.ready) {
+      try {
+        await document.fonts.ready;
+      } catch {
+        /* best effort */
+      }
+    }
+  });
+  await page
+    .waitForFunction(
+      () => {
+        const imgs = Array.from(document.querySelectorAll(".card img"));
+        return imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+      },
+      undefined,
+      { timeout: 5000 },
+    )
+    .catch(() => {});
+  await page.waitForTimeout(150);
+}
+
 export function registerSmokeScenarios(registerScenario) {
   registerScenario({
     id: "smoke-community-200",
@@ -41,6 +66,7 @@ export function registerSmokeScenarios(registerScenario) {
       if (cards !== 12) throw new Error(`expected 12 cards on page 1, got ${cards}`);
       const errorState = await page.locator(".g-error").count();
       if (errorState !== 0) throw new Error(`unexpected error state (.g-error x${errorState})`);
+      await waitForShotSettle(page);
       const s = await takeShot(page, `smoke-community-${viewport.id}.png`);
       if (consoleErrors.length > 0) {
         throw new Error(`console/page errors: ${consoleErrors.join(" | ")}`);
@@ -546,6 +572,7 @@ export function registerSmokeScenarios(registerScenario) {
         throw new Error(`Themes option is covered/clipped at its centre: ${JSON.stringify(hit)}`);
       }
 
+      await waitForShotSettle(page);
       const s = await takeShot(page, `themes-overlay-${viewport.id}.png`);
       await Promise.all([
         page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {}),

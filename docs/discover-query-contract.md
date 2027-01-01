@@ -13,9 +13,9 @@ owned `editorial-studio` companion PR. Matches
 | Platform API client | `src/discovery/api.ts` (`DiscoverQuery`, `DiscoverItem`, `DiscoverResult`, `DiscoverFacetCount`, `fetchDiscover`, `fetchMemberDiscover`, `buildDiscoverParams`) |
 | Platform proxy helper | `src/discovery/proxy.ts` (`filterDiscoverProxyParams`, `DISCOVER_PROXY_ALLOWLIST`) |
 | Mock studio (parity fixture) | `tools/discover-e2e/mock-studio/` |
-| **Studio-R2 review / sign-off** | **PENDING — BLOCKED in this Agent 4 environment** (Studio-R2 cannot be contacted from this worktree; see §13) |
-| **Studio companion PR** (`editorial-studio`) | **TBD by Studio-R2 — no link yet** |
-| **Studio companion head SHA** | **TBD — must be recorded here before platform PR-5 (tasks 2.4/2.5) merges** |
+| **Studio-R2 contract answers** | **Confirmed 2026-12-31** (§13); formal independent QA for studio PR #24 still pending |
+| **Studio companion PR** (`editorial-studio`) | **OPEN — PR #24** https://github.com/essex-family-research/editorial-studio/pull/24 (branch `feat/discover-query-companion`); independent QA pending, not merged |
+| **Studio companion head SHA** | **`889d8e758b5ee291c25b2120be09c088d5a3e61d`** (recorded; merge gate still requires merge/preview-verified + studio QA) |
 
 ---
 
@@ -418,7 +418,7 @@ Requirements for the measurement record (task 2.3):
 | 0.3 Companion ownership + merge gate confirmed with Studio-R2; gate written + referenced in platform PR descriptions | **Gate written; Studio-R2 confirmation PENDING — BLOCKED; companion PR link + head SHA TBD** | §10, §13; PR descriptions must reference this gate |
 | 0.4 Freeze shared interfaces (`contract.ts`, `proxy.ts`, `api.ts` signatures, `DiscoverView` fields confirmed by Agent 1) | Agent 4 files frozen + tested; `DiscoverView` field list is owned by Agent 1 (`src/community/view.ts`) and awaits Agent 1 confirmation in task 1.2/1.6 | `src/discovery/contract.ts`, `proxy.ts`, `api.ts`; unit tests `src/discovery/{api,proxy}.test.ts`; `pnpm typecheck && pnpm test` |
 
-## 12. What awaits Studio-R2 (handoff note)
+## 12. What awaits Studio-R2 (handoff note — answered by PR #24, see §13)
 
 Studio-R2 is the owner of the `editorial-studio` companion change/PR. The
 following is **not verifiable from this worktree** and is recorded as
@@ -463,11 +463,13 @@ PENDING/BLOCKED until Studio-R2 responds:
 
 | Item | Value |
 |---|---|
-| Studio-R2 reviewer | PENDING (BLOCKED — cannot be contacted from Agent 4's environment) |
-| Review date | PENDING |
-| Sign-off verdict | PENDING / BLOCKED |
-| Studio companion change/PR link | TBD by Studio-R2 |
-| Studio companion head SHA | TBD (required before platform PR-5 / tasks 2.4–2.5 merges) |
+| Studio-R2 reviewer | Studio-R2 agent (contract answers delivered 2026-12-31) |
+| Review date | 2026-12-31 |
+| Sign-off verdict | Contract answers confirmed: `websearch_to_tsquery('english', q)` identical for predicate + `ts_rank_cd`; title `lower(title) COLLATE "C" ASC, article_id ASC`; default limit 12 / max 24 clamp; all four sorts ship; relevance requires non-empty trimmed q; featured promotion only newest; no schema/migration; legacy 3-key/2-key public cursors still decode; member cursor binds actor + visible-set hash; cross-filter/member/public replay → 400 `invalid_cursor`; first-page complete disjunctive facets + zero counts + total; cursor pages omit facets; shared items NULLS LAST with `publishedAt: null` + `sharedBy`; no platform `contract.ts`/`proxy.ts` change requested. **Independent QA of studio PR #24: PENDING.** |
+| Studio companion change/PR link | https://github.com/essex-family-research/editorial-studio/pull/24 (open, branch `feat/discover-query-companion`, rebased on studio main `e7748af`) |
+| Studio companion head SHA | `889d8e758b5ee291c25b2120be09c088d5a3e61d` |
+| Studio evidence (from Studio-R2) | typecheck PASS; unit 319 passed / 171 DB+bench skips; build PASS; design-system check PASS; wrangler preview dry-run PASS; full Neon dev DB suite 25 files / 259 tests passed; real-HTTP E2E `scripts/discover-e2e.mjs` 10 check groups PASS; corpus cleaned (public_read.article=12, 0 synthetic articles/facets/shares); evidence in studio `docs/discover-query-evidence.md`. Benchmarks: DB server-side p95 47.75 ms overall, multi-facet per-class 50.5–51.9 ms (marginally over 50 ms target); public API p95 56–146 ms; member endpoint p95 331–394 ms (Better Auth session resolution ~230–247 ms, untouched, over 300 ms target); existing indexes evidenced, no `lower(title)` index/migration; lab LCP/INP/CLS not measured in studio. |
+| Merge gate status | **OPEN** — studio PR #24 not yet merged/preview-verified and studio independent QA pending; platform integration E2E still unrun (no allowed Neon dev config/credentials in this environment). Platform mock E2E is not an integration result. |
 | Preview verification of companion | TBD |
 | `SUPPORTED_SORTS` subset shipped by studio | TBD (expected: all four) |
 | Open questions | (a) FTS query constructor: `websearch_to_tsquery` vs `plainto_tsquery`; (b) title collation `COLLATE "C"` confirmation; (c) `limit` max 24 confirmation |

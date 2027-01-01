@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-01T03:14:35.365Z",
+  "generatedAt": "2027-01-01T03:28:26.977Z",
   "mode": "mock",
   "suite": "full",
-  "runId": "discover-e2e-o0deVq",
+  "runId": "discover-e2e-urdkFp",
   "node": "v22.24.0",
   "platform": "darwin",
   "arch": "arm64",
@@ -350,7 +350,7 @@
       "status": "pass",
       "requirements": [],
       "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
-      "durationMs": 212
+      "durationMs": 336
     },
     {
       "screenshots": [],
@@ -363,7 +363,7 @@
       "status": "pass",
       "requirements": [],
       "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
-      "durationMs": 56
+      "durationMs": 52
     },
     {
       "screenshots": [],
@@ -376,7 +376,7 @@
       "status": "pass",
       "requirements": [],
       "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
-      "durationMs": 142
+      "durationMs": 129
     },
     {
       "screenshots": [],
@@ -391,7 +391,7 @@
         "proxyExtended"
       ],
       "note": "repeated facet AND + duplicate scalar 422 forwarded through the proxy",
-      "durationMs": 48
+      "durationMs": 43
     },
     {
       "screenshots": [],
@@ -404,7 +404,7 @@
       "status": "pass",
       "requirements": [],
       "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
-      "durationMs": 68
+      "durationMs": 59
     },
     {
       "screenshots": [],
@@ -417,7 +417,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 1440 <= innerWidth 1440",
-      "durationMs": 82
+      "durationMs": 72
     },
     {
       "screenshots": [],
@@ -430,7 +430,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 820 <= innerWidth 820",
-      "durationMs": 81
+      "durationMs": 73
     },
     {
       "screenshots": [],
@@ -443,7 +443,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 390 <= innerWidth 390",
-      "durationMs": 83
+      "durationMs": 71
     },
     {
       "screenshots": [],
@@ -456,7 +456,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 360 <= innerWidth 360",
-      "durationMs": 85
+      "durationMs": 81
     },
     {
       "screenshots": [
@@ -473,7 +473,7 @@
         "filters"
       ],
       "note": "panel box 12,492 366x340 inside 390x844; clicked \"All themes\" (docs/evidence/discover-v2/themes-overlay-390x844.png)",
-      "durationMs": 959
+      "durationMs": 1125
     },
     {
       "screenshots": [],
@@ -488,7 +488,7 @@
         "filters"
       ],
       "note": "109 text samples checked; 0 axe violations",
-      "durationMs": 198
+      "durationMs": 208
     },
     {
       "screenshots": [],
@@ -503,7 +503,7 @@
         "core"
       ],
       "note": "14 invalid cases → 422 with role=alert and no cards; whitespace q, unknown slug, kind-only 200",
-      "durationMs": 173
+      "durationMs": 161
     },
     {
       "screenshots": [],
@@ -518,7 +518,7 @@
         "core"
       ],
       "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
-      "durationMs": 85
+      "durationMs": 81
     },
     {
       "screenshots": [],
@@ -533,7 +533,7 @@
         "core"
       ],
       "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
-      "durationMs": 75
+      "durationMs": 74
     },
     {
       "screenshots": [],
@@ -550,7 +550,7 @@
         "cards"
       ],
       "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
-      "durationMs": 459
+      "durationMs": 446
     },
     {
       "screenshots": [],
@@ -567,7 +567,7 @@
         "cards"
       ],
       "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
-      "durationMs": 464
+      "durationMs": 450
     },
     {
       "screenshots": [],
@@ -583,7 +583,7 @@
         "filters"
       ],
       "note": "typing replace (len 2), unchanged Enter no-op, changed Enter/facet/sort/remove/clear each +1; state shape verified",
-      "durationMs": 3286
+      "durationMs": 3283
     },
     {
       "screenshots": [],
@@ -599,7 +599,7 @@
         "filters"
       ],
       "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
-      "durationMs": 527
+      "durationMs": 513
     },
     {
       "screenshots": [],
@@ -615,7 +615,7 @@
         "filters"
       ],
       "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
-      "durationMs": 514
+      "durationMs": 532
     },
     {
       "screenshots": [],
@@ -631,7 +631,7 @@
         "filters"
       ],
       "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
-      "durationMs": 310
+      "durationMs": 309
     },
     {
       "screenshots": [],
@@ -647,7 +647,7 @@
         "filters"
       ],
       "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
-      "durationMs": 314
+      "durationMs": 316
     },
     {
       "screenshots": [],
@@ -677,7 +677,7 @@
         "core"
       ],
       "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
-      "durationMs": 352
+      "durationMs": 350
     },
     {
       "screenshots": [],
@@ -692,7 +692,7 @@
         "core"
       ],
       "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
-      "durationMs": 1151
+      "durationMs": 1153
     },
     {
       "screenshots": [],
@@ -707,7 +707,7 @@
         "core"
       ],
       "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
-      "durationMs": 1134
+      "durationMs": 1172
     },
     {
       "screenshots": [],
@@ -724,7 +724,7 @@
         "cards"
       ],
       "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/harvey-billericay-education",
-      "durationMs": 1658
+      "durationMs": 1651
     },
     {
       "screenshots": [],
@@ -757,7 +757,7 @@
         "filters"
       ],
       "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
-      "durationMs": 2361
+      "durationMs": 2379
     },
     {
       "screenshots": [],
@@ -773,7 +773,7 @@
         "filters"
       ],
       "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
-      "durationMs": 2333
+      "durationMs": 2382
     },
     {
       "screenshots": [],
@@ -805,7 +805,7 @@
         "filters"
       ],
       "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
-      "durationMs": 750
+      "durationMs": 749
     },
     {
       "screenshots": [],
@@ -837,7 +837,7 @@
         "filters"
       ],
       "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
-      "durationMs": 682
+      "durationMs": 666
     },
     {
       "screenshots": [],
@@ -853,7 +853,7 @@
         "filters"
       ],
       "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
-      "durationMs": 1007
+      "durationMs": 1021
     },
     {
       "screenshots": [],
@@ -869,7 +869,7 @@
         "filters"
       ],
       "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
-      "durationMs": 1003
+      "durationMs": 1013
     },
     {
       "screenshots": [],
@@ -885,7 +885,7 @@
         "filters"
       ],
       "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
-      "durationMs": 298
+      "durationMs": 306
     },
     {
       "screenshots": [],
@@ -901,7 +901,7 @@
         "filters"
       ],
       "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
-      "durationMs": 315
+      "durationMs": 318
     },
     {
       "screenshots": [],
@@ -917,7 +917,7 @@
         "filters"
       ],
       "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
-      "durationMs": 529
+      "durationMs": 546
     },
     {
       "screenshots": [],
@@ -933,7 +933,7 @@
         "filters"
       ],
       "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
-      "durationMs": 534
+      "durationMs": 565
     },
     {
       "screenshots": [],
@@ -949,7 +949,7 @@
         "filters"
       ],
       "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
-      "durationMs": 915
+      "durationMs": 934
     },
     {
       "screenshots": [],
@@ -965,7 +965,7 @@
         "filters"
       ],
       "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
-      "durationMs": 913
+      "durationMs": 929
     },
     {
       "screenshots": [],
@@ -981,7 +981,7 @@
         "filters"
       ],
       "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
-      "durationMs": 547
+      "durationMs": 552
     },
     {
       "screenshots": [],
@@ -997,7 +997,7 @@
         "filters"
       ],
       "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
-      "durationMs": 520
+      "durationMs": 506
     },
     {
       "screenshots": [],
@@ -1014,7 +1014,7 @@
         "cards"
       ],
       "note": "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside",
-      "durationMs": 1112
+      "durationMs": 1133
     },
     {
       "screenshots": [],
@@ -1031,7 +1031,7 @@
         "cards"
       ],
       "note": "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside",
-      "durationMs": 1099
+      "durationMs": 1097
     },
     {
       "screenshots": [],
@@ -1061,7 +1061,7 @@
         "filters"
       ],
       "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
-      "durationMs": 4785
+      "durationMs": 4648
     },
     {
       "screenshots": [],
@@ -1076,7 +1076,7 @@
         "filters"
       ],
       "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
-      "durationMs": 4743
+      "durationMs": 4681
     },
     {
       "screenshots": [],
@@ -1091,7 +1091,7 @@
         "filters"
       ],
       "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
-      "durationMs": 4645
+      "durationMs": 4682
     },
     {
       "screenshots": [],
@@ -1107,7 +1107,7 @@
         "cards"
       ],
       "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
-      "durationMs": 1466
+      "durationMs": 1467
     },
     {
       "screenshots": [],
@@ -1123,7 +1123,7 @@
         "cards"
       ],
       "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
-      "durationMs": 1448
+      "durationMs": 1498
     },
     {
       "screenshots": [],
@@ -1155,7 +1155,7 @@
         "cards"
       ],
       "note": "11 primary controls >= 44px at 360x800",
-      "durationMs": 74
+      "durationMs": 77
     },
     {
       "screenshots": [],
@@ -1171,7 +1171,7 @@
         "cards"
       ],
       "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
-      "durationMs": 2510
+      "durationMs": 2617
     },
     {
       "screenshots": [],
@@ -1187,7 +1187,7 @@
         "cards"
       ],
       "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
-      "durationMs": 2514
+      "durationMs": 2576
     },
     {
       "screenshots": [],
@@ -1202,7 +1202,7 @@
         "cards"
       ],
       "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
-      "durationMs": 4409
+      "durationMs": 4415
     },
     {
       "screenshots": [],
@@ -1217,7 +1217,7 @@
         "cards"
       ],
       "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
-      "durationMs": 4405
+      "durationMs": 4431
     },
     {
       "screenshots": [],
@@ -1232,7 +1232,7 @@
         "cards"
       ],
       "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
-      "durationMs": 8295
+      "durationMs": 8319
     },
     {
       "screenshots": [],
@@ -1247,7 +1247,7 @@
         "cards"
       ],
       "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
-      "durationMs": 8300
+      "durationMs": 8299
     },
     {
       "screenshots": [],
@@ -1262,7 +1262,7 @@
         "cards"
       ],
       "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
-      "durationMs": 935
+      "durationMs": 895
     },
     {
       "screenshots": [],
@@ -1277,7 +1277,7 @@
         "cards"
       ],
       "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
-      "durationMs": 924
+      "durationMs": 868
     },
     {
       "screenshots": [],
@@ -1292,7 +1292,7 @@
         "cards"
       ],
       "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
-      "durationMs": 3016
+      "durationMs": 3077
     },
     {
       "screenshots": [],
@@ -1307,7 +1307,7 @@
         "cards"
       ],
       "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
-      "durationMs": 2999
+      "durationMs": 3599
     },
     {
       "screenshots": [],
@@ -1323,7 +1323,7 @@
         "cards"
       ],
       "note": "guest q=notebook → 0 cards; member q=notebook → shared-wood-notebook with Shared with you label, null date tolerated",
-      "durationMs": 147
+      "durationMs": 145
     },
     {
       "screenshots": [],
@@ -1340,7 +1340,7 @@
         "cards"
       ],
       "note": "default-grid:1440/1440, filtered-active:1440/1440, empty:1440/1440, list:1440/1440, picker-surname:1440/1440, picker-parish:1440/1440, picker-record_type:1440/1440, picker-period:1440/1440, picker-theme:1440/1440, error:1440/1440",
-      "durationMs": 2882
+      "durationMs": 2555
     },
     {
       "screenshots": [],
@@ -1357,7 +1357,7 @@
         "cards"
       ],
       "note": "default-grid:820/820, filtered-active:820/820, empty:820/820, list:820/820, picker-surname:820/820, picker-parish:820/820, picker-record_type:820/820, picker-period:820/820, picker-theme:820/820, error:820/820",
-      "durationMs": 2515
+      "durationMs": 2530
     },
     {
       "screenshots": [],
@@ -1374,7 +1374,7 @@
         "cards"
       ],
       "note": "default-grid:390/390, filtered-active:390/390, empty:390/390, list:390/390, picker-surname:390/390, picker-parish:390/390, picker-record_type:390/390, picker-period:390/390, picker-theme:390/390, error:390/390",
-      "durationMs": 2499
+      "durationMs": 2131
     },
     {
       "screenshots": [],
@@ -1391,7 +1391,7 @@
         "cards"
       ],
       "note": "default-grid:360/360, filtered-active:360/360, empty:360/360, list:360/360, picker-surname:360/360, picker-parish:360/360, picker-record_type:360/360, picker-period:360/360, picker-theme:360/360, error:360/360",
-      "durationMs": 2500
+      "durationMs": 2166
     },
     {
       "screenshots": [],
@@ -1408,7 +1408,7 @@
         "cards"
       ],
       "note": "7 states matched baselines (max diff ratio 0.00000)",
-      "durationMs": 3950
+      "durationMs": 4149
     },
     {
       "screenshots": [],
@@ -1425,7 +1425,7 @@
         "cards"
       ],
       "note": "7 states matched baselines (max diff ratio 0.00000)",
-      "durationMs": 3791
+      "durationMs": 3926
     },
     {
       "screenshots": [],
@@ -1442,7 +1442,7 @@
         "cards"
       ],
       "note": "7 states matched baselines (max diff ratio 0.00000)",
-      "durationMs": 3348
+      "durationMs": 3510
     },
     {
       "screenshots": [],
@@ -1459,7 +1459,7 @@
         "cards"
       ],
       "note": "7 states matched baselines (max diff ratio 0.00000)",
-      "durationMs": 3296
+      "durationMs": 3460
     },
     {
       "screenshots": [
@@ -1474,7 +1474,7 @@
       "status": "pass",
       "requirements": [],
       "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
-      "durationMs": 353
+      "durationMs": 676
     },
     {
       "screenshots": [],
@@ -1487,7 +1487,7 @@
       "status": "pass",
       "requirements": [],
       "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
-      "durationMs": 139
+      "durationMs": 148
     },
     {
       "screenshots": [],
@@ -1500,7 +1500,7 @@
       "status": "pass",
       "requirements": [],
       "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
-      "durationMs": 196
+      "durationMs": 220
     },
     {
       "screenshots": [],
@@ -1515,7 +1515,7 @@
         "proxyExtended"
       ],
       "note": "repeated facet AND + duplicate scalar 422 forwarded through the proxy",
-      "durationMs": 121
+      "durationMs": 128
     },
     {
       "screenshots": [],
@@ -1528,7 +1528,7 @@
       "status": "pass",
       "requirements": [],
       "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
-      "durationMs": 138
+      "durationMs": 148
     },
     {
       "screenshots": [],
@@ -1541,7 +1541,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 1440 <= innerWidth 1440",
-      "durationMs": 192
+      "durationMs": 190
     },
     {
       "screenshots": [],
@@ -1554,7 +1554,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 820 <= innerWidth 820",
-      "durationMs": 207
+      "durationMs": 184
     },
     {
       "screenshots": [],
@@ -1567,7 +1567,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 390 <= innerWidth 390",
-      "durationMs": 188
+      "durationMs": 193
     },
     {
       "screenshots": [],
@@ -1580,7 +1580,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 360 <= innerWidth 360",
-      "durationMs": 207
+      "durationMs": 185
     },
     {
       "screenshots": [
@@ -1597,7 +1597,7 @@
         "filters"
       ],
       "note": "panel box 12,492 366x340 inside 390x844; clicked \"All themes\" (docs/evidence/discover-v2/themes-overlay-390x844.png)",
-      "durationMs": 1037
+      "durationMs": 1181
     },
     {
       "screenshots": [],
@@ -1612,7 +1612,7 @@
         "filters"
       ],
       "note": "109 text samples checked; 0 axe violations",
-      "durationMs": 475
+      "durationMs": 413
     },
     {
       "screenshots": [],
@@ -1627,7 +1627,7 @@
         "core"
       ],
       "note": "14 invalid cases → 422 with role=alert and no cards; whitespace q, unknown slug, kind-only 200",
-      "durationMs": 335
+      "durationMs": 266
     },
     {
       "screenshots": [],
@@ -1642,7 +1642,7 @@
         "core"
       ],
       "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
-      "durationMs": 282
+      "durationMs": 180
     },
     {
       "screenshots": [],
@@ -1657,7 +1657,7 @@
         "core"
       ],
       "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
-      "durationMs": 250
+      "durationMs": 185
     },
     {
       "screenshots": [],
@@ -1674,7 +1674,7 @@
         "cards"
       ],
       "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
-      "durationMs": 795
+      "durationMs": 723
     },
     {
       "screenshots": [],
@@ -1691,7 +1691,7 @@
         "cards"
       ],
       "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
-      "durationMs": 662
+      "durationMs": 667
     },
     {
       "screenshots": [],
@@ -1707,7 +1707,7 @@
         "filters"
       ],
       "note": "typing replace (len 2), unchanged Enter no-op, changed Enter/facet/sort/remove/clear each +1; state shape verified",
-      "durationMs": 3333
+      "durationMs": 3405
     },
     {
       "screenshots": [],
@@ -1723,7 +1723,7 @@
         "filters"
       ],
       "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
-      "durationMs": 582
+      "durationMs": 623
     },
     {
       "screenshots": [],
@@ -1739,7 +1739,7 @@
         "filters"
       ],
       "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
-      "durationMs": 582
+      "durationMs": 597
     },
     {
       "screenshots": [],
@@ -1755,7 +1755,7 @@
         "filters"
       ],
       "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
-      "durationMs": 388
+      "durationMs": 408
     },
     {
       "screenshots": [],
@@ -1771,7 +1771,7 @@
         "filters"
       ],
       "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
-      "durationMs": 382
+      "durationMs": 397
     },
     {
       "screenshots": [],
@@ -1781,6 +1781,21 @@
       "group": "history-back-forward-reload",
       "engine": "webkit",
       "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 485
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "390x844",
       "status": "pass",
       "requirements": [
         "core"
@@ -1792,21 +1807,6 @@
       "screenshots": [],
       "error": null,
       "expectedFailure": false,
-      "id": "reload-after-load-more",
-      "group": "history-back-forward-reload",
-      "engine": "webkit",
-      "viewport": "390x844",
-      "status": "pass",
-      "requirements": [
-        "core"
-      ],
-      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
-      "durationMs": 463
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
       "id": "expired-cursor-prefix-restore",
       "group": "expired-cursor-prefix-restore",
       "engine": "webkit",
@@ -1816,7 +1816,7 @@
         "core"
       ],
       "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
-      "durationMs": 1297
+      "durationMs": 1354
     },
     {
       "screenshots": [],
@@ -1831,7 +1831,7 @@
         "core"
       ],
       "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
-      "durationMs": 1292
+      "durationMs": 1342
     },
     {
       "screenshots": [],
@@ -1848,7 +1848,7 @@
         "cards"
       ],
       "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/harvey-billericay-education",
-      "durationMs": 1865
+      "durationMs": 1906
     },
     {
       "screenshots": [],
@@ -1865,7 +1865,7 @@
         "cards"
       ],
       "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/mildmay-chelmsford-court-rolls",
-      "durationMs": 1765
+      "durationMs": 1839
     },
     {
       "screenshots": [],
@@ -1881,7 +1881,7 @@
         "filters"
       ],
       "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
-      "durationMs": 2410
+      "durationMs": 2480
     },
     {
       "screenshots": [],
@@ -1897,7 +1897,7 @@
         "filters"
       ],
       "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
-      "durationMs": 2399
+      "durationMs": 2475
     },
     {
       "screenshots": [],
@@ -1913,44 +1913,44 @@
         "filters"
       ],
       "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 854
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 849
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
       "durationMs": 837
     },
     {
       "screenshots": [],
       "error": null,
       "expectedFailure": false,
-      "id": "active-filters-remove-clear",
-      "group": "multi-facet-filtering",
-      "engine": "webkit",
-      "viewport": "390x844",
-      "status": "pass",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
-      "durationMs": 818
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
-      "id": "dynamic-heading-count",
-      "group": "search-and-validation",
-      "engine": "webkit",
-      "viewport": "1440x900",
-      "status": "pass",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
-      "durationMs": 819
-    },
-    {
-      "screenshots": [],
-      "error": null,
-      "expectedFailure": false,
       "id": "dynamic-heading-count",
       "group": "search-and-validation",
       "engine": "webkit",
@@ -1961,7 +1961,7 @@
         "filters"
       ],
       "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
-      "durationMs": 809
+      "durationMs": 826
     },
     {
       "screenshots": [],
@@ -1977,7 +1977,7 @@
         "filters"
       ],
       "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
-      "durationMs": 1153
+      "durationMs": 1145
     },
     {
       "screenshots": [],
@@ -1993,7 +1993,7 @@
         "filters"
       ],
       "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
-      "durationMs": 1132
+      "durationMs": 1128
     },
     {
       "screenshots": [],
@@ -2009,7 +2009,7 @@
         "filters"
       ],
       "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
-      "durationMs": 343
+      "durationMs": 353
     },
     {
       "screenshots": [],
@@ -2041,7 +2041,7 @@
         "filters"
       ],
       "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
-      "durationMs": 667
+      "durationMs": 677
     },
     {
       "screenshots": [],
@@ -2057,7 +2057,7 @@
         "filters"
       ],
       "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
-      "durationMs": 658
+      "durationMs": 660
     },
     {
       "screenshots": [],
@@ -2073,7 +2073,7 @@
         "filters"
       ],
       "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
-      "durationMs": 1045
+      "durationMs": 1065
     },
     {
       "screenshots": [],
@@ -2089,7 +2089,7 @@
         "filters"
       ],
       "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
-      "durationMs": 1048
+      "durationMs": 1050
     },
     {
       "screenshots": [],
@@ -2105,7 +2105,7 @@
         "filters"
       ],
       "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
-      "durationMs": 970
+      "durationMs": 969
     },
     {
       "screenshots": [],
@@ -2121,7 +2121,7 @@
         "filters"
       ],
       "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
-      "durationMs": 874
+      "durationMs": 890
     },
     {
       "screenshots": [],
@@ -2138,7 +2138,7 @@
         "cards"
       ],
       "note": "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside",
-      "durationMs": 1328
+      "durationMs": 1330
     },
     {
       "screenshots": [],
@@ -2155,7 +2155,7 @@
         "cards"
       ],
       "note": "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside",
-      "durationMs": 1300
+      "durationMs": 1280
     },
     {
       "screenshots": [],
@@ -2170,7 +2170,7 @@
         "filters"
       ],
       "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
-      "durationMs": 4860
+      "durationMs": 4810
     },
     {
       "screenshots": [],
@@ -2185,7 +2185,7 @@
         "filters"
       ],
       "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
-      "durationMs": 5006
+      "durationMs": 4883
     },
     {
       "screenshots": [],
@@ -2200,7 +2200,7 @@
         "filters"
       ],
       "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
-      "durationMs": 4780
+      "durationMs": 4781
     },
     {
       "screenshots": [],
@@ -2215,7 +2215,7 @@
         "filters"
       ],
       "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
-      "durationMs": 4805
+      "durationMs": 4733
     },
     {
       "screenshots": [],
@@ -2231,7 +2231,7 @@
         "cards"
       ],
       "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
-      "durationMs": 1587
+      "durationMs": 1582
     },
     {
       "screenshots": [],
@@ -2247,7 +2247,7 @@
         "cards"
       ],
       "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
-      "durationMs": 1601
+      "durationMs": 1583
     },
     {
       "screenshots": [],
@@ -2263,7 +2263,7 @@
         "cards"
       ],
       "note": "11 primary controls >= 44px at 390x844",
-      "durationMs": 175
+      "durationMs": 176
     },
     {
       "screenshots": [],
@@ -2279,7 +2279,7 @@
         "cards"
       ],
       "note": "11 primary controls >= 44px at 360x800",
-      "durationMs": 172
+      "durationMs": 168
     },
     {
       "screenshots": [],
@@ -2295,7 +2295,7 @@
         "cards"
       ],
       "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
-      "durationMs": 2892
+      "durationMs": 2825
     },
     {
       "screenshots": [],
@@ -2311,7 +2311,7 @@
         "cards"
       ],
       "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
-      "durationMs": 2894
+      "durationMs": 2853
     },
     {
       "screenshots": [],
@@ -2326,7 +2326,7 @@
         "cards"
       ],
       "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
-      "durationMs": 4601
+      "durationMs": 4592
     },
     {
       "screenshots": [],
@@ -2341,7 +2341,7 @@
         "cards"
       ],
       "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
-      "durationMs": 4623
+      "durationMs": 4649
     },
     {
       "screenshots": [],
@@ -2356,7 +2356,7 @@
         "cards"
       ],
       "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
-      "durationMs": 8442
+      "durationMs": 8471
     },
     {
       "screenshots": [],
@@ -2371,7 +2371,7 @@
         "cards"
       ],
       "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
-      "durationMs": 8436
+      "durationMs": 8478
     },
     {
       "screenshots": [],
@@ -2386,7 +2386,7 @@
         "cards"
       ],
       "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
-      "durationMs": 1280
+      "durationMs": 1407
     },
     {
       "screenshots": [],
@@ -2401,7 +2401,7 @@
         "cards"
       ],
       "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
-      "durationMs": 1149
+      "durationMs": 1226
     },
     {
       "screenshots": [],
@@ -2416,7 +2416,7 @@
         "cards"
       ],
       "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
-      "durationMs": 3262
+      "durationMs": 3240
     },
     {
       "screenshots": [],
@@ -2431,7 +2431,7 @@
         "cards"
       ],
       "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
-      "durationMs": 3148
+      "durationMs": 3191
     },
     {
       "screenshots": [],
@@ -2447,7 +2447,7 @@
         "cards"
       ],
       "note": "guest q=notebook → 0 cards; member q=notebook → shared-wood-notebook with Shared with you label, null date tolerated",
-      "durationMs": 257
+      "durationMs": 292
     },
     {
       "screenshots": [],
@@ -2464,7 +2464,7 @@
         "cards"
       ],
       "note": "default-grid:1440/1440, filtered-active:1440/1440, empty:1440/1440, list:1440/1440, picker-surname:1440/1440, picker-parish:1440/1440, picker-record_type:1440/1440, picker-period:1440/1440, picker-theme:1440/1440, error:1440/1440",
-      "durationMs": 2263
+      "durationMs": 2238
     },
     {
       "screenshots": [],
@@ -2481,7 +2481,7 @@
         "cards"
       ],
       "note": "default-grid:820/820, filtered-active:820/820, empty:820/820, list:820/820, picker-surname:820/820, picker-parish:820/820, picker-record_type:820/820, picker-period:820/820, picker-theme:820/820, error:820/820",
-      "durationMs": 2273
+      "durationMs": 2321
     },
     {
       "screenshots": [],
@@ -2498,7 +2498,7 @@
         "cards"
       ],
       "note": "default-grid:390/390, filtered-active:390/390, empty:390/390, list:390/390, picker-surname:390/390, picker-parish:390/390, picker-record_type:390/390, picker-period:390/390, picker-theme:390/390, error:390/390",
-      "durationMs": 2633
+      "durationMs": 3022
     },
     {
       "screenshots": [],
@@ -2515,7 +2515,7 @@
         "cards"
       ],
       "note": "default-grid:360/360, filtered-active:360/360, empty:360/360, list:360/360, picker-surname:360/360, picker-parish:360/360, picker-record_type:360/360, picker-period:360/360, picker-theme:360/360, error:360/360",
-      "durationMs": 2226
+      "durationMs": 2238
     },
     {
       "screenshots": [],
@@ -2531,8 +2531,8 @@
         "filters",
         "cards"
       ],
-      "note": "7 states matched baselines (max diff ratio 0.00010)",
-      "durationMs": 4122
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 4155
     },
     {
       "screenshots": [],
@@ -2548,8 +2548,8 @@
         "filters",
         "cards"
       ],
-      "note": "7 states matched baselines (max diff ratio 0.00000)",
-      "durationMs": 4064
+      "note": "7 states matched baselines (max diff ratio 0.00057)",
+      "durationMs": 4023
     },
     {
       "screenshots": [],
@@ -2566,7 +2566,7 @@
         "cards"
       ],
       "note": "7 states matched baselines (max diff ratio 0.00000)",
-      "durationMs": 3657
+      "durationMs": 3654
     },
     {
       "screenshots": [],
@@ -2583,7 +2583,7 @@
         "cards"
       ],
       "note": "7 states matched baselines (max diff ratio 0.00000)",
-      "durationMs": 3625
+      "durationMs": 3574
     }
   ],
   "screenshots": [
@@ -2647,9 +2647,9 @@
     "docs/evidence/discover-v2/visual/webkit/360x800-error.png"
   ],
   "logs": {
-    "mockStudio": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-o0deVq/mock-studio.log",
-    "platform": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-o0deVq/platform.log",
-    "tmpDir": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-o0deVq"
+    "mockStudio": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-urdkFp/mock-studio.log",
+    "platform": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-urdkFp/platform.log",
+    "tmpDir": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-urdkFp"
   },
   "coverage": {
     "scenarios": 37,
@@ -2675,5 +2675,5 @@
     },
     "omittedViewportRuns": 152
   },
-  "completedAt": "2027-01-01T03:14:35.365Z"
+  "completedAt": "2027-01-01T03:28:26.977Z"
 }

@@ -152,7 +152,7 @@ generated value; resolve rebase conflicts by re-running the tool).
 
 - **Completed and verified:** D1 (1.1–1.8), D2 (3.1–3.7), D3 (4.1–4.6, 4.8),
   platform D4 (2.4–2.6), and the discoverable mock E2E infrastructure
-  (0.2, 0.4). `pnpm typecheck`, `pnpm test` (60 files / 1306 tests) and
+  (0.2, 0.4). `pnpm typecheck`, `pnpm test` (60 files / 1309 tests) and
   `pnpm build` pass.
 - **Mock E2E:** 37 scenarios, 72 case/viewport runs per engine → **144
   passed, 0 failed, 0 expected-fail, 0 skipped** on Chromium 161.0.8219.4 +
@@ -163,12 +163,17 @@ generated value; resolve rebase conflicts by re-running the tool).
   engine). Full four-viewport coverage remains a follow-up; mock signed-in
   SSR and private/revoked checks remain for the integration run.
 - **Blockers (not silently skipped):**
-  - Studio-R2 sign-off on the query contract and the separately owned
-    `editorial-studio` companion PR are pending (no head SHA recorded in
-    `docs/discover-query-contract.md`); platform integration E2E is therefore
-    implemented but refused without config (exit 2; refusal covered by
-    `src/discovery/integration-refusal.test.ts`). Tasks 0.1, 0.3, 2.1–2.3,
-    5.2–5.4 stay open.
+  - Studio-R2 contract answers are confirmed and the separately owned
+    `editorial-studio` companion PR **#24** is open at head SHA
+    `889d8e758b5ee291c25b2120be09c088d5a3e61d` with studio unit/DB/real-HTTP
+    evidence (recorded in `docs/discover-query-contract.md` §13). It is **not
+    merged**, studio independent QA is pending, and benchmarks are marginally
+    over target (multi-facet p95 50.5–51.9 ms vs ≤50; member endpoint p95
+    331–394 ms vs ≤300 due to auth resolution). Platform integration E2E is
+    implemented but refused without allowed Neon dev config (exit 2;
+    refusal covered by `src/discovery/integration-refusal.test.ts`). Tasks
+    0.1, 0.3, 2.1–2.3, 5.2–5.4 stay open until merge/preview verification +
+    QA + integration run.
   - Firefox 162.0.1 is installed but cannot launch in this environment
     (`Could not find profile folder`, reproduced with an explicit profile);
     `--engines=firefox` reports unavailable and exits 2. Task 4.7/5.1 Firefox
