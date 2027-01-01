@@ -35,44 +35,35 @@
  * The guest page is a standalone document (no app sidebar, no pill shell).
  * Signed-in members get the DASHBOARD shell wrapping `renderDiscoverMain`
  * (`renderCommunityPage`).
+ *
+ * Composition only (task 1.2): lane renderers live in `filters.ts`
+ * (Agent 2), `results.ts` (Agent 2) and `cards.ts` (Agent 3); icons/tokens
+ * come from `design-adapter.ts` (Agent 1).
  */
 
 import { escapeAttr, escapeHtml } from "../design/components";
-import type { DiscoverItem, FacetKind, PublicFacet } from "../discovery/api";
-import {
-  COMMUNITY_HREF,
-  SIGNUP_HREF,
-  SITE_NAME,
-} from "../shell/nav";
+import type { DiscoverView } from "./view";
+import { COMMUNITY_HREF, SIGNUP_HREF, SITE_NAME } from "../shell/nav";
 import { MENUBAR_CSS } from "../shell/menubar-css";
 import { MENUBAR_SCRIPT } from "../shell/menubar-script";
 import { renderMenubar } from "../shell/menubar";
 import { CANONICAL_ORIGIN } from "../blog/pages";
-import { communityImageSrc } from "../media/community-webp";
+import { FACET_KINDS, FACET_PARAM } from "../discovery/contract";
+import { discoverIcon } from "./design-adapter";
+import { renderFilters } from "./filters";
 import { GUEST_CSS } from "./guest-css";
 import { GUEST_SCRIPT } from "./guest-script";
-import { communityHref, type DiscoverView } from "./view";
+import { renderBand } from "./results";
+import { EMPTY_DISCOVER_VIEW, viewCommunityHref, viewCriteria } from "./view";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_CARD_IMAGES = 4;
+// Existing imports/tests keep using these helpers from ./guest; the
+// implementations live in Agent 3's ./cards module.
+export { guestCardImages, guestCardTag, guestReadingMinutes } from "./cards";
 
 const GUEST_TITLE = "Discover — Essex Family Research";
 const GUEST_DESCRIPTION =
   "Public research from Essex researchers — browse by surname, parish, record type and historical theme.";
 const PARISH_LINE = "Thorndon · Ingrave · Hutton · Mountnessing · Shenfield · Buttsbury";
-
-const CHEVRON_SVG =
-  '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>';
-const SEARCH_SVG =
-  '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>';
-/* Grid/list toggle glyphs — the EXACT 18×18 Lucide-style stroke SVGs the
- * pre-sync Discover used (base b8f8425, src/community/pages.ts GRID_SVG /
- * LIST_SVG), kept shape-for-shape; only the colour changed (see GUEST_CSS:
- * active black, never burgundy — brief gridlist item 3). */
-const GRID_SVG =
-  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>';
-const LIST_SVG =
-  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
 
 /* -------------------------------------------------------------------------
  * Menubar: the ONE shared v11 component (guest state — Sign in / Create
@@ -89,46 +80,37 @@ function guestHeader(): string {
 }
 
 /* -------------------------------------------------------------------------
- * Hero: title, sub, search bar, chips, parish line
+ * Hero: title, sub, search bar, chips (+ overlay panels), parish line
  * ---------------------------------------------------------------------- */
 
 function guestSearchForm(view: DiscoverView): string {
-  const hiddenKind = view.kind ? `<input type="hidden" name="kind" value="${escapeAttr(view.kind)}">` : "";
-  const hiddenFacet =
-    view.kind && view.facet ? `<input type="hidden" name="facet" value="${escapeAttr(view.facet)}">` : "";
+  // No-JS search submit preserves every other active criterion in canonical
+  // parameter form (never a cursor: a new search starts at page 1).
+  const criteria = viewCriteria(view);
+  const facetList = FACET_KINDS.filter((kind) => {
+    const slug = criteria.facets?.[kind];
+    return typeof slug === "string" && slug !== "";
+  });
+  let hidden = "";
+  if (facetList.length > 0) {
+    for (const kind of facetList) {
+      const slug = criteria.facets?.[kind] ?? "";
+      hidden += `<input type="hidden" name="${escapeAttr(FACET_PARAM[kind])}" value="${escapeAttr(slug)}">`;
+    }
+  } else {
+    const kindOnly = FACET_KINDS.find((kind) => criteria.kinds?.[kind] === true);
+    if (kindOnly) hidden += `<input type="hidden" name="kind" value="${escapeAttr(kindOnly)}">`;
+  }
+  if (criteria.sort !== "newest") {
+    hidden += `<input type="hidden" name="sort" value="${escapeAttr(criteria.sort)}">`;
+  }
   return `<form class="search" method="get" action="/community" role="search" data-discover-form>
- ${SEARCH_SVG}
+ ${discoverIcon("search")}
  <input id="discover-search" name="q" type="search" maxlength="100" placeholder="Surname or parish" autocomplete="off" aria-label="Search public research" value="${escapeAttr(
    view.q ?? "",
  )}">
- <button type="submit">Search</button>${hiddenKind}${hiddenFacet}
+ <button type="submit">Search</button>${hidden}
 </form>`;
-}
-
-function guestChip(label: string, kind: FacetKind | null, view: DiscoverView): string {
-  const href = communityHref({ q: view.q, kind });
-  const active = kind === null ? view.kind === null : view.kind === kind;
-  const classes = active ? "chip on" : "chip";
-  const current = active ? ' aria-current="true"' : "";
-  return `<a class="${classes}" href="${escapeAttr(href)}"${current}>${escapeHtml(label)}</a>`;
-}
-
-function guestThemes(view: DiscoverView): string {
-  if (view.themeFacets.length === 0) {
-    // No real THEME facets exist: a plain, visibly disabled chip — never a
-    // dead control and never fabricated theme names.
-    return '<span class="chip chip--off" aria-disabled="true">Themes</span>';
-  }
-  const active = view.kind === "THEME";
-  const classes = active ? "chip on" : "chip";
-  const allThemes = `<a href="${escapeAttr(communityHref({ q: view.q, kind: "THEME" }))}">All themes</a>`;
-  const items = view.themeFacets
-    .map(
-      (facet: PublicFacet) =>
-        `<a href="${escapeAttr(communityHref({ q: view.q, kind: "THEME", facet: facet.slug }))}">${escapeHtml(facet.label)}</a>`,
-    )
-    .join("");
-  return `<details class="g-themes"><summary class="${classes}">Themes ${CHEVRON_SVG}</summary><div class="g-themes-menu">${allThemes}${items}</div></details>`;
 }
 
 function guestHero(view: DiscoverView): string {
@@ -136,172 +118,9 @@ function guestHero(view: DiscoverView): string {
  <h1>Discover</h1>
  <p class="sub">${escapeHtml(GUEST_DESCRIPTION)}</p>
  ${guestSearchForm(view)}
- <nav class="chips" aria-label="Filter by facet">${guestChip("Latest", null, view)}${guestChip(
-   "Surnames",
-   "SURNAME",
-   view,
- )}${guestChip("Parishes", "PARISH", view)}${guestChip("Documents", "RECORD_TYPE", view)}${guestThemes(view)}</nav>
+ ${renderFilters(view)}
  <p class="parishes">${escapeHtml(PARISH_LINE)}</p>
 </section>`;
-}
-
-/* -------------------------------------------------------------------------
- * Band: "Latest public research" + cards / empty / error / load more
- * ---------------------------------------------------------------------- */
-
-/** Ordered public image ids for a card: real mediaIds (cover first), else the cover, else none. */
-export function guestCardImages(item: DiscoverItem): string[] {
-  const out: string[] = [];
-  const list = Array.isArray(item.mediaIds) ? item.mediaIds : [];
-  for (const id of list) {
-    if (typeof id === "string" && UUID_RE.test(id) && !out.includes(id) && out.length < MAX_CARD_IMAGES) {
-      out.push(id);
-    }
-  }
-  if (out.length === 0 && typeof item.coverMediaId === "string" && UUID_RE.test(item.coverMediaId)) {
-    out.push(item.coverMediaId);
-  }
-  return out;
-}
-
-/** Tag chip text: shared cards lead with the clear "Shared with you" label
- *  (+ the sharer's name); otherwise the first real facet label. The first
- *  card is marked Featured. Public cards never say "Shared with you"
- *  (brief discover-sync 2026-12-28). */
-export function guestCardTag(item: DiscoverItem, featured: boolean): string {
-  const shared = item.sharedBy ? `Shared with you · ${item.sharedBy.displayName}` : "";
-  const label =
-    item.facets.length > 0 && item.facets[0].label
-      ? shared
-        ? `${shared} · ${item.facets[0].label}`
-        : item.facets[0].label
-      : shared;
-  if (featured) return label ? `${label} · Featured` : "Featured";
-  return label;
-}
-
-/** Whole reading minutes from the API (> 0), or null when the API did not provide one. */
-export function guestReadingMinutes(item: DiscoverItem): number | null {
-  const value: unknown = (item as unknown as { readingMinutes?: unknown }).readingMinutes;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 1) return null;
-  return Math.round(value);
-}
-
-function guestCard(item: DiscoverItem, index: number): string {
-  const featured = index === 0;
-  const images = guestCardImages(item);
-  const slide = images.length > 1;
-  const classes = ["card", featured ? "feat" : "", slide ? "slide" : "", "rv"].filter(Boolean).join(" ");
-  const href = escapeAttr(`/community/${item.slug}`);
-  const imgs = images
-    .map((id, i) => {
-      const cls = slide && i === 0 ? ' class="on"' : "";
-      // Slide 2 loads eagerly: with loading="lazy" the first 3.6 s crossfade
-      // waited on an image the browser had not started fetching (iPhone).
-      const loading = i === 0 ? "" : i === 1 ? ' loading="eager"' : ' loading="lazy"';
-      // Community WebP: mapped ids serve the approved WebP same-origin; the
-      // rest keep /media/<uuid> (behaviour and markup otherwise unchanged).
-      return `<img${cls} src="${escapeAttr(communityImageSrc(id))}" alt=""${loading} decoding="async">`;
-    })
-    .join("");
-  const tag = guestCardTag(item, featured);
-  const tagHtml = tag ? `<span class="tag">${escapeHtml(tag)}</span>` : "";
-  const dots = slide
-    ? `<span class="dots" aria-hidden="true">${images.map((_, i) => `<i${i === 0 ? ' class="on"' : ""}></i>`).join("")}</span>`
-    : "";
-  const excerpt =
-    item.excerpt !== null && item.excerpt !== "" ? `<p>${escapeHtml(item.excerpt)}</p>` : "";
-  const minutes = guestReadingMinutes(item);
-  const reading = minutes !== null ? `<span>· ${minutes} min read</span>` : "";
-  // The media layer (slideshow images + scrim + dots) is its own box so the
-  // SAME markup works in both view modes: it absolutely fills the card in
-  // grid mode (identical to the mockup) and becomes the left image column of
-  // the horizontal list card in list mode (GUEST_CSS .g-view-list).
-  return `<article class="${classes}"><div class="media">${imgs}<div class="scrim"></div>${dots}</div>${tagHtml}<div class="bd"><h3><a href="${href}">${escapeHtml(
-    item.title,
-  )}</a></h3>${excerpt}<div class="meta"><span class="av" aria-hidden="true">${escapeHtml(
-    item.author.initials,
-  )}</span><b>${escapeHtml(item.author.displayName)}</b>${reading}</div></div></article>`;
-}
-
-/** Empty state with no filters: the guest copy keeps its Create account CTA;
- *  the member state (dashboard shell) has no auth button — same words,
- *  no "thừa" auth prompt (brief discover-sync 2026-12-28). */
-function guestEmptySite(member: boolean): string {
-  const cta = member
-    ? ""
-    : `<a class="btn" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>`;
-  return `<div class="g-empty"><h3>Public research is just getting started.</h3><p>No research notes have been published publicly yet. When Essex researchers share their work, it will appear here.</p>${cta}</div>`;
-}
-
-const GUEST_EMPTY_FILTERED = `<div class="g-empty"><h3>No published research matches these filters.</h3><p>Try a different word or choose Latest to see all published research.</p><a class="btn btn--dark" href="${escapeAttr(
-  COMMUNITY_HREF,
-)}">Show Latest</a></div>`;
-
-function guestError(kind: "cursor" | "input" | "unavailable"): string {
-  const copy =
-    kind === "cursor"
-      ? { title: "This page link has expired.", body: "Start again from Latest to see current research." }
-      : kind === "input"
-        ? { title: "That search could not be run.", body: "Check the filters and try again." }
-        : {
-            title: "Search is temporarily unavailable.",
-            body: "Published research could not be loaded just now. Please try again.",
-          };
-  return `<div class="g-error" role="alert"><h3>${escapeHtml(copy.title)}</h3><p>${escapeHtml(
-    copy.body,
-  )}</p><a class="btn btn--dark" href="${escapeAttr(COMMUNITY_HREF)}">Show Latest</a></div>`;
-}
-
-function guestResults(view: DiscoverView, member: boolean): string {
-  const cards = view.items.map((item, index) => guestCard(item, index)).join("");
-  let state = "";
-  if (view.error !== null) {
-    state = guestError(view.error.kind);
-  } else if (view.items.length === 0) {
-    const isFiltered = (view.q !== null && view.q !== "") || view.kind !== null;
-    state = isFiltered ? GUEST_EMPTY_FILTERED : guestEmptySite(member);
-  }
-  let more = "";
-  if (view.error === null && view.nextCursor) {
-    const href = communityHref({
-      q: view.q,
-      kind: view.kind,
-      facet: view.facet,
-      cursor: view.nextCursor,
-    });
-    more = `<p class="g-more"><a class="btn btn--dark" data-discover-more href="${escapeAttr(href)}">Load more research</a></p>`;
-  }
-  // `g-view-grid` is the server default; GUEST_SCRIPT swaps it to
-  // `g-view-list` when the reader previously chose list (localStorage, the
-  // pre-sync key). Both modes are pure CSS on this container. `data-member`
-  // is the flag the script's JS empty state reads: on a signed-in page it
-  // must never add the guest "Create account" CTA (qa BUG-2 2026-12-28).
-  return `<div class="g-results g-view-grid" id="discover-results" data-discover-results data-member="${
-    member ? "true" : "false"
-  }" data-kind="${escapeAttr(
-    view.kind ?? "",
-  )}" data-facet="${escapeAttr(view.facet ?? "")}" aria-busy="false">
- <p class="g-status" data-discover-status role="status" aria-live="polite"></p>
- <div class="grid" data-discover-items>${cards}</div>
- ${state}${more}
-</div>`;
-}
-
-/** The pre-sync Discover grid/list view toggle (base b8f8425 pages.ts
- *  toolsRow(): same group/button markup, same 48×48 pill buttons, same 18×18
- *  glyphs, same place — right of "Sorted by Newest" — for BOTH audiences
- *  (renderDiscoverMain is the shared fragment). Only the colour changed:
- *  black/white/grey per Michael 01:02, never burgundy. */
-function guestViewToggle(): string {
-  return `<div class="discover-viewtoggle" role="group" aria-label="View"><button type="button" class="discover-viewbtn" data-discover-view="grid" aria-pressed="true" aria-label="Grid view">${GRID_SVG}</button><button type="button" class="discover-viewbtn" data-discover-view="list" aria-pressed="false" aria-label="List view">${LIST_SVG}</button></div>`;
-}
-
-function guestBand(view: DiscoverView, member: boolean): string {
-  return `<section class="band"><div class="wrap">
- <div class="sec-head rv"><h2>Latest public research</h2><div class="sec-tools"><div class="sort">Sorted by <b>Newest</b></div>${guestViewToggle()}</div></div>
- ${guestResults(view, member)}
-</div></section>`;
 }
 
 /* -------------------------------------------------------------------------
@@ -320,7 +139,7 @@ function guestBand(view: DiscoverView, member: boolean): string {
 export function renderDiscoverMain(view: DiscoverView, options: { member: boolean }): string {
   const { member } = options;
   return `${guestHero(view)}
-${guestBand(view, member)}${member ? "" : `\n${GUEST_CTA}`}`;
+${renderBand(view, member)}${member ? "" : `\n${GUEST_CTA}`}`;
 }
 
 /* -------------------------------------------------------------------------
@@ -339,33 +158,22 @@ const GUEST_FOOTER = `<footer><div class="f-in">
  <div class="rv">© ${escapeHtml(SITE_NAME)}</div>
 </div></footer>`;
 
-const EMPTY_GUEST_VIEW: DiscoverView = {
-  q: null,
-  kind: null,
-  facet: null,
-  cursor: null,
-  items: [],
-  nextCursor: null,
-  themeFacets: [],
-  error: null,
-};
-
 /**
  * Complete HTML document for the guest (signed-out) /community Discover
  * page. `view` is the real server-side Discover result (same shape as the
  * signed-in feed); omitted → the honest empty state, never sample cards.
- * Two inline scripts: GUEST_SCRIPT in <head> (the Discover client) and
- * MENUBAR_SCRIPT before </body> (the shared menubar v11 behaviour); the
- * route serves CSP `cspHeaderHashes([MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH],
- * { connectSelf: true })`.
+ * Two inline scripts: GUEST_SCRIPT in <head> and the shared MENUBAR_SCRIPT
+ * before </body>; the route serves CSP
+ * `cspHeaderHashes([MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH], { connectSelf: true })`.
  * `origin` (the request origin) builds the absolute Open Graph / Twitter
  * card URLs so shared links show thumbnail + title + summary + link
  * (brief §6); without it the canonical origin is used.
  */
 export function renderGuestCommunityPage(options: { view?: DiscoverView; origin?: string } = {}): string {
-  const view = options.view ?? EMPTY_GUEST_VIEW;
+  const view = options.view ?? EMPTY_DISCOVER_VIEW;
   const origin = options.origin ?? CANONICAL_ORIGIN;
-  const pageUrl = `${origin}${COMMUNITY_HREF}`;
+  const canonicalPath = viewCommunityHref(view);
+  const pageUrl = `${origin}${canonicalPath}`;
   const imageUrl = `${origin}/hero-thorndon.webp`;
   // Real dimensions of public/hero-thorndon.webp (960×720, measured).
   const og = `<meta property="og:site_name" content="Essex Family Research">

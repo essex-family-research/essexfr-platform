@@ -74,7 +74,7 @@ function bodyOf(html: string): string {
 }
 
 function cardOf(html: string, index = 0): string {
-  const starts = [...html.matchAll(/<article class="card[^"]*">/g)].map((match) => match.index ?? -1);
+  const starts = [...html.matchAll(/<article class="card[^"]*"[^>]*>/g)].map((match) => match.index ?? -1);
   expect(starts.length).toBeGreaterThan(index);
   const start = starts[index] ?? 0;
   const end = html.indexOf("</article>", start) + "</article>".length;
@@ -129,7 +129,7 @@ describe("guest Discover render — document, menubar and footer", () => {
     expect(html).toContain('<header class="mb-top" id="mb-top">');
     expect(html).toContain('<div class="mb-bar"><div class="mb-bar-inner">');
     expect(html).toContain(
-      '<a class="mb-brand" href="/community"><img class="mb-logo" src="/logo-wood.svg" width="36" height="36" alt=""><span>Essex Family Research</span></a>',
+      '<a class="mb-brand" href="/community" aria-label="Essex Family Research"><img class="mb-logo" src="/logo-wood.svg" width="36" height="36" alt=""><span>Essex Family Research</span></a>',
     );
     expect(html).toContain('<nav class="mb-nav" aria-label="Primary">');
     expect(html).toContain('<a class="mb-link" href="https://essexfr.org/">Home</a>');
@@ -248,8 +248,8 @@ describe("guest Discover render — hero, search bar and chips", () => {
       '<input id="discover-search" name="q" type="search" maxlength="100" placeholder="Surname or parish" autocomplete="off" aria-label="Search public research" value="wood">',
     );
     expect(html).toContain('<button type="submit">Search</button>');
-    expect(html).toContain('<input type="hidden" name="kind" value="PARISH">');
-    expect(html).toContain('<input type="hidden" name="facet" value="synthetic-parish">');
+    expect(html).toContain('<input type="hidden" name="parish" value="synthetic-parish">');
+    expect(html).not.toContain('name="facet"');
     expect(html).toContain('stroke-width="2.4" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>');
   });
 
@@ -292,33 +292,33 @@ describe("guest Discover render — hero, search bar and chips", () => {
 
 describe("guest Discover render — cards (mockup card anatomy)", () => {
   const html = renderGuestCommunityPage({
-    view: view({ items: [item(), item({ slug: "second-card", title: "Second synthetic card", facets: [] })], themeFacets: THEME_FACETS }),
+    view: view({ items: [item({ featured: true }), item({ slug: "second-card", title: "Second synthetic card", facets: [], featured: false })], themeFacets: THEME_FACETS }),
   });
   const first = cardOf(html, 0);
   const second = cardOf(html, 1);
 
   it("renders the first card Featured spanning two columns, with the real cover image and tag", () => {
-    expect(first).toContain('<article class="card feat rv">');
+    expect(first).toContain('<article class="card feat rv" data-article-slug="synthetic-guest-card" data-featured="true" tabindex="-1">');
     expect(first).toContain(`<img src="/media/${COVER_ID}" alt="" decoding="async">`);
     expect(first).toContain('<div class="scrim"></div>');
     expect(first).toContain('<span class="tag">Synthetic Wills · Featured</span>');
-    expect(first).toContain('<h3><a href="/community/synthetic-guest-card">Synthetic guest card</a></h3>');
+    expect(first).toContain('<h3><a href="/community/synthetic-guest-card" data-discover-card-link>Synthetic guest card</a></h3>');
     expect(first).toContain("<p>A synthetic excerpt for the guest feed.</p>");
-    expect(first).toContain('<div class="meta"><span class="av" aria-hidden="true">SO</span><b>Synthetic Owner</b><span>· 6 min read</span></div>');
+    expect(first).toContain('<div class="meta"><span class="av" aria-hidden="true">SO</span><b>Synthetic Owner</b><span>· 6 min read</span><time datetime="2026-12-26T09:30:00.000Z">26 Dec 2026</time></div>');
   });
 
   it("keeps the author non-clickable and the title link real", () => {
     const meta = first.slice(first.indexOf('<div class="meta">'));
     expect(meta).not.toContain("<a");
-    expect(first).toContain('<a href="/community/synthetic-guest-card">');
+    expect(first).toContain('<a href="/community/synthetic-guest-card" data-discover-card-link>');
   });
 
   it("renders later cards without the Featured class; a facetless non-featured card has no tag", () => {
-    expect(second).toContain('<article class="card rv">');
+    expect(second).toContain('<article class="card rv" data-article-slug="second-card" data-featured="false" tabindex="-1">');
     expect(second).toContain("Second synthetic card");
     expect(second).not.toContain('class="tag"');
-    // The first card keeps the mockup's Featured tag even with no facet label.
-    const noFacets = cardOf(renderGuestCommunityPage({ view: view({ items: [item({ facets: [] })] }) }), 0);
+    // A featured card with no facet label keeps only the Featured marker.
+    const noFacets = cardOf(renderGuestCommunityPage({ view: view({ items: [item({ facets: [], featured: true })] }) }), 0);
     expect(noFacets).toContain('<span class="tag">Featured</span>');
   });
 
@@ -334,15 +334,15 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
 
   it("runs a crossfade slideshow with dot indicators when the article has 2+ real images", () => {
     const slides = renderGuestCommunityPage({
-      view: view({ items: [item({ mediaIds: [COVER_ID, SECOND_ID] }), item({ mediaIds: [SECOND_ID] })] }),
+      view: view({ items: [item({ mediaIds: [COVER_ID, SECOND_ID], featured: true }), item({ mediaIds: [SECOND_ID] })] }),
     });
     const slideCard = cardOf(slides, 0);
-    expect(slideCard).toContain('<article class="card feat slide rv">');
+    expect(slideCard).toContain('<article class="card feat slide rv" data-article-slug="synthetic-guest-card" data-featured="true" tabindex="-1">');
     expect(slideCard).toContain(`<img class="on" src="/media/${COVER_ID}" alt="" decoding="async"><img src="/media/${SECOND_ID}" alt="" loading="eager" decoding="async">`);
     expect(slideCard).toContain('<span class="dots" aria-hidden="true"><i class="on"></i><i></i></span>');
     // Single-image card: no slide class, no dots, no "on" class.
     const single = cardOf(slides, 1);
-    expect(single).toContain('<article class="card rv">');
+    expect(single).toContain('<article class="card rv" data-article-slug="synthetic-guest-card" data-featured="false" tabindex="-1">');
     expect(single).toContain(`<img src="/media/${SECOND_ID}" alt="" decoding="async">`);
     expect(single).not.toContain('class="dots"');
   });
@@ -369,7 +369,7 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
   it("shows a reading time only when the API provides one (never estimated on the page)", () => {
     const without = cardOf(renderGuestCommunityPage({ view: view({ items: [item({ readingMinutes: undefined })] }) }), 0);
     expect(without).not.toContain("min read");
-    expect(without).toContain('<b>Synthetic Owner</b></div>');
+    expect(without).toContain('<b>Synthetic Owner</b>');
     const zero = cardOf(renderGuestCommunityPage({ view: view({ items: [item({ readingMinutes: 0 })] }) }), 0);
     expect(zero).not.toContain("min read");
   });
@@ -384,6 +384,7 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
             excerpt: nasty,
             author: { displayName: nasty, initials: "<>" },
             facets: [{ kind: "THEME", slug: "synthetic-theme", label: nasty }],
+            featured: true,
           }),
         ],
       }),
@@ -658,7 +659,7 @@ describe("GET /community as a guest", () => {
     const { env, calls } = makeEnv((call) => {
       if (call.url.includes("/api/public/discover")) {
         return Response.json(
-          { items: [item({ mediaIds: [COVER_ID, SECOND_ID], readingMinutes: 9 })], nextCursor: "next-cursor" },
+          { items: [item({ mediaIds: [COVER_ID, SECOND_ID], readingMinutes: 9, featured: true })], nextCursor: "next-cursor" },
           { status: 200 },
         );
       }
@@ -695,7 +696,7 @@ describe("GET /community as a guest", () => {
 
     const html = await res.text();
     expect(html).toContain("<h1>Discover</h1>");
-    expect(html).toContain('<article class="card feat slide rv">');
+    expect(html).toContain('<article class="card feat slide rv" data-article-slug="synthetic-guest-card" data-featured="true" tabindex="-1">');
     expect(html).toContain(`<img class="on" src="/media/${COVER_ID}" alt="" decoding="async"><img src="/media/${SECOND_ID}" alt="" loading="eager" decoding="async">`);
     expect(html).toContain("· 9 min read");
     expect(html).toContain("Synthetic Theme One");
@@ -705,7 +706,7 @@ describe("GET /community as a guest", () => {
     expect(html).not.toMatch(/>3<\//);
   });
 
-  it("forwards q/kind/facet/cursor and keeps the guest page for /community/ and HEAD", async () => {
+  it("forwards canonical q/facet/cursor and keeps the guest page for /community/ and HEAD", async () => {
     const { env, calls } = makeEnv((call) => {
       if (call.url.includes("/api/public/discover")) {
         return Response.json({ items: [item()], nextCursor: null }, { status: 200 });
@@ -716,20 +717,22 @@ describe("GET /community as a guest", () => {
       return new Response("nope", { status: 404 });
     });
     const res = await worker.fetch(
-      new Request(`${ORIGIN}/community?q=wood&kind=SURNAME&facet=wood&cursor=opaque-cursor&junk=1`),
+      new Request(`${ORIGIN}/community?q=wood&surname=wood&cursor=opaque-cursor&junk=1`),
       env,
     );
     expect(res.status).toBe(200);
     const url = new URL(calls.find((call) => call.url.includes("/api/public/discover"))?.url ?? "");
     expect(url.searchParams.get("q")).toBe("wood");
-    expect(url.searchParams.get("kind")).toBe("SURNAME");
-    expect(url.searchParams.get("facet")).toBe("wood");
+    expect(url.searchParams.getAll("facet")).toEqual(["SURNAME:wood"]);
+    expect(url.searchParams.get("kind")).toBeNull();
     expect(url.searchParams.get("cursor")).toBe("opaque-cursor");
     expect(url.searchParams.get("sort")).toBe("newest");
     expect(url.searchParams.get("limit")).toBe("12");
     expect(url.searchParams.get("junk")).toBeNull();
     const html = await res.text();
-    expect(html).toContain('<a class="chip on" href="/community?q=wood&amp;kind=SURNAME" aria-current="true">Surnames</a>');
+    expect(html).toContain('data-discover-active-filter');
+    expect(html).toContain('data-filter-key="surname"');
+    expect(html).toContain('Surname: wood');
     expect(html).toContain('value="wood"');
 
     const trailing = await worker.fetch(new Request(`${ORIGIN}/community/`), env);
@@ -753,7 +756,7 @@ describe("GET /community as a guest", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("content-security-policy")).toBe(GUEST_CSP);
     const html = await res.text();
-    expect(html).toContain('<div class="g-error" role="alert"><h3>Search is temporarily unavailable.</h3>');
+    expect(html).toContain('<div class="g-error" role="alert" data-discover-error><h3>Search is temporarily unavailable.</h3>');
     expect(html).not.toContain('<article class="card');
   });
 
@@ -767,7 +770,7 @@ describe("GET /community as a guest", () => {
     const cursor = await worker.fetch(new Request(`${ORIGIN}/community?cursor=stale`), cursorEnv.env);
     expect(cursor.status).toBe(400);
     const cursorHtml = await cursor.text();
-    expect(cursorHtml).toContain('<div class="g-error" role="alert"><h3>This page link has expired.</h3>');
+    expect(cursorHtml).toContain('<div class="g-error" role="alert" data-discover-error><h3>This page link has expired.</h3>');
     expect(cursorHtml).toContain("Start again from Latest to see current research.");
     expect(cursorHtml).not.toContain('<article class="card');
 
@@ -777,7 +780,7 @@ describe("GET /community as a guest", () => {
       expect(res.status, query).toBe(422);
       expect(res.headers.get("content-security-policy"), query).toBe(GUEST_CSP);
       const html = await res.text();
-      expect(html, query).toContain('<div class="g-error" role="alert"><h3>That search could not be run.</h3>');
+      expect(html, query).toContain('<div class="g-error" role="alert" data-discover-error><h3>That search could not be run.</h3>');
       expect(html, query).toContain("Check the filters and try again.");
       expect(html, query).not.toContain('<article class="card');
       expect(calls, query).toHaveLength(0);
@@ -802,7 +805,7 @@ describe("GET /community as a guest", () => {
     const html = await res.text();
     // SAME hero + empty state as the guest document…
     expect(html).toContain("<h1>Discover</h1>");
-    expect(html).toContain('<div class="g-empty">');
+    expect(html).toContain('<div class="g-empty" data-discover-empty>');
     expect(html).toContain('role="search" data-discover-form');
     // …plus the dashboard shell, minus the guest auth CTAs: the shared
     // menubar renders its logged-in (avatar) state instead.
@@ -846,5 +849,111 @@ describe("guest Discover social share meta (brief §6)", () => {
     const html = renderGuestCommunityPage();
     expect(html).toContain('property="og:url" content="https://www.essexfamilyresearch.org/community"');
     expect(html).toContain('property="og:image" content="https://www.essexfamilyresearch.org/hero-thorndon.webp"');
+  });
+
+  it("emits the canonical criteria URL for rel=canonical and og:url without any cursor", () => {
+    const html = renderGuestCommunityPage({
+      origin: "https://preview.example",
+      view: view({
+        q: "wood",
+        facets: { SURNAME: "wood", PARISH: "thorndon" },
+        kinds: {},
+        sort: "oldest",
+        cursor: "p12",
+      }),
+    });
+    const expected =
+      "https://preview.example/community?q=wood&amp;surname=wood&amp;parish=thorndon&amp;sort=oldest";
+    expect(html).toContain(`rel="canonical" href="${expected}"`);
+    expect(html).toContain(`property="og:url" content="${expected}"`);
+    expect(html).not.toContain("cursor=p12");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Themes picker overlay (task 1.4)                                    */
+/* ------------------------------------------------------------------ */
+
+describe("Themes picker overlay — panels outside .chips, mobile bottom sheet", () => {
+  const html = renderGuestCommunityPage({ view: view({ themeFacets: THEME_FACETS }) });
+  const chipsStart = html.indexOf('<nav class="chips" aria-label="Filter by facet">');
+  const chipsEnd = html.indexOf("</nav>", chipsStart);
+  const chips = html.slice(chipsStart, chipsEnd);
+
+  it("keeps the Themes trigger inside .chips but renders overlay panels OUTSIDE the scroller", () => {
+    expect(chipsStart).toBeGreaterThan(0);
+    expect(chipsEnd).toBeGreaterThan(chipsStart);
+    // Trigger is a real link (All themes with JS off) upgraded by the controller.
+    expect(chips).toContain('data-discover-picker="themes"');
+    expect(chips).toContain('aria-controls="discover-panel-themes"');
+    expect(chips).toContain('aria-expanded="false"');
+    expect(chips).toContain('href="/community?kind=THEME"');
+    // The old in-place <details> dropdown and its menu are gone from .chips.
+    expect(chips).not.toContain("<details");
+    expect(chips).not.toContain("g-themes-menu");
+    expect(chips).not.toContain("data-discover-panel");
+    // Overlay container + panel render after the .chips scroller.
+    const overlaysAt = html.indexOf('<div class="g-overlays" id="discover-overlays" data-discover-overlays>');
+    expect(overlaysAt).toBeGreaterThan(chipsEnd);
+    const panelStart = html.indexOf('id="discover-panel-themes"');
+    expect(panelStart).toBeGreaterThan(overlaysAt);
+    const panelEnd = html.indexOf("</div>", panelStart);
+    const panel = html.slice(panelStart, panelEnd);
+    expect(panel).toContain('data-discover-panel="themes"');
+    expect(panel).toContain('popover="auto"');
+    expect(panel).toContain('<a data-discover-option href="/community?kind=THEME">All themes</a>');
+    expect(panel).toContain(
+      '<a data-discover-option href="/community?kind=THEME&amp;facet=synthetic-theme-one">Synthetic Theme One</a>',
+    );
+    expect(panel).toContain(
+      '<a data-discover-option href="/community?kind=THEME&amp;facet=synthetic-theme-two">Synthetic Theme Two</a>',
+    );
+  });
+
+  it("keeps a no-JS <details> fallback with every Themes link outside the scroller", () => {
+    const fallbackAt = html.indexOf('<div class="g-themes-fallback">');
+    expect(fallbackAt).toBeGreaterThan(chipsEnd);
+    const fallback = html.slice(fallbackAt, html.indexOf("</details>", fallbackAt));
+    expect(fallback).toContain('<details class="g-themes"><summary class="chip">Themes ');
+    expect(fallback).toContain('<a href="/community?kind=THEME">All themes</a>');
+    expect(fallback).toContain('href="/community?kind=THEME&amp;facet=synthetic-theme-one"');
+    // Preserves q in overlay/fallback links too.
+    const withQ = renderGuestCommunityPage({ view: view({ q: "wood", themeFacets: THEME_FACETS }) });
+    expect(withQ).toContain('<a data-discover-option href="/community?q=wood&amp;kind=THEME">All themes</a>');
+    expect(withQ).toContain('<a href="/community?q=wood&amp;kind=THEME&amp;facet=synthetic-theme-one">Synthetic Theme One</a>');
+    expect(withQ).not.toContain('href="#"');
+  });
+
+  it("ships the overlay controller hooks and the mobile bottom-sheet CSS", () => {
+    // Native Popover API + JS-positioned fixed fallback + test hook.
+    expect(GUEST_SCRIPT).toContain("window.__discoverForceOverlayFallback");
+    expect(GUEST_SCRIPT).toContain("showPopover");
+    expect(GUEST_SCRIPT).toContain("hidePopover");
+    expect(GUEST_SCRIPT).toContain('panel.setAttribute("popover", "auto")');
+    expect(GUEST_SCRIPT).toContain("getBoundingClientRect");
+    expect(GUEST_SCRIPT).toContain('matchMedia("(max-width: 760px)")');
+    expect(GUEST_SCRIPT).toContain("aria-expanded");
+    expect(GUEST_SCRIPT).toContain("aria-controls");
+    expect(GUEST_SCRIPT).toContain("Escape");
+    expect(GUEST_SCRIPT).toContain("ArrowDown");
+    expect(GUEST_SCRIPT).toContain("ArrowUp");
+    expect(GUEST_SCRIPT).toContain('"Home"');
+    expect(GUEST_SCRIPT).toContain('"End"');
+    // Overlay container is display:contents (panels are fixed/top-layer), the
+    // panel rule is fixed and the <=760px rule is the bottom sheet.
+    expect(GUEST_CSS).toContain(".g-overlays{display:contents}");
+    expect(GUEST_CSS).toContain(".g-overlay-panel{display:none;position:fixed;");
+    expect(GUEST_CSS).toContain(
+      ".g-overlay-panel{position:fixed;inset:auto 12px 12px 12px;width:auto;min-width:0;max-width:none;max-height:70dvh;overflow:auto;border-radius:var(--disc-radius-panel)}",
+    );
+    expect(GUEST_CSS).toContain(".js .g-themes-fallback{display:none}");
+  });
+
+  it("renders no Themes overlay/panel and no g-themes markup when there are no THEME facets", () => {
+    const empty = bodyOf(renderGuestCommunityPage({ view: view({ themeFacets: [] }) }));
+    expect(empty).toContain('<span class="chip chip--off" aria-disabled="true">Themes</span>');
+    expect(empty).not.toContain("data-discover-picker");
+    expect(empty).not.toContain("data-discover-panel");
+    expect(empty).not.toContain("g-themes");
   });
 });

@@ -301,9 +301,9 @@ export function renderMenubar(options: MenubarOptions = {}): string {
   const headerClass = options.dash === true ? "mb-top mb-top--dash" : "mb-top";
   const brand = `<a class="mb-brand" href="${escapeAttr(
     COMMUNITY_HREF,
-  )}"><img class="mb-logo" src="${escapeAttr(LOGO_SRC)}" width="36" height="36" alt=""><span>${escapeHtml(
-    SITE_NAME,
-  )}</span></a>`;
+  )}" aria-label="${escapeAttr(SITE_NAME)}"><img class="mb-logo" src="${escapeAttr(
+    LOGO_SRC,
+  )}" width="36" height="36" alt=""><span>${escapeHtml(SITE_NAME)}</span></a>`;
   const right =
     account !== null
       ? `${avatarButtonHtml(account)}${burgerHtml()}`

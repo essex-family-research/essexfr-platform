@@ -1,0 +1,2679 @@
+{
+  "generatedAt": "2027-01-01T04:06:22.387Z",
+  "mode": "mock",
+  "suite": "full",
+  "runId": "discover-e2e-LXg0od",
+  "node": "v22.24.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "engines": [
+    {
+      "name": "chromium",
+      "available": true,
+      "version": "161.0.8219.4",
+      "error": null
+    },
+    {
+      "name": "webkit",
+      "available": true,
+      "version": "27.2",
+      "error": null
+    }
+  ],
+  "viewports": [
+    {
+      "id": "1440x900",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "id": "820x1180",
+      "width": 820,
+      "height": 1180
+    },
+    {
+      "id": "390x844",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "id": "360x800",
+      "width": 360,
+      "height": 800
+    }
+  ],
+  "targets": {
+    "platform": "http://127.0.0.1:8791",
+    "mockStudio": "http://127.0.0.1:8787"
+  },
+  "capabilities": {
+    "core": true,
+    "proxyExtended": true,
+    "filters": true,
+    "cards": true
+  },
+  "expectedFailRegistry": [
+    {
+      "id": "smoke-proxy-extended-forwarding",
+      "requires": [
+        "proxyExtended"
+      ],
+      "dependency": "Proxy helper wiring into src/app.ts (task 1.5, Agent 1 — Wave 1). Auto-detected: once the proxy forwards repeated facets this case must pass as a normal case."
+    },
+    {
+      "id": "smoke-mobile-themes-overlay",
+      "requires": [
+        "filters"
+      ],
+      "dependency": "Picker/overlay markup + mobile overlay fix (tasks 1.4 Agent 1 + 3.1 Agent 2). Auto-detected: once the five pickers render in the top layer this case must pass as a normal case."
+    },
+    {
+      "id": "smoke-reduced-motion-quiet",
+      "requires": [
+        "filters"
+      ],
+      "dependency": "Wave 1 filters/cards markup (headings, pickers, cards)."
+    },
+    {
+      "id": "search-and-validation-matrix",
+      "requires": [
+        "core"
+      ],
+      "dependency": "Canonical criteria codec + validation matrix (task 1.5, Agent 1)."
+    },
+    {
+      "id": "legacy-301-redirect",
+      "requires": [
+        "core"
+      ],
+      "dependency": "Legacy 301 redirect (task 1.5, Agent 1)."
+    },
+    {
+      "id": "url-canonicalization-shared",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Canonical URL + SSR active filters/pickers/sort (Agent 1 task 1.5/1.6, Agent 2 tasks 3.2/3.5)."
+    },
+    {
+      "id": "history-push-replace-dedupe",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "History state + push/replace policy (task 1.7 Agent 1, task 3.6 Agent 2)."
+    },
+    {
+      "id": "history-back-forward-criteria",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "History restore on popstate (task 1.7, Agent 1)."
+    },
+    {
+      "id": "pagination-load-more",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Client pagination/history (task 1.7 Agent 1) + results status (Agent 2)."
+    },
+    {
+      "id": "reload-after-load-more",
+      "requires": [
+        "core"
+      ],
+      "dependency": "History-state pagination restore (task 1.7, Agent 1)."
+    },
+    {
+      "id": "expired-cursor-prefix-restore",
+      "requires": [
+        "core"
+      ],
+      "dependency": "Prefix restore + notice (task 1.7, Agent 1)."
+    },
+    {
+      "id": "scroll-restore-return-from-article",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Scroll restore + card navigation + history state (tasks 1.7 Agent 1, 4.1 Agent 3)."
+    },
+    {
+      "id": "multi-facet-filtering",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Five pickers + counts + active filters (task 3.1/3.2 Agent 2), criteria codec (Agent 1)."
+    },
+    {
+      "id": "active-filters-remove-clear",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Active filter region + clear controls (task 3.2, Agent 2)."
+    },
+    {
+      "id": "dynamic-heading-count",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Dynamic heading/count (task 3.3 Agent 2) + total mapping (Agent 1/4 contract)."
+    },
+    {
+      "id": "loading-feedback",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Loading feedback after delay (task 3.3 Agent 2; client abort Agent 1)."
+    },
+    {
+      "id": "error-503-retry-preserves-criteria",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Error/Retry states (task 3.4 Agent 2) + client retry (Agent 1)."
+    },
+    {
+      "id": "empty-states",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Empty states + actions (task 3.4 Agent 2)."
+    },
+    {
+      "id": "sorting-across-pages",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "Server-side sort control (task 3.5 Agent 2) + criteria codec (Agent 1)."
+    },
+    {
+      "id": "no-js-including-cursor-upgrade",
+      "requires": [
+        "core",
+        "filters"
+      ],
+      "dependency": "No-JS links + cursor URL upgrade (task 1.7 Agent 1) + active filter links (task 3.2 Agent 2)."
+    },
+    {
+      "id": "qa-error-boot-and-picker-focus",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Boot error guard + cursor upgrade (Agent 1), picker focus handoff (Agent 2), overlay keyboard (Agent 1)."
+    },
+    {
+      "id": "mobile-dropdown-native-and-fallback",
+      "requires": [
+        "filters"
+      ],
+      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1)."
+    },
+    {
+      "id": "keyboard-navigation",
+      "requires": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "Picker keyboard/overlay (Agent 1/2) + card stretched link/focus (Agent 3)."
+    },
+    {
+      "id": "tap-targets-mobile",
+      "requires": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "44px mobile targets + accessible names (task 4.6 Agent 3, task 3.x Agent 2)."
+    },
+    {
+      "id": "a11y-contrast-timeline-and-axe",
+      "requires": [
+        "filters",
+        "cards"
+      ],
+      "dependency": "Transform-only reveal + contrast-safe text + axe-clean markup (task 4.6 Agent 3, lane 2 markup)."
+    },
+    {
+      "id": "reduced-motion",
+      "requires": [
+        "cards"
+      ],
+      "dependency": "Reduced-motion behaviour for slideshow/reveal (Agent 3, task 4.5/4.6)."
+    },
+    {
+      "id": "slideshow-pause-play",
+      "requires": [
+        "cards"
+      ],
+      "dependency": "Slideshow pause/play control (task 4.5 Agent 3)."
+    },
+    {
+      "id": "cards-whole-card-featured",
+      "requires": [
+        "cards"
+      ],
+      "dependency": "Stretched-link card + truthful featured (tasks 4.1/4.2, Agent 3)."
+    },
+    {
+      "id": "cards-metadata-grid-list",
+      "requires": [
+        "cards"
+      ],
+      "dependency": "Card metadata + grid/list toggle (tasks 4.3/4.4, Agent 3)."
+    },
+    {
+      "id": "member-shared-card-label",
+      "requires": [
+        "core",
+        "cards"
+      ],
+      "dependency": "Shared label + null-date tolerance (task 4.3 Agent 3) + member proxy path (Agent 1/4)."
+    },
+    {
+      "id": "overflow-all-states",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3)."
+    },
+    {
+      "id": "visual-regression",
+      "requires": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines)."
+    }
+  ],
+  "fullSuiteGroups": [
+    "search-and-validation",
+    "legacy-301",
+    "multi-facet-filtering",
+    "sorting-across-pages",
+    "pagination-load-more",
+    "history-back-forward-reload",
+    "expired-cursor-prefix-restore",
+    "mobile-dropdown-native-and-fallback",
+    "keyboard-navigation",
+    "a11y-axe-and-contrast-timestamps",
+    "reduced-motion",
+    "no-js-including-cursor-upgrade",
+    "card-navigation",
+    "visual-regression"
+  ],
+  "fullSuitePending": [],
+  "visualBaselines": {
+    "dir": "docs/evidence/discover-v2/baselines",
+    "tolerance": {
+      "pixelThreshold": 0.1,
+      "maxDiffPixelRatio": 0.002
+    },
+    "updateBaselines": false
+  },
+  "summary": {
+    "total": 144,
+    "passed": 144,
+    "failed": 0,
+    "expectedFailed": 0,
+    "skipped": 0,
+    "omittedViewportRuns": 152
+  },
+  "cases": [
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/smoke-community-1440x900.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-community-200",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
+      "durationMs": 347
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-api-proxy-contract",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
+      "durationMs": 51
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mock-contract",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
+      "durationMs": 122
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-proxy-extended-forwarding",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "proxyExtended"
+      ],
+      "note": "repeated facet AND + duplicate scalar 422 forwarded through the proxy",
+      "durationMs": 40
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-member-cursor-isolation",
+      "group": "pagination-load-more",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
+      "durationMs": 57
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 1440 <= innerWidth 1440",
+      "durationMs": 78
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 820 <= innerWidth 820",
+      "durationMs": 78
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 390 <= innerWidth 390",
+      "durationMs": 77
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 360 <= innerWidth 360",
+      "durationMs": 74
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/themes-overlay-390x844.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mobile-themes-overlay",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "panel box 12,492 366x340 inside 390x844; clicked \"All themes\" (docs/evidence/discover-v2/themes-overlay-390x844.png)",
+      "durationMs": 1110
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-reduced-motion-quiet",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "109 text samples checked; 0 axe violations",
+      "durationMs": 194
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "search-and-validation-matrix",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "14 invalid cases → 422 with role=alert and no cards; whitespace q, unknown slug, kind-only 200",
+      "durationMs": 162
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "legacy-301-redirect",
+      "group": "legacy-301",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
+      "durationMs": 78
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "legacy-301-redirect",
+      "group": "legacy-301",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
+      "durationMs": 77
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
+      "durationMs": 444
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
+      "durationMs": 449
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-push-replace-dedupe",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "typing replace (len 2), unchanged Enter no-op, changed Enter/facet/sort/remove/clear each +1; state shape verified",
+      "durationMs": 3302
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
+      "durationMs": 511
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
+      "durationMs": 532
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
+      "durationMs": 309
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
+      "durationMs": 316
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 340
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 356
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
+      "durationMs": 1139
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
+      "durationMs": 1186
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/petre-thorndon-religion",
+      "durationMs": 1679
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/mildmay-chelmsford-court-rolls",
+      "durationMs": 1666
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
+      "durationMs": 2412
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
+      "durationMs": 2398
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 780
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 750
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
+      "durationMs": 675
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
+      "durationMs": 669
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
+      "durationMs": 1036
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
+      "durationMs": 1028
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
+      "durationMs": 311
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
+      "durationMs": 308
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
+      "durationMs": 538
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
+      "durationMs": 563
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
+      "durationMs": 930
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
+      "durationMs": 946
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
+      "durationMs": 534
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
+      "durationMs": 508
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "qa-error-boot-and-picker-focus",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside",
+      "durationMs": 1148
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "qa-error-boot-and-picker-focus",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside",
+      "durationMs": 1151
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4730
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4731
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4766
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4781
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
+      "durationMs": 1494
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
+      "durationMs": 1498
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "11 primary controls >= 44px at 390x844",
+      "durationMs": 81
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "11 primary controls >= 44px at 360x800",
+      "durationMs": 77
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
+      "durationMs": 2593
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
+      "durationMs": 2630
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
+      "durationMs": 4415
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
+      "durationMs": 4442
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
+      "durationMs": 8333
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
+      "durationMs": 8310
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
+      "durationMs": 922
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
+      "durationMs": 882
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-metadata-grid-list",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
+      "durationMs": 3611
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-metadata-grid-list",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
+      "durationMs": 3134
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "member-shared-card-label",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "cards"
+      ],
+      "note": "guest q=notebook → 0 cards; member q=notebook → shared-wood-notebook with Shared with you label, null date tolerated",
+      "durationMs": 159
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:1440/1440, filtered-active:1440/1440, empty:1440/1440, list:1440/1440, picker-surname:1440/1440, picker-parish:1440/1440, picker-record_type:1440/1440, picker-period:1440/1440, picker-theme:1440/1440, error:1440/1440",
+      "durationMs": 2117
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:820/820, filtered-active:820/820, empty:820/820, list:820/820, picker-surname:820/820, picker-parish:820/820, picker-record_type:820/820, picker-period:820/820, picker-theme:820/820, error:820/820",
+      "durationMs": 2529
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:390/390, filtered-active:390/390, empty:390/390, list:390/390, picker-surname:390/390, picker-parish:390/390, picker-record_type:390/390, picker-period:390/390, picker-theme:390/390, error:390/390",
+      "durationMs": 2531
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:360/360, filtered-active:360/360, empty:360/360, list:360/360, picker-surname:360/360, picker-parish:360/360, picker-record_type:360/360, picker-period:360/360, picker-theme:360/360, error:360/360",
+      "durationMs": 2186
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 4131
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3887
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3499
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3499
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/smoke-community-1440x900.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-community-200",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
+      "durationMs": 633
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-api-proxy-contract",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
+      "durationMs": 131
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mock-contract",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
+      "durationMs": 323
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-proxy-extended-forwarding",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "proxyExtended"
+      ],
+      "note": "repeated facet AND + duplicate scalar 422 forwarded through the proxy",
+      "durationMs": 137
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-member-cursor-isolation",
+      "group": "pagination-load-more",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
+      "durationMs": 169
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 1440 <= innerWidth 1440",
+      "durationMs": 224
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 820 <= innerWidth 820",
+      "durationMs": 270
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 390 <= innerWidth 390",
+      "durationMs": 216
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 360 <= innerWidth 360",
+      "durationMs": 221
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/themes-overlay-390x844.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mobile-themes-overlay",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "panel box 12,492 366x340 inside 390x844; clicked \"All themes\" (docs/evidence/discover-v2/themes-overlay-390x844.png)",
+      "durationMs": 1281
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-reduced-motion-quiet",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "109 text samples checked; 0 axe violations",
+      "durationMs": 416
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "search-and-validation-matrix",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "14 invalid cases → 422 with role=alert and no cards; whitespace q, unknown slug, kind-only 200",
+      "durationMs": 248
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "legacy-301-redirect",
+      "group": "legacy-301",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
+      "durationMs": 165
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "legacy-301-redirect",
+      "group": "legacy-301",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
+      "durationMs": 162
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
+      "durationMs": 666
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
+      "durationMs": 650
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-push-replace-dedupe",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "typing replace (len 2), unchanged Enter no-op, changed Enter/facet/sort/remove/clear each +1; state shape verified",
+      "durationMs": 3428
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
+      "durationMs": 631
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
+      "durationMs": 581
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
+      "durationMs": 389
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
+      "durationMs": 414
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 481
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 461
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
+      "durationMs": 1368
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
+      "durationMs": 1354
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/wood-hutton-deed",
+      "durationMs": 1876
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "18 cards + scroll 1200→1199 (Δ1) restored after Back from /community/mildmay-chelmsford-court-rolls",
+      "durationMs": 1852
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
+      "durationMs": 2480
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
+      "durationMs": 2466
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 868
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 820
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
+      "durationMs": 835
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
+      "durationMs": 826
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
+      "durationMs": 1159
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
+      "durationMs": 1140
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
+      "durationMs": 358
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
+      "durationMs": 335
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
+      "durationMs": 662
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
+      "durationMs": 687
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
+      "durationMs": 1088
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
+      "durationMs": 1046
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
+      "durationMs": 956
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
+      "durationMs": 892
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "qa-error-boot-and-picker-focus",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside",
+      "durationMs": 1324
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "qa-error-boot-and-picker-focus",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "error pages intact under JS; cursor upgrade clean 18/count/no start-over; picker select focuses trigger; Enter opens with focus inside",
+      "durationMs": 1286
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4926
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 5146
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4819
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4911
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
+      "durationMs": 1649
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
+      "durationMs": 1614
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "11 primary controls >= 44px at 390x844",
+      "durationMs": 192
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "11 primary controls >= 44px at 360x800",
+      "durationMs": 180
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
+      "durationMs": 2909
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
+      "durationMs": 2917
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
+      "durationMs": 4608
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
+      "durationMs": 4637
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
+      "durationMs": 8454
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
+      "durationMs": 8445
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
+      "durationMs": 1370
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
+      "durationMs": 1212
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-metadata-grid-list",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
+      "durationMs": 3246
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-metadata-grid-list",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
+      "durationMs": 3200
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "member-shared-card-label",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "cards"
+      ],
+      "note": "guest q=notebook → 0 cards; member q=notebook → shared-wood-notebook with Shared with you label, null date tolerated",
+      "durationMs": 257
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:1440/1440, filtered-active:1440/1440, empty:1440/1440, list:1440/1440, picker-surname:1440/1440, picker-parish:1440/1440, picker-record_type:1440/1440, picker-period:1440/1440, picker-theme:1440/1440, error:1440/1440",
+      "durationMs": 2649
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:820/820, filtered-active:820/820, empty:820/820, list:820/820, picker-surname:820/820, picker-parish:820/820, picker-record_type:820/820, picker-period:820/820, picker-theme:820/820, error:820/820",
+      "durationMs": 2300
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:390/390, filtered-active:390/390, empty:390/390, list:390/390, picker-surname:390/390, picker-parish:390/390, picker-record_type:390/390, picker-period:390/390, picker-theme:390/390, error:390/390",
+      "durationMs": 2671
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:360/360, filtered-active:360/360, empty:360/360, list:360/360, picker-surname:360/360, picker-parish:360/360, picker-record_type:360/360, picker-period:360/360, picker-theme:360/360, error:360/360",
+      "durationMs": 2261
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00169)",
+      "durationMs": 4176
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "webkit",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 4193
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3769
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3700
+    }
+  ],
+  "screenshots": [
+    "docs/evidence/discover-v2/smoke-community-1440x900.png",
+    "docs/evidence/discover-v2/themes-overlay-390x844.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-grid.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-list.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-picker-open.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-active-filters.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-search-results.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-article.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-error.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-grid.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-list.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-picker-open.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-active-filters.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-search-results.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-article.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-error.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-grid.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-list.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-picker-open.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-active-filters.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-search-results.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-article.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-error.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-grid.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-list.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-picker-open.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-active-filters.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-search-results.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-article.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-error.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-grid.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-list.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-picker-open.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-active-filters.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-search-results.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-article.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-error.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-grid.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-list.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-picker-open.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-active-filters.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-search-results.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-article.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-error.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-grid.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-list.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-picker-open.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-active-filters.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-search-results.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-article.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-error.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-grid.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-list.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-picker-open.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-active-filters.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-search-results.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-article.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-error.png"
+  ],
+  "logs": {
+    "mockStudio": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-LXg0od/mock-studio.log",
+    "platform": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-LXg0od/platform.log",
+    "tmpDir": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-LXg0od"
+  },
+  "coverage": {
+    "scenarios": 37,
+    "viewports": [
+      "1440x900",
+      "820x1180",
+      "390x844",
+      "360x800"
+    ],
+    "engines": [
+      "chromium",
+      "webkit"
+    ],
+    "runsByEngineViewport": {
+      "chromium:1440x900": 35,
+      "chromium:820x1180": 4,
+      "chromium:390x844": 28,
+      "chromium:360x800": 5,
+      "webkit:1440x900": 35,
+      "webkit:820x1180": 4,
+      "webkit:390x844": 28,
+      "webkit:360x800": 5
+    },
+    "omittedViewportRuns": 152
+  },
+  "completedAt": "2027-01-01T04:06:22.387Z"
+}

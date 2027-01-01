@@ -116,7 +116,7 @@ describe("renderDashboardContent", () => {
     expect(html).toContain('<meta property="og:title" content="X">');
   });
 
-  it("passes hideBrandLogo through, keeping the logo unless asked", () => {
+  it("keeps the shell brand-free regardless of hideBrandLogo (deprecated no-op)", () => {
     const withLogo = renderDashboardContent({
       title: "My research",
       user: USER,
@@ -124,10 +124,8 @@ describe("renderDashboardContent", () => {
       main: MAIN,
       contentCss: "",
     });
-    expect(withLogo).toContain('class="dash-logo"');
-    expect(withLogo).not.toContain(
-      'class="dash-side-inner dash-side-inner--nologo"',
-    );
+    expect(withLogo).not.toContain('class="dash-logo');
+    expect(withLogo.match(/class="dash-side-inner dash-side-inner--nologo"/g) ?? []).toHaveLength(2);
 
     const withoutLogo = renderDashboardContent({
       title: "Community",
@@ -138,10 +136,7 @@ describe("renderDashboardContent", () => {
       hideBrandLogo: true,
     });
     expect(withoutLogo).not.toContain('class="dash-logo');
-    expect(
-      withoutLogo.match(/class="dash-side-inner dash-side-inner--nologo"/g) ??
-        [],
-    ).toHaveLength(2);
+    expect(withoutLogo.match(/class="dash-side-inner dash-side-inner--nologo"/g) ?? []).toHaveLength(2);
   });
 
   it("escapes the display name in the shell avatar menu", () => {

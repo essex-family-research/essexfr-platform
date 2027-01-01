@@ -47,15 +47,21 @@ import { renderGuestCommunityPage } from "./community/guest";
 import { GUEST_SCRIPT_HASH } from "./community/guest-script";
 import { MENUBAR_SCRIPT_HASH } from "./shell/menubar-script";
 import {
+  FACET_KINDS,
+  canonicalFacetList,
   fetchDiscover,
   fetchMemberArticle,
   fetchMemberDiscover,
   fetchMemberMedia,
   fetchPublicFacets,
-  isFacetKind,
+  firstKindOnly,
   publicDiscoverConfigured,
+  type DiscoverFacetCount,
   type DiscoverItem,
 } from "./discovery/api";
+import { filterDiscoverProxyParams } from "./discovery/proxy";
+import { readCommunityCriteria } from "./community/criteria";
+import { EMPTY_DISCOVER_VIEW } from "./community/view";
 import { discoveryEnabled, type Env } from "./env";
 import {
   handleWillsProxy,
@@ -2542,56 +2548,8 @@ async function handleSubmissionProxy(request: Request, env: Env): Promise<Respon
 // V50-02 Discover feed (design §4.2, spec V502-R6/R8/R11).
 // v50 only: with V50_SHELL=off every /community* path falls through to the
 // final Phase 1 JSON 404 below; with V50_DISCOVERY=off /community serves the
-// kept V50-01 hero/live-links view (single shell-script CSP).
+// kept V50-01 hero/live-links view (shared shell + menubar CSP).
 // ---------------------------------------------------------------------------
-
-const FACET_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-// Control and bidi formatting characters the backend rejects in `q`
-// (design §3.1) — mirrored locally so a bad q never reaches the backend.
-const Q_UNSAFE_RE = /[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
-
-interface DiscoverParams {
-  q: string | null;
-  kind: string | null;
-  facet: string | null;
-  cursor: string | null;
-}
-
-/**
- * Local validation of /community query params (design §4.2): q trimmed, ≤ 100
- * chars, no control/bidi characters; kind must be one of the five kinds;
- * facet must be a slug ≤ 64 and requires kind. Mirrors the backend rules so
- * invalid input answers 422 without a backend call. Cursor stays opaque.
- */
-function readDiscoverParams(
-  url: URL,
-): { ok: true; params: DiscoverParams } | { ok: false } {
-  const qRaw = url.searchParams.get("q");
-  let q: string | null = null;
-  if (qRaw !== null) {
-    const trimmed = qRaw.trim();
-    if (trimmed.length > 100) return { ok: false };
-    if (Q_UNSAFE_RE.test(trimmed)) return { ok: false };
-    if (trimmed !== "") q = trimmed;
-  }
-  let kind: string | null = null;
-  const kindRaw = url.searchParams.get("kind");
-  if (kindRaw !== null && kindRaw !== "") {
-    if (!isFacetKind(kindRaw)) return { ok: false };
-    kind = kindRaw;
-  }
-  let facet: string | null = null;
-  const facetRaw = url.searchParams.get("facet");
-  if (facetRaw !== null && facetRaw !== "") {
-    if (kind === null || facetRaw.length > 64 || !FACET_SLUG_RE.test(facetRaw)) {
-      return { ok: false };
-    }
-    facet = facetRaw;
-  }
-  const cursor = url.searchParams.get("cursor") || null;
-  return { ok: true, params: { q, kind, facet, cursor } };
-}
 
 async function handleCommunity(request: Request, env: Env, wallPath: string, mode: ShellMode): Promise<Response> {
   // GET/HEAD only, otherwise 405 JSON (Phase 1 JSON shape).
@@ -2603,22 +2561,13 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   const route = resolveCommunityRoute(segments);
   if (!route || !route.available) {
     // Unknown or declared-but-unavailable destination: shared 404 shell page
-    // (one inline script, single shell-hash CSP — unchanged from V50-01).
+    // (shared shell + menubar scripts/CSP, as on the V50-01 shell pages).
     return htmlResponse(renderCommunityNotFoundPage(wallPath), 404, privateHeaders(mode));
   }
-  // Resolve the signed-in user ONLY when a cookie was sent (no cookie = zero
-  // session calls); any backend failure renders anonymously — never a fake
-  // person. fetchSession is role-aware (OWNER + MEMBER) and yields every field
-  // the dashboard shell needs in this ONE call (contract: least backend calls).
-  let dashboardUser: DashboardUser | null = null;
   const hasCookie = request.headers.get("cookie") !== null;
-  if (hasCookie) {
-    const access = await fetchSession(env, request);
-    if (access.kind === "ok") dashboardUser = dashboardUserFromSession(access);
-  }
 
   // Rollback (V502-R11): discovery off serves the V50-01 page byte-for-byte,
-  // with no discovery calls and the single shell-script CSP. That page shows an
+  // with no discovery calls and the shared shell + menubar CSP. That page shows an
   // owner profile chip, so it resolves owner data here — only on this path.
   if (!discoveryEnabled(env)) {
     let owner: WallOwnerSummary | null = null;
@@ -2629,10 +2578,29 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
     return htmlResponse(renderCommunityRollbackPage({ owner }), 200, privateHeaders(mode));
   }
 
+  const url = new URL(request.url);
+  const parsed = readCommunityCriteria(url.searchParams);
+  // Legacy GET/HEAD kind+facet → 301 canonical Location BEFORE any session or
+  // discovery call (cheap, works without JavaScript; no backend/session call).
+  if (parsed.status === "redirect") {
+    return redirectResponse(parsed.location, 301, privateHeaders(mode));
+  }
+
+  // Resolve the signed-in user ONLY when a cookie was sent (no cookie = zero
+  // session calls); any backend failure renders anonymously — never a fake
+  // person. fetchSession is role-aware (OWNER + MEMBER) and yields every field
+  // the dashboard shell needs in this ONE call (contract: least backend calls).
+  let dashboardUser: DashboardUser | null = null;
+  if (hasCookie) {
+    const access = await fetchSession(env, request);
+    if (access.kind === "ok") dashboardUser = dashboardUserFromSession(access);
+  }
+
   // Guests (no valid session) get the approved guest Discover page: a
-  // standalone document (no app sidebar) that ships ONE inline script
-  // (GUEST_SCRIPT in <head>), so its CSP lists only the guest hash plus
-  // connect-src 'self' for the same-origin discovery fetch.
+  // standalone document (no app sidebar) that ships the shared Menubar v11
+  // script before </body> and GUEST_SCRIPT in <head>, so its CSP lists the
+  // menubar + guest hashes plus connect-src 'self' for the same-origin
+  // discovery fetch.
   // Signed-in members/owners get the SAME Discover page (same hero, search,
   // chips, cards — renderDiscoverMain + GUEST_CSS + GUEST_SCRIPT) wrapped in
   // the DASHBOARD shell: the sidebar/mobile drawer is the only difference
@@ -2657,30 +2625,29 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
           { connectSelf: true },
         ),
       };
-  const url = new URL(request.url);
   const renderFeed = (view: DiscoverView): string =>
     guest
       ? renderGuestCommunityPage({ view, origin: url.origin })
       : renderCommunityPage({ view, dashboard: dashboardUser });
-  const parsed = readDiscoverParams(url);
-  if (!parsed.ok) {
+  if (parsed.status === "invalid") {
     // Local validation failure: 422 with the real input error state, no
     // backend call, no fabricated cards.
     const view: DiscoverView = {
-      q: null,
-      kind: null,
-      facet: null,
-      cursor: null,
-      items: [],
-      nextCursor: null,
-      themeFacets: [],
+      ...EMPTY_DISCOVER_VIEW,
       error: { kind: "input" },
     };
     return htmlResponse(renderFeed(view), 422, feedHeaders);
   }
 
-  const { q, kind, facet, cursor } = parsed.params;
-  const query = { q, kind, facet, cursor, limit: 12 };
+  const criteria = parsed.criteria;
+  const query = {
+    q: criteria.q,
+    facets: criteria.facets,
+    kinds: criteria.kinds,
+    sort: criteria.sort,
+    cursor: criteria.cursor ?? null,
+    limit: 12,
+  };
   // Signed-in reads the session-scoped feed (public + posts shared with this
   // member, brief discover-sync); guests keep the cookie-free public call.
   // A 401/403 from the member read means the session the route just probed
@@ -2693,18 +2660,62 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
           ? fetchDiscover(env, query)
           : result,
       );
-  const [discover, themeFacets] = await Promise.all([
-    discoverPromise,
-    fetchPublicFacets(env, "THEME"),
-  ]);
+  const discover = await discoverPromise;
 
   let status = 200;
   let error: DiscoverView["error"] = null;
   let items: DiscoverItem[] = [];
   let nextCursor: string | null = null;
+  let total: number | null = null;
+  let facetCounts: DiscoverFacetCount[] = [];
+  let facetCountsFiltered = false;
   if (discover.status === 200 && discover.data) {
-    items = discover.data.items;
-    nextCursor = discover.data.nextCursor;
+    const data = discover.data;
+    items = Array.isArray(data.items) ? data.items : [];
+    nextCursor = data.nextCursor ?? null;
+    total = typeof data.total === "number" ? data.total : null;
+    if (Array.isArray(data.facets)) {
+      // First-page API facets: complete visible vocabulary with disjunctive
+      // filtered counts (spec DQC-5).
+      facetCounts = data.facets
+        .filter((entry) => entry && typeof entry.slug === "string")
+        .map((entry) => ({
+          kind: entry.kind,
+          slug: entry.slug,
+          label: typeof entry.label === "string" ? entry.label : entry.slug,
+          count: typeof entry.count === "number" ? entry.count : 0,
+        }));
+      facetCountsFiltered = true;
+    } else {
+      // Older backend without `facets`: fetch all five vocabularies in
+      // parallel, show options with vocabulary counts but no filtered counts.
+      const vocabularies = await Promise.all(
+        FACET_KINDS.map((kind) => fetchPublicFacets(env, kind)),
+      );
+      const seen = new Set<string>();
+      const fallback: DiscoverFacetCount[] = [];
+      for (let index = 0; index < FACET_KINDS.length; index += 1) {
+        const kind = FACET_KINDS[index];
+        const vocabulary = vocabularies[index];
+        if (!Array.isArray(vocabulary)) continue;
+        for (const facet of vocabulary) {
+          if (!facet || typeof facet.slug !== "string") continue;
+          const entryKind =
+            typeof facet.kind === "string" && facet.kind !== "" ? facet.kind : kind;
+          const key = `${entryKind}:${facet.slug}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          fallback.push({
+            kind: entryKind,
+            slug: facet.slug,
+            label: typeof facet.label === "string" ? facet.label : facet.slug,
+            count: typeof facet.count === "number" ? facet.count : 0,
+          });
+        }
+      }
+      facetCounts = fallback;
+      facetCountsFiltered = false;
+    }
   } else if (discover.status === 400) {
     error = { kind: "cursor" };
     status = 400;
@@ -2717,15 +2728,40 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
     status = 503;
   }
 
+  // Real THEME facets for the existing Themes menu, derived from the first
+  // page facet vocabulary (or the THEME fallback vocabulary).
+  const themeFacets = facetCounts
+    .filter((entry) => entry.kind === "THEME")
+    .map((entry) => ({
+      kind: "THEME",
+      slug: entry.slug,
+      label: entry.label,
+      count: entry.count,
+    }));
+
+  // Legacy single-filter projection for the shared fragment: first canonical
+  // facet, else the kind-only flag.
+  const facetList = canonicalFacetList(criteria.facets);
+  const firstKind =
+    facetList.length > 0 ? facetList[0].kind : (firstKindOnly(criteria.kinds) ?? null);
+  const legacyKind = firstKind;
+  const legacyFacet = firstKind ? (criteria.facets?.[firstKind] ?? null) : null;
+
   const view: DiscoverView = {
-    q,
-    kind: kind === null ? null : (kind as NonNullable<DiscoverView["kind"]>),
-    facet,
-    cursor,
+    q: criteria.q,
+    kind: legacyKind,
+    facet: legacyFacet,
+    cursor: criteria.cursor ?? null,
     items,
     nextCursor,
-    themeFacets: themeFacets ?? [],
+    themeFacets,
     error,
+    sort: criteria.sort,
+    facets: criteria.facets,
+    kinds: criteria.kinds,
+    total,
+    facetCounts,
+    facetCountsFiltered,
   };
   return htmlResponse(renderFeed(view), status, feedHeaders);
 }
@@ -2762,12 +2798,6 @@ function discoverJson(body: unknown, status: number): Response {
     headers: { ...DISCOVER_PROXY_HEADERS, "Content-Type": DISCOVER_JSON_TYPE },
   });
 }
-
-const DISCOVER_PARAM_ALLOWLIST: Record<string, readonly string[]> = {
-  "/api/public/discover": ["q", "kind", "facet", "sort", "cursor", "limit"],
-  "/api/discover": ["q", "kind", "facet", "sort", "cursor", "limit"],
-  "/api/public/facets": ["kind"],
-};
 
 async function handleDiscoverProxy(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -2818,20 +2848,17 @@ async function handleDiscoverProxy(request: Request, env: Env, url: URL): Promis
       return discoverJson({ error: { code: "unavailable", message: "Search is temporarily unavailable." } }, 503);
     }
   }
-  const allowlist = DISCOVER_PARAM_ALLOWLIST[url.pathname] ?? [];
-  const params = new URLSearchParams();
-  for (const name of allowlist) {
-    const value = url.searchParams.get(name);
-    if (value === null || value === "") continue;
-    if (value.length > 1024) {
-      if (name === "cursor") {
-        return discoverJson({ error: { code: "invalid_cursor", message: "Invalid cursor." } }, 400);
-      }
-      return discoverJson({ error: { code: "invalid_input", message: "Invalid input." } }, 422);
-    }
-    params.set(name, value);
+  // Allowlist + validation helper from src/discovery/proxy.ts (Agent 4's
+  // frozen interface): repeated `facet` values and duplicate scalars are
+  // preserved so the backend can reject malformed lists/duplicates honestly;
+  // unknown params are dropped; over-long values keep today's 400/422.
+  const filtered = filterDiscoverProxyParams(url.pathname, url.searchParams);
+  if (!filtered.ok) {
+    return filtered.code === "invalid_cursor"
+      ? discoverJson({ error: { code: "invalid_cursor", message: "Invalid cursor." } }, 400)
+      : discoverJson({ error: { code: "invalid_input", message: "Invalid input." } }, 422);
   }
-  const qs = params.toString();
+  const qs = filtered.params.toString();
   // Member path: with a session cookie the cookie is forwarded (the ONLY
   // route that forwards it) so the studio returns public + shared-with-me;
   // cookie-less (guests, expired sessions) it is rewritten to the public

@@ -14,21 +14,31 @@ import { publicBackendConfigured } from "../blog/api";
 import type { Env } from "../env";
 import { callBackend } from "../wall/backend";
 import type { BlogArticleDetail } from "../blog/api";
+import {
+  canonicalFacetList,
+  firstKindOnly,
+  isDiscoverSort,
+  type DiscoverSort,
+  type FacetKind,
+} from "./contract";
 
-/** The five facet kinds (backend CHECK constraint, design §2.1). */
-export type FacetKind = "SURNAME" | "PARISH" | "RECORD_TYPE" | "PERIOD" | "THEME";
-
-export const FACET_KINDS: readonly FacetKind[] = [
-  "SURNAME",
-  "PARISH",
-  "RECORD_TYPE",
-  "PERIOD",
-  "THEME",
-];
-
-export function isFacetKind(value: string): value is FacetKind {
-  return (FACET_KINDS as readonly string[]).includes(value);
-}
+// Frozen shared contract (task 0.4, docs/discover-query-contract.md):
+// re-exported here so existing imports from `discovery/api` keep working.
+export {
+  FACET_KINDS,
+  FACET_KIND_BY_PARAM,
+  FACET_PARAM,
+  SUPPORTED_SORTS,
+  buildCriteriaParams,
+  canonicalFacetList,
+  criteriaEqual,
+  emptyCriteria,
+  firstKindOnly,
+  isDiscoverSort,
+  isFacetKind,
+  isFeaturedItem,
+} from "./contract";
+export type { DiscoverCriteria, DiscoverSort, FacetKind } from "./contract";
 
 /** One facet reference on a discover card (kind/slug/label only, no counts). */
 export interface DiscoverFacet {
@@ -68,12 +78,47 @@ export interface DiscoverItem {
    * 2026-12-28).
    */
   sharedBy?: { displayName: string; initials: string };
+  /**
+   * Operator-marked featured article (spec DQC-6). Optional for backward
+   * compatibility: consumers treat a missing/non-true value as false
+   * (`isFeaturedItem`) and never promote a card by position. Shared items
+   * are always false.
+   */
+  featured?: boolean;
+  /**
+   * NOTE: at runtime a member shared post may carry `publishedAt: null`
+   * (spec DQC-3, "null published dates sort last"); the frozen type keeps
+   * the existing `string` for backward compatibility, so consumers that
+   * format the date must tolerate null.
+   */
+  // (documented here; field declared above stays `publishedAt: string`)
+}
+
+/** One first-page facet count (`/api/public/discover` `facets[]`, spec DQC-5). */
+export interface DiscoverFacetCount {
+  kind: string;
+  slug: string;
+  label: string;
+  count: number;
 }
 
 /** `/api/public/discover` 200 body (top-level, not wrapped in `data`). */
 export interface DiscoverResult {
   items: DiscoverItem[];
   nextCursor: string | null;
+  /**
+   * Exact matches for the full q + facet set before limit/cursor, evaluated
+   * per request over the requester's visible set (spec DQC-4). Optional for
+   * older backends; callers render no count when absent.
+   */
+  total?: number | null;
+  /**
+   * Complete visible facet vocabulary with disjunctive counts, first page
+   * only (spec DQC-5); cursor pages may omit it. When absent, the platform
+   * falls back to `/api/public/facets?kind=` for options and shows no
+   * filtered counts.
+   */
+  facets?: DiscoverFacetCount[];
 }
 
 /** One row of `/api/public/facets` (`count` is never rendered on cards). */
@@ -103,10 +148,64 @@ async function publicCall(env: Env, path: string): Promise<Response> {
 
 export interface DiscoverQuery {
   q?: string | null;
+  /** Legacy single-facet pair (`kind=KIND&facet=slug`), kept compatible. */
   kind?: string | null;
   facet?: string | null;
+  /** New multi-facet form: at most one slug per kind (AND). */
+  facets?: Partial<Record<FacetKind, string>>;
+  /** New kind-only form: "any value of this kind" (legacy `kind=KIND`). */
+  kinds?: Partial<Record<FacetKind, true>>;
+  /** Sort order; omitted = `newest`. */
+  sort?: DiscoverSort;
   cursor?: string | null;
   limit?: number | null;
+}
+
+/**
+ * Pure builder for the discovery API query string, shared by
+ * `fetchDiscover` and `fetchMemberDiscover` (spec DQC-1/DQC-2/DQC-8).
+ *
+ *  - `q`, `cursor`, `limit` are emitted as before (q trimmed, empty omitted).
+ *  - New multi-facet form: when any `facets` slug is present, emit repeated
+ *    `facet=KIND:slug` in canonical kind order and `sort=<sort>` (always,
+ *    including the default `newest`).
+ *  - Any `kinds` (kind-only) entries are IGNORED when facet slugs are present:
+ *    the API rejects mixing kind-only/legacy forms with facet lists, and the
+ *    UI never produces that mix. When there are no facet slugs, at most one
+ *    kind-only entry emits the legacy `kind=KIND` (canonical first if a
+ *    caller accidentally passes more than one).
+ *  - Legacy single pair: a caller passing `kind` + `facet` (no `facets`)
+ *    emits the legacy `kind=KIND&facet=slug` exactly as before, plus
+ *    `sort=newest` (or the given sort) — old studio compatibility is kept.
+ *  - A legacy `kind` alone (no `facet`, no `facets`/`kinds`) emits `kind=KIND`.
+ */
+export function buildDiscoverParams(query: DiscoverQuery): URLSearchParams {
+  const params = new URLSearchParams();
+  const q = typeof query.q === "string" ? query.q.trim() : "";
+  if (q !== "") params.set("q", q);
+
+  const facetList = canonicalFacetList(query.facets);
+  const legacyKind = typeof query.kind === "string" && query.kind !== "" ? query.kind : null;
+  const legacyFacet = typeof query.facet === "string" && query.facet !== "" ? query.facet : null;
+
+  if (facetList.length > 0) {
+    for (const { kind, slug } of facetList) params.append("facet", `${kind}:${slug}`);
+  } else if (legacyKind !== null && legacyFacet !== null) {
+    params.set("kind", legacyKind);
+    params.set("facet", legacyFacet);
+  } else if (legacyKind !== null) {
+    params.set("kind", legacyKind);
+  } else {
+    const kindOnly = firstKindOnly(query.kinds);
+    if (kindOnly) params.set("kind", kindOnly);
+  }
+
+  const sort: DiscoverSort =
+    typeof query.sort === "string" && isDiscoverSort(query.sort) ? query.sort : "newest";
+  params.set("sort", sort);
+  if (query.cursor) params.set("cursor", query.cursor);
+  if (query.limit != null && query.limit > 0) params.set("limit", String(query.limit));
+  return params;
 }
 
 /**
@@ -120,13 +219,7 @@ export async function fetchDiscover(
   env: Env,
   query: DiscoverQuery,
 ): Promise<{ status: number; data?: DiscoverResult; errorCode?: string }> {
-  const params = new URLSearchParams();
-  if (query.q) params.set("q", query.q);
-  if (query.kind) params.set("kind", query.kind);
-  if (query.facet) params.set("facet", query.facet);
-  params.set("sort", "newest");
-  if (query.cursor) params.set("cursor", query.cursor);
-  if (query.limit != null && query.limit > 0) params.set("limit", String(query.limit));
+  const params = buildDiscoverParams(query);
   try {
     const response = await publicCall(env, `/api/public/discover?${params.toString()}`);
     if (response.status === 200) {
@@ -181,13 +274,10 @@ export async function fetchMemberDiscover(
   request: Request,
   query: DiscoverQuery,
 ): Promise<{ status: number; data?: DiscoverResult; errorCode?: string }> {
-  const params = new URLSearchParams();
-  if (query.q) params.set("q", query.q);
-  if (query.kind) params.set("kind", query.kind);
-  if (query.facet) params.set("facet", query.facet);
-  params.set("sort", "newest");
-  if (query.cursor) params.set("cursor", query.cursor);
-  if (query.limit != null && query.limit > 0) params.set("limit", String(query.limit));
+  // Same param builder as fetchDiscover: member and public requests must
+  // emit identical q/facet/sort/cursor/limit for the same criteria so their
+  // cursors/filter hashes are comparable across endpoints.
+  const params = buildDiscoverParams(query);
   try {
     const response = await callBackend(env, {
       path: `/api/discover?${params.toString()}`,
