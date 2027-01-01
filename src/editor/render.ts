@@ -233,9 +233,11 @@ function paletteButtons(
 }
 
 /**
- * Ribbon content per tab — the COMPLETE mockup v3 inventory, in the mockup's
- * own tabs and groups (Michael 13:19 MST: "keep every button exactly as the
- * mockup, finish the incomplete parts later").
+ * Ribbon content per tab — the complete mockup v3 inventory minus the
+ * eliminated Phase 9 AI controls, in the mockup's own tabs and groups
+ * (Michael 13:19 MST: "keep every button exactly as the mockup, finish the
+ * incomplete parts later"; 2027-01-01: no AI button, placeholder or disabled
+ * AI control remains).
  *
  * Two kinds of control, told apart by `data-soon`:
  *   - real  → `data-act` has a working handler in EDITOR_SCRIPT (Jodit exec,
@@ -352,8 +354,7 @@ function ribbonFor(tabId: string): string {
           big("insert-quote", "quote", "Quote") +
             big("insert-link", "link", "Link") +
             big("footnote", "book", "Footnote", true),
-        ) +
-        group("Smart", big("ai-assist", "ai", "AI assist", true) + big("dictate", "mic", "Dictate", true))
+        )
       );
     case "design":
       return (
@@ -426,9 +427,7 @@ function ribbonFor(tabId: string): string {
       return (
         group(
           "Proofing",
-          big("spelling", "check", "Spelling") +
-            big("readability", "search", "Readability", true) +
-            big("ai-review", "ai", "AI review", true),
+          big("spelling", "check", "Spelling") + big("readability", "search", "Readability", true),
         ) +
         group(
           "Collaboration",
@@ -480,16 +479,10 @@ function ribbonFor(tabId: string): string {
             big("date-check", "cal", "Date check", true) +
             big("historic-map", "map", "Historic map", true),
         ) +
-        group(
-          "Explain",
-          big("define-term", "book", "Define term") +
-            big("transcribe", "quote", "Transcribe", true) +
-            big("summarise", "ai", "Summarise", true),
-        ) +
+        group("Explain", big("define-term", "book", "Define term")) +
         group(
           "Trust",
-          big("fact-check", "check", "Fact check", true) +
-            big("duplicate-check", "search", "Duplicate check", true) +
+          big("duplicate-check", "search", "Duplicate check", true) +
             big("image-licence", "img", "Image licence"),
         ) +
         group(

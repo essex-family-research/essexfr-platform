@@ -3,10 +3,16 @@
  * inventory (Michael 13:19 MST: "keep every button exactly as the mockup,
  * finish the incomplete parts later").
  *
+ * 2027-01-01 owner directive: Phase 9 (AI Tools) is eliminated. Every AI /
+ * Phase 9 control was removed from this inventory and the markup — no AI
+ * button, placeholder or disabled AI control remains: `ai-assist`, `dictate`,
+ * `ai-review`, `transcribe`, `summarise`, `fact-check`.
+ *
  * One row per control, in the mockup's own tab → group order, copied from the
- * `R` table in `mockup/write-editor-mockup-v3.html`. `render.ts` renders all
- * of them; `render.test.ts` proves the fragment carries every row and marks
- * the not-yet-built ones; `evidence/button-inventory.md` is written from this
+ * `R` table in `mockup/write-editor-mockup-v3.html` (minus the removed
+ * Phase 9 AI controls above). `render.ts` renders all of them;
+ * `render.test.ts` proves the fragment carries every row and marks the
+ * not-yet-built ones; `evidence/button-inventory.md` is written from this
  * table so the honest list can never drift from the markup.
  *
  *   soon = false → a real control: `data-act` has a working handler in
@@ -83,8 +89,6 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   b("insert", "Text", "Quote", "insert-quote", false),
   b("insert", "Text", "Link", "insert-link", false),
   b("insert", "Text", "Footnote", "footnote", true),
-  b("insert", "Smart", "AI assist", "ai-assist", true),
-  b("insert", "Smart", "Dictate", "dictate", true),
 
   /* ---- Design ---- */
   b("design", "Article theme", "Editorial", "theme-editorial", false),
@@ -121,7 +125,6 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   /* ---- Review ---- */
   b("review", "Proofing", "Spelling", "spelling", false),
   b("review", "Proofing", "Readability", "readability", true),
-  b("review", "Proofing", "AI review", "ai-review", true),
   b("review", "Collaboration", "Comments", "comments", true),
   b("review", "Collaboration", "Suggesting", "suggesting", true),
   b("review", "Collaboration", "Accept changes", "accept-changes", true),
@@ -154,9 +157,6 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   b("research", "Genealogy tools", "Date check", "date-check", true),
   b("research", "Genealogy tools", "Historic map", "historic-map", true),
   b("research", "Explain", "Define term", "define-term", false),
-  b("research", "Explain", "Transcribe", "transcribe", true),
-  b("research", "Explain", "Summarise", "summarise", true),
-  b("research", "Trust", "Fact check", "fact-check", true),
   b("research", "Trust", "Duplicate check", "duplicate-check", true),
   b("research", "Trust", "Image licence", "image-licence", false),
   b("research", "Publish", "Discover card", "discover-card", false),

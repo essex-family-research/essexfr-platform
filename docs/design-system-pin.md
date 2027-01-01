@@ -32,6 +32,49 @@ Wrangler dry-run. The URL uses the immutable canonical Phase 1 commit until the
 owner merges and creates release tag `v1.0.0`; switch to the tag URL as part of
 the release follow-up. The check is CI-only and not a runtime/build dependency.
 
+
+## Release verification and tag follow-up
+
+Canonical PR
+[`essexfr-design-system#1`](https://github.com/essex-family-research/essexfr-design-system/pull/1)
+merged on 2027-01-01 as commit
+`b6bf8731b48ebf70ee8bd993dc486efc23bb9669` (tree
+`e464bf98296737e486316de3f1f6edb8b4ef6eef`); the PR records Independent QA
+PASS on exact PR head `2d772dba86dac0b93a123f2c0e770260beea6d7c`.
+
+Read-only verification against the merged commit (2027-01-01):
+
+- Source-tree SHA-256
+  `a84aca5f91bd8f964653c32af6755f2ac662044197bf04b805151ceb1e9b2e21`
+  matches `dist/manifest.json` `sourceTreeSha256` and this repository's
+  `design-system.lock.json`.
+- `dist/manifest.json` SHA-256
+  `0e0eedca6e288217ce1212f4b820b6b1fc3abb3bac959a206d0b54767b9776cd` and
+  `dist/engineering-standards.manifest.json` SHA-256
+  `fb15b94f48d3c36e96f241cebd7201eec7e71d243343698d8ae3483593eee007`
+  match the lock; all 16 manifest-listed artifacts match their recorded
+  SHA-256 and byte counts.
+- No `v1.0.0` tag exists yet. Creating the immutable tag and GitHub Release
+  is owner-gated; the CI official-manifest URL stays on the immutable
+  pre-release commit SHA until then.
+
+Post-merge owner steps (canonical `docs/versioning-and-release.md`):
+
+1. Verify the actual merge commit, source-tree SHA and artifact checksums
+   (above); do not assume the PR head SHA `2d772db…` is the release commit.
+2. Owner creates the immutable tag `v1.0.0` on
+   `b6bf8731b48ebf70ee8bd993dc486efc23bb9669` and pushes it; never move or
+   delete it.
+3. Publish the GitHub Release with `dist/manifest.json`,
+   `dist/engineering-standards.manifest.json` and the source commit
+   reference.
+4. Confirm the raw tag URLs serve manifest SHA-256 `0e0eedca…` and standards
+   manifest SHA-256 `fb15b94f…`.
+5. Consumer follow-up PR: switch the `--official-manifest` URL in
+   `.github/workflows/ci.yml` and the command above from commit SHA
+   `2d772dba…` to the `v1.0.0` tag URL; rerun `pnpm design-system:check`
+   and CI. The immutable commit SHA URL remains valid before the tag exists.
+
 ## Updating and rollback
 
 Updates happen only through a dedicated consumer PR using

@@ -3340,8 +3340,6 @@ export const EDITOR_SCRIPT = `(function () {
     "place": actSoon,
     "table": actSoon,
     "footnote": actSoon,
-    "ai-assist": actSoon,
-    "dictate": actSoon,
     "theme-modern": actSoon,
     "theme-archive": actSoon,
     "colour-burgundy": actSoon,
@@ -3359,7 +3357,6 @@ export const EDITOR_SCRIPT = `(function () {
     "archive-ref": actSoon,
     "verify-links": actSoon,
     "readability": actSoon,
-    "ai-review": actSoon,
     "comments": actSoon,
     "suggesting": actSoon,
     "accept-changes": actSoon,
@@ -3372,9 +3369,6 @@ export const EDITOR_SCRIPT = `(function () {
     "parish": actSoon,
     "date-check": actSoon,
     "historic-map": actSoon,
-    "transcribe": actSoon,
-    "summarise": actSoon,
-    "fact-check": actSoon,
     "duplicate-check": actSoon,
     "share-preview": actSoon
   };
@@ -3478,4 +3472,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "NwQViWX9IZ0nMwWCfIFr0q7+F9yD5JGA6bSl0AqcFTU=";
+export const EDITOR_SCRIPT_HASH = "h5hGxuBz4+16TDVpAVsWme1Q76W+gnHVqeKP38qbAuM=";

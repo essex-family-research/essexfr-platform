@@ -376,7 +376,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   it("extracts the acts the fragment emits", () => {
     expect(acts.length).toBeGreaterThan(90);
     expect(new Set(acts).size).toBeGreaterThan(90);
-    // the whole mockup v3 ribbon inventory ships, nothing dropped
+    // the whole approved ribbon inventory ships; Phase 9 AI controls are removed
     for (const act of new Set(acts)) {
       if (act === "version-history") continue; // D: visibly disabled, by design
       expect(EDITOR_SCRIPT, `no key ${act}`).toContain(`"${act}":`);
@@ -393,7 +393,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("routes every not-yet-built ribbon control to the honest notice, never to a no-op", () => {
-    expect(SOON_RIBBON_ACTS.length).toBe(44);
+    expect(SOON_RIBBON_ACTS.length).toBe(38);
     for (const act of SOON_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must map to actSoon`).toContain(`"${act}": actSoon`);
     }
@@ -405,6 +405,18 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     // a real control must never be wired to the notice
     for (const act of REAL_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must stay real`).not.toContain(`"${act}": actSoon`);
+    }
+  });
+
+  it("emits and wires no Phase 9 AI control at all", () => {
+    const removed = ["ai-assist", "dictate", "ai-review", "transcribe", "summarise", "fact-check"];
+    for (const act of removed) {
+      expect(acts, act).not.toContain(act);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}":`);
+    }
+    for (const label of ["AI assist", "Dictate", "AI review", "Transcribe", "Summarise", "Fact check"]) {
+      expect(html, label).not.toContain(`>${label}<`);
+      expect(ownerHtml, label).not.toContain(`>${label}<`);
     }
   });
 

@@ -131,10 +131,10 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
     expect(EDITOR_HIGHLIGHTS).toContain("yellow");
   });
 
-  it("promotes the 16 Phase 4 controls and disables 44 unavailable controls with a reason", () => {
-    expect(RIBBON_INVENTORY).toHaveLength(108);
+  it("promotes the 16 Phase 4 controls and disables 38 unavailable controls with a reason", () => {
+    expect(RIBBON_INVENTORY).toHaveLength(102);
     expect(REAL_RIBBON_ACTS).toHaveLength(63);
-    expect(SOON_RIBBON_ACTS).toHaveLength(44);
+    expect(SOON_RIBBON_ACTS).toHaveLength(38);
     const promoted = [
       "paste",
       "cut",
@@ -163,5 +163,23 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
       expect(tag, act).not.toBe("");
       expect(tag, act).not.toContain('data-soon="true"');
     }
+  });
+
+  it("removes every Phase 9 AI control from the ribbon inventory and markup", () => {
+    const removed = ["ai-assist", "dictate", "ai-review", "transcribe", "summarise", "fact-check"];
+    const labels = ["AI assist", "Dictate", "AI review", "Transcribe", "Summarise", "Fact check"];
+    const html = renderEditorMain(MODEL);
+    for (const act of removed) {
+      expect(RIBBON_INVENTORY.some((entry) => entry.act === act), act).toBe(false);
+      expect(REAL_RIBBON_ACTS, act).not.toContain(act);
+      expect(SOON_RIBBON_ACTS, act).not.toContain(act);
+      expect(html, act).not.toContain(`data-act="${act}"`);
+    }
+    for (const label of labels) {
+      expect(html, label).not.toContain(`>${label}<`);
+      expect(html, label).not.toContain(`${label} —`);
+    }
+    // the Insert "Smart" group held only AI assist + Dictate, so it is gone too
+    expect(html).not.toContain('<div class="glabel">Smart</div>');
   });
 });

@@ -1,12 +1,12 @@
 // renderEditorMain invariants (V50-04 M4 + fix round 1): the fragment must
 // follow the approved mockup skeleton (title bar / 9 tabs / ribbon / canvas /
-// right panel / status bar), render the COMPLETE mockup v3 control inventory
-// in the mockup's own tabs and groups — the not-yet-built ones visibly marked
-// data-soon="true" rather than dropped (Michael 13:19 MST), keep Version
-// history visibly disabled, give an OWNER the real Approve/Publish strip only
-// on an article in review, escape all model strings, number citations by first
-// use and ship the hidden state JSON + mobile disclosure the client script
-// wires up.
+// right panel / status bar), render the complete approved control inventory
+// in the mockup's own tabs and groups minus the eliminated Phase 9 AI controls
+// — the not-yet-built ones visibly marked data-soon="true" rather than dropped
+// (Michael 13:19 MST), keep Version history visibly disabled, give an OWNER
+// the real Approve/Publish strip only on an article in review, escape all
+// model strings, number citations by first use and ship the hidden state JSON
+// + mobile disclosure the client script wires up.
 
 import { describe, expect, it } from "vitest";
 import {
@@ -298,8 +298,9 @@ describe("renderEditorMain skeleton", () => {
     expect(html).toContain('id="ed-tabs" role="tablist"');
   });
 
-  it("renders the COMPLETE mockup v3 ribbon inventory, in the mockup's tab and group", () => {
-    expect(RIBBON_INVENTORY.length).toBe(108);
+  it("renders the complete approved ribbon inventory, in the mockup's tab and group", () => {
+    // 102 rows: mockup v3 inventory minus the six eliminated Phase 9 AI controls.
+    expect(RIBBON_INVENTORY.length).toBe(102);
     for (const entry of RIBBON_INVENTORY) {
       const where = `${entry.tab} / ${entry.group} / ${entry.label} (${entry.act})`;
       const panel = ribbonPanel(html, entry.tab);
