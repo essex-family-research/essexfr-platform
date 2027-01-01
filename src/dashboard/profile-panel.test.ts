@@ -132,6 +132,14 @@ describe("renderProfileHeading", () => {
     expect(html).not.toContain("Everything about your account in one place");
   });
 
+  it("uses the shared breadcrumb separator › (not /)", () => {
+    // parity with renderBreadcrumb's &rsaquo; separator (secondary fix)
+    expect(renderProfileHeading()).toContain(
+      'Account <span class="pf-crumb-sep">&rsaquo;</span> <strong>Profile &amp; settings</strong>',
+    );
+    expect(renderProfileHeading()).not.toContain("pf-crumb-sep\">/</span>");
+  });
+
   it("hides the unsaved dot by default and shows it when dirty", () => {
     expect(renderProfileHeading()).toContain("data-pf-unsaved");
     expect(renderProfileHeading()).toMatch(/data-pf-unsaved[^>]* hidden/);

@@ -339,12 +339,15 @@ function renderBlogShell(
   const articleScript = options.type === "article" ? `<script>${BLOG_SCRIPT}</script>` : "";
   if (options.dashboard) {
     // Signed-in reader: the dashboard shell wraps the SAME article (SEO head,
-    // JSON-LD and the article script are unchanged).
+    // JSON-LD and the article script are unchanged). currentPath drives the
+    // menubar's Community aria-current ("true" for /community/:slug, not
+    // "page").
     return renderDashboardContent({
       title: options.title,
       headHtml,
       user: options.dashboard,
       activeNav: "discover",
+      currentPath: options.path,
       main: options.main,
       contentCss: BLOG_CSS,
       headExtra: articleScript,

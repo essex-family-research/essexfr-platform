@@ -197,8 +197,13 @@ describe("wall session gate and backend binding", () => {
     expect(html).toContain("Draft");
     expect(html).toContain('action="/wall/logout"');
     expect(html).toContain('<aside class="dash-side"'); // dashboard shell
-    expect(html).toContain('data-drawer-open');
-    expect(html).toContain('aria-controls="dash-drawer"');
+    // menubar pages drop the duplicate .dash-mobilebar — the ONE burger +
+    // avatar live in the menubar; the drawer component markup stays (and the
+    // editor keeps the bar). Script/CSS text still names both hooks.
+    expect(html).not.toContain('<header class="dash-mobilebar">');
+    expect(html).not.toContain("data-drawer-open aria-expanded");
+    expect(html).toContain("data-mb-burger");
+    expect(html).toContain('id="dash-drawer"');
     expect(html).not.toContain('class="menubar"');
     // No divider <hr> in the page content (the dashboard account menu's rule
     // is shell chrome, scoped out via the <main> landmark).

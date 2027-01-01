@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import worker from "./index";
 import type { Env } from "./env";
+import { MENUBAR_SCRIPT_HASH } from "./shell/menubar-script";
 
 const ORIGIN = "https://preview.example";
 const SECRET = "platform-test-internal-secret-0123456789";
@@ -96,6 +97,11 @@ describe("GET /admin", () => {
     expect(html).toContain('href="/admin"');
     expect(html).toContain("data-tooltip=");
     expect(res.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    // Menubar v11: the signed-in /admin page renders the shared menubar script,
+    // so its CSP hash must be listed alongside dashboard + admin.
+    expect(res.headers.get("content-security-policy")).toContain(
+      `sha256-${MENUBAR_SCRIPT_HASH}`,
+    );
     // Admin section links live in the shared sidebar (mockup #adminNav),
     // under the "Admin" label — never as a page-level tab row.
     expect(html).toContain('<div class="dash-side-label">Admin</div>');
@@ -105,7 +111,11 @@ describe("GET /admin", () => {
     }
     // Centred 1060px workspace inside the shell: not the full-bleed wide layout.
     expect(html).toContain('<body class="admin-page">');
-    expect(html).toContain('<b class="dash-mobilebar-title">Admin</b>');
+    // Menubar v11: signed-in pages carry the ONE shared menubar instead of the
+    // dashboard mobile bar; the Admin mobile-bar title remains only on the
+    // menubar:false editor opt-out (covered in shell.test.ts).
+    expect(html).toContain('<header class="mb-top mb-top--dash" id="mb-top">');
+    expect(html).not.toContain('<header class="dash-mobilebar">');
     expect(html).toContain('class="dash-content"');
     expect(html).not.toContain('class="dash-content dash-content--wide"');
     expect(html).not.toContain('class="dash-wrap dash-wrap--wide"');

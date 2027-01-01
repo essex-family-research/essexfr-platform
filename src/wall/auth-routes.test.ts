@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
 import { v50Csp, legacyCsp } from "../shell/script-hash";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import { EYE_SCRIPT_HASH, SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./signup-script";
 import { fetchSession } from "./backend";
@@ -112,18 +113,20 @@ async function jsonBody(call: RecordedCall | undefined): Promise<Record<string, 
 // ---------------------------------------------------------------------------
 
 describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
-  it("v50 auth pages: private no-store, Vary Cookie, noindex, shell hash + public-media img-src", async () => {
+  it("v50 auth pages: private no-store, Vary Cookie, noindex, shell + menubar hashes + public-media img-src", async () => {
     const { env } = makeEnv((call) => {
       if (call.url.endsWith("/api/wall/auth-config")) {
         return Response.json({ passwordResetEmail: false, signupEmail: true }, { status: 200 });
       }
       return new Response("unexpected", { status: 500 });
     });
+    // Menubar v11: every auth page adds the shared MENUBAR_SCRIPT inline —
+    // shell + menubar + page script (eye / signup), forgot = shell + menubar.
     for (const [path, csp, scripts] of [
-      ["/wall/login", LOGIN_CSP, 2],
-      ["/wall/login?setup=ok", LOGIN_CSP, 2],
-      ["/wall/signup", SIGNUP_CSP, 2],
-      ["/wall/forgot", AUTH_CSP, 1],
+      ["/wall/login", LOGIN_CSP, 3],
+      ["/wall/login?setup=ok", LOGIN_CSP, 3],
+      ["/wall/signup", SIGNUP_CSP, 3],
+      ["/wall/forgot", AUTH_CSP, 2],
     ] as const) {
       const res = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
       expect(res.status, path).toBe(200);
@@ -140,29 +143,29 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
     }
   });
 
-  it("signup CSP lists exactly the shell hash + signup script hash, never unsafe-inline for scripts (SIGNUP-R5)", () => {
+  it("signup CSP lists exactly the shell + menubar hashes + signup script hash, never unsafe-inline for scripts (SIGNUP-R5)", () => {
     expect(SIGNUP_CSP).toBe(v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true }));
-    expect(SIGNUP_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${SIGNUP_SCRIPT_HASH}'`);
-    expect(SIGNUP_CSP.match(/sha256-/g)).toHaveLength(2);
+    expect(SIGNUP_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${SIGNUP_SCRIPT_HASH}'`);
+    expect(SIGNUP_CSP.match(/sha256-/g)).toHaveLength(3);
     expect(SIGNUP_CSP.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
     expect(SIGNUP_CSP).toContain("img-src 'self' https://public-media.essexfr.org");
     expect(SIGNUP_CSP).not.toContain("connect-src");
-    // login adds the eye-toggle hash beside the shell hash (auth-mockup-v2);
-    // forgot keeps the single shell hash byte-identical to PR #12
+    // login adds the eye-toggle hash beside the shell + menubar hashes
+    // (auth-mockup-v2); forgot keeps just the shell + menubar base hashes
     expect(LOGIN_CSP).toContain(
-      `script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${EYE_SCRIPT_HASH}'`,
+      `script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${EYE_SCRIPT_HASH}'`,
     );
-    expect(LOGIN_CSP.match(/sha256-/g)).toHaveLength(2);
+    expect(LOGIN_CSP.match(/sha256-/g)).toHaveLength(3);
     expect(LOGIN_CSP).not.toContain(SIGNUP_SCRIPT_HASH);
     expect(LOGIN_CSP).not.toContain(VERIFY_SCRIPT_HASH);
-    expect(AUTH_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=';`);
-    expect(AUTH_CSP.match(/sha256-/g)).toHaveLength(1);
+    expect(AUTH_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${MENUBAR_SCRIPT_HASH}';`);
+    expect(AUTH_CSP.match(/sha256-/g)).toHaveLength(2);
     expect(AUTH_CSP).not.toContain(SIGNUP_SCRIPT_HASH);
   });
 
-  it("auth CSP lists the shell hash once, public-media img-src only, and leaves other routes unchanged", async () => {
+  it("auth CSP lists the shell + menubar hashes once, public-media img-src only, and leaves other routes unchanged", async () => {
     expect(AUTH_CSP).toBe(
-      "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g='; img-src 'self' https://public-media.essexfr.org; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${MENUBAR_SCRIPT_HASH}'; img-src 'self' https://public-media.essexfr.org; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
     );
     expect(WALL_CSP).toContain("; img-src 'self'; ");
     expect(WALL_CSP).not.toContain("public-media");
@@ -312,7 +315,8 @@ describe("GET /wall/signup — Step 1 and the honest capability notice (EMAILVER
     expect(main).not.toContain(SIGNUP_EMAIL_UNAVAILABLE_NOTICE);
     expect(main).not.toMatch(/invit/i);
     expect(main).not.toContain('name="inviteCode"');
-    expect((html.match(/<script\b/g) ?? []).length).toBe(2);
+    // shell + menubar + Step-1 signup script
+    expect((html.match(/<script\b/g) ?? []).length).toBe(3);
     expect(calls.map((c) => c.url)).toEqual(["https://editorial-studio.internal/api/wall/auth-config"]);
   });
 
@@ -413,7 +417,8 @@ describe("POST /wall/signup — Step 1 → start → verification screen (EMAILV
     expect(main).toContain("Use a different email");
     // The password is never echoed into the screen.
     expect(html).not.toContain("Synthetic-Password-0001!");
-    expect((html.match(/<script\b/g) ?? []).length).toBe(2);
+    // shell + menubar + verify-screen script
+    expect((html.match(/<script\b/g) ?? []).length).toBe(3);
     expect(html).not.toContain(SIGNUP_SCRIPT_HASH);
   });
 
@@ -823,8 +828,9 @@ describe("MEMBER landing — /wall/member, /wall and /wall/login redirects (EMAI
     expect(main).not.toContain("@");
     expect(main).not.toContain("Settings");
     expect(calls.map((c) => c.url)).toEqual(["https://editorial-studio.internal/api/wall/session"]);
-    // single dashboard shell script only (no extra inline script)
-    expect((html.match(/<script\b/g) ?? []).length).toBe(1);
+    // dashboard shell script + the shared menubar script only (no extra
+    // page inline script)
+    expect((html.match(/<script\b/g) ?? []).length).toBe(2);
   });
 
   it("escapes the display name on the member landing (no HTML injection)", async () => {

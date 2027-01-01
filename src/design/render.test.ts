@@ -27,15 +27,16 @@ describe("showcase page (v50)", () => {
     expect(page).not.toMatch(/<link[^>]+\.css/);
   });
 
-  it("renders through the v50 shell (pill nav, mega toggle, toast region, no Phase 1 chrome)", () => {
-    expect(page).toContain('class="pill-nav"');
-    expect(page).toContain('data-mega-button="collections"');
-    expect(page).toContain('data-mega-button="mysteries"');
-    expect(page).toContain('<nav class="mobile-menu" id="mobile-menu"');
+  it("renders through the v50 shell (menubar nav, mega toggle, toast region, no Phase 1 chrome)", () => {
+    expect(page).toContain('class="mb-nav"');
+    expect(page).toContain('data-mb-menu="collections"');
+    expect(page).toContain('data-mb-menu="mysteries"');
+    expect(page).toContain('<nav class="mb-mobile" id="mb-panel"');
     expect(page).not.toContain('class="menubar"');
     expect(page).not.toContain("menubar-account");
     expect(page).toContain('<div class="toast-region"');
-    expect(page.match(/<script>/g) ?? []).toHaveLength(1);
+    expect(page.match(/<script>/g) ?? []).toHaveLength(2);
+    expect(page.match(/<\/script>/g) ?? []).toHaveLength(2);
     expect(page.match(/<div class="toast-region"/g) ?? []).toHaveLength(1);
     expect(page).not.toContain("<aside");
   });
@@ -81,8 +82,8 @@ describe("showcase page (v50)", () => {
 
   it("renders the full component inventory", () => {
     for (const marker of [
-      'class="pill-nav"',
-      'class="mobile-menu"',
+      'class="mb-nav"',
+      'class="mb-mobile"',
       'class="btn btn--primary"',
       'class="btn btn--secondary"',
       'class="chip"',

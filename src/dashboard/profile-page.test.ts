@@ -14,6 +14,7 @@ import {
   renderDashboardProfilePage,
 } from "./profile-page";
 import { DASHBOARD_SCRIPT_HASH } from "./shell";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import { PROFILE_SCRIPT } from "./profile-panel";
 import { PANELS_C_SCRIPT } from "./photo-panel";
 import { PANELS_D_SCRIPT } from "./privacy-panel";
@@ -173,9 +174,9 @@ describe("renderDashboardProfilePage", () => {
     }
   });
 
-  it("emits exactly two inline scripts (shell + combined panels)", () => {
+  it("emits exactly three inline scripts (dashboard shell + menubar + combined panels)", () => {
     const html = renderDashboardProfilePage(SNAPSHOT, { section: "email" });
-    expect(html.match(/<script>/g) ?? []).toHaveLength(2);
+    expect(html.match(/<script>/g) ?? []).toHaveLength(3);
     const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
       (m) => m[1],
     );
@@ -183,6 +184,7 @@ describe("renderDashboardProfilePage", () => {
       createHash("sha256").update(b, "utf8").digest("base64"),
     );
     expect(digests).toContain(DASHBOARD_SCRIPT_HASH);
+    expect(digests).toContain(MENUBAR_SCRIPT_HASH);
     expect(digests).toContain(PROFILE_PAGE_EXTRA_HASH);
   });
 

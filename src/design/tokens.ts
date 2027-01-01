@@ -156,6 +156,11 @@ export const tokens: DesignTokens = {
   },
   spacing: {
     sectionPad: "clamp(64px, 9vw, 110px)",
+    // FROZEN for the Phase 1 legacy goldens: the legacy showcase prints live
+    // token values byte-exactly (tests/fixtures/phase1-golden.json), so this
+    // number must never change. The menubar v11 container (1280px + 22/16px
+    // side padding) is a px literal in the v50-only .wrap rule — see
+    // src/design/components.ts.
     wrap: 1120,
     gutter: 24,
   },

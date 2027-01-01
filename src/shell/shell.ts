@@ -17,6 +17,9 @@
 
 import type { Env } from "../env";
 import { designCss, escapeAttr, escapeHtml } from "../design/components";
+import { MENUBAR_CSS } from "./menubar-css";
+import { MENUBAR_SCRIPT } from "./menubar-script";
+import { renderMenubar, shellResearchLinks } from "./menubar";
 import {
   COMMUNITY_HREF,
   FOOTER_ABOUT_LINKS,
@@ -27,8 +30,6 @@ import {
   LOGO_SRC,
   PROFILE_HREF,
   SIGNUP_HREF,
-  MENUBAR_ITEMS,
-  MEGA_PANELS,
   SITE_NAME,
   SIDEBAR_SLOTS,
   SIDEBAR_SPACE_LABEL,
@@ -63,6 +64,12 @@ export interface ShellOwner {
    * to /wall/profile — the signed-in "avatar menu" entry point.
    */
   avatarUrl?: string | null;
+  /**
+   * Menubar v11: the real @handle from the session (WallOwnerSummary carries
+   * it). Absent/null renders the account mega without a handle line — never
+   * a fabricated one.
+   */
+  username?: string | null;
 }
 
 export interface ShellPageOptions {
@@ -138,41 +145,6 @@ function renderIcon(name: IconName): string {
   return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${
     ICON_PATHS[name]
   }</svg>`;
-}
-
-const CHEVRON_SVG =
-  '<svg class="pill-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>';
-
-const BURGER_OPEN_SVG =
-  '<svg class="burger-open" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>';
-
-const BURGER_CLOSE_SVG =
-  '<svg class="burger-close" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
-
-/* ---- pill menubar ---- */
-
-function pillAriaCurrent(isActive: boolean, href: string, path: string): string {
-  if (!isActive) return "";
-  return normalizePath(href) === path ? ' aria-current="page"' : ' aria-current="true"';
-}
-
-function renderPillList(active: ShellPageOptions["active"], path: string): string {
-  const items = MENUBAR_ITEMS.map((item) => {
-    if (item.kind === "link") {
-      const isActive = item.id === active;
-      const classes = isActive ? "pill-item is-active" : "pill-item";
-      const current = pillAriaCurrent(isActive, item.href, path);
-      return `<li><a class="${classes}" href="${escapeAttr(item.href)}"${current}>${escapeHtml(
-        item.label,
-      )}</a></li>`;
-    }
-    return `<li><button type="button" class="pill-item pill-toggle" data-mega-button="${escapeAttr(
-      item.id,
-    )}" aria-expanded="false" aria-controls="mega-${escapeAttr(
-      item.id,
-    )}" aria-haspopup="true">${escapeHtml(item.label)}${CHEVRON_SVG}</button></li>`;
-  }).join("");
-  return `<ul class="pill-list">${items}</ul>`;
 }
 
 /* ---- sidebar (app context only) ---- */
@@ -264,73 +236,23 @@ function renderSidebar(options: ShellPageOptions, path: string): string {
 </aside>`;
 }
 
-/* ---- mobile menu (every live destination, grouped) ---- */
-
-function mobileGroup(label: string, links: readonly NavLink[]): string {
-  if (links.length === 0) return "";
-  const items = links
-    .map(
-      (link) =>
-        `<li><a href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a></li>`,
-    )
-    .join("");
-  return `<p class="mobile-menu-label">${escapeHtml(label)}</p><ul class="mobile-menu-list">${items}</ul>`;
-}
-
-function megaPanelLinks(id: "collections" | "mysteries"): NavLink[] {
-  const panel = MEGA_PANELS.find((candidate) => candidate.id === id);
-  if (!panel) return [];
-  const links: NavLink[] = [];
-  for (const column of panel.columns) {
-    for (const link of column.links) {
-      links.push(link);
-    }
-  }
-  return links;
-}
-
-function renderMobileMenu(options: ShellPageOptions): string {
-  const explore: NavLink[] = [];
-  for (const item of MENUBAR_ITEMS) {
-    if (item.kind === "link") explore.push({ label: item.label, href: item.href });
-  }
-  // Every live destination (nav + profile group), matching
-  // mobileMenuDestinations() exactly — Settings (/wall/profile) is a live
-  // slot now, so it appears for everyone; anonymous visitors are sent to the
-  // sign-in page by the route itself, same as My research.
-  const research: NavLink[] = [];
-  for (const slot of SIDEBAR_SLOTS) {
-    if (slot.available && slot.href !== null) {
-      research.push({ label: slot.label, href: slot.href });
-    }
-  }
-  const owner = options.context === "app" ? options.owner ?? null : null;
-  if (owner === null) {
-    research.push({ label: "Sign in", href: LOGIN_HREF });
-  }
-  return `<nav class="mobile-menu" id="mobile-menu" aria-label="Menu">${mobileGroup(
-    "Explore",
-    explore,
-  )}${mobileGroup("Collections", megaPanelLinks("collections"))}${mobileGroup(
-    "Mysteries",
-    megaPanelLinks("mysteries"),
-  )}${mobileGroup("Your research", research)}</nav>`;
-}
+/* ---- menubar (the ONE shared v11 component) ---- */
 
 function renderHeader(options: ShellPageOptions, path: string): string {
-  const brand = `<a class="site-header-brand" href="${escapeAttr(COMMUNITY_HREF)}" aria-label="${escapeAttr(
-    `${SITE_NAME} community home`,
-  )}"><img class="site-logo" src="${escapeAttr(LOGO_SRC)}" width="34" height="34" alt=""><span>${escapeHtml(
-    SITE_NAME,
-  )}</span></a>`;
-  return `<header class="site-header">
-  <div class="site-header-inner">
-    ${brand}
-    <nav class="pill-nav" aria-label="Primary">${renderPillList(options.active, path)}</nav>
-    <button class="burger" type="button" data-menu-button aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu">${BURGER_OPEN_SVG}${BURGER_CLOSE_SVG}</button>
-  </div>
-  ${renderMobileMenu(options)}
-</header>`;
+  const owner = options.context === "app" ? options.owner ?? null : null;
+  return renderMenubar({
+    account:
+      owner === null
+        ? null
+        : { displayName: owner.displayName, username: owner.username ?? null },
+    active: options.active,
+    currentPath: path,
+    // Shell pages keep every sidebar destination reachable on mobile
+    // (the sidebar itself is hidden below 768px) — same contract the old
+    // mobile menu honoured via mobileMenuDestinations().
+    researchLinks: shellResearchLinks(),
+    panelAuth: owner === null ? "both" : "none",
+  });
 }
 
 /* ---- footer (Phase 1 content, v50 shell) ---- */
@@ -374,34 +296,6 @@ function renderFooterElement(options: ShellPageOptions): string {
 </footer>`;
 }
 
-/* ---- mega scrim + panels (rendered after .app, outside the header) ---- */
-
-function renderMegaPanels(): string {
-  const inners = MEGA_PANELS.map((panel) => {
-    const columns = panel.columns
-      .map((column) => {
-        const hasLead = column.links.some((link) => link.lead === true);
-        const links = column.links
-          .map(
-            (link) =>
-              `<a class="${link.lead === true ? "mega-link" : "mega-sub"}" href="${escapeAttr(
-                link.href,
-              )}">${escapeHtml(link.label)}</a>`,
-          )
-          .join("");
-        return `<div class="mega-col${hasLead ? " mega-col--lead" : ""}"><p class="mega-label">${escapeHtml(
-          column.label,
-        )}</p>${links}</div>`;
-      })
-      .join("");
-    return `<div class="mega-inner" id="mega-${escapeAttr(
-      panel.id,
-    )}" data-mega-panel="${escapeAttr(panel.id)}" hidden>${columns}</div>`;
-  }).join("");
-  return `<div class="mega-blur" data-mega-blur hidden aria-hidden="true"></div>
-<div class="mega-panel" id="mega-panel" hidden>${inners}</div>`;
-}
-
 /* ---- document ---- */
 
 export function renderShellPage(options: ShellPageOptions): string {
@@ -431,10 +325,13 @@ ${description}<title>${escapeHtml(options.title)} — Essex Family Research</tit
       : "";
 
   const sidebar = options.context === "app" ? renderSidebar(options, path) : "";
-  const appMain = `<div class="app-main">${renderHeader(
+  // Menubar v11: the fixed full-width bar renders BEFORE the .app grid (like
+  // the mockup's header before <main>), so it is never inside the page-behind
+  // blur wrapper and the sidebar/main start below it (body padding-top 52px).
+  const menubar = renderHeader(options, path);
+  const appMain = `<div class="app-main"><main id="main">${options.main}</main>${renderFooterElement(
     options,
-    path,
-  )}<main id="main">${options.main}</main>${renderFooterElement(options)}</div>`;
+  )}</div>`;
 
   return `<!doctype html>
 <html lang="en">
@@ -446,16 +343,19 @@ ${headMeta}
 ${designCss()}
 
 ${SHELL_CSS}${extraCss}
+
+${MENUBAR_CSS}
 </style>${headExtra}
 </head>
 <body class="site site--${escapeAttr(options.context)}${extraBodyClass}">
 <a class="skip-link" href="#main">Skip to content</a>
+${menubar}
 <div class="app">
 ${sidebar}${appMain}
 </div>
-${renderMegaPanels()}
 ${renderToastRegion()}
-<script>${SHELL_SCRIPT}</script>${extraScript}
+<script>${SHELL_SCRIPT}</script>
+<script>${MENUBAR_SCRIPT}</script>${extraScript}
 </body>
 </html>`;
 }
