@@ -164,7 +164,8 @@ describe("Discover feed render — hero and search band (shared fragment)", () =
     // Kind-only selection stays the canonical `kind` hidden input.
     const kindOnly = mainOf(feedHtml(view({ kinds: { SURNAME: true } })));
     expect(kindOnly).toContain('<input type="hidden" name="kind" value="SURNAME">');
-    expect(kindOnly).not.toContain('name="sort"');
+    // The no-JS sort control is always present; kind-only stays canonical.
+    expect(kindOnly).toContain('data-discover-sort');
   });
 
   it("shows the static Newest sort label (no relevance or appreciated option)", () => {
@@ -693,7 +694,7 @@ describe("/community feed route", () => {
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(503);
     const html = await res.text();
-    expect(html).toContain('<div class="g-error" role="alert">');
+    expect(html).toContain('<div class="g-error" role="alert" data-discover-error>');
     expect(html).toContain("<h3>Search is temporarily unavailable.</h3>");
     expect(html).not.toContain('class="card');
     expect(html).not.toContain("Synthetic cover card");
@@ -713,7 +714,7 @@ describe("/community feed route", () => {
     const res = await worker.fetch(new Request(`${ORIGIN}/community?cursor=stale`, { headers: SIGNED_IN_HEADERS }), env);
     expect(res.status).toBe(400);
     const html = await res.text();
-    expect(html).toContain('<div class="g-error" role="alert">');
+    expect(html).toContain('<div class="g-error" role="alert" data-discover-error>');
     expect(html).toContain("<h3>This page link has expired.</h3>");
     expect(html).toContain("Start again from Latest to see current research.");
     expect(html).not.toContain('class="card');
@@ -1349,7 +1350,9 @@ describe("/community legacy 301, validation and multi-facet route wiring", () =>
     expect(url.searchParams.get("sort")).toBe("newest");
     expect(url.searchParams.get("limit")).toBe("12");
     const html = await res.text();
-    expect(html).toContain('aria-current="true">Surnames</a>');
+    expect(html).toContain('data-discover-active-filter');
+    expect(html).toContain('data-filter-key="kind:SURNAME"');
+    expect(html).toContain('Any surname');
   });
 
   it("answers every invalid matrix case with 422 and zero backend/session calls", async () => {
@@ -1380,7 +1383,7 @@ describe("/community legacy 301, validation and multi-facet route wiring", () =>
       );
       expect(res.status, query).toBe(422);
       const html = await res.text();
-      expect(html, query).toContain('<div class="g-error" role="alert">');
+      expect(html, query).toContain('<div class="g-error" role="alert" data-discover-error>');
       expect(html, query).toContain("<h3>That search could not be run.</h3>");
       expect(html, query).not.toContain('class="card');
       // Validation happens before any discovery call; the signed-in session
@@ -1434,7 +1437,7 @@ describe("/community legacy 301, validation and multi-facet route wiring", () =>
     const res = await worker.fetch(new Request(`${ORIGIN}/community?parish=nowhere`), env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<div class="g-empty"><h3>No published research matches these filters.</h3>');
+    expect(html).toContain('<div class="g-empty" data-discover-empty><h3>No published research matches these filters.</h3>');
     const url = new URL(
       calls.find((call) => call.url.includes("/api/public/discover"))?.url ?? "",
     );
@@ -1454,11 +1457,16 @@ describe("/community legacy 301, validation and multi-facet route wiring", () =>
     const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    // themeFacets derived from the THEME entries of the first-page facets.
-    expect(html).toContain('<a href="/community?kind=THEME&amp;facet=probate">Probate Theme</a>');
+    // themeFacets derived from the THEME entries of the first-page facets,
+    // rendered as canonical picker options with filtered counts.
+    expect(html).toContain('data-facet-kind="THEME"');
+    expect(html).toContain('data-facet-slug="probate"');
+    expect(html).toContain('href="/community?theme=probate"');
+    expect(html).toContain('data-facet-count>4<');
     expect(calls.some((call) => call.url.includes("/api/public/facets"))).toBe(false);
-    // Counts are never rendered on cards (D9; lane 2 owns picker rendering).
-    expect(html).not.toMatch(/>4<\//);
+    // Card markup never renders counts (D9).
+    const card = cardOf(html);
+    expect(card).not.toContain('data-facet-count');
   });
 
   it("falls back to all five vocabularies when the response lacks facets", async () => {
@@ -1479,13 +1487,15 @@ describe("/community legacy 301, validation and multi-facet route wiring", () =>
     const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<a href="/community?kind=THEME&amp;facet=probate">Probate Theme</a>');
+    expect(html).toContain('href="/community?theme=probate"');
     const kinds = calls
       .filter((call) => call.url.includes("/api/public/facets"))
       .map((call) => new URL(call.url).searchParams.get("kind"));
     expect(kinds).toEqual(["SURNAME", "PARISH", "RECORD_TYPE", "PERIOD", "THEME"]);
-    // Fallback counts are vocabulary counts, never rendered on cards (D9).
-    expect(html).not.toMatch(/>4<\//);
+    // Fallback options are shown without filtered numbers and rendered as
+    // canonical picker links.
+    expect(html).toContain('href="/community?theme=probate"');
+    expect(html).not.toMatch(/data-facet-count[^>]*>\d+</);
   });
 
   it("forwards relevance only with a query and keeps unknown parameters dropped", async () => {

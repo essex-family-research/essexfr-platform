@@ -318,7 +318,7 @@ describe("/community route (v50 default)", () => {
     // The session lookup failed (backend 500) → treated as a guest, never an
     // invented person: the guest Discover page renders its own error state.
     expect(html).toContain("<h1>Discover</h1>");
-    expect(html).toContain('<div class="g-error" role="alert">');
+    expect(html).toContain('<div class="g-error" role="alert" data-discover-error>');
     expect(html).toContain("<h3>Search is temporarily unavailable.</h3>");
     expect(html).toContain('<a class="btn btn--dark" href="/community">Show Latest</a>');
     expect(html).not.toContain("Owner Example");

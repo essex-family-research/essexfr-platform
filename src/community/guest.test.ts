@@ -654,7 +654,9 @@ describe("GET /community as a guest", () => {
     expect(url.searchParams.get("limit")).toBe("12");
     expect(url.searchParams.get("junk")).toBeNull();
     const html = await res.text();
-    expect(html).toContain('<a class="chip on" href="/community?q=wood&amp;kind=SURNAME" aria-current="true">Surnames</a>');
+    expect(html).toContain('data-discover-active-filter');
+    expect(html).toContain('data-filter-key="surname"');
+    expect(html).toContain('Surname: wood');
     expect(html).toContain('value="wood"');
 
     const trailing = await worker.fetch(new Request(`${ORIGIN}/community/`), env);
@@ -678,7 +680,7 @@ describe("GET /community as a guest", () => {
     expect(res.status).toBe(503);
     expect(res.headers.get("content-security-policy")).toBe(GUEST_CSP);
     const html = await res.text();
-    expect(html).toContain('<div class="g-error" role="alert"><h3>Search is temporarily unavailable.</h3>');
+    expect(html).toContain('<div class="g-error" role="alert" data-discover-error><h3>Search is temporarily unavailable.</h3>');
     expect(html).not.toContain('<article class="card');
   });
 
@@ -692,7 +694,7 @@ describe("GET /community as a guest", () => {
     const cursor = await worker.fetch(new Request(`${ORIGIN}/community?cursor=stale`), cursorEnv.env);
     expect(cursor.status).toBe(400);
     const cursorHtml = await cursor.text();
-    expect(cursorHtml).toContain('<div class="g-error" role="alert"><h3>This page link has expired.</h3>');
+    expect(cursorHtml).toContain('<div class="g-error" role="alert" data-discover-error><h3>This page link has expired.</h3>');
     expect(cursorHtml).toContain("Start again from Latest to see current research.");
     expect(cursorHtml).not.toContain('<article class="card');
 
@@ -702,7 +704,7 @@ describe("GET /community as a guest", () => {
       expect(res.status, query).toBe(422);
       expect(res.headers.get("content-security-policy"), query).toBe(GUEST_CSP);
       const html = await res.text();
-      expect(html, query).toContain('<div class="g-error" role="alert"><h3>That search could not be run.</h3>');
+      expect(html, query).toContain('<div class="g-error" role="alert" data-discover-error><h3>That search could not be run.</h3>');
       expect(html, query).toContain("Check the filters and try again.");
       expect(html, query).not.toContain('<article class="card');
       expect(calls, query).toHaveLength(0);
@@ -727,7 +729,7 @@ describe("GET /community as a guest", () => {
     const html = await res.text();
     // SAME hero + empty state as the guest document…
     expect(html).toContain("<h1>Discover</h1>");
-    expect(html).toContain('<div class="g-empty">');
+    expect(html).toContain('<div class="g-empty" data-discover-empty>');
     expect(html).toContain('role="search" data-discover-form');
     // …plus the dashboard shell, minus the guest menubar and auth CTAs.
     expect(html).toContain('<aside class="dash-side"');
