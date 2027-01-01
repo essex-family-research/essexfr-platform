@@ -442,10 +442,10 @@ describe("blog pages (legacy mode)", () => {
 
   it("renders the blog list in the v50 shell by default, on the moved /community URLs", () => {
     const html = renderBlogListPage(legacyListProps);
-    // Menubar v11: the shared mb-top header replaces the old pill header.
-    expect(html).toContain('<header class="mb-top"');
-    expect(html).toContain('class="mb-nav"');
-    expect(html).toContain('data-mb-menu="collections"');
+    // Canonical shared Menubar: the generated site-header replaces the old pill header.
+    expect(html).toContain('<header id="top" class="site-header"');
+    expect(html).toContain('<nav aria-label="Main">');
+    expect(html).toContain('data-menu="collections"');
     expect(html).not.toContain('class="pill-nav"');
     expect(html).not.toContain('class="menubar"');
     expect(html).toContain('<div class="toast-region"');

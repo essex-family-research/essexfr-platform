@@ -16,7 +16,7 @@
  * for tests.
  */
 
-export const SHELL_SCRIPT_HASH = "ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=";
+export const SHELL_SCRIPT_HASH = "biysJDueTrJneh6tykUvm7ZNZt6II5Z3+M3Ljie94hg=";
 
 // The other two inline scripts of the /editor/* page (V50-04): the dashboard
 // shell script and M4's EDITOR_SCRIPT. Kept here so editorCsp() is the one

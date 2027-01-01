@@ -98,9 +98,11 @@ describe("guest Discover render — document, menubar and footer", () => {
     expect(html).toContain('<meta name="description" content="Public research from Essex researchers — browse by surname, parish, record type and historical theme.">');
     expect(html).not.toContain("<aside");
     expect(html).not.toContain('class="pill-nav"');
-    expect(html).not.toContain('class="site-header"');
+    expect(html).toContain('<header id="top" class="site-header" data-menubar');
+    expect(html).toContain('<footer class="efr-footer">');
     expect(html).not.toContain("Find research that helps yours.");
-    expect(html).not.toContain('class="kicker"');
+    const main = html.slice(html.indexOf('<main id="main">'), html.indexOf("</main>"));
+    expect(main).not.toContain('class="kicker"');
     expect(body.indexOf("<h1>Discover</h1>")).toBeGreaterThan(0);
     expect(body.indexOf("<h1>Discover</h1>")).toBeLessThan(body.indexOf("Latest public research"));
   });
@@ -125,59 +127,73 @@ describe("guest Discover render — document, menubar and footer", () => {
     expect(html.indexOf("</body>")).toBeGreaterThan(html.lastIndexOf("</script>"));
   });
 
-  it("renders the thin frosted menubar with real destinations and the active Community link", () => {
-    expect(html).toContain('<header class="mb-top" id="mb-top">');
-    expect(html).toContain('<div class="mb-bar"><div class="mb-bar-inner">');
+  it("renders the canonical shared menubar with platform URLs and the active Community link", () => {
     expect(html).toContain(
-      '<a class="mb-brand" href="/community" aria-label="Essex Family Research"><img class="mb-logo" src="/logo-wood.svg" width="36" height="36" alt=""><span>Essex Family Research</span></a>',
+      '<header id="top" class="site-header" data-menubar data-menubar-session="guest" data-session-state="guest">',
     );
-    expect(html).toContain('<nav class="mb-nav" aria-label="Primary">');
-    expect(html).toContain('<a class="mb-link" href="https://essexfr.org/">Home</a>');
-    expect(html).toContain('<a class="mb-link" href="https://essexfr.org/learning/">Learning</a>');
-    expect(html).toContain('<a class="mb-link current" href="/community" aria-current="page">Community</a>');
-    // Collections / Mysteries mega toggles: aria wiring for MENUBAR_SCRIPT.
+    expect(html).toContain('<div class="bar">');
+    expect(html).toContain('<div class="barInner">');
     expect(html).toContain(
-      '<button type="button" class="mb-link mb-toggle" data-mb-menu="collections" aria-expanded="false" aria-haspopup="true" aria-controls="mb-mega-collections">Collections</button>',
+      '<a class="brand" href="https://essexfr.org/" aria-label="Essex Family Research — home">',
     );
+    expect(html).toContain('src="/wood-logo-288.webp"');
+    expect(html).toContain('srcset="/wood-logo-144.webp 144w, /wood-logo-288.webp 288w"');
+    expect(html).toContain('<nav aria-label="Main">');
+    expect(html).toContain('<a href="https://essexfr.org/">Home</a>');
+    expect(html).toContain('<a href="https://essexfr.org/learning/">Learning</a>');
+    expect(html).toContain('<a href="/community" class="current" aria-current="page">Community</a>');
+    // Collections / Mysteries mega toggles: canonical aria wiring for MENUBAR_SCRIPT.
     expect(html).toContain(
-      '<button type="button" class="mb-link mb-toggle" data-mb-menu="mysteries" aria-expanded="false" aria-haspopup="true" aria-controls="mb-mega-mysteries">Mysteries</button>',
-    );
-    // Mega sections carry real verified links only (lead links big, rest small).
-    expect(html).toContain('<section class="mb-mega" id="mb-mega-collections" data-mb-panel="collections"');
-    expect(html).toContain('<section class="mb-mega" id="mb-mega-mysteries" data-mb-panel="mysteries"');
-    expect(html).toContain(
-      '<div class="mb-mega-col"><p class="mb-kicker">Explore Collections</p><a class="mb-big" href="https://essexfr.org/maps">Maps</a><a class="mb-big" href="https://essexfr.org/wills">Wills</a></div>',
+      '<button type="button" data-menu="collections" aria-haspopup="true" aria-expanded="false" aria-controls="mega-collections">Collections</button>',
     );
     expect(html).toContain(
-      '<div class="mb-mega-col"><p class="mb-kicker">Explore Mysteries</p><a class="mb-big" href="https://essexfr.org/mysteries/#districts">Core Parishes</a><a class="mb-big" href="https://essexfr.org/mysteries/#parish-tools">Ring Project</a><a class="mb-big" href="https://essexfr.org/mysteries/">All Mysteries</a></div>',
+      '<button type="button" data-menu="mysteries" aria-haspopup="true" aria-expanded="false" aria-controls="mega-mysteries">Mysteries</button>',
+    );
+    // Canonical mega sections carry the mapped real destinations.
+    expect(html).toContain('<section class="mega" id="mega-collections" inert>');
+    expect(html).toContain('<section class="mega" id="mega-mysteries" inert>');
+    expect(html).toContain('<p class="kicker">Explore Collections</p>');
+    expect(html).toContain('<a class="big" href="https://essexfr.org/maps/">Maps</a>');
+    expect(html).toContain('<a class="big" href="https://essexfr.org/wills/">Wills</a>');
+    expect(html).toContain('<p class="kicker">Explore Mysteries</p>');
+    expect(html).toContain(
+      '<a class="big" href="https://essexfr.org/mysteries/#core-parishes">Core Parishes</a>',
     );
     expect(html).toContain(
-      '<div class="mb-account"><a class="mb-signin" href="/wall/login">Sign in</a><a class="mb-cta" href="/wall/signup">Create account</a>',
+      '<a class="big" href="https://essexfr.org/mysteries/#ring-project">Ring Project</a>',
     );
-    // Guest pages carry Collections + Mysteries megas only — no account mega.
-    expect(html).not.toContain('id="mb-mega-account"');
+    expect(html).toContain('<a class="big" href="https://essexfr.org/mysteries/">All Mysteries</a>');
+    expect(html).toContain('<div class="account">');
+    expect(html).toContain('<a class="signin" href="/wall/login">Sign in</a>');
+    expect(html).toContain('<a class="cta" href="/wall/signup">Create account</a>');
+    // canonical account mega exists inert with the real Notifications/Profile links
+    expect(html).toContain('<section class="mega" id="mega-account" inert>');
+    expect(html).toContain('<a href="/wall/profile?section=email">Notifications ');
+    expect(html).toContain('<a href="/wall/profile">Profile</a>');
     // The old hand-rolled header is gone, byte for byte.
     expect(html).not.toContain('<header class="bar">');
     expect(html).not.toContain('class="g-nav"');
     expect(html).not.toContain('<details class="g-drop"');
+    expect(html).not.toContain("mb-top");
     // No dead "#" hrefs anywhere.
     expect(html).not.toContain('href="#"');
   });
 
-  it("renders the real burger menu (never a CTA-only replacement)", () => {
-    // The burger is a real button sitting right next to the guest CTAs…
-    expect(html).toContain('Create account</a><button type="button" class="mb-burger" data-mb-burger');
-    const burger = html.match(/<button type="button" class="mb-burger"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
+  it("renders the canonical burger button and mobile panel (never a CTA-only replacement)", () => {
+    expect(html).toContain(
+      '<button class="burger" type="button" data-menu="mobile" aria-haspopup="true" aria-expanded="false" aria-controls="mega-mobile" aria-label="Menu">',
+    );
+    const burger = html.match(/<button class="burger"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
     expect(burger).toContain('aria-expanded="false"');
-    expect(burger).toContain('aria-controls="mb-panel"');
+    expect(burger).toContain('aria-controls="mega-mobile"');
     expect(burger).toContain('aria-label="Menu"');
-    // …with both stroke SVGs (open + close), never a glyph or CTA-only swap.
-    expect(burger.match(/<svg /g) ?? []).toHaveLength(2);
+    // the canonical single menu icon SVG (never a glyph or CTA-only swap)
+    expect(burger.match(/<svg /g) ?? []).toHaveLength(1);
     expect(html).not.toContain('<details class="burger">');
-    // The panel lists every destination in nav order.
-    const panelStart = html.indexOf('<nav class="mb-mobile" id="mb-panel" aria-label="Menu">');
+    // The canonical mobile panel lists every destination in menu order.
+    const panelStart = html.indexOf('<section class="mega" id="mega-mobile" aria-label="Menu" inert>');
     expect(panelStart).toBeGreaterThan(0);
-    const panelEnd = html.indexOf("</nav>", panelStart);
+    const panelEnd = html.indexOf("</section>", panelStart);
     const panel = html.slice(panelStart, panelEnd);
     const order = [
       "Home",
@@ -199,29 +215,41 @@ describe("guest Discover render — document, menubar and footer", () => {
       expect(at, `burger item ${label}`).toBeGreaterThan(cursor);
       cursor = at;
     }
-    expect(panel).toContain('<p class="mb-panel-label">Collections</p>');
-    expect(panel).toContain('<p class="mb-panel-label">Mysteries</p>');
-    expect(panel).toContain('<a class="mb-panel-link current" href="/community" aria-current="page">Community</a>');
-    expect(panel).toContain('<a class="mb-panel-link" href="/wall/login">Sign in</a>');
-    expect(panel).toContain('<a class="mb-panel-link" href="/wall/signup">Create account</a>');
+    expect(panel).toContain('<p class="kicker">Collections</p>');
+    expect(panel).toContain('<p class="kicker">Mysteries</p>');
+    expect(panel).toContain('<a class="big" href="/community" aria-current="page">Community</a>');
+    expect(panel).toContain('<a class="signin" href="/wall/login">Sign in</a>');
+    expect(panel).toContain('<a class="cta" href="/wall/signup">Create account</a>');
     // The guest panel carries the auth actions — never the shell's research group.
     expect(panel).not.toContain("Your research");
   });
 
-  it("renders the CTA and footer with the mockup copy", () => {
+  it("renders the CTA and the canonical shared Footer with platform wiring", () => {
     expect(body).toContain('<section class="wrap cta rv">');
     expect(body).toContain("<h2>Your research belongs here too.</h2>");
     expect(body).toContain(
       "<p>Keep a private research home, find people working near your families, and publish when you are ready.</p>",
     );
     expect(body).toContain('<a class="btn" href="/wall/signup">Create account</a>');
+    expect(body).toContain('<footer class="efr-footer">');
+    expect(body).toContain('<div class="foot-brand">');
+    expect(body).toContain('src="/logo-wood.svg"');
+    expect(body).toContain("<h3>Explore</h3>");
+    expect(body).toContain('<a href="https://essexfr.org/maps/">Parish maps</a>');
+    expect(body).toContain('<a href="https://essexfr.org/wills/">Historic wills</a>');
+    expect(body).toContain('<a href="https://essexfr.org/learning/">Learning guides</a>');
+    expect(body).toContain('<a href="https://essexfr.org/mysteries/">Unsolved mysteries</a>');
+    expect(body).toContain("<h3>About</h3>");
+    expect(body).toContain('<a href="https://essexfr.org/about">Our family story</a>');
+    expect(body).toContain('<a href="/wall/signup">Create account</a>');
     expect(body).toContain(
-      `<footer><div class="f-in">
- <div class="rv"><b>Essex Family Research</b><br>Parish maps, wills and stories from centuries of Essex life.</div>
- <div class="rv">Parish maps · Historic wills · Learning guides · Unsolved mysteries</div>
- <div class="rv">© Essex Family Research</div>
-</div></footer>`,
+      "Parish registers, wills and land records for Essex families before 1852, researched family to family.",
     );
+    expect(body).toContain(
+      "© Essex Family Research · Wood Surname of Essex. Parish maps, wills and stories from centuries of Essex life.",
+    );
+    expect(body).not.toContain('<div class="f-in">');
+    expect(body).not.toContain('class="site-footer"');
     expect(body).toContain('<a class="skip-link" href="#main">Skip to content</a>');
     expect(body).toContain('<main id="main">');
   });
@@ -492,17 +520,22 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
     expect(GUEST_CSS).toContain(".search button{border:0;background:#1d1d1f;color:#fff;");
     expect(GUEST_CSS).toContain(".chip.on{background:#1d1d1f;color:#fff;font-weight:600}");
     expect(GUEST_CSS).toContain(".btn--dark{background:#1d1d1f;color:#fff}");
-    // …and the active Community link in the shared menubar is neutral too:
-    // .mb-nav .current only sets font-weight (colour follows the bar's
-    // neutral #1d1d1f base — the menubar accent red never marks the current
-    // item, and GUEST_CSS itself styles no nav at all any more).
+    // …and the active Community link in the canonical shared menubar is
+    // neutral too: the canonical nav .current rule only sets font-weight
+    // (colour comes from the bar's neutral `color: inherit` base — the
+    // menubar accent red never marks the current item, and GUEST_CSS itself
+    // styles no nav at all any more).
     const currentRule =
       MENUBAR_CSS.split("}")
         .map((rule) => rule + "}")
-        .find((rule) => rule.includes(".mb-nav .current")) ?? "";
-    expect(currentRule.trim()).toBe(".mb-nav .current {\n  font-weight: 600;\n}");
-    expect(MENUBAR_CSS).toMatch(/\.mb-nav a,\s*\.mb-nav button \{\s*[^}]*color: #1d1d1f;/);
-    expect(GUEST_CSS).not.toMatch(/\.mb-nav|nav a\.on/);
+        .find((rule) => rule.includes(".site-header .barInner nav .current")) ?? "";
+    expect(currentRule.trim()).toBe(
+      ".site-header .barInner nav .current {\n  font-weight: 600;\n}",
+    );
+    expect(MENUBAR_CSS).toMatch(
+      /\.site-header \.barInner nav a,\s*\.site-header \.barInner nav button \{[\s\S]*?color: inherit;/,
+    );
+    expect(GUEST_CSS).not.toMatch(/\.mb-nav|\.site-header|nav a\.on/);
     // No red eyebrows: the only red-ish hex literal in the whole stylesheet is that one burgundy.
     const reds = [...GUEST_CSS.matchAll(/#(?:c00|d00|b00|a00|9b0|8b0)[0-9a-f]{0,3}\b/gi)].map((match) =>
       match[0].toLowerCase(),
@@ -597,11 +630,16 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
 
   it("keeps the mobile rules: burger + menu, horizontal chips with right-edge fade, no overflow", () => {
     expect(GUEST_CSS).toContain("@media(max-width:760px){");
-    // The bar/nav/burger collapse moved to the shared menubar sheet at the
-    // v11 mockup's breakpoints: the wordmark text drops at 980px, the nav
-    // hides and the burger shows at 760px — the page sheet styles no bar.
-    expect(MENUBAR_CSS).toContain("@media (max-width: 980px) {\n  .mb-brand span { display: none; }\n}");
-    expect(MENUBAR_CSS).toContain("@media (max-width: 760px) {\n  .mb-nav { display: none; }\n  .mb-burger { display: inline-flex; }");
+    // The canonical shared menubar sheet owns the responsive bar/nav/burger
+    // flip at the approved breakpoints: wordmark text drops at 980px, the
+    // nav hides and the burger shows at 760px — the page sheet styles no bar.
+    expect(MENUBAR_CSS).toContain(
+      "@media (max-width: 980px) {\n  .site-header .brand span {\n    display: none;\n  }\n}",
+    );
+    expect(MENUBAR_CSS).toContain(
+      "@media (max-width: 760px) {\n  .site-header .barInner nav {\n    display: none;\n  }",
+    );
+    expect(MENUBAR_CSS).toContain(".site-header .burger {\n    display: flex;\n  }");
     expect(GUEST_CSS).not.toMatch(/\.g-nav|nav,\.actions|details\.burger|\.burger\{/);
     // Very narrow phones keep the longest typing hint inside the input.
     expect(GUEST_CSS).toContain("@media(max-width:400px){.search input{font-size:15px}}");
@@ -810,11 +848,13 @@ describe("GET /community as a guest", () => {
     // …plus the dashboard shell, minus the guest auth CTAs: the shared
     // menubar renders its logged-in (avatar) state instead.
     expect(html).toContain('<aside class="dash-side"');
-    // dashboard chrome: the header carries the mb-top--dash hook
-    expect(html).toContain('<header class="mb-top mb-top--dash" id="mb-top">');
-    expect(html).toContain('class="mb-avatarbtn"');
-    expect(html).not.toContain('class="mb-signin"'); // the stylesheet may define it; the markup never renders it
-    expect(html).not.toContain('class="mb-cta"');
+    // dashboard chrome: the canonical header carries the site-header--dash hook
+    expect(html).toContain(
+      '<header id="top" class="site-header site-header--dash" data-menubar',
+    );
+    expect(html).toContain('class="avatarBtn"');
+    expect(html).not.toContain('href="/wall/login"');
+    expect(html).not.toContain('href="/wall/signup"');
     expect(html).not.toContain(">Create account<");
     expect(html).not.toContain(">Sign in<");
     expect(html).not.toContain("Find research that helps yours.");

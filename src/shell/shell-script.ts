@@ -5,32 +5,15 @@
  * string is inlined into every shell page and allowed by exactly one CSP
  * script-src hash (see script-hash.ts).
  *
- * Behaviours: mobile burger (§6.1), mega disclosure panels (§6.2), generic
- * dropdown menu (§6.2), user-triggered toast (§6.3). Nothing fires on page
- * load; the only setTimeout delays are the mega hover-close grace (180 ms)
- * and the toast auto-hide (5200 ms). No setInterval, eval, HTML string
- * injection, network calls, storage, hash routing or requestAnimationFrame.
- * Forbidden tokens are asserted by script.test.ts.
+ * Behaviours: generic dropdown menu (§6.2) and user-triggered toast (§6.3).
+ * Menubar/mobile-panel behaviour is owned by the canonical Shared Design
+ * System MENUBAR_SCRIPT (src/shell/menubar-script.ts) — this sheet no longer
+ * carries a second burger/mega implementation. Nothing fires on page load;
+ * the only setTimeout delay is the toast auto-hide (5200 ms). No setInterval,
+ * eval, HTML string injection, network calls, storage, hash routing or
+ * requestAnimationFrame. Forbidden tokens are asserted by script.test.ts.
  */
 export const SHELL_SCRIPT = `(function () {
-  var DESKTOP_MIN_WIDTH = 768;
-
-  var burgerButton = document.querySelector("[data-menu-button]");
-  var burgerPanel = document.getElementById("mobile-menu");
-  var burgerIsOpen = false;
-
-  var megaButtons = document.querySelectorAll("[data-mega-button]");
-  var megaContainer = document.getElementById("mega-panel");
-  var megaBlur = document.querySelector("[data-mega-blur]");
-  var megaPanels = megaContainer ? megaContainer.querySelectorAll("[data-mega-panel]") : [];
-  var megaOpenName = null;
-  var megaHoverTimer = null;
-  var megaOpenedByHover = false;
-  var hoverFine = false;
-  if (window.matchMedia) {
-    hoverFine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-  }
-
   var menuRoots = document.querySelectorAll("[data-menu-root]");
 
   var toastRegion = document.querySelector("[data-toast-region]");
@@ -50,285 +33,7 @@ export const SHELL_SCRIPT = `(function () {
     return -1;
   }
 
-  /* Wrapped focus (rovingIndex): ((index % length) + length) % length. */
-  function focusItemAt(items, index) {
-    if (!items || !items.length) return;
-    var wrapped = ((index % items.length) + items.length) % items.length;
-    items[wrapped].focus();
-  }
-
-  /* ---- 1. mobile burger ---- */
-
-  function burgerLabel(open) {
-    return open ? "Close menu" : "Open menu";
-  }
-
-  function burgerApply(open, refocusButton) {
-    if (!burgerButton || !burgerPanel) return;
-    burgerIsOpen = open;
-    burgerButton.setAttribute("aria-expanded", open ? "true" : "false");
-    burgerButton.setAttribute("aria-label", burgerLabel(open));
-    if (open) {
-      burgerPanel.classList.add("mobile-menu--open");
-      megaClose(false);
-      closeAllMenus();
-    } else {
-      burgerPanel.classList.remove("mobile-menu--open");
-    }
-    if (refocusButton) burgerButton.focus();
-  }
-
-  function burgerClose(refocusButton) {
-    if (burgerIsOpen) burgerApply(false, refocusButton);
-  }
-
-  function wireBurger() {
-    if (!burgerButton || !burgerPanel) return;
-
-    burgerButton.addEventListener("click", function () {
-      burgerApply(!burgerIsOpen, false);
-    });
-
-    document.addEventListener("keydown", function (event) {
-      if (!burgerIsOpen) return;
-      if (keyIs(event, "Escape")) burgerApply(false, true);
-    });
-
-    document.addEventListener("click", function (event) {
-      if (!burgerIsOpen) return;
-      var target = event.target;
-      if (burgerButton.contains(target) || burgerPanel.contains(target)) return;
-      burgerApply(false, false);
-    });
-
-    burgerPanel.addEventListener("click", function (event) {
-      if (!burgerIsOpen) return;
-      var node = event.target;
-      while (node && node !== burgerPanel) {
-        if (node.tagName === "A") {
-          burgerApply(false, false);
-          return;
-        }
-        node = node.parentNode;
-      }
-    });
-
-    window.addEventListener("resize", function () {
-      if (!burgerIsOpen) return;
-      if (window.innerWidth >= DESKTOP_MIN_WIDTH) burgerApply(false, false);
-    });
-  }
-
-  /* ---- 2. mega disclosure panels ---- */
-
-  function megaButtonFor(name) {
-    for (var i = 0; i < megaButtons.length; i++) {
-      if (megaButtons[i].getAttribute("data-mega-button") === name) return megaButtons[i];
-    }
-    return null;
-  }
-
-  function megaPanelFor(name) {
-    for (var i = 0; i < megaPanels.length; i++) {
-      if (megaPanels[i].getAttribute("data-mega-panel") === name) return megaPanels[i];
-    }
-    return null;
-  }
-
-  function megaLinks(name) {
-    var panel = megaPanelFor(name);
-    return panel ? panel.querySelectorAll("a") : null;
-  }
-
-  function cancelMegaHover() {
-    if (megaHoverTimer !== null) {
-      clearTimeout(megaHoverTimer);
-      megaHoverTimer = null;
-    }
-  }
-
-  function scheduleMegaHover() {
-    cancelMegaHover();
-    megaHoverTimer = setTimeout(megaHoverClose, 180);
-  }
-
-  function megaHoverClose() {
-    megaHoverTimer = null;
-    if (megaOpenName !== null) megaClose(false);
-  }
-
-  function megaOpen(name) {
-    if (!megaContainer) return;
-    cancelMegaHover();
-    var i;
-    for (i = 0; i < megaPanels.length; i++) {
-      megaPanels[i].hidden = megaPanels[i].getAttribute("data-mega-panel") !== name;
-    }
-    megaContainer.hidden = false;
-    if (megaBlur) megaBlur.hidden = false;
-    for (i = 0; i < megaButtons.length; i++) {
-      var isOn = megaButtons[i].getAttribute("data-mega-button") === name;
-      megaButtons[i].setAttribute("aria-expanded", isOn ? "true" : "false");
-      if (isOn) megaButtons[i].classList.add("is-open");
-      else megaButtons[i].classList.remove("is-open");
-    }
-    megaOpenName = name;
-    megaOpenedByHover = false;
-    burgerClose(false);
-    closeAllMenus();
-  }
-
-  function megaClose(refocusButton) {
-    cancelMegaHover();
-    var previous = megaOpenName;
-    megaOpenName = null;
-    if (!megaContainer) return;
-    var i;
-    for (i = 0; i < megaPanels.length; i++) megaPanels[i].hidden = true;
-    megaContainer.hidden = true;
-    if (megaBlur) megaBlur.hidden = true;
-    for (i = 0; i < megaButtons.length; i++) {
-      megaButtons[i].setAttribute("aria-expanded", "false");
-      megaButtons[i].classList.remove("is-open");
-    }
-    if (refocusButton && previous) {
-      var owning = megaButtonFor(previous);
-      if (owning) owning.focus();
-    }
-  }
-
-  function wireMegaButton(button) {
-    var name = button.getAttribute("data-mega-button");
-
-    button.addEventListener("click", function (event) {
-      if (megaOpenName === name) {
-        // A mouse click while the panel was opened by hover keeps it open
-        // (the hover is the opening gesture; a second click closes it).
-        if (megaOpenedByHover && event.detail > 0) {
-          megaOpenedByHover = false;
-        } else {
-          megaClose(false);
-        }
-      } else {
-        megaOpen(name);
-      }
-    });
-
-    button.addEventListener("keydown", function (event) {
-      if (keyIs(event, "Escape")) {
-        if (megaOpenName !== null) {
-          megaClose(true);
-          event.preventDefault();
-        }
-        return;
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        megaOpen(name);
-        var links = megaLinks(name);
-        if (links && links.length) {
-          focusItemAt(links, event.key === "ArrowDown" ? 0 : links.length - 1);
-        }
-        event.preventDefault();
-      }
-    });
-
-    if (hoverFine) {
-      button.addEventListener("mouseenter", function () {
-        cancelMegaHover();
-        if (megaOpenName !== name) {
-          megaOpen(name);
-          megaOpenedByHover = true;
-        }
-      });
-      button.addEventListener("mouseleave", function () {
-        if (megaOpenName !== null) scheduleMegaHover();
-      });
-    }
-  }
-
-  function wireMegaPanel(panel) {
-    panel.addEventListener("keydown", function (event) {
-      var links = panel.querySelectorAll("a");
-      if (keyIs(event, "Escape")) {
-        megaClose(true);
-        event.preventDefault();
-        return;
-      }
-      if (!links.length) return;
-      if (event.key === "Home") {
-        focusItemAt(links, 0);
-        event.preventDefault();
-        return;
-      }
-      if (event.key === "End") {
-        focusItemAt(links, links.length - 1);
-        event.preventDefault();
-        return;
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        var index = focusIndex(links, document.activeElement);
-        if (index === -1) focusItemAt(links, event.key === "ArrowDown" ? 0 : links.length - 1);
-        else focusItemAt(links, index + (event.key === "ArrowDown" ? 1 : -1));
-        event.preventDefault();
-      }
-    });
-
-    if (hoverFine) {
-      panel.addEventListener("mouseenter", function () {
-        cancelMegaHover();
-      });
-      panel.addEventListener("mouseleave", function () {
-        if (megaOpenName !== null) scheduleMegaHover();
-      });
-    }
-  }
-
-  function wireMega() {
-    if (!megaContainer || !megaButtons.length) return;
-    var i;
-    for (i = 0; i < megaButtons.length; i++) wireMegaButton(megaButtons[i]);
-    for (i = 0; i < megaPanels.length; i++) wireMegaPanel(megaPanels[i]);
-
-    document.addEventListener("click", function (event) {
-      if (megaOpenName === null) return;
-      var panel = megaPanelFor(megaOpenName);
-      var button = megaButtonFor(megaOpenName);
-      var node = event.target;
-      while (node) {
-        if ((panel && node === panel) || (button && node === button)) return;
-        node = node.parentNode;
-      }
-      megaClose(false);
-    });
-
-    document.addEventListener("focusout", function (event) {
-      if (megaOpenName === null) return;
-      var panel = megaPanelFor(megaOpenName);
-      var button = megaButtonFor(megaOpenName);
-      var next = event.relatedTarget;
-      if (next) {
-        if (panel && (panel === next || panel.contains(next))) return;
-        if (button && (button === next || button.contains(next))) return;
-      }
-      megaClose(false);
-    });
-
-    // Escape closes from anywhere (e.g. mouse-opened panel where the browser
-    // does not focus the toggle on click) and returns focus to its toggle.
-    document.addEventListener("keydown", function (event) {
-      if (megaOpenName === null || event.defaultPrevented) return;
-      if (keyIs(event, "Escape")) {
-        megaClose(true);
-        event.preventDefault();
-      }
-    });
-
-    window.addEventListener("resize", function () {
-      if (megaOpenName !== null && window.innerWidth < DESKTOP_MIN_WIDTH) megaClose(false);
-    });
-  }
-
-  /* ---- 3. dropdown menus ([data-menu-root]) ---- */
+  /* ---- dropdown menus ([data-menu-root]) ---- */
 
   function menuToggleFor(root) {
     return root.querySelector("[data-menu-toggle]");
@@ -385,8 +90,6 @@ export const SHELL_SCRIPT = `(function () {
     if (!toggle || !menu) return;
 
     function openMenu(focusLast) {
-      megaClose(false);
-      burgerClose(false);
       closeAllMenus();
       menuShow(root);
       menuFocusItem(menu, focusLast ? -1 : 0);
@@ -478,7 +181,7 @@ export const SHELL_SCRIPT = `(function () {
     });
   }
 
-  /* ---- 4. toast ([data-toast-region] + [data-toast-demo] triggers) ---- */
+  /* ---- toast ([data-toast-region] + [data-toast-demo] triggers) ---- */
 
   var SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -585,8 +288,6 @@ export const SHELL_SCRIPT = `(function () {
 
   /* ---- wiring: listeners only, nothing runs on page load ---- */
 
-  wireBurger();
-  wireMega();
   wireMenus();
   wireToast();
 })();`;

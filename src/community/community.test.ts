@@ -200,7 +200,10 @@ describe("/community route (v50 default)", () => {
     expect(html).not.toContain(">Create account<");
     expect(html).not.toContain(">Sign in<");
     expect(html).not.toContain('href="/wall/signup"');
-    expect(html).not.toContain('class="kicker"'); // no red eyebrow on the feed
+    // no red eyebrow on the feed content (the canonical menubar panels own
+    // their own .kicker labels inside the shared header)
+    const feedMain = html.slice(html.indexOf('<main id="main"'), html.indexOf("</main>"));
+    expect(feedMain).not.toContain('class="kicker"');
     for (const label of HIDDEN_LABELS) expect(html).not.toContain(label);
     // With a cookie the role-aware session endpoint is consulted; the feed
     // comes from the SESSION-scoped member endpoint (cookie forwarded), the
@@ -277,8 +280,8 @@ describe("/community route (v50 default)", () => {
       expect(csp, path).not.toContain(GUEST_SCRIPT_HASH); // 404 keeps no Discover script
       const html = await res.text();
       expect(html, path).toContain("<h1>Page not found</h1>");
-      expect(html, path).toContain('<header class="mb-top" id="mb-top">');
-      expect(html, path).toContain('<nav class="mb-nav" aria-label="Primary">');
+      expect(html, path).toContain('<header id="top" class="site-header"');
+      expect(html, path).toContain('<nav aria-label="Main">');
       expect(html, path).toMatch(/<script>/g);
       // No link to the requested destination anywhere in the shell.
       expect(html, path).not.toContain(`href="${path}"`);

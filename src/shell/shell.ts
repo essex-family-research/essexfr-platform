@@ -17,25 +17,19 @@
 
 import type { Env } from "../env";
 import { designCss, escapeAttr, escapeHtml } from "../design/components";
-import { MENUBAR_CSS } from "./menubar-css";
+import { FOOTER_CSS, MENUBAR_CSS, TOKENS_CSS } from "./menubar-css";
 import { MENUBAR_SCRIPT } from "./menubar-script";
-import { renderMenubar, shellResearchLinks } from "./menubar";
+import { renderFooter, renderMenubar, shellResearchLinks } from "./menubar";
 import {
   COMMUNITY_HREF,
-  FOOTER_ABOUT_LINKS,
-  FOOTER_EXPLORE_LINKS,
-  FOOTER_NOTE,
-  FOOTER_SOURCES_TEXT,
   LOGIN_HREF,
   LOGO_SRC,
   PROFILE_HREF,
-  SIGNUP_HREF,
   SITE_NAME,
   SIDEBAR_SLOTS,
   SIDEBAR_SPACE_LABEL,
   monogram,
   type IconName,
-  type NavLink,
   type SidebarSlot,
   type SidebarSlotId,
 } from "./nav";
@@ -236,7 +230,7 @@ function renderSidebar(options: ShellPageOptions, path: string): string {
 </aside>`;
 }
 
-/* ---- menubar (the ONE shared v11 component) ---- */
+/* ---- menubar (canonical shared chrome via the platform adapter) ---- */
 
 function renderHeader(options: ShellPageOptions, path: string): string {
   const owner = options.context === "app" ? options.owner ?? null : null;
@@ -247,53 +241,21 @@ function renderHeader(options: ShellPageOptions, path: string): string {
         : { displayName: owner.displayName, username: owner.username ?? null },
     active: options.active,
     currentPath: path,
-    // Shell pages keep every sidebar destination reachable on mobile
-    // (the sidebar itself is hidden below 768px) — same contract the old
-    // mobile menu honoured via mobileMenuDestinations().
+    // Shell pages keep every sidebar destination reachable in the canonical
+    // mobile panel (the sidebar itself is hidden below 768px).
     researchLinks: shellResearchLinks(),
     panelAuth: owner === null ? "both" : "none",
   });
 }
 
-/* ---- footer (Phase 1 content, v50 shell) ---- */
+/* ---- footer (canonical shared Footer via the platform adapter) ---- */
 
 function renderFooterElement(options: ShellPageOptions): string {
   // The "Create account" link is omitted for signed-in app pages: a member
-  // who is already signed in does not need the sign-up page. Public/signed-out pages
-  // keep the full About column (SHELL-R1).
+  // who is already signed in does not need the sign-up page. Public/signed-out
+  // pages keep the full About column (SHELL-R1).
   const signedIn = options.context === "app" && (options.owner ?? null) !== null;
-  const aboutLinks = signedIn
-    ? FOOTER_ABOUT_LINKS.filter((link) => link.href !== SIGNUP_HREF)
-    : FOOTER_ABOUT_LINKS;
-  const column = (heading: string, items: readonly NavLink[]): string => {
-    const list = items
-      .map(
-        (item) => `<li><a href="${escapeAttr(item.href)}">${escapeHtml(item.label)}</a></li>`,
-      )
-      .join("");
-    return `<div class="footer-col">
-      <h2 class="footer-heading">${escapeHtml(heading)}</h2>
-      <ul class="footer-list">${list}</ul>
-    </div>`;
-  };
-  return `<footer class="site-footer">
-  <div class="wrap footer-grid">
-    <div class="footer-brand">
-      <a class="footer-brand-link" href="${escapeAttr(COMMUNITY_HREF)}"><img class="site-logo" src="${escapeAttr(
-        LOGO_SRC,
-      )}" width="34" height="34" alt=""><span>${escapeHtml(SITE_NAME)}</span></a>
-    </div>
-    ${column("Explore", FOOTER_EXPLORE_LINKS)}
-    ${column("About", aboutLinks)}
-    <div class="footer-col">
-      <h2 class="footer-heading">Sources</h2>
-      <p class="footer-sources">${escapeHtml(FOOTER_SOURCES_TEXT)}</p>
-    </div>
-  </div>
-  <div class="wrap">
-    <p class="footer-note">${escapeHtml(FOOTER_NOTE)}</p>
-  </div>
-</footer>`;
+  return renderFooter({ signedIn });
 }
 
 /* ---- document ---- */
@@ -342,9 +304,13 @@ ${headMeta}
 <style>
 ${designCss()}
 
+${TOKENS_CSS}
+
 ${SHELL_CSS}${extraCss}
 
 ${MENUBAR_CSS}
+
+${FOOTER_CSS}
 </style>${headExtra}
 </head>
 <body class="site site--${escapeAttr(options.context)}${extraBodyClass}">

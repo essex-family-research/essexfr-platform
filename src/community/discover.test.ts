@@ -123,16 +123,18 @@ describe("Discover feed render — hero and search band (shared fragment)", () =
       expect(markup).not.toContain('class="kicker"');
       expect(markup).not.toMatch(/cream/i);
     }
-    // BOTH shells carry the shared menubar v11; they differ by account state
-    // and the dashboard chrome only.
-    expect(html).toContain('<header class="mb-top" id="mb-top">');
-    expect(html).toContain('class="mb-signin"');
+    // BOTH shells carry the canonical shared menubar; they differ by account
+    // state and the dashboard chrome only.
+    expect(html).toContain('<header id="top" class="site-header"');
+    expect(html).toContain('class="signin" href="/wall/login"');
     expect(html).not.toContain('<aside class="dash-side"');
     const memberDoc = memberHtml(view());
     expect(memberDoc).toContain('<aside class="dash-side"');
-    expect(memberDoc).toContain('class="mb-avatarbtn"'); // logged-in avatar state
-    expect(memberDoc).not.toContain('class="mb-signin"');
-    expect(memberDoc).not.toContain('class="mb-cta"');
+    expect(memberDoc).toContain('class="avatarBtn"'); // logged-in avatar state
+    expect(memberDoc).not.toContain('href="/wall/login"');
+    expect(memberDoc).not.toContain('href="/wall/signup"');
+    expect(memberDoc).not.toContain(">Sign in<");
+    expect(memberDoc).not.toContain(">Create account<");
   });
 
   it("renders the real GET search form with a Search button", () => {
@@ -805,7 +807,7 @@ describe("/community feed route", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("<h1>Discover</h1>");
-    expect(html).toContain('<header class="mb-top" id="mb-top">');
+    expect(html).toContain('<header id="top" class="site-header"');
     expect(html).not.toContain('<aside class="dash-side"');
     // GUEST_SCRIPT in <head> + MENUBAR_SCRIPT before </body>.
     expect(html.match(/<script>/g) ?? []).toHaveLength(2);

@@ -1,218 +1,72 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
-  ACCOUNT_LINKS,
+  COMMUNITY_HREF,
   COMMUNITY_ROUTES,
   EDITOR_HREF,
-  EXTERNAL_ALLOWLIST,
-  FOOTER_ABOUT_LINKS,
-  FOOTER_EXPLORE_LINKS,
-  FOOTER_NOTE,
-  FOOTER_SOURCES_TEXT,
+  HOME_HREF,
   INTERNAL_ALLOWLIST,
   LOGIN_HREF,
-  SIGNUP_HREF,
-  MEGA_PANELS,
-  MENUBAR_ITEMS,
+  LOGO_SRC,
+  NOTIFICATIONS_HREF,
+  PROFILE_HREF,
   SIDEBAR_SLOTS,
-  megaLeadLinks,
+  SIDEBAR_SPACE_LABEL,
+  SIGNOUT_ACTION,
+  SIGNUP_HREF,
+  SITE_NAME,
+  WALL_HREF,
   monogram,
-  mobileMenuDestinations,
   resolveCommunityRoute,
 } from "./nav";
-import type { NavLink, PillItem } from "./nav";
 
-const isLinkPill = (item: PillItem): item is Extract<PillItem, { kind: "link" }> =>
-  item.kind === "link";
-
-const MENUBAR_LINKS = MENUBAR_ITEMS.filter(isLinkPill);
-const MEGA_LINKS: readonly NavLink[] = MEGA_PANELS.flatMap((panel) =>
-  panel.columns.flatMap((column) => column.links),
-);
-const FOOTER_LINKS: readonly NavLink[] = [...FOOTER_EXPLORE_LINKS, ...FOOTER_ABOUT_LINKS];
 const SIDEBAR_HREFS = SIDEBAR_SLOTS.map((slot) => slot.href).filter(
   (href): href is string => href !== null,
 );
-const DESTINATIONS = mobileMenuDestinations();
 
-/** Every href the nav model can hand to a renderer. */
-const ALL_NAV_HREFS: readonly string[] = [
-  ...MENUBAR_LINKS.map((link) => link.href),
-  ...MEGA_LINKS.map((link) => link.href),
-  ...ACCOUNT_LINKS.map((link) => link.href),
-  ...FOOTER_LINKS.map((link) => link.href),
-  ...SIDEBAR_HREFS,
-  ...DESTINATIONS.map((link) => link.href),
-];
-
-describe("menubar pill items", () => {
-  it("has the exact ids, labels and hrefs in order", () => {
-    expect(MENUBAR_ITEMS).toEqual([
-      { kind: "link", id: "home", label: "Home", href: "https://essexfr.org/" },
-      { kind: "menu", id: "collections", label: "Collections" },
-      { kind: "link", id: "learning", label: "Learning", href: "https://essexfr.org/learning/" },
-      { kind: "menu", id: "mysteries", label: "Mysteries" },
-      { kind: "link", id: "community", label: "Community", href: "/community" },
-    ]);
-  });
-
-  it("has exactly two menu pills and three links", () => {
-    expect(MENUBAR_ITEMS.filter((item) => item.kind === "menu").map((item) => item.id)).toEqual([
-      "collections",
-      "mysteries",
-    ]);
-    expect(MENUBAR_LINKS.map((link) => link.href)).toEqual([
-      "https://essexfr.org/",
-      "https://essexfr.org/learning/",
-      "/community",
-    ]);
-  });
-});
-
-describe("mega panels", () => {
-  it("collections has the exact three columns with exact label to href pairs", () => {
-    const collections = MEGA_PANELS.find((panel) => panel.id === "collections");
-    expect(collections?.label).toBe("Collections");
-    expect(
-      collections?.columns.map((column) => ({
-        label: column.label,
-        links: column.links.map((link) => ({
-          label: link.label,
-          href: link.href,
-          lead: link.lead === true,
-        })),
-      })),
-    ).toEqual([
-      {
-        label: "Explore Collections",
-        links: [
-          { label: "Maps", href: "https://essexfr.org/maps", lead: true },
-          { label: "Wills", href: "https://essexfr.org/wills", lead: true },
-        ],
-      },
-      {
-        label: "Browse",
-        links: [
-          { label: "Search all records", href: "https://essexfr.org/search", lead: false },
-          { label: "Parish maps & boundaries", href: "https://essexfr.org/maps", lead: false },
-          { label: "Probate records & wills", href: "https://essexfr.org/wills", lead: false },
-        ],
-      },
-      {
-        label: "More from Collections",
-        links: [
-          { label: "Learning guides", href: "https://essexfr.org/learning/", lead: false },
-          { label: "Request help", href: "https://essexfr.org/contact", lead: false },
-        ],
-      },
-    ]);
-  });
-
-  it("mysteries has the exact three columns with exact label to href pairs", () => {
-    const mysteries = MEGA_PANELS.find((panel) => panel.id === "mysteries");
-    expect(mysteries?.label).toBe("Mysteries");
-    expect(
-      mysteries?.columns.map((column) => ({
-        label: column.label,
-        links: column.links.map((link) => ({
-          label: link.label,
-          href: link.href,
-          lead: link.lead === true,
-        })),
-      })),
-    ).toEqual([
-      {
-        label: "Explore Mysteries",
-        links: [
-          { label: "Core Parishes", href: "https://essexfr.org/mysteries/#districts", lead: true },
-          {
-            label: "Ring Project",
-            href: "https://essexfr.org/mysteries/#parish-tools",
-            lead: true,
-          },
-          { label: "All Mysteries", href: "https://essexfr.org/mysteries/", lead: true },
-        ],
-      },
-      {
-        label: "Browse",
-        links: [
-          { label: "Unsolved cases", href: "https://essexfr.org/mysteries/", lead: false },
-          {
-            label: "The four core districts",
-            href: "https://essexfr.org/mysteries/#districts",
-            lead: false,
-          },
-        ],
-      },
-      {
-        label: "More from Mysteries",
-        links: [
-          {
-            label: "Thorndon Hall ring research",
-            href: "https://essexfr.org/mysteries/#parish-tools",
-            lead: false,
-          },
-          { label: "Maps", href: "https://essexfr.org/maps", lead: false },
-          { label: "Wills", href: "https://essexfr.org/wills", lead: false },
-        ],
-      },
-    ]);
-  });
-
-  it("declares exactly the collections and mysteries panels in order", () => {
-    expect(MEGA_PANELS.map((panel) => panel.id)).toEqual(["collections", "mysteries"]);
-  });
-});
-
-describe("allowlists", () => {
-  it("SHELL-R1: footer About ends with 'Create account' -> /wall/signup (no 'Create free account', no invitation wording)", () => {
+describe("platform navigation model", () => {
+  it("keeps the platform-owned route constants and brand basics", () => {
+    expect(SITE_NAME).toBe("Essex Family Research");
+    expect(LOGO_SRC).toBe("/logo-wood.svg");
+    expect(HOME_HREF).toBe("https://essexfr.org/");
+    expect(COMMUNITY_HREF).toBe("/community");
+    expect(WALL_HREF).toBe("/wall");
+    expect(EDITOR_HREF).toBe("/editor");
+    expect(LOGIN_HREF).toBe("/wall/login");
     expect(SIGNUP_HREF).toBe("/wall/signup");
-    expect(FOOTER_ABOUT_LINKS).toEqual([
-      { label: "Our family story", href: "https://essexfr.org/about" },
-      { label: "Blog", href: "https://essexfr.org/blog" },
-      { label: "Contact us", href: "https://essexfr.org/contact" },
-      { label: "Create account", href: "/wall/signup" },
-    ]);
-    expect(FOOTER_ABOUT_LINKS.some((link) => link.label === "Create free account")).toBe(false);
-    expect(FOOTER_ABOUT_LINKS.some((link) => /invit/i.test(link.label))).toBe(false);
-    expect(FOOTER_ABOUT_LINKS.some((link) => link.href === "https://essexfr.org/account")).toBe(false);
+    expect(PROFILE_HREF).toBe("/wall/profile");
+    expect(NOTIFICATIONS_HREF).toBe("/wall/profile?section=email");
+    expect(SIGNOUT_ACTION).toBe("/wall/logout");
+  });
+
+  it("SHELL-R1: /wall/signup is the platform account-creation route on the allowlist", () => {
+    expect(SIGNUP_HREF).toBe("/wall/signup");
     expect(INTERNAL_ALLOWLIST).toContain("/wall/signup");
   });
 
-  it("EXTERNAL_ALLOWLIST is exactly the 12 verified hrefs", () => {
-    expect(EXTERNAL_ALLOWLIST).toEqual([
-      "https://essexfr.org/",
-      "https://essexfr.org/learning/",
-      "https://essexfr.org/mysteries/",
-      "https://essexfr.org/mysteries/#districts",
-      "https://essexfr.org/mysteries/#parish-tools",
-      "https://essexfr.org/maps",
-      "https://essexfr.org/wills",
-      "https://essexfr.org/blog",
-      "https://essexfr.org/search",
-      "https://essexfr.org/account",
-      "https://essexfr.org/about",
-      "https://essexfr.org/contact",
-    ]);
-    expect(EXTERNAL_ALLOWLIST).toHaveLength(12);
-  });
-
-  it("every allowlisted URL starts with https://essexfr.org/", () => {
-    for (const href of EXTERNAL_ALLOWLIST) {
-      expect(href.startsWith("https://essexfr.org/")).toBe(true);
+  it("no longer duplicates the canonical Menubar/Footer navigation data", () => {
+    // Menubar primary nav, mega panels and footer columns are owned by the
+    // pinned generated design-system artifacts (navigation.json/footer.mjs);
+    // the platform nav module only keeps platform-owned routes/sidebar.
+    const source = readFileSync("src/shell/nav.ts", "utf8");
+    for (const retired of [
+      "MENUBAR_ITEMS",
+      "MEGA_PANELS",
+      "ACCOUNT_LINKS",
+      "FOOTER_EXPLORE_LINKS",
+      "FOOTER_ABOUT_LINKS",
+      "mobileMenuDestinations",
+      "Explore Collections",
+      "Parish maps",
+    ]) {
+      expect(source, retired).not.toContain(retired);
     }
   });
 
-  it("every external href in nav data is in EXTERNAL_ALLOWLIST", () => {
-    for (const href of ALL_NAV_HREFS) {
-      if (href.startsWith("https://") || href.startsWith("http://")) {
-        expect(EXTERNAL_ALLOWLIST).toContain(href);
-      }
-    }
-  });
-
-  it("INTERNAL_ALLOWLIST is exactly the live internal routes", () => {
+  it("INTERNAL_ALLOWLIST is exactly the live platform routes", () => {
     expect(INTERNAL_ALLOWLIST).toEqual([
+      "/",
       "/community",
       "/wall",
       "/editor",
@@ -222,22 +76,19 @@ describe("allowlists", () => {
       "/wall/profile",
       "/wall/profile?section=email",
       "/wall/logout",
-      "/",
     ]);
-    expect(INTERNAL_ALLOWLIST).toHaveLength(10);
   });
 
-  it("every internal href in nav data is in INTERNAL_ALLOWLIST", () => {
-    for (const href of ALL_NAV_HREFS) {
-      if (href.startsWith("/")) {
-        expect(INTERNAL_ALLOWLIST).toContain(href);
-      }
+  it("every platform internal href used by the sidebar is on the allowlist", () => {
+    for (const href of SIDEBAR_HREFS) {
+      expect(INTERNAL_ALLOWLIST).toContain(href);
     }
+    expect(INTERNAL_ALLOWLIST).toContain(LOGIN_HREF);
   });
 });
 
 describe("sidebar slots", () => {
-  it("available slots are exactly discover, my-research and editor with their hrefs", () => {
+  it("available slots are exactly discover, my-research, editor and settings with their hrefs", () => {
     const available = SIDEBAR_SLOTS.filter((slot) => slot.available);
     expect(available.map((slot) => [slot.id, slot.href])).toEqual([
       ["discover", "/community"],
@@ -278,82 +129,8 @@ describe("sidebar slots", () => {
     ]);
   });
 
-  it("every available slot href is in INTERNAL_ALLOWLIST", () => {
-    for (const slot of SIDEBAR_SLOTS.filter((item) => item.available)) {
-      expect(slot.href).not.toBeNull();
-      expect(INTERNAL_ALLOWLIST).toContain(slot.href);
-    }
-  });
-});
-
-describe("mobileMenuDestinations", () => {
-  it("returns unique hrefs", () => {
-    const hrefs = DESTINATIONS.map((link) => link.href);
-    expect(new Set(hrefs).size).toBe(hrefs.length);
-  });
-
-  it("lists menubar links and mega LEAD links first, in menu order, then sidebar, sign-in and sign-up", () => {
-    // Menubar v11 order: each menu pill's LEAD links follow its position in
-    // MENUBAR_ITEMS (Home, Maps, Wills, Learning, the three mysteries leads,
-    // Community), then available sidebar hrefs, then auth entries.
-    expect(DESTINATIONS.map((link) => [link.label, link.href])).toEqual([
-      ["Home", "https://essexfr.org/"],
-      ["Maps", "https://essexfr.org/maps"],
-      ["Wills", "https://essexfr.org/wills"],
-      ["Learning", "https://essexfr.org/learning/"],
-      ["Core Parishes", "https://essexfr.org/mysteries/#districts"],
-      ["Ring Project", "https://essexfr.org/mysteries/#parish-tools"],
-      ["All Mysteries", "https://essexfr.org/mysteries/"],
-      ["Community", "/community"],
-      ["My research", "/wall"],
-      ["Write / Editor", "/editor"],
-      ["Settings", "/wall/profile"],
-      ["Sign in", "/wall/login"],
-      ["Create account", "/wall/signup"],
-    ]);
-    // The menubar link hrefs still appear, in their MENUBAR_ITEMS order.
-    const hrefs = DESTINATIONS.map((link) => link.href);
-    const menubarOrder = MENUBAR_LINKS.map((link) => hrefs.indexOf(link.href));
-    expect(menubarOrder.every((index) => index >= 0)).toBe(true);
-    expect([...menubarOrder].sort((a, b) => a - b)).toEqual(menubarOrder);
-  });
-
-  it("includes every mega LEAD link href (secondary-column links stay out of the mobile menu)", () => {
-    const hrefs = DESTINATIONS.map((link) => link.href);
-    const leads = [...megaLeadLinks("collections"), ...megaLeadLinks("mysteries")];
-    expect(leads).toHaveLength(5);
-    for (const link of leads) {
-      expect(link.lead).toBe(true);
-      expect(hrefs).toContain(link.href);
-    }
-    // Secondary-column-only destinations are intentionally absent on mobile:
-    // "Search all records" and "Request help" have no other mobile source.
-    expect(hrefs).not.toContain("https://essexfr.org/search");
-    expect(hrefs).not.toContain("https://essexfr.org/contact");
-    // Every mobile href still comes from the nav model's allowlists.
-    for (const href of hrefs) {
-      expect(
-        href.startsWith("https://") ? EXTERNAL_ALLOWLIST : INTERNAL_ALLOWLIST,
-      ).toContain(href);
-    }
-  });
-
-  it("includes every available sidebar href and /wall/login", () => {
-    const hrefs = DESTINATIONS.map((link) => link.href);
-    for (const href of SIDEBAR_HREFS) {
-      expect(hrefs).toContain(href);
-    }
-    expect(hrefs).toContain("/wall/login");
-    expect(hrefs).toContain(LOGIN_HREF);
-    expect(hrefs).toContain(EDITOR_HREF);
-    expect(DESTINATIONS.find((link) => link.href === LOGIN_HREF)?.label).toBe("Sign in");
-  });
-
-  it("keeps the first label for a repeated href", () => {
-    expect(DESTINATIONS.find((link) => link.href === "/community")?.label).toBe("Community");
-    expect(DESTINATIONS.find((link) => link.href === "https://essexfr.org/maps")?.label).toBe(
-      "Maps",
-    );
+  it("keeps the My space group label", () => {
+    expect(SIDEBAR_SPACE_LABEL).toBe("My space");
   });
 });
 
@@ -426,7 +203,7 @@ describe("monogram", () => {
 
 describe("nav data hygiene", () => {
   it("never uses a hash-only href", () => {
-    for (const href of ALL_NAV_HREFS) {
+    for (const href of [...SIDEBAR_HREFS, ...INTERNAL_ALLOWLIST]) {
       expect(href).not.toBe("");
       expect(href).not.toBe("#");
       expect(href.startsWith("#")).toBe(false);
@@ -435,18 +212,9 @@ describe("nav data hygiene", () => {
 
   it("contains no legacy control strings", () => {
     const serialized = JSON.stringify({
-      MENUBAR_ITEMS,
-      MEGA_PANELS,
-      ACCOUNT_LINKS,
-      FOOTER_EXPLORE_LINKS,
-      FOOTER_ABOUT_LINKS,
-      FOOTER_SOURCES_TEXT,
-      FOOTER_NOTE,
       SIDEBAR_SLOTS,
       COMMUNITY_ROUTES,
-      EXTERNAL_ALLOWLIST,
       INTERNAL_ALLOWLIST,
-      DESTINATIONS,
     });
     expect(serialized).not.toContain("collectionsMenu");
     expect(serialized).not.toMatch(/sitepage/i);

@@ -72,9 +72,9 @@ describe("SHELL_CSS divider and motion hygiene", () => {
 
   it("is transition-only motion", () => {
     expect(SHELL_CSS).toContain("transition:");
-    // App-frame sheet after menubar v11 (header/pill/mega rules moved to
-    // MENUBAR_CSS): 8 transition declarations remain in SHELL_CSS.
-    expect(SHELL_CSS.match(/transition:/g)?.length ?? 0).toBeGreaterThanOrEqual(8);
+    // App-frame sheet after header/pill/mega AND footer rules moved to the
+    // canonical chrome sheets: 7 transition declarations remain in SHELL_CSS.
+    expect(SHELL_CSS.match(/transition:/g)?.length ?? 0).toBeGreaterThanOrEqual(7);
   });
 
   it("has balanced braces", () => {
@@ -138,14 +138,6 @@ describe("SHELL_CSS required selectors", () => {
     ".sidebar-section-label",
     ".profile-monogram",
     ".profile-name",
-    ".site-footer",
-    ".footer-grid",
-    ".footer-brand",
-    ".footer-brand-link",
-    ".footer-heading",
-    ".footer-list",
-    ".footer-sources",
-    ".footer-note",
     ".toast-region",
     ".toast",
     ".toast--success",
@@ -167,10 +159,19 @@ describe("SHELL_CSS required selectors", () => {
     });
   }
 
-  it("footer collapses to a 2-column grid below 768px", () => {
-    expect(SHELL_CSS).toMatch(
-      /@media \(max-width: 767px\)\s*\{[^}]*\.footer-grid\s*\{[^}]*grid-template-columns: 1fr 1fr/,
-    );
+  it("no longer ships platform-local Footer rules (owned by canonical footer.css)", () => {
+    for (const selector of [
+      ".site-footer",
+      ".footer-grid",
+      ".footer-brand",
+      ".footer-brand-link",
+      ".footer-heading",
+      ".footer-list",
+      ".footer-sources",
+      ".footer-note",
+    ]) {
+      expect(SHELL_CSS, selector).not.toContain(selector);
+    }
   });
 
   it("keeps toast region pointer-transparent with interactive children", () => {

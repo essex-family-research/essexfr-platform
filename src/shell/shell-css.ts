@@ -1,9 +1,10 @@
 /**
  * V50 shell stylesheet (inline in `<style>` alongside designCss()).
  *
- * Menubar v11: the header/pill/mega/mobile-menu rules moved to the shared
- * MENUBAR_CSS (src/shell/menubar-css.ts) — this sheet keeps the app frame,
- * sidebar, toast, generic dropdown and footer.
+ * Menubar v11: the header/pill/mega/mobile-menu and Footer rules moved to
+ * the canonical shared chrome sheets (MENUBAR_CSS / FOOTER_CSS in
+ * src/shell/menubar-css.ts) — this sheet keeps the app frame, sidebar, toast
+ * and generic dropdown.
  *
  * Hard rules, enforced by shell-css.test.ts:
  * - Colour only via `var(--...)` tokens from src/design/tokens.ts; `transparent`,
@@ -356,87 +357,8 @@ button.btn--secondary { border: 2px solid var(--colors-accent); }
   color: var(--colors-accent);
 }
 
-/* ---- Footer (flat band, v50 copy of the Phase 1 editorial footer) ----
-   Horizontal inset lives on .wrap (1280/22 container standard); the band
-   itself is full-bleed. */
-
-.site-footer {
-  background: var(--colors-footer-bg);
-  color: var(--colors-footer-text);
-  padding: var(--spacing-section-pad) 0;
-}
-
-.footer-grid {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr 1fr;
-  gap: 40px var(--spacing-gutter);
-  /* .wrap (1280/22 container standard) supplies max-width + side padding. */
-  padding-bottom: 36px;
-}
-
-.footer-brand {
-  min-width: 0;
-}
-
-.footer-brand-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--colors-footer-text);
-  font-family: var(--fonts-sans);
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.footer-heading {
-  margin: 0 0 14px;
-  font-family: var(--fonts-sans);
-  font-size: var(--type-kicker);
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--colors-footer-muted);
-}
-
-.footer-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.footer-list a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--colors-footer-text);
-  font-size: var(--type-small);
-  text-decoration: none;
-  transition: color var(--motion-durations-fast) var(--motion-easing-standard);
-}
-
-.footer-list a:hover {
-  color: var(--colors-accent);
-}
-
-.footer-sources {
-  margin: 0;
-  color: var(--colors-footer-text);
-  font-size: var(--type-small);
-}
-
-.footer-note {
-  color: var(--colors-footer-muted);
-  font-size: var(--type-small);
-}
-
-@media (max-width: 767px) {
-  .footer-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
+/* Footer styles are owned by the pinned Shared Design System footer.css
+   (FOOTER_CSS in ./menubar-css.ts); no platform-local Footer rules live here. */
 
 /* ---- Desktop: at 768px and up show the app sidebar + anchor the toast ---- */
 

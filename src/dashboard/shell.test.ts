@@ -217,26 +217,30 @@ describe("document structure", () => {
     }
     // V50-04 M3, scoped for menubar v11: the sidebar and the drawer stay
     // brand-free — the ONE brand lockup (logo + name) lives inside the
-    // shared <header class="mb-top"> above the frame. Menubar pages render
-    // NO .dash-mobilebar at all (single-bar fix); the editor opt-out still
-    // renders it, brand-free.
+    // canonical shared <header class="site-header"> above the frame. Menubar
+    // pages render NO .dash-mobilebar at all (single-bar fix); the editor
+    // opt-out still renders it, brand-free.
     for (const [name, start, end] of [
       ["sidebar", '<aside class="dash-side"', "</aside>"],
       ["drawer", '<aside class="dash-drawer"', "</aside>"],
     ] as const) {
       const slice = region(html, start, end);
+      expect(slice, name).not.toContain("/wood-logo");
       expect(slice, name).not.toContain("/logo-wood.svg");
       expect(slice, name).not.toContain("Essex Family Research");
     }
     expect(html).not.toContain('<header class="dash-mobilebar">');
     const editor = page({ menubar: false });
     const editorBar = region(editor, '<header class="dash-mobilebar">', "</header>");
+    expect(editorBar).not.toContain("/wood-logo");
     expect(editorBar).not.toContain("/logo-wood.svg");
     expect(editorBar).not.toContain("Essex Family Research");
-    // exactly one logo asset on the page, inside the menubar
-    expect(html.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(1);
-    const menubar = region(html, '<header class="mb-top', "</header>");
-    expect(menubar).toContain("/logo-wood.svg");
+    // Dashboard pages have no footer; the canonical menubar carries its own
+    // webp brand lockup (no /logo-wood.svg on the page).
+    expect(html.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(0);
+    const menubar = region(html, '<header id="top" class="site-header site-header--dash"', "</header>");
+    expect(menubar).toContain('src="/wood-logo-288.webp"');
+    expect(menubar).toContain('srcset="/wood-logo-144.webp 144w, /wood-logo-288.webp 288w"');
     expect(menubar).toContain(">Essex Family Research</span>");
     // no legacy brand chrome anywhere on the page
     expect(html).not.toContain('aria-label="Essex Family Research home"');
@@ -339,10 +343,10 @@ describe("sidebar nav", () => {
 describe("brand-free default on every signed-in page (V50-04 M3)", () => {
   it("renders no logo and no brand name in the sidebar, drawer or mobile bar (the v11 menubar carries the brand)", () => {
     const html = page();
-    // The brand lives ONLY in the shared menubar header above the frame…
-    expect(html.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(1);
-    const menubar = region(html, '<header class="mb-top', "</header>");
-    expect(menubar).toContain("/logo-wood.svg");
+    // The brand lives ONLY in the canonical menubar header above the frame…
+    expect(html.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(0);
+    const menubar = region(html, '<header id="top" class="site-header site-header--dash"', "</header>");
+    expect(menubar).toContain('src="/wood-logo-288.webp"');
     expect(menubar).toContain(">Essex Family Research</span>");
     // …and never inside the sidebar or the drawer (menubar pages carry no
     // .dash-mobilebar at all; the editor opt-out's bar is brand-free too).
@@ -351,6 +355,7 @@ describe("brand-free default on every signed-in page (V50-04 M3)", () => {
       ["drawer", '<aside class="dash-drawer"', "</aside>"],
     ] as const) {
       const slice = region(html, start, end);
+      expect(slice, name).not.toContain("/wood-logo");
       expect(slice, name).not.toContain("/logo-wood.svg");
       expect(slice, name).not.toContain("Essex Family Research");
     }
@@ -583,16 +588,16 @@ describe("single 52px chrome on menubar pages (D2 fix: no duplicate bar)", () =>
     expect(html).not.toContain("data-drawer-open aria-expanded");
     expect(html).not.toContain('class="dash-spacer"');
     expect(html).not.toContain('class="dash-menu dash-menu--down"');
-    // exactly one <header> on the page: the menubar
+    // exactly one <header> on the page: the canonical menubar
     expect((html.match(/<header /g) ?? []).length).toBe(1);
-    expect(html).toContain('<header class="mb-top mb-top--dash" id="mb-top">');
-    expect(html).toContain('data-mb-burger');
-    expect(html).toContain('class="mb-avatarbtn"');
+    expect(html).toContain('<header id="top" class="site-header site-header--dash" data-menubar');
+    expect(html).toContain('data-menu="mobile"');
+    expect(html).toContain('class="avatarBtn"');
     expect(html).not.toContain('class="dash-logo dash-logo--sm"');
   });
 
-  it("the menubar burger panel carries the drawer's research destinations + nav/mega leads", () => {
-    const panel = region(html, '<nav class="mb-mobile" id="mb-panel"', "</nav>");
+  it("the canonical mobile panel carries the drawer's research destinations + nav/mega leads", () => {
+    const panel = region(html, '<section class="mega" id="mega-mobile"', "</section>");
     for (const [label, href] of [
       ["Discover", "/community"],
       ["My research", "/wall"],
@@ -602,17 +607,17 @@ describe("single 52px chrome on menubar pages (D2 fix: no duplicate bar)", () =>
       expect(panel, label).toContain(`href="${href}"`);
       expect(panel, label).toContain(`>${label}</a>`);
     }
-    expect(panel).toContain('<p class="mb-panel-label">Your research</p>');
+    expect(panel).toContain('<p class="kicker">Your research</p>');
     // nav links + mega lead links
     expect(panel).toContain(">Home</a>");
     expect(panel).toContain(">Learning</a>");
-    expect(panel).toContain('<p class="mb-panel-label">Collections</p>');
-    expect(panel).toContain('<p class="mb-panel-label">Mysteries</p>');
+    expect(panel).toContain('<p class="kicker">Collections</p>');
+    expect(panel).toContain('<p class="kicker">Mysteries</p>');
     // signed-in panel never carries auth actions
     expect(panel).not.toContain('href="/wall/login"');
     expect(panel).not.toContain("Sign in</a>");
     // account mega keeps the real notifications/profile/sign-out destinations
-    const mega = region(html, '<section class="mb-mega" id="mb-mega-account"', "</section>");
+    const mega = region(html, '<section class="mega" id="mega-account"', "</section>");
     expect(mega).toContain('href="/wall/profile?section=email"');
     expect(mega).toContain('href="/wall/profile"');
     expect(mega).toContain('action="/wall/logout"');
@@ -626,14 +631,14 @@ describe("single 52px chrome on menubar pages (D2 fix: no duplicate bar)", () =>
     );
     expect(editor).toContain('<span class="dash-spacer"></span>');
     expect(editor).toContain('class="dash-menu dash-menu--down"');
-    expect(editor).not.toContain("mb-top");
+    expect(editor).not.toContain('class="site-header');
     // drawer component behaviour markup kept on both variants below
   });
 
   it("the menubar:false opt-out keeps the Admin mobile-bar title (admin v26)", () => {
     const admin = page({ activeNav: "admin", adminView: "wills", menubar: false });
     expect(admin).toContain('<b class="dash-mobilebar-title">Admin</b>');
-    expect(admin).not.toContain("mb-top");
+    expect(admin).not.toContain('class="site-header');
     expect(bodyOf(page({ menubar: false }))).not.toContain('<b class="dash-mobilebar-title">');
   });
 
@@ -661,8 +666,9 @@ describe("community brand chrome (hideBrandLogo — deprecated no-op, brand-free
     expect(body).not.toContain('class="dash-logo dash-logo--sm"');
     expect(body).not.toContain('aria-label="Essex Family Research home"');
     expect(body).not.toContain('<header class="dash-mobilebar">');
-    // The shared Menubar v11 chrome still carries the site logo.
-    expect(body).toContain('class="mb-brand"');
+    // The canonical shared Menubar chrome still carries the site logo.
+    expect(body).toContain('class="brand"');
+    expect(body).toContain('src="/wood-logo-288.webp"');
     expect(body.match(/class="dash-side-inner dash-side-inner--nologo"/g) ?? []).toHaveLength(2);
   });
 
@@ -710,12 +716,14 @@ describe("escaping", () => {
     expect(html).not.toMatch(/<img src=x/);
     expect(html).toContain(escapeHtml(nastyName));
     expect(html).toContain(escapeHtml(nastyUser));
-    // menubar avatar aria-label carries the escaped name + @handle
-    // (WCAG 2.5.3)
+    // the canonical account mega carries the escaped name + @handle
     expect(html).toContain(
-      `aria-label="Account menu for ${escapeHtml(nastyName)} @${escapeHtml(
-        nastyUser,
-      )}"`,
+      `<span class="big" data-account-name data-default-name="Your account">${escapeHtml(
+        nastyName,
+      )}</span>`,
+    );
+    expect(html).toContain(
+      `<p class="handle" data-account-handle>@${escapeHtml(nastyUser)}</p>`,
     );
     // the sidebar profile button keeps the WCAG label-in-name tokens in-button
     // (sr-only context + visible name/handle, no aria-label)
@@ -988,14 +996,14 @@ describe("motion + responsive guards (admin v26)", () => {
   });
 });
 
-describe("Admin reachability on mobile/tablet via the menubar burger panel", () => {
+describe("Admin reachability on mobile/tablet via the canonical mobile panel", () => {
   const panelOf = (html: string): string =>
-    /<nav class="mb-mobile"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
+    /<section class="mega" id="mega-mobile"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
 
   it("lists the six Admin sections with the current one marked while on /admin", () => {
     const html = page({ activeNav: "admin", adminView: "wills" });
     const panel = panelOf(html);
-    expect(panel).toContain('<p class="mb-panel-label">Admin</p>');
+    expect(panel).toContain('<p class="kicker">Admin</p>');
     for (const [label, href] of [
       ["Overview", "/admin"],
       ["Review queue", "/admin?view=review"],
@@ -1012,11 +1020,11 @@ describe("Admin reachability on mobile/tablet via the menubar burger panel", () 
 
   it("adds a grant-gated Admin link to the panel on other pages and omits it for plain members", () => {
     const granted = panelOf(page());
-    expect(granted).toContain('<p class="mb-panel-label">Admin</p>');
+    expect(granted).toContain('<p class="kicker">Admin</p>');
     expect(granted).toContain('href="/admin"');
     expect(granted).not.toContain("/admin?view=");
     const member = panelOf(page({ user: { ...USER, role: "MEMBER" } }));
-    expect(member).not.toContain('mb-panel-label">Admin');
+    expect(member).not.toContain('kicker">Admin');
     expect(member).not.toContain('href="/admin"');
   });
 });

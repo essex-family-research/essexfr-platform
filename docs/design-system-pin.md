@@ -1,10 +1,11 @@
-# Shared Design System pin (Phase 1)
+# Shared Design System pin (Phase 1) + Phase 2 platform chrome adoption
 
 This repository pins the Essex Family Research Shared Design System and
-Engineering Standards v1.0.0 as generated artifacts. Phase 1 adds pins/checks
-and documentation only; **no Editor/Pages/Wall UI or visual output is switched
-to shared Menubar/Footer or editorial CSS**. Visual adoption and real
-auth/session integration are Phase 2+ with owner approval.
+Engineering Standards v1.0.0 as generated artifacts. Phase 1 added
+pins/checks and documentation only. Phase 2 adopts the canonical Menubar,
+Footer, navigation config, behaviour and tokens on the platform shell through
+a thin adapter (see "Phase 2 platform chrome adoption" below); the Editor
+page and the frozen Phase 1 rollback document (`V50_SHELL=off`) are unchanged.
 
 ## Pinned release
 
@@ -39,6 +40,47 @@ Never hand-edit generated files or the lock. Rollback = revert the pin PR (or
 restore the previous generated directory, check script and lock) and rerun the
 check and existing gates. See `docs/consumer-integration.md` in the canonical
 repository.
+
+## Phase 2 platform chrome adoption
+
+The platform no longer ships its own Menubar/Footer markup, navigation data,
+CSS or behaviour. The canonical generated artifacts are consumed directly:
+
+- `src/shell/menubar.ts` is the thin adapter over
+  `generated/design-system/menubar.mjs` + `footer.mjs` + `icons.mjs`. It
+  supplies only platform wiring: real guest/member session state (name +
+  @handle, never a fake login), environment-aware URLs (platform routes stay
+  same-origin; public content links resolve to `https://essexfr.org`), the
+  platform current/aria semantics, Notifications → `/wall/profile?section=email`,
+  Profile → `/wall/profile`, Sign Out as a real same-origin POST form to
+  `/wall/logout`, the canonical mobile panel's sidebar destinations
+  (Discover / My research / Write / Settings + grant-gated Admin), and the
+  dashboard burger breakpoint hook (`site-header--dash`).
+- `src/shell/menubar-css.ts` exports the canonical `menubar.css`, `footer.css`
+  and the canonical `tokens.json` custom properties, followed by a small
+  platform layout-integration sheet (fixed-bar offsets for sidebar/dashboard
+  sheets, page padding standard, `body.menu-open` page-behind blur, mobile
+  auth visibility inside the authenticated header, POST sign-out button).
+- `src/shell/menubar-script.ts` re-exports the canonical `menubar-behaviour.mjs`
+  with its CSP hash; `SHELL_SCRIPT` keeps only the platform generic dropdown
+  and toast behaviour (the retired burger/mega code is removed).
+- The canonical menubar brand assets (`/wood-logo-144.webp`,
+  `/wood-logo-288.webp`, copied byte-identical from the static-page repository)
+  are added under `public/` with cache headers; `/logo-wood.svg` is the shared
+  Footer brand mark.
+- `src/shell/nav.ts` keeps only platform-owned routes, sidebar slots,
+  `/community` routes and the monogram helper; the duplicate Menubar/Footer
+  navigation data is removed. `SHELL_CSS` no longer carries Footer rules; the
+  guest Discover sheet no longer carries its own footer rules.
+- `src/shell/legacy.ts` stays frozen for the byte-exact `V50_SHELL=off`
+  rollback proof; `/editor/*` still renders `menubar: false` with no menubar
+  CSS/markup/script and its CSP unchanged.
+
+Verification: `node tools/e2e-chrome.mjs` starts the local preview Worker on
+127.0.0.1:8806 and drives Playwright across desktop/tablet/mobile (canonical
+markup, logo loading, hover/click/Escape/inert, `menu-open` blur, real-session
+hook, mobile panel, `/community` guest route). No generated artifact or lock
+file is edited in Phase 2.
 
 ## Boundaries
 

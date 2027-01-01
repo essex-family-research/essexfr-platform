@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import worker from "../index";
 import type { Env } from "../env";
-import { v50Csp, legacyCsp } from "../shell/script-hash";
+import { SHELL_SCRIPT_HASH, v50Csp, legacyCsp } from "../shell/script-hash";
 import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import { EYE_SCRIPT_HASH, SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH } from "./signup-script";
@@ -145,7 +145,7 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
 
   it("signup CSP lists exactly the shell + menubar hashes + signup script hash, never unsafe-inline for scripts (SIGNUP-R5)", () => {
     expect(SIGNUP_CSP).toBe(v50Csp([SIGNUP_SCRIPT_HASH], { imgPublicMedia: true }));
-    expect(SIGNUP_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${SIGNUP_SCRIPT_HASH}'`);
+    expect(SIGNUP_CSP).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${SIGNUP_SCRIPT_HASH}'`);
     expect(SIGNUP_CSP.match(/sha256-/g)).toHaveLength(3);
     expect(SIGNUP_CSP.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
     expect(SIGNUP_CSP).toContain("img-src 'self' https://public-media.essexfr.org");
@@ -153,19 +153,19 @@ describe("auth page headers and CSP (AUTH-R1, AUTH-R6)", () => {
     // login adds the eye-toggle hash beside the shell + menubar hashes
     // (auth-mockup-v2); forgot keeps just the shell + menubar base hashes
     expect(LOGIN_CSP).toContain(
-      `script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${EYE_SCRIPT_HASH}'`,
+      `script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${EYE_SCRIPT_HASH}'`,
     );
     expect(LOGIN_CSP.match(/sha256-/g)).toHaveLength(3);
     expect(LOGIN_CSP).not.toContain(SIGNUP_SCRIPT_HASH);
     expect(LOGIN_CSP).not.toContain(VERIFY_SCRIPT_HASH);
-    expect(AUTH_CSP).toContain(`script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${MENUBAR_SCRIPT_HASH}';`);
+    expect(AUTH_CSP).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}';`);
     expect(AUTH_CSP.match(/sha256-/g)).toHaveLength(2);
     expect(AUTH_CSP).not.toContain(SIGNUP_SCRIPT_HASH);
   });
 
   it("auth CSP lists the shell + menubar hashes once, public-media img-src only, and leaves other routes unchanged", async () => {
     expect(AUTH_CSP).toBe(
-      `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ArRtmNwhXkmOoDh9T47bthyvD99FZxshtsp2do86Y1g=' 'sha256-${MENUBAR_SCRIPT_HASH}'; img-src 'self' https://public-media.essexfr.org; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}'; img-src 'self' https://public-media.essexfr.org; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
     );
     expect(WALL_CSP).toContain("; img-src 'self'; ");
     expect(WALL_CSP).not.toContain("public-media");

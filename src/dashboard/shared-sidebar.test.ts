@@ -265,14 +265,14 @@ describe("ONE profile button (avatar + name + handle) opens the account menu", (
   it("has NO duplicate mobile bar — the account avatar lives in the menubar", () => {
     // D2 single-bar fix: menubar pages never render .dash-mobilebar, so the
     // profile toggles are exactly the sidebar + drawer copies and the
-    // menubar avatar (mb-avatarbtn) is the mobile account entry.
+    // canonical menubar avatar (avatarBtn) is the mobile account entry.
     expect(html).not.toContain('<header class="dash-mobilebar">');
     // exactly two profile toggles: desktop sidebar + drawer (the third
     // selector hit is DASHBOARD_SCRIPT's querySelectorAll("[data-menu-toggle]"))
     expect(
       html.match(/<button type="button" class="dash-profile-btn" data-menu-toggle/g) ?? [],
     ).toHaveLength(2);
-    expect(html).toContain('class="mb-avatarbtn"');
+    expect(html).toContain('class="avatarBtn"');
   });
 
   it("renders the two lines as block spans with no paragraph margin gap", () => {

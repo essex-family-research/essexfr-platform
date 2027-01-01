@@ -111,10 +111,10 @@ describe("GET /admin", () => {
     }
     // Centred 1060px workspace inside the shell: not the full-bleed wide layout.
     expect(html).toContain('<body class="admin-page">');
-    // Menubar v11: signed-in pages carry the ONE shared menubar instead of the
-    // dashboard mobile bar; the Admin mobile-bar title remains only on the
-    // menubar:false editor opt-out (covered in shell.test.ts).
-    expect(html).toContain('<header class="mb-top mb-top--dash" id="mb-top">');
+    // Canonical shared Menubar: signed-in pages carry the ONE shared header
+    // instead of the dashboard mobile bar; the Admin mobile-bar title remains
+    // only on the menubar:false editor opt-out (covered in shell.test.ts).
+    expect(html).toContain('<header id="top" class="site-header site-header--dash" data-menubar');
     expect(html).not.toContain('<header class="dash-mobilebar">');
     expect(html).toContain('class="dash-content"');
     expect(html).not.toContain('class="dash-content dash-content--wide"');
@@ -127,10 +127,10 @@ describe("GET /admin", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html.match(/href="\/admin\?view=wills"[^>]*aria-current="page"/g) ?? []).toHaveLength(3);
-    // Mobile/tablet has no visible sidebar: the menubar burger panel carries
+    // Mobile/tablet has no visible sidebar: the canonical mobile panel carries
     // the same six Admin destinations, with the current section marked.
-    const panel = /<nav class="mb-mobile"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
-    expect(panel).toContain('<p class="mb-panel-label">Admin</p>');
+    const panel = /<section class="mega" id="mega-mobile"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+    expect(panel).toContain('<p class="kicker">Admin</p>');
     for (const href of [
       "/admin",
       "/admin?view=review",

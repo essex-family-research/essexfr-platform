@@ -114,7 +114,10 @@ describe("renderWallDashboardPage — hero, tabs and stat tiles", () => {
     expect(html).toContain(
       "Welcome back, Michael Sample. Manage your research, drafts and documents in one place.",
     );
-    expect(html).not.toContain('class="kicker"');
+    // no red eyebrow in the page content (the canonical menubar header owns
+    // its own .kicker panel labels)
+    const content = html.replace(/<header id="top" class="site-header[\s\S]*?<\/header>/, "");
+    expect(content).not.toContain('class="kicker"');
     // Profile card preserved from V50-01.
     expect(html).toContain('aria-label="Placeholder avatar for Michael Sample"');
     expect(html).toContain("Owner · placeholder avatar");
@@ -448,10 +451,11 @@ describe("renderWallDashboardPage — privacy and design conformance", () => {
     }
   });
 
-  it("renders no kicker/eyebrow element", () => {
+  it("renders no kicker/eyebrow element in the page content", () => {
     const html = render();
-    expect(html).not.toContain('class="kicker"');
-    expect(html).not.toMatch(/<p class="kicker"/);
+    const content = html.replace(/<header id="top" class="site-header[\s\S]*?<\/header>/, "");
+    expect(content).not.toContain('class="kicker"');
+    expect(content).not.toMatch(/<p class="kicker"/);
   });
 
   it("uses only viewBox-24 aria-hidden stroke SVG icons", () => {

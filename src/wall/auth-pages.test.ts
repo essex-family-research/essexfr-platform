@@ -94,22 +94,22 @@ describe("shared reference-design rules across the three auth pages", () => {
 
   it("composes the ONE shared v50 shell (public context: menubar, burger, footer, no sidebar) and auth-shell body class", () => {
     for (const [name, html] of pages) {
-      // Menubar v11: the ONE shared header replaces the old pill header.
-      expect(html, name).toContain('<header class="mb-top"');
-      expect(html, name).toContain('<nav class="mb-nav" aria-label="Primary">');
-      expect(html, name).toContain("data-mb-burger");
-      expect(html, name).toContain('aria-controls="mb-panel"');
-      expect(html, name).toContain('id="mb-panel"');
+      // Canonical shared Menubar: the generated site-header replaces the old pill header.
+      expect(html, name).toContain('<header id="top" class="site-header"');
+      expect(html, name).toContain('<nav aria-label="Main">');
+      expect(html, name).toContain('data-menu="mobile"');
+      expect(html, name).toContain('aria-controls="mega-mobile"');
+      expect(html, name).toContain('id="mega-mobile"');
       // guest account actions: Sign in + the Create account CTA
-      expect(html, name).toContain('class="mb-signin" href="/wall/login"');
-      expect(html, name).toContain('class="mb-cta" href="/wall/signup"');
-      expect(html, name).toContain('<footer class="site-footer">');
+      expect(html, name).toContain('class="signin" href="/wall/login"');
+      expect(html, name).toContain('class="cta" href="/wall/signup"');
+      expect(html, name).toContain('<footer class="efr-footer">');
       expect(html, name).not.toContain("<aside");
       // The old pill header chrome never renders as MARKUP. (SHELL_SCRIPT's
       // body still carries inert legacy selector strings — those are script
       // text, not elements, so strip <script> bodies before asserting.)
       const markup = html.replace(/<script>[\s\S]*?<\/script>/g, "");
-      expect(markup, name).not.toContain('<header class="site-header">');
+      expect(markup, name).not.toContain('<header class="bar">');
       expect(markup, name).not.toContain("pill-nav");
       expect(markup, name).not.toContain("data-menu-button");
       expect(markup, name).not.toContain('id="mobile-menu"');
@@ -137,8 +137,8 @@ describe("shared reference-design rules across the three auth pages", () => {
 
   it("uses the approved v50 menubar, never the reference's old one", () => {
     const html = renderSignInPage();
-    const start = html.indexOf('<nav class="mb-nav"');
-    expect(start, "v11 menubar nav exists").toBeGreaterThanOrEqual(0);
+    const start = html.indexOf('<nav aria-label="Main">');
+    expect(start, "canonical menubar nav exists").toBeGreaterThanOrEqual(0);
     const nav = html.slice(start, html.indexOf("</nav>", start));
     for (const label of ["Home", "Collections", "Learning", "Mysteries", "Community"]) {
       expect(nav, label).toContain(`>${label}`);
@@ -148,7 +148,7 @@ describe("shared reference-design rules across the three auth pages", () => {
     // the reference's old header/nav never renders as MARKUP (script bodies
     // may still name the inert legacy selectors — strip them first)
     const markup = html.replace(/<script>[\s\S]*?<\/script>/g, "");
-    expect(markup).not.toContain('<header class="site-header">');
+    expect(markup).not.toContain('<header class="bar">');
     expect(markup).not.toContain("pill-nav");
     expect(markup).not.toContain("data-mega-button");
     expect(markup).not.toContain('id="mega-panel"');
