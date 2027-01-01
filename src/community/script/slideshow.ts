@@ -1,10 +1,11 @@
 /**
  * OWNER: Agent 3 — Cards, Grid/List & Accessibility
  *
- * Card slideshow moved out of the original single script in task 1.2 (Wave 0
- * preserves the existing behaviour). Agent 3 rewrites this in Wave 1 for the
- * pause/play control, reduced-motion handling and accessible slide
- * indicators.
+ * Card slideshow (task 4.5): autoplay only when motion is allowed and the
+ * reader has not paused; pause on hover, focus-within and hidden tab;
+ * pause/play button with accessible name and aria-pressed; no autoplay under
+ * prefers-reduced-motion (the control becomes a manual "Next slide" button);
+ * touch advances one slide then auto-resumes.
  *
  * FROZEN INTERFACE used by results-ui.ts (Agent 2) and boot.ts:
  *   initSlideshow()     — called once from boot.ts (wires document cards)
@@ -21,12 +22,16 @@ export const SLIDESHOW_SCRIPT = `
    * card's interval forever; every card also shared one beat. Now:
    *  - touch advances ONE slide, then auto-resumes after touchResume ms
    *    (a page scroll can never permanently stop a slideshow);
-   *  - hover pauses and leaving hover resumes;
+   *  - hover and focus-within pause and leaving resumes (unless the reader
+   *    paused with the control);
+   *  - the pause/play button ([data-discover-slideshow-toggle]) toggles the
+   *    reader pause state and updates aria-pressed + aria-label;
    *  - one document-level visibilitychange listener pauses every card on a
    *    hidden tab and resumes them when the tab returns;
    *  - each card starts its 3600 ms interval offset by index * slideStagger
    *    ms, so cards visibly drift instead of moving in lockstep;
-   *  - prefers-reduced-motion never autoplays (touch still advances once);
+   *  - prefers-reduced-motion never autoplays (the control still advances
+   *    one slide manually; touch still advances once);
    *  - a detached card (search re-render) stops its own timer.
    */
 
@@ -68,16 +73,38 @@ export const SLIDESHOW_SCRIPT = `
     });
   }
 
+  // Accessible name + pressed state of the pause/play control. Under reduced
+  // motion the control is a manual advance button ("Next slide").
+  function setSlideToggle(toggle, manual, paused) {
+    if (toggle === null) {
+      return;
+    }
+    if (manual) {
+      toggle.setAttribute("aria-label", "Next slide");
+      toggle.setAttribute("aria-pressed", "false");
+      toggle.setAttribute("data-slide-manual", "true");
+      return;
+    }
+    if (typeof toggle.removeAttribute === "function") {
+      toggle.removeAttribute("data-slide-manual");
+    }
+    toggle.setAttribute("aria-label", paused ? "Play slideshow" : "Pause slideshow");
+    toggle.setAttribute("aria-pressed", paused ? "true" : "false");
+  }
+
   function startSlide(card) {
     var imgs = card.querySelectorAll("img");
     var dots = card.querySelectorAll(".dots i");
+    var toggle = card.querySelector("[data-discover-slideshow-toggle]");
     if (imgs.length < 2) {
       return;
     }
     var k = 0;
     var timer = null;
     var hover = false;
+    var focusInside = false;
     var touchPause = false;
+    var userPaused = false;
     var resumeTimer = null;
     var stagger = (slideControllers.length % 3) * SLIDE_STAGGER;
 
@@ -100,7 +127,14 @@ export const SLIDESHOW_SCRIPT = `
     }
 
     function canPlay() {
-      return !reducedMotion && !document.hidden && !hover && !touchPause;
+      return (
+        !reducedMotion &&
+        !document.hidden &&
+        !hover &&
+        !focusInside &&
+        !touchPause &&
+        !userPaused
+      );
     }
 
     function halt() {
@@ -115,7 +149,7 @@ export const SLIDESHOW_SCRIPT = `
         return;
       }
       timer = setInterval(function () {
-        if (!card.isConnected) {
+        if (!card.isConnected || !canPlay()) {
           halt();
           return;
         }
@@ -131,6 +165,26 @@ export const SLIDESHOW_SCRIPT = `
       touchPause = false;
     }
 
+    if (toggle !== null) {
+      setSlideToggle(toggle, reducedMotion, false);
+      toggle.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (reducedMotion) {
+          // No autoplay under reduced motion: the control advances manually.
+          show(k + 1);
+          return;
+        }
+        userPaused = !userPaused;
+        setSlideToggle(toggle, false, userPaused);
+        if (userPaused) {
+          halt();
+        } else {
+          play();
+        }
+      });
+    }
+
     card.addEventListener("mouseenter", function () {
       hover = true;
       halt();
@@ -139,9 +193,25 @@ export const SLIDESHOW_SCRIPT = `
       hover = false;
       play();
     });
+    card.addEventListener("focusin", function () {
+      focusInside = true;
+      halt();
+    });
+    card.addEventListener("focusout", function (event) {
+      var next = event && event.relatedTarget;
+      if (next && typeof card.contains === "function" && card.contains(next)) {
+        return;
+      }
+      focusInside = false;
+      play();
+    });
     card.addEventListener(
       "touchstart",
-      function () {
+      function (event) {
+        // A finger on the pause/play control must not also advance a slide.
+        if (toggle !== null && event && event.target && toggle.contains && toggle.contains(event.target)) {
+          return;
+        }
         // One finger on the card shows the next slide at once, then the
         // slideshow picks itself back up a few seconds later — scrolling
         // across a card must never be the end of the show.
