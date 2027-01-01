@@ -310,7 +310,7 @@ describe("renderEditorMain skeleton", () => {
       const tag = actTag(html, entry.act);
       expect(tag.includes('data-soon="true"'), `wrong soon flag on ${where}`).toBe(entry.soon);
       // never a dead control: every entry is a real <button>/<a> with a name
-      expect(tag, `not a control ${where}`).toMatch(/^<(button|a)\b/);
+      expect(tag, `not a control ${where}`).toMatch(/^<(button|a|select)\b/);
       expect(actName(html, entry.act), `no accessible name ${where}`).not.toBe("");
     }
   });
@@ -509,7 +509,7 @@ describe("renderEditorMain content and panel", () => {
     }
     expect(humanChecklistDetail("title", "")).toBe("");
     expect(humanChecklistDetail("title", undefined)).toBe("");
-    expect(SOON_TEXT).toBe("This feature will be completed in the next step.");
+    expect(SOON_TEXT).toBe("Not available yet — planned for a later phase.");
   });
 
   it("renders the Discover card preview with cover, title and summary", () => {
@@ -811,6 +811,14 @@ describe("renderEditorMain OWNER review strip and honest notice", () => {
   it("renders the visible polite notice used by the not-yet-built controls", () => {
     const html = renderEditorMain(makeModel());
     expect(html).toContain('class="ed-toast" id="ed-toast" role="status" aria-live="polite" hidden');
-    expect(html).not.toContain(SOON_TEXT); // shown on demand, never baked into the page
+    // Unsupported controls carry the reason on disabled buttons, never as a
+    // baked-in enabled placeholder; every data-soon tag is disabled + titled.
+    const soonTags = html.match(/<[^>]+data-soon="true"[^>]*>/g) ?? [];
+    expect(soonTags.length).toBeGreaterThan(0);
+    for (const tag of soonTags) {
+      expect(tag).toContain("disabled");
+      expect(tag).toContain('aria-disabled="true"');
+      expect(tag).toContain(SOON_TEXT);
+    }
   });
 });

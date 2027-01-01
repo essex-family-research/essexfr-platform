@@ -126,7 +126,21 @@ describe("GET /admin", () => {
     const res = await worker.fetch(req("/admin?view=wills"), env);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html.match(/href="\/admin\?view=wills"[^>]*aria-current="page"/g) ?? []).toHaveLength(2);
+    expect(html.match(/href="\/admin\?view=wills"[^>]*aria-current="page"/g) ?? []).toHaveLength(3);
+    // Mobile/tablet has no visible sidebar: the menubar burger panel carries
+    // the same six Admin destinations, with the current section marked.
+    const panel = /<nav class="mb-mobile"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
+    expect(panel).toContain('<p class="mb-panel-label">Admin</p>');
+    for (const href of [
+      "/admin",
+      "/admin?view=review",
+      "/admin?view=wills",
+      "/admin?view=maps",
+      "/admin?view=blog",
+      "/admin?view=access",
+    ]) {
+      expect(panel).toContain(`href="${href}"`);
+    }
   });
 
   it("denies a MEMBER without a grant and redirects anonymous to login", async () => {

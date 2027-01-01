@@ -47,6 +47,10 @@ body.admin-page .dash-wrap {
   display: flex; flex-direction: column;
   max-width: 1060px; margin-left: auto; margin-right: auto;
 }
+/* MENUBAR_CSS's .dash-content:not(.dash-content--wide) .dash-wrap { margin:0 }
+   has higher specificity than the rule above and is injected later; restore
+   the admin v26 centred column explicitly (same specificity + body scope). */
+body.admin-page .dash-content .dash-wrap { margin-left: auto; margin-right: auto; }
 @media (max-width: 1020px) {
   body.admin-page .dash-content { padding: 28px 26px 18px; }
 }

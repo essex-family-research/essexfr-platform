@@ -819,10 +819,10 @@ body.auth-shell .app-main > main {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 18px 18px;
+  padding: 14px 18px 20px;
   color: var(--colors-ink);
   font-size: 1rem;
-  line-height: 1.55;
+  line-height: 1.7;
   overflow-wrap: break-word;
 }
 .rules-dialog-body:focus-visible {
@@ -830,34 +830,50 @@ body.auth-shell .app-main > main {
   outline-offset: -2px;
 }
 .rules-updated {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   color: var(--colors-gray);
   font-size: 0.9375rem;
 }
 .rules-intro {
-  margin: 0 0 14px;
+  margin: 0 0 18px;
 }
 .rules-section {
-  margin: 0 0 14px;
+  margin: 0 0 20px;
+}
+.rules-section > :last-child {
+  margin-bottom: 0;
 }
 .rules-heading {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   color: var(--colors-title);
   font-family: var(--fonts-sans);
-  font-size: 1.0625rem;
-  line-height: 1.3;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
 }
 .rules-p {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
 }
 .rules-list {
   list-style: none;
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   padding: 0;
   display: grid;
-  gap: 4px;
+  gap: 6px;
+}
+/* Hanging indent: the marker lives in a fixed-width right-aligned box, so
+   wrapped lines of long list items line up with the text after the marker
+   instead of falling back to the left edge under the marker. */
+.rules-list li {
+  padding-left: 1.9em;
+  text-indent: -1.9em;
 }
 .rules-marker {
+  display: inline-block;
+  box-sizing: content-box;
+  width: 1.5em;
+  padding-right: 0.4em;
+  text-align: right;
   color: var(--colors-gray);
   font-weight: 700;
 }
@@ -1156,9 +1172,9 @@ body.auth-shell .app-main > main {
     font-size: 1.2rem;
   }
   .rules-dialog-body {
-    padding: 0 14px 14px;
+    padding: 12px 14px 16px;
     font-size: 0.9375rem;
-    line-height: 1.5;
+    line-height: 1.65;
   }
 }
 `;

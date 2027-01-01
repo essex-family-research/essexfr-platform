@@ -62,11 +62,20 @@ export interface MenubarOptions {
   /**
    * Extra "Your research" group for the burger panel (shell pages keep the
    * sidebar destinations reachable on mobile: Discover / My research /
-   * Write / Settings). Dashboard and guest Discover pass none — the guest
-   * panel carries the auth actions instead and the dashboard keeps its own
-   * drawer for research links.
+   * Write / Settings). Dashboard pages pass the same destinations so the
+   * single menubar burger panel replaces the retired mobile drawer; guest
+   * Discover passes none (its panel carries the auth actions instead).
    */
   researchLinks?: readonly NavLink[];
+  /**
+   * Grant-gated Admin destinations for the burger panel (same links as the
+   * dashboard sidebar/drawer): `[Admin → /admin]` on other pages, or the six
+   * Admin section links while on `/admin` (mobile/tablet has no visible
+   * sidebar, so this is the only reachable Admin navigation there).
+   */
+  adminLinks?: readonly NavLink[];
+  /** Href of the current Admin section (marks aria-current="page"). */
+  adminCurrentHref?: string;
   /**
    * Logged-out panel actions: "both" (Sign in + Create account — guest and
    * shell pages alike), "none" (logged-in panels carry no auth actions).
@@ -217,22 +226,38 @@ function accountMegaHtml(account: MenubarAccount): string {
 
 /* ---- mobile burger panel ---- */
 
-function mobileLink(link: NavLink, currentPath: string, sub: boolean): string {
-  const isActive = link.label === "Community" && link.href === COMMUNITY_HREF;
+function mobileLink(
+  link: NavLink,
+  currentPath: string,
+  sub: boolean,
+  currentHref?: string,
+): string {
+  const isCommunity = link.label === "Community" && link.href === COMMUNITY_HREF;
+  const isCurrent = currentHref !== undefined ? link.href === currentHref : isCommunity;
   const classes = sub
     ? "mb-panel-link mb-panel-link--sub"
-    : isActive
+    : isCurrent
       ? "mb-panel-link current"
       : "mb-panel-link";
-  const current = isActive ? currentAttr(true, link.href, currentPath) : "";
+  const current = isCurrent
+    ? currentHref !== undefined
+      ? ' aria-current="page"'
+      : currentAttr(true, link.href, currentPath)
+    : "";
   return `<a class="${classes}" href="${escapeAttr(link.href)}"${current}>${escapeHtml(
     link.label,
   )}</a>`;
 }
 
-function mobileGroup(label: string, links: readonly NavLink[], currentPath: string, sub: boolean): string {
+function mobileGroup(
+  label: string,
+  links: readonly NavLink[],
+  currentPath: string,
+  sub: boolean,
+  currentHref?: string,
+): string {
   if (links.length === 0) return "";
-  const items = links.map((link) => mobileLink(link, currentPath, sub)).join("");
+  const items = links.map((link) => mobileLink(link, currentPath, sub, currentHref)).join("");
   return `<p class="mb-panel-label">${escapeHtml(label)}</p>${items}`;
 }
 
@@ -251,6 +276,8 @@ function mobilePanelHtml(options: MenubarOptions, path: string): string {
   }).join("");
   const research = options.researchLinks ?? [];
   const researchHtml = mobileGroup("Your research", research, path, false);
+  const adminLinks = options.adminLinks ?? [];
+  const adminHtml = mobileGroup("Admin", adminLinks, path, false, options.adminCurrentHref ?? "");
   // Auth panel actions only ever appear for logged-OUT readers; a signed-in
   // account never renders Sign in / Create account anywhere (panelAuth can
   // further opt a guest surface out, but never opt a session in).
@@ -262,7 +289,7 @@ function mobilePanelHtml(options: MenubarOptions, path: string): string {
         LOGIN_HREF,
       )}">Sign in</a><a class="mb-panel-link" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>`
     : "";
-  return `<nav class="mb-mobile" id="mb-panel" aria-label="Menu"><div class="mb-mobile-inner">${nav}${researchHtml}${auth}</div></nav>`;
+  return `<nav class="mb-mobile" id="mb-panel" aria-label="Menu"><div class="mb-mobile-inner">${nav}${researchHtml}${adminHtml}${auth}</div></nav>`;
 }
 
 /* ---- the component ---- */

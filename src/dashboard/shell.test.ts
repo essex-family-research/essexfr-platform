@@ -652,6 +652,56 @@ describe("single 52px chrome on menubar pages (D2 fix: no duplicate bar)", () =>
   });
 });
 
+describe("community brand chrome (hideBrandLogo)", () => {
+  const html = page({ hideBrandLogo: true, activeNav: "discover" });
+
+  it("drops the logo from the sidebar row, the drawer and the mobile top bar", () => {
+    const body = bodyOf(html);
+    expect(body).not.toContain('class="dash-logo');
+    expect(body).not.toContain("/logo-wood.svg");
+    expect(body).not.toContain('aria-label="Essex Family Research home"');
+    expect(body.match(/class="dash-brand"/g) ?? []).toHaveLength(2);
+    expect(
+      body.match(/class="dash-side-inner dash-side-inner--nologo"/g) ?? [],
+    ).toHaveLength(2);
+  });
+
+  it("keeps the collapse/close buttons and all three nav items in both columns", () => {
+    const body = bodyOf(html);
+    for (const button of ["data-collapse", "data-drawer-close"]) {
+      expect(body, button).toContain(button);
+    }
+    for (const title of ["Discover", "My research", "Write / Editor"]) {
+      expect(body, title).toContain(`data-nav-title="${title}"`);
+    }
+    expect(body).toContain('<header class="dash-mobilebar">');
+  });
+
+  it("pins the nav onto the logo line so Discover sits level with the button", () => {
+    // Nav loses its 32px top margin; the brand row is pinned at
+    // inner-top 20 + (56px nav row - 36px button) / 2 = 30px, centre 48px = the
+    // centre of the first nav row (20 + 56/2).
+    expect(DASHBOARD_CSS).toContain(".dash-side-inner--nologo .dash-brand");
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side-inner--nologo \.dash-brand \{[\s\S]*?top: 30px;/,
+    );
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-drawer \.dash-side-inner--nologo \.dash-brand \{[\s\S]*?30px \+ var\(--safe-top\)/,
+    );
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side-inner--nologo \.dash-nav \{\s*margin-top: 0;/,
+    );
+  });
+
+  it("other dashboard pages keep the mockup's 44px logo in all three places", () => {
+    const body = bodyOf(page());
+    expect(body.match(/class="dash-logo/g) ?? []).toHaveLength(3);
+    expect(body).not.toContain("dash-side-inner--nologo");
+    expect(body).toContain('width="44" height="44"');
+    expect(body).toContain('class="dash-logo dash-logo--sm"');
+  });
+});
+
 describe("escaping", () => {
   const nastyName = '<script>alert("x")</script> "Bo" & Co';
   const nastyUser = '"><img src=x onerror=alert(1)>';
@@ -793,7 +843,8 @@ describe("Admin nav item (grant-gated, identical in sidebar and drawer)", () => 
     for (const user of granted) {
       const html = page({ user });
       const label = user.role + "/" + String(user.grant);
-      expect(html.match(/href="\/admin"/g) ?? [], label).toHaveLength(2);
+      // sidebar + drawer + menubar burger panel (mobile/tablet reachability)
+      expect(html.match(/href="\/admin"/g) ?? [], label).toHaveLength(3);
       expect(html.match(/data-nav-title="Admin"/g) ?? [], label).toHaveLength(2);
       expect(html.match(/data-tooltip="Admin"/g) ?? [], label).toHaveLength(2);
       expect(html.split(SHIELD_PATH).length - 1, label).toBe(2);
@@ -846,14 +897,14 @@ describe("Admin nav item (grant-gated, identical in sidebar and drawer)", () => 
     const currents = [
       ...bodyOf(html).matchAll(/<a [^>]*href="([^"]*)"[^>]*aria-current="page"/g),
     ].map((m) => m[1]);
-    expect(currents).toEqual(["/admin?view=wills", "/admin?view=wills"]);
+    expect(currents).toEqual(["/admin?view=wills", "/admin?view=wills", "/admin?view=wills"]);
     // default view is Overview (/admin)
     const overviewCurrents = [
       ...bodyOf(page({ activeNav: "admin" })).matchAll(
         /<a [^>]*href="([^"]*)"[^>]*aria-current="page"/g,
       ),
     ].map((m) => m[1]);
-    expect(overviewCurrents).toEqual(["/admin", "/admin"]);
+    expect(overviewCurrents).toEqual(["/admin", "/admin", "/admin"]);
     // a member without a grant has no Admin group to highlight
     const memberSide = bodyOf(page({ user: { ...USER, role: "MEMBER" }, activeNav: "admin" }));
     expect(memberSide).not.toContain('aria-current="page"');
@@ -947,5 +998,38 @@ describe("motion + responsive guards (admin v26)", () => {
     expect(DASHBOARD_CSS).toMatch(/body\s*\{[^}]*overflow-x:\s*clip/);
     expect(DASHBOARD_CSS).toContain(".dash-main { overflow-x: clip; }");
     expect(DASHBOARD_CSS).toMatch(/\.dash-drawer\s*\{[^}]*overflow-x:\s*hidden/);
+  });
+});
+
+describe("Admin reachability on mobile/tablet via the menubar burger panel", () => {
+  const panelOf = (html: string): string =>
+    /<nav class="mb-mobile"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
+
+  it("lists the six Admin sections with the current one marked while on /admin", () => {
+    const html = page({ activeNav: "admin", adminView: "wills" });
+    const panel = panelOf(html);
+    expect(panel).toContain('<p class="mb-panel-label">Admin</p>');
+    for (const [label, href] of [
+      ["Overview", "/admin"],
+      ["Review queue", "/admin?view=review"],
+      ["Wills", "/admin?view=wills"],
+      ["Maps", "/admin?view=maps"],
+      ["Blog", "/admin?view=blog"],
+      ["Admin access", "/admin?view=access"],
+    ] as const) {
+      expect(panel, label).toContain(`href="${href}"`);
+      expect(panel, label).toContain(`>${label}</a>`);
+    }
+    expect(panel).toContain('href="/admin?view=wills" aria-current="page"');
+  });
+
+  it("adds a grant-gated Admin link to the panel on other pages and omits it for plain members", () => {
+    const granted = panelOf(page());
+    expect(granted).toContain('<p class="mb-panel-label">Admin</p>');
+    expect(granted).toContain('href="/admin"');
+    expect(granted).not.toContain("/admin?view=");
+    const member = panelOf(page({ user: { ...USER, role: "MEMBER" } }));
+    expect(member).not.toContain('mb-panel-label">Admin');
+    expect(member).not.toContain('href="/admin"');
   });
 });

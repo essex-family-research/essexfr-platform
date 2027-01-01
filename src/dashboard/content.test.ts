@@ -116,6 +116,34 @@ describe("renderDashboardContent", () => {
     expect(html).toContain('<meta property="og:title" content="X">');
   });
 
+  it("passes hideBrandLogo through, keeping the logo unless asked", () => {
+    const withLogo = renderDashboardContent({
+      title: "My research",
+      user: USER,
+      activeNav: "research",
+      main: MAIN,
+      contentCss: "",
+    });
+    expect(withLogo).toContain('class="dash-logo"');
+    expect(withLogo).not.toContain(
+      'class="dash-side-inner dash-side-inner--nologo"',
+    );
+
+    const withoutLogo = renderDashboardContent({
+      title: "Community",
+      user: USER,
+      activeNav: "discover",
+      main: MAIN,
+      contentCss: "",
+      hideBrandLogo: true,
+    });
+    expect(withoutLogo).not.toContain('class="dash-logo');
+    expect(
+      withoutLogo.match(/class="dash-side-inner dash-side-inner--nologo"/g) ??
+        [],
+    ).toHaveLength(2);
+  });
+
   it("escapes the display name in the shell avatar menu", () => {
     const html = renderDashboardContent({
       title: "Community",
