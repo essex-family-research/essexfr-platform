@@ -499,6 +499,16 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
   // The panel carries the retired .dash-mobilebar drawer's research
   // destinations (Discover / My research / Write / Settings) alongside the
   // nav + mega lead links, so the drawer's jobs survive the single-bar fix.
+  const adminGranted = effectiveGrant(opts.user) !== null;
+  const adminOnPage = opts.activeNav === "admin";
+  const currentAdminItem = adminOnPage
+    ? ADMIN_NAV_ITEMS.find((item) => item.id === (opts.adminView ?? "overview"))
+    : undefined;
+  const adminLinks = !adminGranted
+    ? undefined
+    : adminOnPage
+      ? ADMIN_NAV_ITEMS.map((item) => ({ label: item.label, href: item.href }))
+      : [{ label: ADMIN_NAV.label, href: ADMIN_NAV.href }];
   const menubar = withMenubar
     ? renderMenubar({
         account: {
@@ -508,6 +518,8 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
         active: opts.activeNav === "discover" ? "community" : null,
         currentPath: opts.currentPath ?? "/",
         researchLinks: shellResearchLinks(),
+        adminLinks,
+        adminCurrentHref: currentAdminItem?.href,
         panelAuth: "none",
         dash: true,
       })
