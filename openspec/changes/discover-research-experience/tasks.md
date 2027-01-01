@@ -94,9 +94,9 @@ generated value; resolve rebase conflicts by re-running the tool).
 
 ## 0. Gate 0 — Contract clarification
 
-- [ ] 0.1 Write `docs/discover-query-contract.md` pinning: session/visibility-bound cursor rules (public scope vs member actor+visible set; cross-session and mixed-endpoint replay → 400 `invalid_cursor`), explicit sort tuples with `NULLS LAST`/collation/relevance rank expression (`ts_rank_cd` over the same `to_tsvector('english', …)` document and FTS query), per-request `total` semantics, complete visible facet vocabulary with zero-count and selected options plus `/api/public/facets?kind=` fallback, legacy 301 and kind-only rules, duplicate scalar rejection, `SUPPORTED_SORTS` subset policy, and `featured` missing → false; verify the document matches both spec files and is reviewed by Studio-R2 with sign-off recorded — owner: Agent 4
+- [x] 0.1 Write `docs/discover-query-contract.md` pinning: session/visibility-bound cursor rules (public scope vs member actor+visible set; cross-session and mixed-endpoint replay → 400 `invalid_cursor`), explicit sort tuples with `NULLS LAST`/collation/relevance rank expression (`ts_rank_cd` over the same `to_tsvector('english', …)` document and FTS query), per-request `total` semantics, complete visible facet vocabulary with zero-count and selected options plus `/api/public/facets?kind=` fallback, legacy 301 and kind-only rules, duplicate scalar rejection, `SUPPORTED_SORTS` subset policy, and `featured` missing → false; verify the document matches both spec files and is reviewed by Studio-R2 with sign-off recorded — owner: Agent 4
 - [x] 0.2 Record the performance targets and benchmark method in the contract document: DB query p95 warm ≤50 ms, API p95 warm ≤300 ms, Discover lab LCP ≤2.5 s / INP ≤200 ms / CLS ≤0.1; corpus size, request mix, browser/region recorded; cold starts reported separately; labelled as targets from V502-R14, not production measurements; verify the section exists and task 2.3 references it — owner: Agent 4
-- [ ] 0.3 Confirm the companion ownership and merge gate with Studio-R2: the separately owned `editorial-studio` change/PR link, the `SUPPORTED_SORTS` location and subset policy, and the rule that platform D2/D4 PRs cannot merge until the studio companion is merged/preview-verified with its head SHA recorded in the contract document; verify the gate is written in the contract document and referenced in each platform PR description — owner: Agent 4
+- [x] 0.3 Confirm the companion ownership and merge gate with Studio-R2: the separately owned `editorial-studio` change/PR link, the `SUPPORTED_SORTS` location and subset policy, and the rule that platform D2/D4 PRs cannot merge until the studio companion is merged/preview-verified with its head SHA recorded in the contract document; verify the gate is written in the contract document and referenced in each platform PR description — owner: Agent 4
 - [x] 0.4 Freeze shared interfaces: `src/discovery/contract.ts` (criteria types, `SUPPORTED_SORTS`, facet-kind and parameter mapping), `src/discovery/proxy.ts` (allowlist/validation helper consumed by the route), `src/discovery/api.ts` signatures (`fetchDiscover(env, criteria)`, `fetchMemberDiscover(env, request, criteria)`, `DiscoverItem.featured?: boolean`, `DiscoverResult.total?`/`facets?`) and the `DiscoverView` field list (Agent 1 owns `view.ts` and confirms the fields); verify `pnpm typecheck` and stub unit tests pass and consumers import only these interfaces — owner: Agent 4 (Agent 1 confirms view fields)
 
 ## 1. D1 — Bug fixes and navigation state
@@ -112,8 +112,8 @@ generated value; resolve rebase conflicts by re-running the tool).
 
 ## 2. D4 — Multi-facet API integration (platform contract and studio coordination)
 
-- [ ] 2.1 Finalize the contract document with Studio-R2 (items from 0.1–0.3) and link the companion PR; verify the reviewed document is linked in both PR descriptions and matches `specs/discover-query-contract` — owner: Agent 4
-- [ ] 2.2 Coordinate the separately owned `editorial-studio` companion PR — do NOT edit studio from this worktree: parser (repeated `facet=KIND:slug`, legacy kind/facet and kind-only, mixing/duplicate scalar → 422), sort tuples with `NULLS LAST`/deterministic title collation/`ts_rank_cd` relevance, per-request `total`, complete visible vocabulary with zero-count/selected disjunctive `facets`, session/visibility-bound cursors (member actor scope, public scope, cross-session 400), no schema/migration, privacy; verify the studio PR is merged/preview-verified, its head SHA recorded in the contract document, and its unit/DB tests pass (AND combinations, malformed/duplicate params, relevance requires q, tie-walking incl. null dates on every sort, cursor isolation member A/B/guest/public, totals/facets, legacy, privacy) — owner: Agent 4
+- [x] 2.1 Finalize the contract document with Studio-R2 (items from 0.1–0.3) and link the companion PR; verify the reviewed document is linked in both PR descriptions and matches `specs/discover-query-contract` — owner: Agent 4
+- [x] 2.2 Coordinate the separately owned `editorial-studio` companion PR — do NOT edit studio from this worktree: parser (repeated `facet=KIND:slug`, legacy kind/facet and kind-only, mixing/duplicate scalar → 422), sort tuples with `NULLS LAST`/deterministic title collation/`ts_rank_cd` relevance, per-request `total`, complete visible vocabulary with zero-count/selected disjunctive `facets`, session/visibility-bound cursors (member actor scope, public scope, cross-session 400), no schema/migration, privacy; verify the studio PR is merged/preview-verified, its head SHA recorded in the contract document, and its unit/DB tests pass (AND combinations, malformed/duplicate params, relevance requires q, tie-walking incl. null dates on every sort, cursor isolation member A/B/guest/public, totals/facets, legacy, privacy) — owner: Agent 4
 - [ ] 2.3 Studio performance evidence: benchmark multi-facet, each sort, total and disjunctive-facet queries on the recorded development corpus; verify EXPLAIN uses existing indexes, no migration exists, DB/API warm p95 and lab metrics meet the targets in 0.2, cold starts are reported separately, and the evidence file records corpus size and request mix — owner: Agent 4
 - [x] 2.4 Platform proxy/client integration: implement the allowlist/validation helper in `src/discovery/proxy.ts` (Agent 1 wires it in `src/app.ts`), allowlist repeated `facet` plus `q`/`sort`/`cursor`/`limit` in `/api/discover` and `/api/public/discover`, relay duplicate-scalar 422 and 400/404/405/503 as today, keep cookie forwarding only on the member `/api/discover` path; update both SSR fetch functions (`fetchDiscover`, `fetchMemberDiscover`) and the browser client to send full facets/sort (no hard-coded `newest`), map `total`/`facets`/`featured` (missing → false), and keep the member stale-session fallback; verify route/discovery tests cover forwarding, cookie stripping, unknown-param drop, error mapping and legacy params — owner: Agent 4
 - [x] 2.5 Contract compatibility and mock parity: update the mock studio fixture to the agreed contract and add platform tests pinning legacy kind+facet and kind-only equivalence, mixed-form 422, duplicate q/sort 422, repeated facet forwarding, member/public cursor isolation, missing `featured` → false, and no schema/migration; verify `pnpm typecheck && pnpm test` pass and the mock responses match the studio contract fixtures — owner: Agent 4
@@ -152,7 +152,7 @@ generated value; resolve rebase conflicts by re-running the tool).
 
 - **Completed and verified:** D1 (1.1–1.8), D2 (3.1–3.7), D3 (4.1–4.6, 4.8),
   platform D4 (2.4–2.6), and the discoverable mock E2E infrastructure
-  (0.2, 0.4). `pnpm typecheck`, `pnpm test` (60 files / 1309 tests) and
+  (0.2, 0.4). `pnpm typecheck`, `pnpm test` (63 files / 1342 tests) and
   `pnpm build` pass.
 - **Mock E2E:** 37 scenarios, 72 case/viewport runs per engine → **144
   passed, 0 failed, 0 expected-fail, 0 skipped** on Chromium 161.0.8219.4 +
@@ -163,17 +163,24 @@ generated value; resolve rebase conflicts by re-running the tool).
   engine). Full four-viewport coverage remains a follow-up; mock signed-in
   SSR and private/revoked checks remain for the integration run.
 - **Blockers (not silently skipped):**
-  - Studio-R2 contract answers are confirmed and the separately owned
-    `editorial-studio` companion PR **#24** is open at head SHA
-    `889d8e758b5ee291c25b2120be09c088d5a3e61d` with studio unit/DB/real-HTTP
-    evidence (recorded in `docs/discover-query-contract.md` §13). It is **not
-    merged**, studio independent QA is pending, and benchmarks are marginally
-    over target (multi-facet p95 50.5–51.9 ms vs ≤50; member endpoint p95
-    331–394 ms vs ≤300 due to auth resolution). Platform integration E2E is
-    implemented but refused without allowed Neon dev config (exit 2;
-    refusal covered by `src/discovery/integration-refusal.test.ts`). Tasks
-    0.1, 0.3, 2.1–2.3, 5.2–5.4 stay open until merge/preview verification +
-    QA + integration run.
+  - Studio companion **done**: Studio-R2 contract answers confirmed,
+    independent QA PASS on PR #24 head `889d8e758b5ee291c25b2120be09c088d5a3e61d`,
+    PR #24 merged on studio main as `fc4e5619e76581d2639430af60330d541bae5cad`,
+    preview deploy run 53082427894 success (Worker version
+    `08d7ccd0-932e-4ef2-b76c-4613ff7b7229`), recorded in
+    `docs/discover-query-contract.md` §13. Benchmarks/caveats remain as
+    disclosed (multi-facet p95 50.5–51.9 ms marginally over 50; member endpoint
+    p95 331–394 ms over 300 due to auth resolution; lab LCP/INP/CLS not
+    measured) — task 2.3 stays open for owner acceptance/lab measurement.
+  - Platform integration E2E is implemented but **not run**: allowed Neon dev
+    config/credentials are not available in this environment (`--mode=integration`
+    refuses exit 2; refusal covered by `src/discovery/integration-refusal.test.ts`).
+    Tasks 5.2–5.4 stay open; platform mock E2E is not an integration result.
+  - Merge conflict with platform main (`96364f4`, Menubar v11 + DS pin #38 +
+    Phase 3 editor) was resolved by merging main into the branch: Discover
+    guest document now uses shared `renderMenubar`/`MENUBAR_CSS`/
+    `MENUBAR_SCRIPT` (CSP includes `MENUBAR_SCRIPT_HASH`); old Discover-local
+    menubar CSS/markup removed. QA must re-run on the new merge head.
   - Firefox 162.0.1 is installed but cannot launch in this environment
     (`Could not find profile folder`, reproduced with an explicit profile);
     `--engines=firefox` reports unavailable and exits 2. Task 4.7/5.1 Firefox

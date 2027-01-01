@@ -13,9 +13,9 @@ owned `editorial-studio` companion PR. Matches
 | Platform API client | `src/discovery/api.ts` (`DiscoverQuery`, `DiscoverItem`, `DiscoverResult`, `DiscoverFacetCount`, `fetchDiscover`, `fetchMemberDiscover`, `buildDiscoverParams`) |
 | Platform proxy helper | `src/discovery/proxy.ts` (`filterDiscoverProxyParams`, `DISCOVER_PROXY_ALLOWLIST`) |
 | Mock studio (parity fixture) | `tools/discover-e2e/mock-studio/` |
-| **Studio-R2 contract answers** | **Confirmed 2026-12-31** (§13); formal independent QA for studio PR #24 still pending |
-| **Studio companion PR** (`editorial-studio`) | **OPEN — PR #24** https://github.com/essex-family-research/editorial-studio/pull/24 (branch `feat/discover-query-companion`); independent QA pending, not merged |
-| **Studio companion head SHA** | **`889d8e758b5ee291c25b2120be09c088d5a3e61d`** (recorded; merge gate still requires merge/preview-verified + studio QA) |
+| **Studio-R2 contract answers** | **Confirmed 2026-12-31**; independent QA PASS on PR #24 head `889d8e7` (§13) |
+| **Studio companion PR** (`editorial-studio`) | **MERGED — PR #24** https://github.com/essex-family-research/editorial-studio/pull/24 (branch `feat/discover-query-companion`) |
+| **Studio companion head SHA** | **`889d8e758b5ee291c25b2120be09c088d5a3e61d`** (QA-passed PR head); **merged on studio main as `fc4e5619e76581d2639430af60330d541bae5cad`**; preview deploy run 53082427894 success (Worker version `08d7ccd0-932e-4ef2-b76c-4613ff7b7229`) |
 
 ---
 
@@ -413,16 +413,16 @@ Requirements for the measurement record (task 2.3):
 
 | Task | Status in Wave 0 | Evidence / note |
 |---|---|---|
-| 0.1 Contract doc matches both spec files, reviewed by Studio-R2 with sign-off recorded | **Written; Studio-R2 sign-off PENDING — BLOCKED** | This document §1–§10; review/sign-off §13 pending (Studio-R2 cannot be contacted from this environment) |
+| 0.1 Contract doc matches both spec files, reviewed by Studio-R2 with sign-off recorded | **Done** | Studio-R2 contract answers confirmed + independent QA PASS on PR #24 (§13); merged as `fc4e5619e76581d2639430af60330d541bae5cad` |
 | 0.2 Performance targets + benchmark method recorded, referenced by 2.3 | Done (text) | §9; targets from V502-R14, marked not production measurements |
-| 0.3 Companion ownership + merge gate confirmed with Studio-R2; gate written + referenced in platform PR descriptions | **Gate written; Studio-R2 confirmation PENDING — BLOCKED; companion PR link + head SHA TBD** | §10, §13; PR descriptions must reference this gate |
-| 0.4 Freeze shared interfaces (`contract.ts`, `proxy.ts`, `api.ts` signatures, `DiscoverView` fields confirmed by Agent 1) | Agent 4 files frozen + tested; `DiscoverView` field list is owned by Agent 1 (`src/community/view.ts`) and awaits Agent 1 confirmation in task 1.2/1.6 | `src/discovery/contract.ts`, `proxy.ts`, `api.ts`; unit tests `src/discovery/{api,proxy}.test.ts`; `pnpm typecheck && pnpm test` |
+| 0.3 Companion ownership + merge gate confirmed with Studio-R2; gate written + referenced in platform PR descriptions | **Done** | §10, §13; PR #24 merged at `fc4e5619e76581d2639430af60330d541bae5cad`; platform PR #42 references the gate + preview/QA evidence |
+| 0.4 Freeze shared interfaces (`contract.ts`, `proxy.ts`, `api.ts` signatures, `DiscoverView` fields confirmed by Agent 1) | **Done** | `src/discovery/contract.ts`, `proxy.ts`, `api.ts`; `src/community/view.ts`; unit tests `src/discovery/{api,proxy}.test.ts`; `pnpm typecheck && pnpm test` |
 
-## 12. What awaits Studio-R2 (handoff note — answered by PR #24, see §13)
+## 12. Handoff to Studio-R2 (historical — answered by PR #24, merged at `fc4e5619e76581d2639430af60330d541bae5cad`)
 
-Studio-R2 is the owner of the `editorial-studio` companion change/PR. The
-following is **not verifiable from this worktree** and is recorded as
-PENDING/BLOCKED until Studio-R2 responds:
+The following items were handed to Studio-R2 (owner of the `editorial-studio`
+companion change/PR) and are now implemented/answered by PR #24; they were
+not verifiable from the platform worktree and are retained for traceability:
 
 1. **Sign-off on this document** (review against
    `specs/discover-query-contract` DQC-1…DQC-8) and the companion PR link.
@@ -463,15 +463,18 @@ PENDING/BLOCKED until Studio-R2 responds:
 
 | Item | Value |
 |---|---|
-| Studio-R2 reviewer | Studio-R2 agent (contract answers delivered 2026-12-31) |
+| Studio-R2 reviewer | Studio-R2 agent (contract answers delivered 2026-12-31; independent QA PASS 2026-12-31) |
 | Review date | 2026-12-31 |
 | Sign-off verdict | Contract answers confirmed: `websearch_to_tsquery('english', q)` identical for predicate + `ts_rank_cd`; title `lower(title) COLLATE "C" ASC, article_id ASC`; default limit 12 / max 24 clamp; all four sorts ship; relevance requires non-empty trimmed q; featured promotion only newest; no schema/migration; legacy 3-key/2-key public cursors still decode; member cursor binds actor + visible-set hash; cross-filter/member/public replay → 400 `invalid_cursor`; first-page complete disjunctive facets + zero counts + total; cursor pages omit facets; shared items NULLS LAST with `publishedAt: null` + `sharedBy`; no platform `contract.ts`/`proxy.ts` change requested. **Independent QA of studio PR #24: PENDING.** |
 | Studio companion change/PR link | https://github.com/essex-family-research/editorial-studio/pull/24 (open, branch `feat/discover-query-companion`, rebased on studio main `e7748af`) |
 | Studio companion head SHA | `889d8e758b5ee291c25b2120be09c088d5a3e61d` |
 | Studio evidence (from Studio-R2) | typecheck PASS; unit 319 passed / 171 DB+bench skips; build PASS; design-system check PASS; wrangler preview dry-run PASS; full Neon dev DB suite 25 files / 259 tests passed; real-HTTP E2E `scripts/discover-e2e.mjs` 10 check groups PASS; corpus cleaned (public_read.article=12, 0 synthetic articles/facets/shares); evidence in studio `docs/discover-query-evidence.md`. Benchmarks: DB server-side p95 47.75 ms overall, multi-facet per-class 50.5–51.9 ms (marginally over 50 ms target); public API p95 56–146 ms; member endpoint p95 331–394 ms (Better Auth session resolution ~230–247 ms, untouched, over 300 ms target); existing indexes evidenced, no `lower(title)` index/migration; lab LCP/INP/CLS not measured in studio. |
-| Merge gate status | **OPEN** — studio PR #24 not yet merged/preview-verified and studio independent QA pending; platform integration E2E still unrun (no allowed Neon dev config/credentials in this environment). Platform mock E2E is not an integration result. |
-| Preview verification of companion | TBD |
-| `SUPPORTED_SORTS` subset shipped by studio | TBD (expected: all four) |
+| Studio independent QA | **PASS** on exact PR #24 head `889d8e758b5ee291c25b2120be09c088d5a3e61d` (read-only reviewer; independently re-ran Neon dev test:db 25 files / 259 tests; CI green). Non-blocking caveats disclosed (multi-facet DB p95 50.5–51.9 ms vs ≤50; member API p95 331–394 ms vs ≤300 due to Better Auth resolution; lab LCP/INP/CLS unmeasured; low items on cursor NUL/surrogate → 503, legacy trimming parity, dev helper path/endpoint id, test DSN param). |
+| Preview verification | **Preview deploy success** — workflow run 53082427894 on push to main, head `fc4e5619e76581d2639430af60330d541bae5cad`, job steps Typecheck/unit, Build, Deploy success; Worker `editorial-studio-preview` version `08d7ccd0-932e-4ef2-b76c-4613ff7b7229`, URL https://editorial-studio-preview.wudessex.workers.dev, `/health` HTTP 200. Unauthenticated probes of `/api/public/discover` and `/api/discover` return 404 by design (internal secret required); route-level preview verification awaits an approved E2E rig/internal secret. |
+| `SUPPORTED_SORTS` subset shipped by studio | **All four** (`newest`, `oldest`, `title`, `relevance`) — matches platform `SUPPORTED_SORTS`. |
+| Open questions | **Resolved:** FTS constructor `websearch_to_tsquery('english', q)` (same for predicate + `ts_rank_cd`); title `lower(title) COLLATE "C" ASC, article_id ASC`; limit default 12 / max 24 clamp. |
+| Neighbour data cleanup | Neon dev read-only confirmation: 8 synthetic `identity.author` rows remain only because the append-only audit FK blocks deletion; 0 synthetic users/articles/facets/shares; `public_read.article` total 12; no public_read/article/facet/share leakage. |
+| Merge gate status | **Studio side satisfied** — PR #24 merged, preview deployed, studio QA PASS, head + merged SHA recorded. **Platform integration E2E still unrun** because no allowed Neon dev config/credentials exist in this environment (`--mode=integration` refuses exit 2); platform mock E2E is not an integration result. Platform PR #42 remains open for owner review; no merge/deploy without owner approval. |
 | Open questions | (a) FTS query constructor: `websearch_to_tsquery` vs `plainto_tsquery`; (b) title collation `COLLATE "C"` confirmation; (c) `limit` max 24 confirmation |
 
 Record sign-off here (append row/date and SHA) when Studio-R2 reviews;

@@ -129,7 +129,7 @@ describe("guest Discover render — document, menubar and footer", () => {
     expect(html).toContain('<header class="mb-top" id="mb-top">');
     expect(html).toContain('<div class="mb-bar"><div class="mb-bar-inner">');
     expect(html).toContain(
-      '<a class="mb-brand" href="/community"><img class="mb-logo" src="/logo-wood.svg" width="36" height="36" alt=""><span>Essex Family Research</span></a>',
+      '<a class="mb-brand" href="/community" aria-label="Essex Family Research"><img class="mb-logo" src="/logo-wood.svg" width="36" height="36" alt=""><span>Essex Family Research</span></a>',
     );
     expect(html).toContain('<nav class="mb-nav" aria-label="Primary">');
     expect(html).toContain('<a class="mb-link" href="https://essexfr.org/">Home</a>');

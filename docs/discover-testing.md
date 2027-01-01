@@ -456,7 +456,7 @@ without owner approval.
 
 ## Final integration run (2026-12-31)
 
-- `pnpm typecheck && pnpm test && pnpm build`: pass (60 files / 1309 tests).
+- `pnpm typecheck && pnpm test && pnpm build`: pass (63 files / 1342 tests).
 - `node tools/e2e-discover.mjs --mode=mock --engines=chromium,webkit`:
   **144 passed, 0 failed, 0 expected-fail, 0 skipped** across 37 scenarios
   (72 case/viewport runs per engine; Chromium 161.0.8219.4 + WebKit 27.2),
