@@ -36,6 +36,17 @@ export interface DashboardContentOptions {
   /** Extra head markup after <style> (e.g. the blog article's <script>). */
   headExtra?: string;
   /**
+   * Wide content pages (Discover / My research / Write / blog article) keep
+   * the default full-bleed layout (true). Admin sets false so the shared
+   * shell's max-width column + padding apply, matching mockup v26 `.main`
+   * (1060px wrap, never touching the sidebar or the viewport edge).
+   */
+  wide?: boolean;
+  /** Optional body class (e.g. "admin-page" scoping the Admin workspace). */
+  bodyClass?: string;
+  /** Current Admin view id when activeNav is "admin". */
+  adminView?: string;
+  /**
    * Deprecated, ignored: the shared sidebar is brand-free by default (M3,
    * V50-04) — `renderSideInner` always emits the no-logo layout and this flag
    * changes nothing. Kept so existing callers still type-check.
@@ -71,7 +82,9 @@ export function renderDashboardContent(opts: DashboardContentOptions): string {
     hideBrandLogo: opts.hideBrandLogo,
     menubar: opts.menubar,
     currentPath: opts.currentPath,
-    wide: true,
+    wide: opts.wide !== false,
+    bodyClass: opts.bodyClass,
+    adminView: opts.adminView,
   };
   return renderDashboardPage(pageOpts);
 }

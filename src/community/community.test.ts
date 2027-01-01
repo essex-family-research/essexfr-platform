@@ -365,3 +365,68 @@ describe("/community route (v50 default)", () => {
     expect(JSON.parse(body)).toMatchObject({ error: "not_found" });
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* admin v26 (MED 3): the grant-gated Admin nav follows the conveyed   */
+/* session grant on Discover — the same pipeline every signed-in page  */
+/* uses (dashboardUserFromSession ← fetchSession).                     */
+
+describe("/community Admin nav grant gating", () => {
+  function grantEnv(session: Record<string, unknown>) {
+    return makeEnv((call) => {
+      if (call.url.includes("/api/wall/session")) {
+        return Response.json(session, { status: 200 });
+      }
+      if (call.url.includes("/api/wall/me")) {
+        return Response.json({ owner: OWNER }, { status: 200 });
+      }
+      if (call.url.includes("/api/discover?") || call.url.endsWith("/api/discover")) {
+        return Response.json(MEMBER_DISCOVER_RESULT, { status: 200 });
+      }
+      if (call.url.includes("/api/public/discover")) {
+        return Response.json(DISCOVER_RESULT, { status: 200 });
+      }
+      if (call.url.includes("/api/public/facets")) {
+        return Response.json(THEME_FACETS, { status: 200 });
+      }
+      return new Response("nope", { status: 404 });
+    });
+  }
+
+  const memberSession = (grant?: string): Record<string, unknown> => ({
+    role: "MEMBER",
+    ...(grant ? { grant } : {}),
+    displayName: "Granted Member",
+    authorId: OWNER.authorId,
+    username: "granted-member",
+    hasAvatar: false,
+    avatarTheme: "wine",
+  });
+
+  it("renders Admin nav for MEMBER+EDITOR and MEMBER+ADMIN, never for a plain MEMBER", async () => {
+    for (const grant of ["EDITOR", "ADMIN"]) {
+      const { env } = grantEnv(memberSession(grant));
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }),
+        env,
+      );
+      expect(res.status, grant).toBe(200);
+      const html = await res.text();
+      expect(html, grant).toContain('href="/admin"');
+      expect(html, grant).toContain('data-nav-title="Admin"');
+    }
+    const plain = grantEnv(memberSession());
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }),
+      plain.env,
+    );
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toContain('href="/admin"');
+    expect(html).not.toContain('data-nav-title="Admin"');
+    // the three pre-existing nav items still render
+    for (const title of ["Discover", "My research", "Write / Editor"]) {
+      expect(html).toContain(`data-nav-title="${title}"`);
+    }
+  });
+});

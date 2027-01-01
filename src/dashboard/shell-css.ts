@@ -154,7 +154,7 @@ input, textarea, select { font: inherit; color: inherit; }
      sidebar's own white keeps that strip the sidebar surface — no gray gap
      below the sidebar on any page height, scroll position or full-page capture.
      .dash-main re-paints the paper grey so the content column looks identical. */
-  background: var(--surface);
+  background: var(--paper);
 }
 
 .dash-main {
@@ -207,8 +207,8 @@ input, textarea, select { font: inherit; color: inherit; }
     top: var(--safe-top);
     z-index: 30;
     align-self: flex-start;
-    width: 260px;
-    flex: 0 0 260px;
+    width: 264px;
+    flex: 0 0 264px;
     /* ROOT CAUSE of the gray gap below the sidebar: this box was a lone
        calc(100dvh - safe-top), so any environment where dvh is unsupported
        treats the whole declaration as invalid, drops the height to auto and
@@ -219,7 +219,11 @@ input, textarea, select { font: inherit; color: inherit; }
        which is exactly the box the contract measures against innerHeight. */
     height: calc(100vh - var(--safe-top));
     height: calc(100dvh - var(--safe-top));
-    transition: width 0.3s ease, flex-basis 0.3s ease;
+    /* Admin v26 (mockup v23, sidebar motion): slow, smooth expand/collapse —
+       0.5s cubic-bezier(.22,1,.36,1) on the width transition. The global
+       prefers-reduced-motion override (transition-duration 0.01ms) still wins. */
+    transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      flex-basis 0.5s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .dash-side.is-collapsed {
     width: 84px;
@@ -231,9 +235,9 @@ input, textarea, select { font: inherit; color: inherit; }
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 20px 12px;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
+  padding: 18px 14px 14px;
+  background: var(--paper);
+  border-right: 0;
 }
 
 /* wrap/close row — brand-free: the row carries ONLY the wrap (collapse) or
@@ -255,10 +259,12 @@ input, textarea, select { font: inherit; color: inherit; }
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  color: var(--muted);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow-nav, 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.05));
   transition: background 0.15s ease, color 0.15s ease;
 }
-.dash-collapse-btn:hover { background: rgba(0, 0, 0, 0.05); color: var(--ink); }
+.dash-collapse-btn:hover { background: #fff; color: #8b071c; }
 
 .dash-side.is-collapsed .dash-brand {
   flex-direction: column;
@@ -282,7 +288,9 @@ input, textarea, select { font: inherit; color: inherit; }
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-.dash-side.is-collapsed .dash-collapse-btn:focus {
+/* :focus-visible only: a mouse click on the wrap button blurs it and must
+   never leave the hidden control snapped back into the collapsed rail. */
+.dash-side.is-collapsed .dash-collapse-btn:focus-visible {
   position: static;
   width: 36px;
   height: 36px;
@@ -305,12 +313,15 @@ input, textarea, select { font: inherit; color: inherit; }
 }
 .dash-side-inner--nologo .dash-brand {
   position: absolute;
-  top: 30px;
-  right: 16px;
+  top: 28px;
+  right: 14px;
   padding: 0;
+  /* Above the first nav link (position:relative for its tooltip), so the
+     wrap button stays clickable where it overlaps the Discover row. */
+  z-index: 3;
 }
 .dash-drawer .dash-side-inner--nologo .dash-brand {
-  top: calc(30px + var(--safe-top));
+  top: calc(28px + var(--safe-top));
 }
 .dash-side-inner--nologo .dash-nav {
   margin-top: 0;
@@ -321,45 +332,87 @@ input, textarea, select { font: inherit; color: inherit; }
 .dash-nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   margin-top: 32px;
+}
+
+/* Mockup v26 side-top row: Discover leaves room for the wrap button on its
+   right (nav 192px + 8px gap + 36px control in the 236px inner width) and the
+   second nav starts 6px below it. */
+.dash-side-inner--nologo .dash-nav:not(.dash-admin-nav) > .dash-nav-link:first-child {
+  margin-right: 44px;
+  margin-bottom: 4px;
 }
 
 .dash-nav-link {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  font-size: 15px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  font-size: 15.5px;
+  font-weight: 500;
   color: var(--ink);
-  transition: background 0.15s ease;
+  overflow: hidden;
+  transition: padding 0.5s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s ease;
 }
-.dash-nav-link:hover { background: rgba(0, 0, 0, 0.04); }
+.dash-nav-link:hover { background: #fff; }
 
 .dash-nav-icon {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: var(--wine-soft);
-  color: var(--wine);
-  transition: background 0.15s ease;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--muted);
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .dash-nav-label { white-space: nowrap; }
 
 .dash-nav-link.is-active {
-  background: var(--wine-soft);
-  color: var(--wine);
-  font-weight: 600;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.05);
 }
 .dash-nav-link.is-active .dash-nav-icon {
-  background: var(--wine);
+  background: var(--paper);
+  color: #8b071c;
+}
+
+/* Admin section group (mockup .side-label + #adminNav): label + six links
+   live in the SAME shared sidebar/drawer column, never as page tabs. */
+.dash-side-label {
+  font-size: 11.5px;
+  line-height: 1.45;
+  font-weight: 700;
+  letter-spacing: .14em;
+  color: var(--muted);
+  padding: 20px 12px 7px;
+  text-transform: uppercase;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.dash-admin-nav { gap: 2px; }
+
+.dash-nav-count {
+  margin-left: auto;
+  background: #8b071c;
   color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+  flex: none;
 }
 
 .dash-side.is-collapsed .dash-nav-link {
@@ -367,16 +420,21 @@ input, textarea, select { font: inherit; color: inherit; }
   padding-left: 0;
   padding-right: 0;
 }
+.dash-side.is-collapsed .dash-side-inner--nologo .dash-nav:not(.dash-admin-nav) > .dash-nav-link:first-child {
+  margin-right: 0;
+  margin-bottom: 0;
+}
 .dash-side.is-collapsed .dash-nav-label { display: none; }
+.dash-side.is-collapsed .dash-side-label { display: none; }
+.dash-side.is-collapsed .dash-nav-count { display: none; }
+.dash-side.is-collapsed .dash-admin-nav { margin-top: 4px; }
 
 /* sidebar footer (avatar + name) */
 
 .dash-user { margin-top: auto; }
 
 .dash-user-rule {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 0 4px 12px;
+  display: none;
 }
 
 .dash-user-row {
@@ -409,49 +467,67 @@ input, textarea, select { font: inherit; color: inherit; }
 .dash-profile-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   width: 100%;
   min-width: 0;
-  padding: 8px;
-  border-radius: 14px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.05);
   text-align: left;
   font-family: var(--dash-font);
   font-size: 16px;
   color: var(--ink);
   transition: background 0.15s ease;
 }
-.dash-profile-btn:hover { background: var(--field); }
+.dash-profile-btn:hover { background: #fff; }
+.dash-profile-btn span.dash-avatar {
+  background: #8b071c !important;
+  color: #fff !important;
+  box-shadow: none !important;
+  font-weight: 700;
+}
 
 .dash-profile-meta {
   display: block;
   flex: 1 1 auto;
   min-width: 0;
 }
-/* Collapsed 84px rail: icons only — avatar centred, text lines hidden. */
+/* Collapsed rail: icons only — avatar centred, text lines + chevron hidden. */
 .dash-side.is-collapsed .dash-profile-btn {
   justify-content: center;
-  padding: 8px 0;
+  padding: 10px 6px;
 }
 .dash-side.is-collapsed .dash-profile-meta { display: none; }
+.dash-side.is-collapsed .dash-profile-chev { display: none; }
 
 .dash-user-name {
   display: block;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow-wrap: anywhere;
 }
 
-.dash-user-handle {
+.dash-user-role {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow-wrap: anywhere;
+}
+
+.dash-profile-chev {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  color: #86868b;
 }
 
 /* avatar (initials or photo) */
@@ -662,6 +738,15 @@ img.dash-avatar { object-fit: cover; }
 
 .dash-spacer { flex: 1 1 auto; }
 
+.dash-mobilebar-title {
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 @media (min-width: 1024px) {
   .dash-mobilebar { display: none; }
 }
@@ -681,33 +766,120 @@ img.dash-avatar { object-fit: cover; }
   bottom: 0;
   left: 0;
   z-index: 50;
-  width: 280px;
+  /* Mockup v26 mobile drawer: at most 300px wide and never wider than 85vw. */
+  width: min(300px, 85vw);
+  max-width: 85vw;
   overflow-y: auto;
-  background: var(--surface);
+  background: var(--paper);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   transform: translateX(-100%);
   visibility: hidden;
   /* visibility flips INSTANTLY on open (delay 0 / duration 0): the shell
      script focuses the close button synchronously in the same tick it adds
      .is-open, and a visibility: hidden element cannot take focus — with a
-     0.3s visibility transition that focus() landed at progress 0 (= hidden)
-     and silently failed, leaving keyboard focus on the burger behind the
-     scrim. On close the flip is DELAYED 0.3s so the slide-out still renders. */
-  transition: transform 0.3s ease, visibility 0s 0.3s;
+     visibility transition that focus() landed at progress 0 (= hidden) and
+     silently failed, leaving keyboard focus on the burger behind the scrim.
+     On close the flip is DELAYED by the transform duration so the slide-out
+     still renders. Admin v26: drawer transform shares the sidebar's slow
+     0.5s cubic-bezier(.22,1,.36,1) motion (mockup v23 parity); the global
+     prefers-reduced-motion override still collapses it to ~0ms. */
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.5s;
+  /* No horizontal scroll inside the drawer at any width (360/390/700). */
+  overflow-x: hidden;
 }
 .dash-drawer.is-open {
   transform: translateX(0);
   visibility: visible;
-  transition: transform 0.3s ease, visibility 0s 0s;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0s;
 }
 .dash-drawer .dash-side-inner {
   height: auto;
   min-height: 100%;
   border-right: 0;
-  padding-top: calc(20px + var(--safe-top));
+  padding-top: calc(18px + var(--safe-top));
 }
 
 @media (min-width: 1024px) {
   .dash-overlay, .dash-drawer { display: none; }
 }
+
+/* ---- Admin v26 tooltips (mockup [data-tip] as data-tooltip) ----
+   CSS-only: show on :hover and :focus-visible (keyboard parity), never a
+   native title. Applied everywhere the shell owns chrome EXCEPT the wrap/
+   collapse button, which keeps aria-label + title only (task 2.1).
+   The global reduced-motion override collapses the 0.16s fade. */
+
+[data-tooltip] { position: relative; }
+
+[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, calc(-100% - 8px));
+  z-index: 60;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--dash-font);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.35;
+  text-align: center;
+  padding: 7px 11px;
+  border-radius: 9px;
+  width: max-content;
+  /* Viewport-capped so no tooltip can create horizontal overflow at
+     1440 / 700 / 390 / 360 (body also carries overflow-x: clip). */
+  max-width: min(230px, calc(100vw - 32px));
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after { opacity: 1; }
+
+/* Desktop sidebar (expanded AND the collapsed 84px rail): nav links and the
+   profile button fly out to the right, mockup .sidebar placement. The sidebar
+   never clips (no overflow set), so the bubble clears the rail into the
+   content column. */
+.dash-side .dash-nav-link::after,
+.dash-side .dash-profile-btn::after {
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: left;
+}
+
+/* Account-menu items and the drawer's top-row nav links open BELOW their
+   row: menus sit above the sidebar foot / below the mobile top bar, and the
+   drawer is a 280px scroll container where above/left/right would clip. */
+.dash-menu-item::after,
+.dash-drawer .dash-nav-link::after {
+  top: 100%;
+  transform: translate(-50%, 6px);
+}
+
+/* Top-bar controls (mobile burger, drawer close) open below the bar —
+   never past the top of the viewport. */
+.dash-mobilebar [data-tooltip]::after,
+.dash-brand [data-tooltip]::after {
+  top: 100%;
+  transform: translate(-50%, 8px);
+}
+
+/* ---- Compact controls (mobile, mockup v20 parity where shell owns them) ---- */
+
+@media (max-width: 1023px) {
+  .dash-iconbtn { width: 34px; height: 34px; }
+  .dash-brand .dash-collapse-btn { width: 34px; height: 34px; }
+}
+
+/* ---- No horizontal overflow at 1440 / 700 / 390 / 360 ----
+   body already carries overflow-x: clip (line above the frame); this second
+   guard keeps anything inside the content column from widening the page.
+   overflow-x: clip creates no scroll container, so the sticky sidebar and
+   mobile bar are unaffected. */
+.dash-main { overflow-x: clip; }
 `;

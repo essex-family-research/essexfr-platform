@@ -1,0 +1,84 @@
+[
+  {
+    "name": "admin-overview-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "switch-1440",
+    "before": {
+      "disabled": false,
+      "checked": "false"
+    },
+    "after": {
+      "disabled": false,
+      "checked": "true"
+    }
+  },
+  {
+    "name": "admin-review-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-blog-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "admin-access-1440",
+    "sw": 1440,
+    "cw": 1440,
+    "overflow": 0
+  },
+  {
+    "name": "checks-1440",
+    "invites": "P\npending@example.com\nInvite sent · expires 2027-01-01 00:00\nEditor\nRevoke\nA\naccepted@example.com\nInvite accepted\nEditor · Accepted\nR\nrevoked@example.com\nInvite revoked\nEditor · Revoked\nE\nexpired@example.com\nInvite expired · expires 2027-01-01 00:00\nEditor · Expired",
+    "progress": "0 of 1+ done",
+    "consoleErrors": []
+  },
+  {
+    "name": "admin-overview-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  },
+  {
+    "name": "switch-390",
+    "before": {
+      "disabled": false,
+      "checked": "true"
+    },
+    "after": {
+      "disabled": false,
+      "checked": "false"
+    }
+  },
+  {
+    "name": "admin-review-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  },
+  {
+    "name": "admin-blog-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  },
+  {
+    "name": "admin-access-390",
+    "sw": 390,
+    "cw": 390,
+    "overflow": 0
+  },
+  {
+    "name": "checks-390",
+    "invites": "P\npending@example.com\nInvite sent · expires 2027-01-01 00:00\nEditor\nRevoke\nA\naccepted@example.com\nInvite accepted\nEditor · Accepted\nR\nrevoked@example.com\nInvite revoked\nEditor · Revoked\nE\nexpired@example.com\nInvite expired · expires 2027-01-01 00:00\nEditor · Expired",
+    "progress": "0 of 1+ done",
+    "consoleErrors": []
+  }
+]

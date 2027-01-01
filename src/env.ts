@@ -47,6 +47,13 @@ export interface Env {
    * Absent/short while WILLS_PROXY=on => 503, nothing forwarded.
    */
   COLLECTIONS_IDENTITY_HMAC_SECRET?: string;
+  /**
+   * HMAC secret for short-lived aud=collections-admin-v1 actor assertions
+   * minted by the Admin proxy after studio session resolution (contract v1).
+   * Worker secret placed by Michael only; absent/short => collections Admin
+   * proxy answers 503 and forwards nothing. Never sent to the browser.
+   */
+  ADMIN_ASSERTION_HMAC_SECRET?: string;
 }
 
 /**

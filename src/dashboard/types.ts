@@ -17,7 +17,10 @@ export type DashboardSection =
 
 export type AvatarTheme = "wine" | "forest" | "bronze" | "plum";
 
-export type DashboardNav = "discover" | "research" | "write" | "profile";
+export type DashboardNav = "discover" | "research" | "write" | "admin" | "profile";
+
+/** Management grant values the shell may render (contract v1 UI roles). */
+export type DashboardGrant = "ADMIN" | "EDITOR";
 
 export interface DashboardUser {
   displayName: string;
@@ -27,6 +30,25 @@ export interface DashboardUser {
   avatarUrl: string | null;
   avatarTheme: AvatarTheme;
   role: "OWNER" | "MEMBER";
+  /**
+   * Management grant conveyed by the session DTO **for rendering only**
+   * (admin v26, design §2 — authorization stays server-side). Absent or null
+   * falls back to the legacy role mapping in `effectiveGrant`.
+   */
+  grant?: DashboardGrant | null;
+}
+
+/**
+ * Effective grant used ONLY to decide what the shell renders (e.g. whether
+ * the Admin nav link appears). Never an authorization decision.
+ *
+ * Order (design §2): a conveyed non-null `grant` wins; otherwise a legacy
+ * OWNER maps to effective ADMIN for rendering (never displayed as OWNER),
+ * and MEMBER renders no grant.
+ */
+export function effectiveGrant(user: DashboardUser): DashboardGrant | null {
+  if (user.grant === "ADMIN" || user.grant === "EDITOR") return user.grant;
+  return user.role === "OWNER" ? "ADMIN" : null;
 }
 
 export interface ProfileSnapshot extends DashboardUser {
