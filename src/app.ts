@@ -479,14 +479,32 @@ async function handleWall(request: Request, env: Env, url: URL, mode: ShellMode)
   return htmlResponse(renderWallPage(session.owner, data, mode, dashboardUserOfOwner(session.owner)), 200, dashboardHeaders(mode));
 }
 
+/** Admin docs entry paths — the only /admin/* returnTo values sign-in honours. */
+export const DOCS_ENTRY_PATHS: ReadonlySet<string> = new Set([
+  "/admin/api-docs/studio",
+  "/admin/api-docs/collections",
+]);
+
+/** Exact-match allowlist for the docs entry returnTo (never an open redirect). */
+export function validateDocsReturnTo(raw: string | null | undefined): string | null {
+  return raw != null && DOCS_ENTRY_PATHS.has(raw) ? raw : null;
+}
+
+/**
+ * Sign-in returnTo: the two docs entry paths are always honoured (exact
+ * allowlist above); the Wills companion returnTo keeps its existing rule —
+ * honoured ONLY while WILLS_PROXY=on and ONLY for the canonical /wills/.
+ * Every other value is dropped, so sign-in is never an open redirect.
+ */
+function validateLoginReturnTo(env: Env, raw: string | null | undefined): string | undefined {
+  return (
+    validateDocsReturnTo(raw) ??
+    (willsEnabled(env) ? (validateWillsReturnTo(raw) ?? undefined) : undefined)
+  );
+}
+
 async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode): Promise<Response> {
-  // Wills companion returnTo: honoured ONLY while WILLS_PROXY=on and ONLY
-  // for the canonical /wills/ (validateWillsReturnTo rejects every other
-  // value, so sign-in is never an open redirect). Flag off => undefined
-  // everywhere below and sign-in behaves byte-identically to before.
-  const queryReturnTo = willsEnabled(env)
-    ? (validateWillsReturnTo(url.searchParams.get("returnTo")) ?? undefined)
-    : undefined;
+  const queryReturnTo = validateLoginReturnTo(env, url.searchParams.get("returnTo"));
   if (request.method === "GET" || request.method === "HEAD") {
     if (!backendConfigured(env)) {
       return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
@@ -529,9 +547,7 @@ async function handleLogin(request: Request, env: Env, url: URL, mode: ShellMode
       loginHeaders(mode),
     );
   }
-  const returnTo = willsEnabled(env)
-    ? (validateWillsReturnTo(form.get("returnTo")) ?? queryReturnTo)
-    : undefined;
+  const returnTo = validateLoginReturnTo(env, form.get("returnTo")) ?? queryReturnTo;
   const email = (form.get("email") ?? "").trim().toLowerCase();
   const password = form.get("password") ?? "";
   if (!email || !password || email.length > 254 || password.length > 128) {
@@ -3393,6 +3409,125 @@ async function handleAdminPage(request: Request, env: Env, mode: ShellMode): Pro
   return htmlResponse(html, 200, adminHeaders());
 }
 
+// ---------------------------------------------------------------------------
+// Admin docs entry (Scalar docs login): GET /admin/api-docs/studio and
+// GET /admin/api-docs/collections. The Scalar pages on the studio and
+// collections Workers are grant-only, but the platform session cookie is
+// host-only to the platform domain, so a direct visit answers a bare 401.
+// These entry routes reuse the /admin page gate (resolveAdminActor); on
+// success they mint a short-lived (120s) two-part signed ticket —
+// base64url(JSON payload) + "." + base64url(HMAC-SHA256(payload_b64, key)) —
+// and 302 the browser to the target's exchange page with the ticket in the
+// URL fragment (fragments are never sent to a server or logged), where the
+// target sets its own docs cookie. Both ADMIN and EDITOR grants may enter;
+// the ticket carries the actor's ACTUAL grant as its role.
+// Preview origins: the studio/collections preview Workers are the docs
+// hosts today; promote these constants when the docs hosts move.
+// ---------------------------------------------------------------------------
+
+const STUDIO_DOCS_ORIGIN = "https://editorial-studio-preview.wudessex.workers.dev";
+const COLLECTIONS_DOCS_ORIGIN = "https://collections.wudessex.workers.dev";
+
+interface DocsEntryTarget {
+  entryPath: string;
+  aud: string;
+  exchangeUrl: string;
+  secret: (env: Env) => string | undefined;
+}
+
+const DOCS_ENTRY_TARGETS: Record<"studio" | "collections", DocsEntryTarget> = {
+  studio: {
+    entryPath: "/admin/api-docs/studio",
+    aud: "studio-docs",
+    exchangeUrl: `${STUDIO_DOCS_ORIGIN}/docs/exchange`,
+    secret: (env) => env.INTERNAL_BINDING_SECRET,
+  },
+  collections: {
+    entryPath: "/admin/api-docs/collections",
+    aud: "collections-docs",
+    exchangeUrl: `${COLLECTIONS_DOCS_ORIGIN}/api/docs/exchange`,
+    secret: (env) => env.ADMIN_ASSERTION_HMAC_SECRET,
+  },
+};
+
+async function mintDocsTicket(
+  secret: string,
+  aud: string,
+  actor: AdminActor,
+  grant: "ADMIN" | "EDITOR",
+): Promise<string> {
+  const nonceBytes = new Uint8Array(16);
+  crypto.getRandomValues(nonceBytes);
+  const nonce = Array.from(nonceBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const payload = {
+    v: 1,
+    aud,
+    sub: actor.authorId,
+    role: grant,
+    kind: "USER",
+    exp: Math.floor(Date.now() / 1000) + 120,
+    nonce,
+  };
+  const payloadB64 = base64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(payloadB64),
+  );
+  return `${payloadB64}.${base64Url(new Uint8Array(signature))}`;
+}
+
+async function handleAdminDocsEntry(
+  request: Request,
+  env: Env,
+  mode: ShellMode,
+  targetKey: "studio" | "collections",
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return adminError(405, "method_not_allowed", "Method not allowed.");
+  }
+  const target = DOCS_ENTRY_TARGETS[targetKey];
+  // Gate EXACTLY like handleAdminPage (resolveAdminActor), except the
+  // anonymous redirect preserves the entry route as the sign-in returnTo.
+  const resolved = await resolveAdminActor(env, request);
+  if (resolved.kind === "anonymous") {
+    return redirectResponse(
+      `/wall/login?returnTo=${encodeURIComponent(target.entryPath)}`,
+      302,
+      privateHeaders(mode),
+    );
+  }
+  if (resolved.kind === "forbidden") {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (resolved.kind === "unavailable") {
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const { actor } = resolved;
+  if (actor.grant === null) {
+    return htmlResponse(renderDenyPage("forbidden", mode), 403, privateHeaders(mode));
+  }
+  if (!actor.authorId.trim()) {
+    // `sub` must never be empty: refuse to mint a subject-less ticket.
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const secret = target.secret(env);
+  if (!secret || secret.length < 16) {
+    // Fail closed: a missing/short signing secret answers a 503 page and
+    // NEVER redirects the browser to the docs host.
+    return htmlResponse(renderDenyPage("unavailable", mode), 503, privateHeaders(mode));
+  }
+  const token = await mintDocsTicket(secret, target.aud, actor, actor.grant);
+  return redirectResponse(`${target.exchangeUrl}#t=${token}`, 302, privateHeaders(mode));
+}
+
 function isCollectionsAdminPath(pathname: string): boolean {
   return (
     /^\/api\/admin\/(wills|maps)(\/|$)/.test(pathname) ||
@@ -3841,6 +3976,12 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
   // Gate off / legacy mode → falls through to the Phase 1 JSON 404 below.
   if (mode === "v50" && wallPath === "/admin") {
     return handleAdminPage(request, env, mode);
+  }
+  if (mode === "v50" && wallPath === "/admin/api-docs/studio") {
+    return handleAdminDocsEntry(request, env, mode, "studio");
+  }
+  if (mode === "v50" && wallPath === "/admin/api-docs/collections") {
+    return handleAdminDocsEntry(request, env, mode, "collections");
   }
   if (mode === "v50" && editorEnabled(env) && (wallPath === "/editor" || wallPath.startsWith("/editor/"))) {
     return handleEditorPage(request, env, wallPath, mode, url);

@@ -95,6 +95,10 @@ export function overviewHtml(grant: Grant): string {
     '<div id="attnList" tabindex="0" role="region" aria-label="Needs your attention"><p class="adm-state">Loading…</p></div></div>' +
     '<div class="panel"><div class="ov-panel-head"><h2>Recent activity</h2></div>' +
     '<div id="actList" tabindex="0" role="region" aria-label="Recent activity"><p class="adm-state">Loading…</p></div></div>' +
+    '<div class="panel"><div class="ov-panel-head"><h2>API docs</h2></div>' +
+    '<p class="hint">Reference for the services behind Admin. Opens with your Admin sign-in.</p>' +
+    '<p style="margin-top:10px"><a href="/admin/api-docs/studio">Studio API docs</a></p>' +
+    '<p style="margin-top:6px"><a href="/admin/api-docs/collections">Collections API docs</a></p></div>' +
     "</div>" +
     "</section>"
   );
