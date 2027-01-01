@@ -21,6 +21,10 @@
 import { escapeAttr, escapeHtml } from "../design/components";
 import { initialsOf } from "../dashboard/types";
 import { WALL_HREF } from "../shell/nav";
+
+/** Public content links (canonical /maps/ and /wills/ paths on essexfr.org). */
+const MAPS_HREF = "https://essexfr.org/maps";
+const WILLS_HREF = "https://essexfr.org/wills";
 import {
   EDITOR_ALIGNS,
   EDITOR_FONT_FAMILIES,
@@ -40,6 +44,17 @@ import {
 } from "./format";
 import { editorIconSvg } from "./icons";
 import {
+  citationMarkerText,
+  DEFAULT_CITATION_STYLE,
+  type CitationStyle,
+  type EditorNote,
+} from "./references";
+import {
+  isResearchBlock,
+  renderEditorNotesHtml,
+  renderResearchBlockHtml,
+} from "./research-blocks";
+import {
   DEFAULT_ACCENT,
   DEFAULT_THEME,
   EDITOR_ACCENTS,
@@ -51,6 +66,8 @@ import {
   EDITOR_THEME_LABELS,
   EDITOR_TABLE_ALIGN_LABELS,
   EDITOR_TABLE_ALIGNS,
+  EDITOR_TABLE_TEMPLATE_LABELS,
+  EDITOR_TABLE_TEMPLATES,
   type EditorAccent,
   type EditorTheme,
 } from "./editorial";
@@ -144,6 +161,18 @@ function big(act: string, icon: string, label: string, soon?: boolean, reason?: 
   )}" data-act="${escapeAttr(act)}"${extra}>${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
 }
 
+/**
+ * Phase 6 — external Collections link rendered as a real anchor (the existing
+ * Collections apps stay the single implementation; the editor only links out).
+ */
+function bigLink(act: string, icon: string, label: string, href: string, title: string): string {
+  return `<a class="big" href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer" data-button-id="${escapeAttr(
+    act,
+  )}" data-act="${escapeAttr(act)}" data-collection-label="${escapeAttr(label)}" title="${escapeAttr(
+    title,
+  )}">${iconSvg(icon)}<span>${escapeHtml(label)}</span></a>`;
+}
+
 /** Large two-state workspace control (width/preview/focus/panel). */
 function bigToggle(act: string, icon: string, label: string, pressed: boolean): string {
   return `<button type="button" class="big" data-button-id="${escapeAttr(act)}" data-act="${escapeAttr(
@@ -185,12 +214,20 @@ function styleTile(act: string, title: string, sub: string, opts: { on?: boolean
   }>${escapeHtml(title)}</b><span>${escapeHtml(sub)}</span></button>`;
 }
 
-/** Unsupported mockup `.select` chip: visibly disabled with its reason. */
-function selectChip(act: string, label: string, soon = true): string {
+/**
+ * Mockup `.select` chip. `soon = true` renders it visibly disabled with its
+ * reason; `soon = false` renders a real two-state style control whose
+ * `aria-pressed` reflects the persisted citation style.
+ */
+function selectChip(act: string, label: string, soon = true, pressed?: boolean): string {
   if (!soon) {
-    return `<button type="button" class="select" data-button-id="${escapeAttr(act)}" data-act="${escapeAttr(
+    const pressedAttr = pressed === undefined ? "" : ` aria-pressed="${pressed ? "true" : "false"}"`;
+    const cls = pressed === true ? "select on" : "select";
+    return `<button type="button" class="${cls}" data-button-id="${escapeAttr(act)}" data-act="${escapeAttr(
       act,
-    )}" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}"><span>${escapeHtml(label)}</span></button>`;
+    )}" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}"${pressedAttr}><span>${escapeHtml(
+      label,
+    )}</span></button>`;
   }
   return `<button type="button" class="select is-unavailable" data-button-id="${escapeAttr(
     act,
@@ -282,10 +319,15 @@ function paletteButtons(
  */
 function ribbonFor(
   tabId: string,
-  chrome: { theme: EditorTheme; accent: EditorAccent } = { theme: DEFAULT_THEME, accent: DEFAULT_ACCENT },
+  chrome: { theme: EditorTheme; accent: EditorAccent; citationStyle: CitationStyle } = {
+    theme: DEFAULT_THEME,
+    accent: DEFAULT_ACCENT,
+    citationStyle: DEFAULT_CITATION_STYLE,
+  },
 ): string {
   const theme = chrome.theme;
   const accent = chrome.accent;
+  const citationStyle = chrome.citationStyle;
   switch (tabId) {
     case "file":
       return (
@@ -375,12 +417,20 @@ function ribbonFor(
       return (
         group(
           "Media",
-          big("pictures", "img", "Pictures") + big("documents", "doc", "Documents", true) + big("map", "map", "Map", true),
+          big("pictures", "img", "Pictures") +
+            bigLink(
+              "documents",
+              "doc",
+              "Documents",
+              WILLS_HREF,
+              "Documents — open the existing Collections Wills document viewer in a new tab",
+            ) +
+            bigLink("map", "map", "Map", MAPS_HREF, "Map — open the existing Collections Maps app in a new tab"),
         ) +
         group(
           "Research blocks",
-          big("family-tree", "tree", "Family tree", true) +
-            big("timeline", "cal", "Timeline", true) +
+          big("family-tree", "tree", "Family tree") +
+            big("timeline", "cal", "Timeline") +
             big("place", "pin", "Place", true) +
             big("table", "table", "Table"),
         ) +
@@ -388,7 +438,7 @@ function ribbonFor(
           "Text",
           big("insert-quote", "quote", "Quote") +
             big("insert-link", "link", "Link") +
-            big("footnote", "book", "Footnote", true),
+            big("footnote", "book", "Footnote"),
         )
       );
     case "design":
@@ -443,16 +493,23 @@ function ribbonFor(
         ) +
         group(
           "Style",
-          `<div class="rows"><div class="row-inline">${selectChip("citation-style", "EssexFR compact")}${selectChip(
+          `<div class="rows"><div class="row-inline">${selectChip(
+            "citation-style",
+            "EssexFR compact",
+            false,
+            citationStyle === "essexfr-compact",
+          )}${selectChip(
             "citation-numbering",
             "Numbered [1] [2] [3]",
+            false,
+            citationStyle !== "essexfr-compact",
           )}</div></div>`,
         ) +
         group(
           "Evidence",
           big("record-image", "img", "Record image", true) +
-            big("archive-ref", "pin", "Archive ref", true) +
-            big("verify-links", "check", "Verify links", true),
+            big("archive-ref", "pin", "Archive ref") +
+            big("verify-links", "check", "Verify links"),
         )
       );
     case "review":
@@ -506,10 +563,16 @@ function ribbonFor(
       return (
         group(
           "Genealogy tools",
-          big("person", "tree", "Person", true) +
-            big("parish", "pin", "Parish", true) +
+          big("person", "tree", "Person") +
+            big("parish", "pin", "Parish") +
             big("date-check", "cal", "Date check", true) +
-            big("historic-map", "map", "Historic map", true),
+            bigLink(
+              "historic-map",
+              "map",
+              "Historic map",
+              MAPS_HREF,
+              "Historic map — open the existing Collections Maps app in a new tab",
+            ),
         ) +
         group("Explain", big("define-term", "book", "Define term")) +
         group(
@@ -558,6 +621,7 @@ function tabsHtml(model: EditorModel): string {
   const chrome = {
     theme: (model.document.theme ?? DEFAULT_THEME) as EditorTheme,
     accent: (model.document.accent ?? DEFAULT_ACCENT) as EditorAccent,
+    citationStyle: model.document.citationStyle ?? DEFAULT_CITATION_STYLE,
   };
   const buttons = RIBBON_TABS.map((tab, index) => {
     const on = index === 1; // Home active on load, exactly like the mockup
@@ -755,8 +819,26 @@ function citationOrder(blocks: readonly EditorBlock[]): Map<string, number> {
   return order;
 }
 
-function bibliographyHtml(model: EditorModel, order: Map<string, number>): string {
-  const items = [...order.entries()]
+/** Phase 6 render context: citation order, note numbers, style, source labels. */
+interface RenderRefs {
+  order: Map<string, number>;
+  notes: Map<string, number>;
+  style: CitationStyle;
+  sourceLabels: Map<string, string>;
+}
+
+function refsFor(model: EditorModel): RenderRefs {
+  const notes = model.document.notes ?? [];
+  return {
+    order: citationOrder(model.document.blocks),
+    notes: new Map(notes.map((note, index) => [note.id, index + 1])),
+    style: model.document.citationStyle ?? DEFAULT_CITATION_STYLE,
+    sourceLabels: new Map(model.sources.map((source) => [source.id, source.label])),
+  };
+}
+
+function bibliographyHtml(model: EditorModel, refs: RenderRefs): string {
+  const items = [...refs.order.entries()]
     .sort((a, b) => a[1] - b[1])
     .map(([sourceId]) => {
       const source = model.sources.find((s) => s.id === sourceId);
@@ -766,7 +848,12 @@ function bibliographyHtml(model: EditorModel, order: Map<string, number>): strin
     })
     .join("");
   if (!items) return "";
-  return `<div class="refs" id="ed-bibliography" data-ed-synthetic="bibliography" contenteditable="false"><div class="refs-h">References</div><ol id="ed-bibliography-list">${items}</ol></div>`;
+  const compact = refs.style === "essexfr-compact";
+  return `<div class="refs" id="ed-bibliography" data-ed-synthetic="bibliography" data-bib-style="${
+    compact ? "compact" : "numbered"
+  }" contenteditable="false"><div class="refs-h">References</div><ol id="ed-bibliography-list"${
+    compact ? ' class="refs-compact"' : ""
+  }>${items}</ol></div>`;
 }
 
 /* ------------------------------------------------------------- document */
@@ -798,7 +885,7 @@ function blockStyleAttr(block: EditorBlockFormat): string {
   return parts.length > 0 ? ` style="${escapeAttr(parts.join(";"))}"` : "";
 }
 
-function inlineRuns(runs: readonly EditorRun[], order: Map<string, number>): string {
+function inlineRuns(runs: readonly EditorRun[], refs: RenderRefs): string {
   return runs
     .map((run) => {
       let html = escapeHtml(run.text);
@@ -818,8 +905,16 @@ function inlineRuns(runs: readonly EditorRun[], order: Map<string, number>): str
         html = `<a href="${escapeAttr(run.link.trim())}" rel="noopener noreferrer">${html}</a>`;
       }
       if (run.citationId) {
-        const n = order.get(run.citationId) ?? 0;
-        html += `<sup class="ed-cite" data-ed-cite="${escapeAttr(run.citationId)}" contenteditable="false">[${n}]</sup>`;
+        const n = refs.order.get(run.citationId) ?? 0;
+        html += `<sup class="ed-cite" data-ed-cite="${escapeAttr(run.citationId)}" contenteditable="false">${escapeHtml(
+          citationMarkerText(refs.style, n),
+        )}</sup>`;
+      }
+      if (run.noteId) {
+        const noteNumber = refs.notes.get(run.noteId);
+        if (noteNumber !== undefined) {
+          html += `<sup class="ed-note" data-ed-note="${escapeAttr(run.noteId)}" contenteditable="false">${noteNumber}</sup>`;
+        }
       }
       return html;
     })
@@ -831,6 +926,7 @@ function tableHtml(block: EditorTableBlock): string {
   const rows = block.rows;
   const headerRow = block.headerRow !== false;
   const align = block.align ?? "left";
+  const template = block.template ?? "standard";
   const cellHtml = (tag: "th" | "td", text: string): string =>
     `<${tag} contenteditable="true">${escapeHtml(text)}</${tag}>`;
   const rowHtml = (row: string[], tag: "th" | "td"): string =>
@@ -841,12 +937,18 @@ function tableHtml(block: EditorTableBlock): string {
   const head = headerRow && rows.length > 0 ? `<thead>${rowHtml(rows[0], "th")}</thead>` : "";
   const bodyRows = headerRow ? rows.slice(1) : rows;
   const body = `<tbody>${bodyRows.map((row) => rowHtml(row, "td")).join("")}</tbody>`;
-  return `<div class="ed-table-block" data-ed-table data-ed-align="${escapeAttr(align)}"${
+  const templateAttr = template !== "standard" ? ` data-ed-template="${escapeAttr(template)}"` : "";
+  return `<div class="ed-table-block" data-ed-table data-ed-align="${escapeAttr(align)}"${templateAttr}${
     headerRow ? "" : ' data-ed-header="off"'
-  }><table class="ed-table" data-ed-align="${escapeAttr(align)}">${caption}${head}${body}</table></div>`;
+  }><table class="ed-table" data-ed-align="${escapeAttr(align)}"${templateAttr}>${caption}${head}${body}</table></div>`;
 }
 
-function blockHtml(block: EditorBlock, order: Map<string, number>): string {
+function blockHtml(block: EditorBlock, refs: RenderRefs, index: number): string {
+  if (isResearchBlock(block)) {
+    const sourceLabel =
+      block.type === "personProfile" && block.sourceId ? refs.sourceLabels.get(block.sourceId) : undefined;
+    return renderResearchBlockHtml(block, { editor: true, blockId: `rb-${index}`, sourceLabel });
+  }
   if (block.type === "figure") {
     const src = `/api/editor/media/${encodeURIComponent(block.mediaId)}`;
     const wrapAttr = block.wrap === false ? ' data-ed-wrap="off"' : "";
@@ -864,11 +966,11 @@ function blockHtml(block: EditorBlock, order: Map<string, number>): string {
   // Lists carry `items: Run[][]` — one <li> per item (canonical schema, D1).
   if ("items" in block) {
     const tag = block.type === "bulletList" ? "ul" : "ol";
-    const items = block.items.map((item) => `<li>${inlineRuns(item, order) || "<br>"}</li>`).join("");
+    const items = block.items.map((item) => `<li>${inlineRuns(item, refs) || "<br>"}</li>`).join("");
     return `<${tag}${blockStyle}>${items || `<li><br></li>`}</${tag}>`;
   }
   if (!("runs" in block)) return "<p><br></p>";
-  const inner = inlineRuns(block.runs, order) || "<br>";
+  const inner = inlineRuns(block.runs, refs) || "<br>";
   switch (block.type) {
     case "heading1":
       return `<h1${blockStyle}>${inner}</h1>`;
@@ -882,8 +984,8 @@ function blockHtml(block: EditorBlock, order: Map<string, number>): string {
   }
 }
 
-function documentHtml(model: EditorModel, order: Map<string, number>): string {
-  const blocks = model.document.blocks.map((block) => blockHtml(block, order)).join("\n");
+function documentHtml(model: EditorModel, refs: RenderRefs): string {
+  const blocks = model.document.blocks.map((block, index) => blockHtml(block, refs, index)).join("\n");
   return blocks || "<p><br></p>";
 }
 
@@ -909,19 +1011,36 @@ function visibilityStateHtml(model: EditorModel): string {
   )}</span>`;
 }
 
-function sourceRowHtml(source: EditorSource, order: Map<string, number>): string {
-  const n = order.get(source.id);
+function sourceRowHtml(source: EditorSource, refs: RenderRefs): string {
+  const n = refs.order.get(source.id);
   const detail = source.citationText.trim() || (source.url ? source.url : source.archiveRef ?? "");
-  const cited = n === undefined ? "not cited yet" : `cited [${n}]`;
+  const cited = n === undefined ? "not cited yet" : `cited ${citationMarkerText(refs.style, n)}`;
+  const archive = source.archiveRef
+    ? `<span class="src-archive">Archive: ${escapeHtml(source.archiveRef)}</span>`
+    : "";
   return `<div class="src" data-source-id="${escapeAttr(source.id)}"><div><b>${escapeHtml(
     source.label,
-  )}</b><span>${escapeHtml(detail)} · ${cited}</span></div><div class="src-actions"><button type="button" class="src-btn" data-act="edit-source" data-source-id="${escapeAttr(
+  )}</b><span>${escapeHtml(detail)} · ${cited}</span>${archive}</div><div class="src-actions"><button type="button" class="src-btn src-btn--cite" data-act="cite-source" data-source-id="${escapeAttr(
+    source.id,
+  )}" aria-label="Insert citation for ${escapeAttr(source.label)}" title="Insert citation">Cite</button><button type="button" class="src-btn" data-act="edit-source" data-source-id="${escapeAttr(
     source.id,
   )}" aria-label="Edit source ${escapeAttr(source.label)}" title="Edit source">${iconSvg(
     "edit",
   )}</button><button type="button" class="src-btn" data-act="remove-source" data-source-id="${escapeAttr(
     source.id,
   )}" aria-label="Remove source ${escapeAttr(source.label)}" title="Remove source">${iconSvg("trash")}</button></div></div>`;
+}
+
+function noteRowHtml(note: EditorNote, index: number): string {
+  return `<div class="src note-row" data-note-id="${escapeAttr(note.id)}"><div><b>Note ${index + 1}</b><span>${escapeHtml(
+    note.text,
+  )}</span></div><div class="src-actions"><button type="button" class="src-btn" data-act="edit-note" data-note-id="${escapeAttr(
+    note.id,
+  )}" aria-label="Edit note ${index + 1}" title="Edit note">${iconSvg(
+    "edit",
+  )}</button><button type="button" class="src-btn" data-act="remove-note" data-note-id="${escapeAttr(
+    note.id,
+  )}" aria-label="Remove note ${index + 1}" title="Remove note">${iconSvg("trash")}</button></div></div>`;
 }
 
 function topicsHtml(model: EditorModel): string {
@@ -948,10 +1067,15 @@ function checklistToggleHtml(): string {
   return `<button type="button" class="ed-check-toggle" id="ed-check-toggle" aria-expanded="false" aria-controls="ed-panel"><span>Publish checklist</span><span class="ed-check-toggle-mark" aria-hidden="true">+</span></button>`;
 }
 
-function panelHtml(model: EditorModel, order: Map<string, number>): string {
+function panelHtml(model: EditorModel, refs: RenderRefs): string {
   const sources = model.sources.length
-    ? model.sources.map((s) => sourceRowHtml(s, order)).join("")
+    ? model.sources.map((s) => sourceRowHtml(s, refs)).join("")
     : `<p class="panel-empty" id="ed-source-empty">No sources yet — add one to cite it in the text.</p>`;
+  const citedCount = model.sources.filter((s) => refs.order.has(s.id)).length;
+  const notes = model.document.notes ?? [];
+  const noteRows = notes.length
+    ? notes.map((note, index) => noteRowHtml(note, index)).join("")
+    : `<p class="panel-empty" id="ed-note-empty">No notes yet — add a footnote or a note.</p>`;
   const vis = (mode: EditorVisibility): string =>
     `<button type="button" class="seg-btn" data-vis="${mode}" aria-pressed="${
       model.requestedVisibility === mode ? "true" : "false"
@@ -976,9 +1100,17 @@ function panelHtml(model: EditorModel, order: Map<string, number>): string {
    }</div>
   </div>
   <div class="card" id="ed-card-sources">
-   <h3>Sources in this article</h3>
+   <h3>Source library</h3>
+   <div class="field src-find"><label class="ed-visually-hidden" for="ed-source-search">Find a source</label><input id="ed-source-search" type="search" placeholder="Find a source…" autocomplete="off"><div class="counter" id="ed-source-count" aria-live="polite">${model.sources.length} ${
+     model.sources.length === 1 ? "source" : "sources"
+   } · ${citedCount} cited</div></div>
    <div id="ed-source-list">${sources}</div>
    <button type="button" class="panel-action" data-act="add-source">${iconSvg("plus")}<span>Add source</span></button>
+  </div>
+  <div class="card" id="ed-card-notes">
+   <h3>Notes</h3>
+   <div id="ed-note-list">${noteRows}</div>
+   <button type="button" class="panel-action" data-act="add-note">${iconSvg("plus")}<span>Add note</span></button>
   </div>
   <div class="card" id="ed-card-discover">
    <h3>Discover &amp; sharing</h3>
@@ -1034,6 +1166,14 @@ function contextToolbarsHtml(): string {
         EDITOR_TABLE_ALIGN_LABELS[align],
       )}</button>`,
   ).join("");
+  const tableTemplates = EDITOR_TABLE_TEMPLATES.map((template) => {
+    const suffix = template === "standard" ? "standard" : template === "evidence-matrix" ? "matrix" : "comparison";
+    return `<button type="button" data-act="ctx-table-template-${suffix}" aria-pressed="${
+      template === "standard" ? "true" : "false"
+    }" aria-label="Table template ${escapeAttr(EDITOR_TABLE_TEMPLATE_LABELS[template])}">${escapeHtml(
+      EDITOR_TABLE_TEMPLATE_LABELS[template],
+    )}</button>`;
+  }).join("");
   return `<div class="ed-ctx" id="ed-ctx-figure" role="toolbar" aria-label="Picture layout" hidden>
  <span class="ed-ctx-label">Picture</span>
  <button type="button" data-act="ctx-figure-left" aria-pressed="false">Left</button>
@@ -1052,11 +1192,13 @@ function contextToolbarsHtml(): string {
  <button type="button" data-act="ctx-table-header" aria-pressed="true">Header row</button>
  <button type="button" data-act="ctx-table-caption">Caption</button>
  ${tableAligns}
+ <span class="ed-ctx-label">Template</span>
+ ${tableTemplates}
  <button type="button" data-act="ctx-table-delete">Delete table</button>
 </div>`;
 }
 
-function canvasHtml(model: EditorModel, order: Map<string, number>): string {
+function canvasHtml(model: EditorModel, refs: RenderRefs): string {
   const kicker = model.tags.length
     ? `<div class="kicker">${escapeHtml(model.tags.slice(0, 2).join(" · "))}</div>`
     : "";
@@ -1082,9 +1224,10 @@ function canvasHtml(model: EditorModel, order: Map<string, number>): string {
     )}</span> min read · <span id="ed-state-label">${escapeHtml(statusLabel(model.status))}</span></div></div>
     <div class="ed-doc" id="ed-doc" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Article body">${documentHtml(
       model,
-      order,
+      refs,
     )}</div>
-    ${bibliographyHtml(model, order)}
+    ${bibliographyHtml(model, refs)}
+    ${renderEditorNotesHtml(model.document.notes ?? [])}
    </article>
   </div>`;
 }
@@ -1362,6 +1505,76 @@ function dialogsHtml(model: EditorModel): string {
       closeBtn,
     ) +
     dlg(
+      "ed-dlg-note",
+      "Footnote",
+      `<input type="hidden" id="ed-note-id" value="">` +
+        field(
+          "ed-note-text",
+          "Note text",
+          `<input id="ed-note-text" type="text" maxlength="500" autocomplete="off">`,
+          "Shown as an endnote at the end of the article",
+        ),
+      `<button type="button" data-act="note-save">Save note</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-archive",
+      "Archive references",
+      `<div class="ed-dlg-list" id="ed-archive-list" role="list"><p class="panel-empty">No sources yet — add a source first.</p></div>`,
+      `<button type="button" data-act="archive-add">Add archive source</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-verify",
+      "Link check (local)",
+      `<p class="panel-note" id="ed-verify-summary" role="status"></p>` +
+        `<div class="ed-dlg-list" id="ed-verify-list"></div>` +
+        `<p class="counter">Checked locally in this browser: URL format, archive references and duplicates. Links were not fetched — no online availability check was performed.</p>`,
+      `<button type="button" data-act="verify-run">Re-check</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-parish",
+      "Parish research",
+      `<p class="panel-note">Parish research uses this article's metadata and the existing Discover filters — no separate parish database is built.</p>` +
+        `<div class="ed-dlg-list" id="ed-parish-meta"></div>` +
+        `<div class="ed-dlg-list" id="ed-parish-links"></div>`,
+      closeBtn,
+    ) +
+    dlg(
+      "ed-dlg-family-tree",
+      "Family tree",
+      `<input type="hidden" id="ed-ft-rb-id" value="">` +
+        field("ed-ft-title", "Title", `<input id="ed-ft-title" type="text" maxlength="120" autocomplete="off">`) +
+        `<div class="ed-rb-rows" id="ed-ft-rows"></div>` +
+        `<button type="button" class="panel-action" data-act="ft-add-person">Add person</button>`,
+      `<button type="button" data-act="family-tree-save">Save family tree</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-person",
+      "Person profile",
+      `<input type="hidden" id="ed-person-rb-id" value="">` +
+        field("ed-person-name", "Name", `<input id="ed-person-name" type="text" maxlength="120" autocomplete="off">`) +
+        field("ed-person-relation", "Relation or occupation", `<input id="ed-person-relation" type="text" maxlength="80" autocomplete="off">`) +
+        field("ed-person-born", "Born", `<input id="ed-person-born" type="text" maxlength="40" autocomplete="off">`) +
+        field("ed-person-died", "Died", `<input id="ed-person-died" type="text" maxlength="40" autocomplete="off">`) +
+        field("ed-person-residence", "Residence", `<input id="ed-person-residence" type="text" maxlength="120" autocomplete="off">`) +
+        field("ed-person-note", "Note", `<input id="ed-person-note" type="text" maxlength="500" autocomplete="off">`) +
+        field(
+          "ed-person-source",
+          "Linked source",
+          `<select id="ed-person-source"><option value="">No linked source</option></select>`,
+          "Links this profile to a source in the Source library",
+        ),
+      `<button type="button" data-act="person-save">Save person profile</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-timeline",
+      "Timeline",
+      `<input type="hidden" id="ed-tl-rb-id" value="">` +
+        field("ed-tl-title", "Title", `<input id="ed-tl-title" type="text" maxlength="120" autocomplete="off">`) +
+        `<div class="ed-rb-rows" id="ed-tl-rows"></div>` +
+        `<button type="button" class="panel-action" data-act="tl-add-event">Add event</button>`,
+      `<button type="button" data-act="timeline-save">Save timeline</button>${closeBtn}`,
+    ) +
+    dlg(
       "ed-dlg-caption",
       "Caption",
       `<input type="hidden" id="ed-caption-kind" value="">` +
@@ -1389,7 +1602,7 @@ function shareRowHtml(share: EditorShareRecipient): string {
 /* ------------------------------------------------------------ entry point */
 
 export function renderEditorMain(model: EditorModel): string {
-  const order = citationOrder(model.document.blocks);
+  const refs = refsFor(model);
   const theme = (model.document.theme ?? DEFAULT_THEME) as EditorTheme;
   const accent = (model.document.accent ?? DEFAULT_ACCENT) as EditorAccent;
   const state = {
@@ -1417,6 +1630,8 @@ export function renderEditorMain(model: EditorModel): string {
     byline: model.byline,
     hasPendingRevision: model.hasPendingRevision,
     viewerRole: model.viewerRole,
+    citationStyle: model.document.citationStyle ?? "",
+    notes: model.document.notes ?? [],
   };
   return `<div class="ed-root" data-ed-root data-article-id="${escapeAttr(model.articleId)}" data-version="${escapeAttr(
     String(model.version),
@@ -1428,8 +1643,8 @@ ${tabsHtml(model)}
 ${conflictHtml()}
 ${ownerReviewHtml(model)}
 <div class="work">
- ${canvasHtml(model, order)}
- ${panelHtml(model, order)}
+ ${canvasHtml(model, refs)}
+ ${panelHtml(model, refs)}
 </div>
 <button type="button" class="ed-focus-exit" data-act="focus-mode" aria-pressed="false">Exit focus mode</button>
 ${statusBarHtml(model)}

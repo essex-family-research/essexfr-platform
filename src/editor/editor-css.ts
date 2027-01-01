@@ -305,6 +305,57 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .refs { clear: both; border-top: 1px solid #e3e3e8; margin-top: 34px; padding-top: 18px; }
 .ed-root .refs-h { font-size: 14px; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 10px; font-weight: 650; }
 .ed-root .refs li { font-size: 13.5px; color: #515154; margin: 0 0 6px 18px; line-height: 1.5; }
+/* Phase 6 — citation markers, notes and EssexFR compact bibliography. */
+.ed-root .ed-cite, .ed-root .ed-note { color: var(--burgundy); font-weight: 700; font-size: .72em; letter-spacing: .02em; cursor: default; }
+.ed-root .ed-note { margin-left: 1px; }
+.ed-root .refs-compact { padding-left: 1.2em; }
+.ed-root .refs-compact li { font-size: 13px; margin: 0 0 4px 6px; }
+.ed-root .refs.ed-notes { border-top: 1px dashed #e3e3e8; }
+.ed-root .select[aria-pressed="true"], .ed-root .select.on { border-color: var(--burgundy); color: var(--burgundy); background: #fff; font-weight: 650; }
+/* Phase 6 — simple research blocks in the editor canvas (dialog-edited,
+   contenteditable=false; Edit/Remove act through the delegated router). */
+.ed-root .research-block { background: #fbfbfd; border: 1px solid #e3e3e8; border-radius: 12px; padding: 14px 16px; margin: 16px 0; }
+.ed-root .research-block .rb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.ed-root .research-block .rb-heading { min-width: 0; }
+.ed-root .research-block .rb-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--burgundy); }
+.ed-root .research-block .rb-title { font-family: Georgia, 'Times New Roman', serif; font-size: 20px; line-height: 1.25; margin: 2px 0 0; color: #1d1d1f; }
+.ed-root .research-block .rb-actions { display: flex; gap: 6px; flex: none; }
+.ed-root .rb-btn { border: 1px solid #d8d8de; border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 600; background: #fff; color: #3a3a3c; }
+.ed-root .rb-btn:hover { border-color: var(--burgundy); color: var(--burgundy); }
+.ed-root .rb-btn:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 1px; }
+.ed-root .rb-btn--danger:hover { border-color: #b3261e; color: #b3261e; }
+.ed-root .research-block .rb-people, .ed-root .research-block .rb-events { margin: 0; padding-left: 1.2em; }
+.ed-root .research-block .rb-people li, .ed-root .research-block .rb-events li { margin: 0 0 6px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.ed-root .research-block .rb-name { display: block; }
+.ed-root .research-block .rb-meta, .ed-root .research-block .rb-note, .ed-root .research-block .rb-source { display: block; font-size: 12.5px; color: #6e6e73; margin: 2px 0 0; }
+.ed-root .research-block .rb-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 6px; }
+.ed-root .research-block .rb-fact { display: contents; }
+.ed-root .research-block .rb-fact dt { font-size: 12.5px; font-weight: 650; color: #3a3a3c; }
+.ed-root .research-block .rb-fact dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.ed-root .research-block .rb-events { list-style: none; padding-left: 0; }
+.ed-root .research-block .rb-events li { display: grid; grid-template-columns: minmax(56px, auto) 1fr; gap: 10px; }
+.ed-root .research-block .rb-date { font-weight: 650; color: var(--burgundy); }
+/* Phase 6 — Source library search, notes and archive/link-check rows. */
+.ed-root .src-find input { width: 100%; border: 1px solid #d8d8de; border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12.5px; background: #fff; }
+.ed-root .src-find input:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 1px; }
+.ed-root .src-archive { display: block; font-size: 12px; color: var(--burgundy); overflow-wrap: anywhere; }
+.ed-root .src-btn--cite { width: auto; padding: 0 8px; font-size: 11.5px; font-weight: 650; color: var(--burgundy); }
+.ed-root .note-row b { color: var(--burgundy); }
+.ed-root .panel-note { font-size: 12.5px; color: #3a3a3c; margin: 0 0 8px; }
+.ed-root .verify-row .verify-issue { display: block; font-size: 12px; color: #b3261e; overflow-wrap: anywhere; }
+.ed-root .verify-row.is-ok b { color: #1f7a3d; }
+.ed-root .ed-rb-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; max-height: 42vh; overflow: auto; }
+.ed-root .ed-rb-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 6px; align-items: center; }
+.ed-root .ed-rb-row.tl-row { grid-template-columns: 110px 1fr auto; }
+.ed-root .rb-input { width: 100%; min-width: 0; border: 1px solid #d8d8de; border-radius: 7px; padding: 6px 8px; font: inherit; font-size: 13px; }
+.ed-root .rb-input:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 1px; }
+@media (max-width: 640px) {
+  .ed-root .ed-rb-row { grid-template-columns: 1fr 1fr; }
+  .ed-root .ed-rb-row.tl-row { grid-template-columns: 1fr; }
+  .ed-root .research-block .rb-head { flex-direction: column; }
+  .ed-root .research-block .rb-facts { grid-template-columns: 1fr; }
+  .ed-root .research-block .rb-events li { grid-template-columns: 1fr; gap: 2px; }
+}
 
 /* ---- right panel ---- */
 .ed-root .panel {
@@ -538,6 +589,13 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 .ed-root .ed-table caption { caption-side: top; text-align: left; padding: 0 0 6px; font-family: -apple-system, "Segoe UI", Inter, sans-serif; font-size: 12px; color: #6e6e73; }
 .ed-root .ed-table th, .ed-root .ed-table td { border: 1px solid #d8d8de; padding: 8px 10px; text-align: left; vertical-align: top; min-width: 48px; min-height: 30px; }
 .ed-root .ed-table th { background: #f5f5f7; font-family: -apple-system, "Segoe UI", Inter, sans-serif; font-weight: 650; color: #1d1d1f; }
+/* Phase 6 — table templates (Evidence Matrix / Evidence Comparison). */
+.ed-root .ed-table[data-ed-template="evidence-matrix"] th { background: #f3ece7; }
+.ed-root .ed-table[data-ed-template="evidence-matrix"] td:first-child { font-weight: 650; color: #1d1d1f; }
+.ed-root .ed-table[data-ed-template="evidence-comparison"] th { background: #f3ece7; }
+.ed-root .ed-table[data-ed-template="evidence-comparison"] td:nth-child(2), .ed-root .ed-table[data-ed-template="evidence-comparison"] td:nth-child(3) { min-width: 110px; }
+.ed-root .ed-table-block[data-ed-template="evidence-comparison"] { border-left: 3px solid var(--burgundy); padding-left: 2px; }
+.ed-root .parish-link { display: inline-flex; align-items: center; min-height: 36px; text-decoration: none; }
 .ed-root .ed-table th:focus-visible, .ed-root .ed-table td:focus-visible, .ed-root .ed-table caption:focus-visible { outline: 2px solid var(--burgundy); outline-offset: -2px; }
 
 /* ---- Phase 5: contextual picture/table toolbars (shown only on selection) ---- */

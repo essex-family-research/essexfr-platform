@@ -55,6 +55,16 @@ export const EDITOR_TABLE_ALIGN_LABELS: Record<EditorTableAlign, string> = {
   full: "Full width",
 };
 
+/** Phase 6 — optional table templates; "standard" is the Phase 5 default. */
+export const EDITOR_TABLE_TEMPLATES = ["standard", "evidence-matrix", "evidence-comparison"] as const;
+export type EditorTableTemplate = (typeof EDITOR_TABLE_TEMPLATES)[number];
+export const EDITOR_TABLE_TEMPLATE_LABELS: Record<EditorTableTemplate, string> = {
+  standard: "Standard",
+  "evidence-matrix": "Evidence matrix",
+  "evidence-comparison": "Evidence comparison",
+};
+export const DEFAULT_TABLE_TEMPLATE: EditorTableTemplate = "standard";
+
 export const EDITOR_TABLE_LIMITS = {
   rows: 20,
   columns: 6,
@@ -84,6 +94,10 @@ export function isEditorTableAlign(value: unknown): value is EditorTableAlign {
   return typeof value === "string" && (EDITOR_TABLE_ALIGNS as readonly string[]).includes(value);
 }
 
+export function isEditorTableTemplate(value: unknown): value is EditorTableTemplate {
+  return typeof value === "string" && (EDITOR_TABLE_TEMPLATES as readonly string[]).includes(value);
+}
+
 /* ----------------------------------------------------------- marker parsing */
 
 export interface ParsedDocMarker {
@@ -102,6 +116,7 @@ export interface ParsedTableBlock {
   headerRow: boolean;
   caption: string;
   align: EditorTableAlign;
+  template?: EditorTableTemplate;
 }
 
 const DOC_MARKER_RE = /^\{\{efr:doc\|([^|{}]*)\}\}$/;
@@ -187,10 +202,14 @@ export function parseTableMarker(line: string): ParsedTableBlock | null {
   let align: EditorTableAlign = "left";
   let headerRow = true;
   let caption = "";
+  let template: EditorTableTemplate | undefined;
   for (const [key, value] of parseAttrs(attrText)) {
     if (key === "a") {
       if (value === "center" || value === "full") align = value;
       else if (value !== "left") return null;
+    } else if (key === "tpl") {
+      if (!isEditorTableTemplate(value)) return null;
+      if (value !== DEFAULT_TABLE_TEMPLATE) template = value;
     } else if (key === "h") {
       if (value === "0") headerRow = false;
       else if (value !== "1") return null;
@@ -217,7 +236,9 @@ export function parseTableMarker(line: string): ParsedTableBlock | null {
     if (cells.some((cell) => cell.length > EDITOR_TABLE_LIMITS.cellChars)) return null;
     rows.push(cells);
   }
-  return { rows, headerRow, caption, align };
+  const parsed: ParsedTableBlock = { rows, headerRow, caption, align };
+  if (template) parsed.template = template;
+  return parsed;
 }
 
 /* ------------------------------------------------- literal marker escaping (QA F2) */
@@ -230,5 +251,8 @@ export function parseTableMarker(line: string): ParsedTableBlock | null {
 export const LITERAL_EFR_ESCAPE = "{{\uE000efr";
 
 export function restoreLiteralMarkers(text: string): string {
-  return text.split(LITERAL_EFR_ESCAPE).join("{{efr");
+  // Phase 5 F2 form `{{\uE000efr` and the QA F1 run form `{{\uE000` (any
+  // literal `{{` in author text) both restore to visible text after marker
+  // parsing. Standalone U+E000 sentinels are never produced by the studio.
+  return text.split(LITERAL_EFR_ESCAPE).join("{{efr").split("{{\uE000").join("{{");
 }

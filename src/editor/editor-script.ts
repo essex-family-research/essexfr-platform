@@ -67,9 +67,22 @@ export const EDITOR_SCRIPT = `(function () {
   var TABLE_CELL_CHARS = 300;
   var TABLE_CAPTION_CHARS = 240;
   var FIGURE_CAPTION_CHARS = 1000;
+  var TABLE_TEMPLATES = ["standard", "evidence-matrix", "evidence-comparison"];
+  var TABLE_TEMPLATE_PRESETS = {
+    "evidence-matrix": {
+      caption: "Evidence matrix",
+      rows: [["Claim", "Source", "Evidence", "Assessment"], ["", "", "", ""], ["", "", "", ""]]
+    },
+    "evidence-comparison": {
+      caption: "Evidence comparison",
+      rows: [["Item", "Record A", "Record B", "Assessment"], ["", "", "", ""], ["", "", "", ""]]
+    }
+  };
   var API = "/api/editor/articles/";
   var MEDIA_API = "/api/editor/media";
   var RESEARCH_HREF = "/wall";
+  var COLLECTIONS_MAPS_URL = "https://essexfr.org/maps";
+  var COLLECTIONS_WILLS_URL = "https://essexfr.org/wills";
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var WS_CODES = [9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288];
   var WS = "";
@@ -224,6 +237,9 @@ export const EDITOR_SCRIPT = `(function () {
   if (!stateEl) return;
   var state;
   try { state = JSON.parse(stateEl.textContent || "{}"); } catch (err) { return; }
+  /* Phase 6 references state (rendered into #ed-state by render.ts). */
+  state.citationStyle = state.citationStyle || "";
+  state.notes = state.notes || [];
 
   var docEl = q("ed-doc");
   var savedEl = q("ed-saved");
@@ -263,6 +279,8 @@ export const EDITOR_SCRIPT = `(function () {
   var zoomPct = 100;
   var tabButtons = [];
   var ribbonPanels = [];
+  var sourceQuery = "";
+  var noteAttachRange = false;
 
   /* ---- tiny helpers ---- */
   function sliceOf(list) { return Array.prototype.slice.call(list); }
@@ -329,6 +347,136 @@ export const EDITOR_SCRIPT = `(function () {
     var v = (value || "").trim();
     return v.indexOf("https://") === 0 ? v : "";
   }
+  function citationStyleValue() {
+    return state.citationStyle === "essexfr-compact" ? "essexfr-compact" : "numbered";
+  }
+  function citationMarker(n) {
+    return citationStyleValue() === "essexfr-compact" ? String(n) : "[" + n + "]";
+  }
+  function sourceById(id) {
+    for (var i = 0; i < state.sources.length; i++) {
+      if (state.sources[i].id === id) return state.sources[i];
+    }
+    return null;
+  }
+  function noteById(id) {
+    for (var i = 0; i < state.notes.length; i++) {
+      if (state.notes[i].id === id) return state.notes[i];
+    }
+    return null;
+  }
+  function noteNumber(id) {
+    for (var i = 0; i < state.notes.length; i++) {
+      if (state.notes[i].id === id) return i + 1;
+    }
+    return 0;
+  }
+  function hasNewline(text) {
+    return text.indexOf(String.fromCharCode(10)) >= 0 || text.indexOf(String.fromCharCode(13)) >= 0;
+  }
+  function hasRawHtml(text) {
+    if (!text) return false;
+    for (var i = 0; i < text.length; i++) {
+      if (text.charAt(i) === "<") {
+        var j = i + 1;
+        while (j < text.length && WS.indexOf(text.charAt(j)) !== -1) j++;
+        if (j < text.length) {
+          var c = text.charAt(j);
+          var code = text.charCodeAt(j);
+          if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122) || c === "!" || c === "/" || c === "?") return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /* source-check:start */
+  function sourceHasControl(text) {
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i);
+      if (c < 9 || c === 11 || c === 12 || (c >= 14 && c <= 31) || (c >= 127 && c <= 159) ||
+          c === 1564 || c === 8206 || c === 8207 || (c >= 8234 && c <= 8238) || (c >= 8294 && c <= 8297)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function sourceHasAlnum(text) {
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i);
+      if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) return true;
+    }
+    return false;
+  }
+  function sourceLooksLikeHtml(text) {
+    if (!text) return false;
+    for (var i = 0; i < text.length; i++) {
+      if (text.charAt(i) === "<") {
+        var j = i + 1;
+        while (j < text.length && WS.indexOf(text.charAt(j)) !== -1) j++;
+        if (j < text.length) {
+          var c = text.charAt(j);
+          var code = text.charCodeAt(j);
+          if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122) || c === "!" || c === "/" || c === "?") return true;
+        }
+      }
+    }
+    return false;
+  }
+  function sourceCheckLocal(sources) {
+    var results = [];
+    for (var index = 0; index < sources.length; index++) {
+      var source = sources[index] || {};
+      var issues = [];
+      var label = String(source.label || "").trim();
+      var citationText = String(source.citationText || "").trim();
+      var url = String(source.url || "").trim();
+      var archive = String(source.archiveRef || "").trim();
+      if (label === "") issues.push("The source label is missing.");
+      if (citationText === "") issues.push("The citation text is missing.");
+      if (sourceLooksLikeHtml(label) || sourceLooksLikeHtml(citationText)) issues.push("Text fields must not contain raw HTML.");
+      if (url !== "") {
+        if (url.indexOf("https://") !== 0) {
+          issues.push("The URL must start with https://.");
+        } else {
+          if (url.length > 2048) issues.push("The URL is longer than 2048 characters.");
+          var urlSpace = false;
+          for (var u = 0; u < url.length; u++) if (WS.indexOf(url.charAt(u)) !== -1) urlSpace = true;
+          if (urlSpace || sourceHasControl(url)) issues.push("The URL contains spaces or control characters.");
+          try {
+            var parsed = new URL(url);
+            if (parsed.protocol !== "https:") issues.push("The URL must use https.");
+            if (parsed.username || parsed.password) issues.push("The URL contains credentials.");
+          } catch (err) {
+            issues.push("The URL is not a valid absolute URL.");
+          }
+        }
+      }
+      if (archive !== "") {
+        if (archive.length > 500) issues.push("The archive reference is longer than 500 characters.");
+        if (hasNewline(archive)) issues.push("The archive reference must be a single line.");
+        if (sourceHasControl(archive) || sourceLooksLikeHtml(archive)) issues.push("The archive reference contains unsafe characters.");
+        if (!sourceHasAlnum(archive)) issues.push("The archive reference needs at least one letter or digit.");
+      }
+      if (url === "" && archive === "") issues.push("Add an HTTPS URL or an archive reference.");
+      for (var i = 0; i < index; i++) {
+        var other = sources[i] || {};
+        var otherUrl = String(other.url || "").trim();
+        var otherArchive = String(other.archiveRef || "").trim();
+        var otherCitation = String(other.citationText || "").trim().toLowerCase();
+        var sameUrl = url !== "" && url === otherUrl;
+        var sameArchive = archive !== "" && archive.toLowerCase() === otherArchive.toLowerCase();
+        var sameCitation = citationText.toLowerCase() !== "" && citationText.toLowerCase() === otherCitation;
+        if (sameUrl || sameArchive || sameCitation) {
+          issues.push("Looks like a duplicate of " + (String(other.label || "").trim() || "source " + (i + 1)) + ".");
+          break;
+        }
+      }
+      results.push({ label: label || "Source " + (index + 1), ok: issues.length === 0, issues: issues });
+    }
+    return results;
+  }
+  /* source-check:end */
 
   /* ---- status text (mirrors render.ts savedText/autosaveText) ---- */
   function savedText() {
@@ -605,6 +753,10 @@ export const EDITOR_SCRIPT = `(function () {
           var citeId = child.getAttribute("data-ed-cite");
           if (out.length) out[out.length - 1].citationId = citeId;
           else out.push({ text: "", marks: [], link: null, termId: null, citationId: citeId });
+        } else if (tag === "SUP" && child.getAttribute("data-ed-note")) {
+          var noteRefId = child.getAttribute("data-ed-note");
+          if (out.length) out[out.length - 1].noteId = noteRefId;
+          else out.push({ text: "", marks: [], link: null, termId: null, noteId: noteRefId });
         } else if (tag === "BR") {
           /* an empty line carries no run */
         } else if (child.getAttribute && (child.getAttribute("data-jodit-placeholder") || child.getAttribute("data-jodit-temp") || child.getAttribute("data-jodit-selection_marker") || (child.id && child.id.indexOf("jodit-selection_marker") === 0))) {
@@ -635,7 +787,7 @@ export const EDITOR_SCRIPT = `(function () {
     var runs = [];
     for (var i = 0; i < raw.length; i++) {
       var r = raw[i];
-      if (!r.text && !r.citationId) continue;
+      if (!r.text && !r.citationId && !r.noteId) continue;
       var run = { text: r.text };
       if (r.marks && r.marks.length) {
         var ordered = [];
@@ -647,6 +799,7 @@ export const EDITOR_SCRIPT = `(function () {
       if (r.link) run.link = r.link;
       if (r.termId) run.termId = r.termId;
       if (r.citationId) run.citationId = r.citationId;
+      if (r.noteId) run.noteId = r.noteId;
       if (r.fontFamily) run.fontFamily = r.fontFamily;
       if (r.fontSize) run.fontSize = r.fontSize;
       if (r.color) run.color = r.color;
@@ -694,7 +847,8 @@ export const EDITOR_SCRIPT = `(function () {
         var tag = el.tagName;
         if (tag === "P" || tag === "H1" || tag === "H2" || tag === "BLOCKQUOTE" ||
             tag === "UL" || tag === "OL" || tag === "FIGURE" || tag === "TABLE" ||
-            (tag === "DIV" && el.getAttribute && el.getAttribute("data-ed-table") !== null)) {
+            (tag === "DIV" && el.getAttribute && el.getAttribute("data-ed-table") !== null) ||
+            (el.getAttribute && el.getAttribute("data-ed-research"))) {
           visit(el);
         } else if (el.getAttribute("data-jodit-placeholder") || tag === "BR") {
           /* skip engine chrome */
@@ -842,6 +996,9 @@ export const EDITOR_SCRIPT = `(function () {
     if (capText) block.caption = capText;
     var align = tableAlignOf(table);
     if (align !== "left") block.align = align;
+    var tpl = table.getAttribute("data-ed-template");
+    if (!tpl && table.parentNode && table.parentNode.getAttribute) tpl = table.parentNode.getAttribute("data-ed-template");
+    if (tpl === "evidence-matrix" || tpl === "evidence-comparison") block.template = tpl;
     return block;
   }
   function serializeDocument() {
@@ -850,6 +1007,18 @@ export const EDITOR_SCRIPT = `(function () {
     if (docEl) {
       eachBlock(docEl, function (el) {
         var tag = el.tagName;
+        if (el.getAttribute && el.getAttribute("data-ed-research")) {
+          var rawPayload = el.getAttribute("data-ed-payload");
+          var payloadObj = parseJson(rawPayload || "{}");
+          if (payloadObj && typeof payloadObj === "object") {
+            var rb = { type: el.getAttribute("data-ed-research") };
+            for (var rk in payloadObj) {
+              if (Object.prototype.hasOwnProperty.call(payloadObj, rk)) rb[rk] = payloadObj[rk];
+            }
+            blocks.push(rb);
+          }
+          return;
+        }
         if (tag === "FIGURE") {
           var mediaId = el.getAttribute("data-ed-media");
           if (!mediaId) return;
@@ -944,8 +1113,19 @@ export const EDITOR_SCRIPT = `(function () {
         sup.className = "ed-cite";
         sup.setAttribute("data-ed-cite", run.citationId);
         sup.setAttribute("contenteditable", "false");
-        sup.textContent = "[" + (order[run.citationId] || 0) + "]";
+        sup.textContent = citationMarker(order[run.citationId] || 0);
         holder.appendChild(sup);
+      }
+      if (run.noteId) {
+        var noteNo = noteNumber(run.noteId);
+        if (noteNo) {
+          var nsup = document.createElement("sup");
+          nsup.className = "ed-note";
+          nsup.setAttribute("data-ed-note", run.noteId);
+          nsup.setAttribute("contenteditable", "false");
+          nsup.textContent = String(noteNo);
+          holder.appendChild(nsup);
+        }
       }
       frag.appendChild(holder);
     }
@@ -969,6 +1149,140 @@ export const EDITOR_SCRIPT = `(function () {
     fig.appendChild(cap);
     return fig;
   }
+  /* ---- Phase 6 simple research blocks (Family Tree, Person Profile, Timeline) ---- */
+  function researchPayloadOf(block) {
+    var payload = {};
+    for (var key in block) {
+      if (Object.prototype.hasOwnProperty.call(block, key) && key !== "type" && key !== "__rbId") payload[key] = block[key];
+    }
+    return payload;
+  }
+  function rbButton(act, text, label) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rb-btn" + (act === "remove-research" ? " rb-btn--danger" : "");
+    btn.setAttribute("data-act", act);
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+    btn.textContent = text;
+    return btn;
+  }
+  function rbMetaSpan(text) {
+    var span = document.createElement("span");
+    span.className = "rb-meta";
+    span.textContent = text;
+    return span;
+  }
+  function fillResearchElement(el, type, payload) {
+    el.className = "research-block research-" + type;
+    el.setAttribute("data-rb", type);
+    clearEl(el);
+    var kickerText = type === "familyTree" ? "Family tree" : type === "personProfile" ? "Person profile" : "Timeline";
+    var heading = type === "familyTree" ? (payload.title || "Family tree") : type === "personProfile" ? (payload.name || "Person profile") : (payload.title || "Timeline");
+    var head = document.createElement("div");
+    head.className = "rb-head";
+    var headingWrap = document.createElement("div");
+    headingWrap.className = "rb-heading";
+    var kicker = document.createElement("div");
+    kicker.className = "rb-kicker";
+    kicker.textContent = kickerText;
+    var h3 = document.createElement("h3");
+    h3.className = "rb-title";
+    h3.textContent = heading;
+    headingWrap.appendChild(kicker);
+    headingWrap.appendChild(h3);
+    var actions = document.createElement("div");
+    actions.className = "rb-actions";
+    var label = kickerText.toLowerCase();
+    actions.appendChild(rbButton("edit-research", "Edit", "Edit " + label));
+    actions.appendChild(rbButton("remove-research", "Remove", "Remove " + label));
+    head.appendChild(headingWrap);
+    head.appendChild(actions);
+    el.appendChild(head);
+    if (type === "familyTree") {
+      var ul = document.createElement("ul");
+      ul.className = "rb-people";
+      var people = payload.people || [];
+      for (var i = 0; i < people.length; i++) {
+        var person = people[i] || {};
+        var li = document.createElement("li");
+        var nameEl = document.createElement("b");
+        nameEl.className = "rb-name";
+        nameEl.textContent = person.name || "";
+        li.appendChild(nameEl);
+        var parts = [];
+        if (person.relation) parts.push(person.relation);
+        if (person.born) parts.push("b. " + person.born);
+        if (person.died) parts.push("d. " + person.died);
+        if (parts.length) li.appendChild(rbMetaSpan(parts.join(" · ")));
+        ul.appendChild(li);
+      }
+      el.appendChild(ul);
+    } else if (type === "personProfile") {
+      var facts = [["Relation", payload.relation], ["Born", payload.born], ["Died", payload.died], ["Residence", payload.residence]];
+      var dl = document.createElement("dl");
+      dl.className = "rb-facts";
+      var factCount = 0;
+      for (var f = 0; f < facts.length; f++) {
+        if (!facts[f][1]) continue;
+        factCount++;
+        var row = document.createElement("div");
+        row.className = "rb-fact";
+        var dt = document.createElement("dt");
+        dt.textContent = facts[f][0];
+        var dd = document.createElement("dd");
+        dd.textContent = facts[f][1];
+        row.appendChild(dt);
+        row.appendChild(dd);
+        dl.appendChild(row);
+      }
+      if (factCount) el.appendChild(dl);
+      if (payload.note) {
+        var noteEl = document.createElement("p");
+        noteEl.className = "rb-note";
+        noteEl.textContent = payload.note;
+        el.appendChild(noteEl);
+      }
+      if (payload.sourceId) {
+        var src = sourceById(payload.sourceId);
+        if (src) {
+          var srcLine = document.createElement("p");
+          srcLine.className = "rb-source";
+          srcLine.textContent = "Linked source: " + src.label;
+          el.appendChild(srcLine);
+        }
+      }
+    } else {
+      var ol = document.createElement("ol");
+      ol.className = "rb-events";
+      var events = payload.events || [];
+      for (var e = 0; e < events.length; e++) {
+        var ev = events[e] || {};
+        var evLi = document.createElement("li");
+        var timeEl = document.createElement("time");
+        timeEl.className = "rb-date";
+        timeEl.textContent = ev.date || "";
+        var textSpan = document.createElement("span");
+        textSpan.className = "rb-text";
+        textSpan.textContent = ev.text || "";
+        evLi.appendChild(timeEl);
+        evLi.appendChild(textSpan);
+        ol.appendChild(evLi);
+      }
+      el.appendChild(ol);
+    }
+  }
+  function buildResearchElement(block, rbId) {
+    var el = document.createElement("div");
+    var type = block.type;
+    var payload = researchPayloadOf(block);
+    el.setAttribute("data-ed-research", type);
+    el.setAttribute("data-ed-payload", JSON.stringify(payload));
+    el.setAttribute("data-ed-rb-id", rbId || uuid());
+    el.setAttribute("contenteditable", "false");
+    fillResearchElement(el, type, payload);
+    return el;
+  }
   function buildTable(block) {
     var rows = block && block.rows && block.rows.length ? block.rows : [[""]];
     var cols = rows[0] ? rows[0].length : 1;
@@ -984,6 +1298,11 @@ export const EDITOR_SCRIPT = `(function () {
     var table = document.createElement("table");
     table.className = "ed-table";
     table.setAttribute("data-ed-align", align);
+    var template = block && (block.template === "evidence-matrix" || block.template === "evidence-comparison") ? block.template : "";
+    if (template) {
+      wrap.setAttribute("data-ed-template", template);
+      table.setAttribute("data-ed-template", template);
+    }
     if (block && block.caption) {
       var caption = document.createElement("caption");
       caption.setAttribute("contenteditable", "true");
@@ -1047,6 +1366,10 @@ export const EDITOR_SCRIPT = `(function () {
     }
     for (var i = 0; i < blocks.length; i++) {
       var block = blocks[i];
+      if (block.type === "familyTree" || block.type === "personProfile" || block.type === "timeline") {
+        docEl.appendChild(buildResearchElement(block, "rb-" + i));
+        continue;
+      }
       if (block.type === "figure") {
         docEl.appendChild(buildFigure(block.mediaId, block.caption, block.alignment, block.wrap, block.size));
         continue;
@@ -1091,13 +1414,23 @@ export const EDITOR_SCRIPT = `(function () {
     }
     return order;
   }
+  function refreshCitationStyleUi() {
+    var compact = citationStyleValue() === "essexfr-compact";
+    setPressed("citation-style", compact);
+    setPressed("citation-numbering", !compact);
+    var chips = root.querySelectorAll(".select[data-act]");
+    for (var i = 0; i < chips.length; i++) {
+      if (chips[i].getAttribute("aria-pressed") === "true") addClass(chips[i], "on");
+      else removeClass(chips[i], "on");
+    }
+  }
   function refreshCitations() {
     if (!docEl) return;
     var order = citationOrderMap();
     var sups = docEl.querySelectorAll("sup[data-ed-cite]");
     for (var i = 0; i < sups.length; i++) {
       var id = sups[i].getAttribute("data-ed-cite");
-      sups[i].textContent = "[" + (order[id] || 0) + "]";
+      sups[i].textContent = citationMarker(order[id] || 0);
     }
     var ids = [];
     for (var key in order) {
@@ -1107,6 +1440,7 @@ export const EDITOR_SCRIPT = `(function () {
     var bib = q("ed-bibliography");
     if (!ids.length) {
       if (bib && bib.parentNode) bib.parentNode.removeChild(bib);
+      refreshCitationStyleUi();
       return;
     }
     if (!bib) {
@@ -1123,74 +1457,195 @@ export const EDITOR_SCRIPT = `(function () {
       bib.appendChild(head);
       bib.appendChild(ol);
       var page = q("ed-page");
-      if (page) page.appendChild(bib);
+      var notesSection = q("ed-notes");
+      if (page) {
+        if (notesSection && notesSection.parentNode === page) page.insertBefore(bib, notesSection);
+        else page.appendChild(bib);
+      }
     }
+    var compact = citationStyleValue() === "essexfr-compact";
+    bib.setAttribute("data-bib-style", compact ? "compact" : "numbered");
     var list = q("ed-bibliography-list");
-    if (!list) return;
+    if (!list) { refreshCitationStyleUi(); return; }
+    if (compact) list.className = "refs-compact";
+    else list.removeAttribute("class");
     clearEl(list);
     for (var n = 0; n < ids.length; n++) {
-      var source = null;
-      for (var s = 0; s < state.sources.length; s++) {
-        if (state.sources[s].id === ids[n]) { source = state.sources[s]; break; }
-      }
+      var source = sourceById(ids[n]);
       if (!source) continue;
       var li = document.createElement("li");
       li.setAttribute("data-ed-bib", source.id);
       li.textContent = (source.citationText || "").trim() || source.label;
       list.appendChild(li);
     }
+    refreshCitationStyleUi();
   }
 
   /* ---- right panel refreshers (built with DOM APIs, escaped by textContent) ---- */
+  function sourceMatchesQuery(source, query) {
+    if (!query) return true;
+    var hay = [source.label, source.citationText, source.url, source.archiveRef].join(" ").toLowerCase();
+    return hay.indexOf(query) !== -1;
+  }
+  function sourceActionButton(act, source, label, text, iconD) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "src-btn" + (text ? " src-btn--cite" : "");
+    btn.setAttribute("data-act", act);
+    btn.setAttribute("data-source-id", source.id);
+    btn.setAttribute("aria-label", label + " " + source.label);
+    btn.setAttribute("title", label);
+    if (text) btn.textContent = text;
+    else btn.appendChild(svgIcon(iconD));
+    return btn;
+  }
   function refreshSourcesPanel() {
     var list = q("ed-source-list");
     if (!list) return;
     clearEl(list);
+    var query = sourceQuery.trim().toLowerCase();
+    var order = citationOrderMap();
     if (!state.sources.length) {
       var empty = document.createElement("p");
       empty.className = "panel-empty";
       empty.id = "ed-source-empty";
       empty.textContent = "No sources yet — add one to cite it in the text.";
       list.appendChild(empty);
+    } else {
+      var shown = 0;
+      for (var i = 0; i < state.sources.length; i++) {
+        var source = state.sources[i];
+        if (!sourceMatchesQuery(source, query)) continue;
+        shown++;
+        var row = document.createElement("div");
+        row.className = "src";
+        row.setAttribute("data-source-id", source.id);
+        var main = document.createElement("div");
+        var label = document.createElement("b");
+        label.textContent = source.label;
+        var detail = document.createElement("span");
+        var text = (source.citationText || "").trim() || source.url || source.archiveRef || "";
+        detail.textContent = text + " · " + (order[source.id] ? "cited " + citationMarker(order[source.id]) : "not cited yet");
+        main.appendChild(label);
+        main.appendChild(detail);
+        if (source.archiveRef) {
+          var arch = document.createElement("span");
+          arch.className = "src-archive";
+          arch.textContent = "Archive: " + source.archiveRef;
+          main.appendChild(arch);
+        }
+        var actions = document.createElement("div");
+        actions.className = "src-actions";
+        actions.appendChild(sourceActionButton("cite-source", source, "Insert citation for", "Cite", null));
+        actions.appendChild(sourceActionButton("edit-source", source, "Edit source", "", ICON_EDIT));
+        actions.appendChild(sourceActionButton("remove-source", source, "Remove source", "", ICON_TRASH));
+        row.appendChild(main);
+        row.appendChild(actions);
+        list.appendChild(row);
+      }
+      if (!shown) {
+        var none = document.createElement("p");
+        none.className = "panel-empty";
+        none.textContent = "No sources match this search.";
+        list.appendChild(none);
+      }
+    }
+    var count = q("ed-source-count");
+    if (count) {
+      var citedCount = 0;
+      for (var c = 0; c < state.sources.length; c++) if (order[state.sources[c].id]) citedCount++;
+      count.textContent = state.sources.length + (state.sources.length === 1 ? " source" : " sources") + " · " + citedCount + " cited";
+    }
+  }
+  function noteRowEl(note, index) {
+    var row = document.createElement("div");
+    row.className = "src note-row";
+    row.setAttribute("data-note-id", note.id);
+    var main = document.createElement("div");
+    var b = document.createElement("b");
+    b.textContent = "Note " + (index + 1);
+    var span = document.createElement("span");
+    span.textContent = note.text;
+    main.appendChild(b);
+    main.appendChild(span);
+    var actions = document.createElement("div");
+    actions.className = "src-actions";
+    var edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "src-btn";
+    edit.setAttribute("data-act", "edit-note");
+    edit.setAttribute("data-note-id", note.id);
+    edit.setAttribute("aria-label", "Edit note " + (index + 1));
+    edit.setAttribute("title", "Edit note");
+    edit.appendChild(svgIcon(ICON_EDIT));
+    var remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "src-btn";
+    remove.setAttribute("data-act", "remove-note");
+    remove.setAttribute("data-note-id", note.id);
+    remove.setAttribute("aria-label", "Remove note " + (index + 1));
+    remove.setAttribute("title", "Remove note");
+    remove.appendChild(svgIcon(ICON_TRASH));
+    actions.appendChild(edit);
+    actions.appendChild(remove);
+    row.appendChild(main);
+    row.appendChild(actions);
+    return row;
+  }
+  function refreshNotes() {
+    if (docEl) {
+      var sups = docEl.querySelectorAll("sup[data-ed-note]");
+      for (var i = 0; i < sups.length; i++) {
+        var nid = sups[i].getAttribute("data-ed-note");
+        var num = noteNumber(nid);
+        sups[i].textContent = num ? String(num) : "";
+      }
+    }
+    var list = q("ed-note-list");
+    if (list) {
+      clearEl(list);
+      if (!state.notes.length) {
+        var empty = document.createElement("p");
+        empty.className = "panel-empty";
+        empty.id = "ed-note-empty";
+        empty.textContent = "No notes yet — add a footnote or a note.";
+        list.appendChild(empty);
+      } else {
+        for (var n = 0; n < state.notes.length; n++) {
+          list.appendChild(noteRowEl(state.notes[n], n));
+        }
+      }
+    }
+    var page = q("ed-page");
+    var section = q("ed-notes");
+    if (!state.notes.length) {
+      if (section && section.parentNode) section.parentNode.removeChild(section);
       return;
     }
-    var order = citationOrderMap();
-    for (var i = 0; i < state.sources.length; i++) {
-      var source = state.sources[i];
-      var row = document.createElement("div");
-      row.className = "src";
-      row.setAttribute("data-source-id", source.id);
-      var main = document.createElement("div");
-      var label = document.createElement("b");
-      label.textContent = source.label;
-      var detail = document.createElement("span");
-      var text = (source.citationText || "").trim() || source.url || source.archiveRef || "";
-      detail.textContent = text + " · " + (order[source.id] ? "cited [" + order[source.id] + "]" : "not cited yet");
-      main.appendChild(label);
-      main.appendChild(detail);
-      var actions = document.createElement("div");
-      actions.className = "src-actions";
-      var edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "src-btn";
-      edit.setAttribute("data-act", "edit-source");
-      edit.setAttribute("data-source-id", source.id);
-      edit.setAttribute("aria-label", "Edit source " + source.label);
-      edit.setAttribute("title", "Edit source");
-      edit.appendChild(svgIcon(ICON_EDIT));
-      var remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "src-btn";
-      remove.setAttribute("data-act", "remove-source");
-      remove.setAttribute("data-source-id", source.id);
-      remove.setAttribute("aria-label", "Remove source " + source.label);
-      remove.setAttribute("title", "Remove source");
-      remove.appendChild(svgIcon(ICON_TRASH));
-      actions.appendChild(edit);
-      actions.appendChild(remove);
-      row.appendChild(main);
-      row.appendChild(actions);
-      list.appendChild(row);
+    if (!page) return;
+    if (!section) {
+      section = document.createElement("div");
+      section.className = "refs ed-notes";
+      section.id = "ed-notes";
+      section.setAttribute("data-ed-synthetic", "notes");
+      section.setAttribute("contenteditable", "false");
+      var head = document.createElement("div");
+      head.className = "refs-h";
+      head.textContent = "Notes";
+      var ol = document.createElement("ol");
+      ol.id = "ed-notes-list";
+      section.appendChild(head);
+      section.appendChild(ol);
+      page.appendChild(section);
+    }
+    var olEl = q("ed-notes-list");
+    if (!olEl) return;
+    clearEl(olEl);
+    for (var m = 0; m < state.notes.length; m++) {
+      var li = document.createElement("li");
+      li.setAttribute("data-ed-note-item", state.notes[m].id);
+      li.textContent = state.notes[m].text;
+      olEl.appendChild(li);
     }
   }
   function refreshTopics() {
@@ -1432,12 +1887,18 @@ export const EDITOR_SCRIPT = `(function () {
   function actOwnerPublish() { ownerAction("publish", "Published — the article is live."); }
 
   /* ---- autosave: debounce 1.5 s, >=2 s gap, If-Match CAS, 409/429/keepalive ---- */
+  function currentDocument() {
+    var doc = serializeDocument();
+    if (state.citationStyle) doc.citationStyle = state.citationStyle;
+    if (state.notes && state.notes.length) doc.notes = state.notes;
+    return doc;
+  }
   function payload() {
     return {
       title: state.title,
       summary: state.summary,
       seoDescription: state.seoDescription,
-      document: serializeDocument(),
+      document: currentDocument(),
       sources: state.sources,
       images: state.images,
       terms: state.terms,
@@ -1637,6 +2098,8 @@ export const EDITOR_SCRIPT = `(function () {
     state.categoryIds = data.categoryIds || [];
     state.tags = data.tags || [];
     state.coverMediaId = data.coverMediaId || null;
+    state.citationStyle = (data.document && data.document.citationStyle) || "";
+    state.notes = (data.document && data.document.notes) || [];
     state.requestedVisibility = data.requestedVisibility;
     state.visibility = data.visibility;
     state.status = data.status;
@@ -1662,6 +2125,8 @@ export const EDITOR_SCRIPT = `(function () {
     updateContextToolbar();
     refreshCitations();
     refreshSourcesPanel();
+    refreshNotes();
+    refreshCitationStyleUi();
     refreshTopics();
     if (data.checklist) renderChecklist(data.checklist);
     updateSegs();
@@ -2589,6 +3054,13 @@ export const EDITOR_SCRIPT = `(function () {
         toggleDisclosure();
       });
     }
+    var srcSearch = q("ed-source-search");
+    if (srcSearch) {
+      srcSearch.addEventListener("input", function () {
+        sourceQuery = srcSearch.value || "";
+        refreshSourcesPanel();
+      });
+    }
     var famSel = q("ed-font-family");
     if (famSel) famSel.addEventListener("change", function () { applyFontFamily(famSel.value); });
     var sizeSel = q("ed-font-size");
@@ -3305,6 +3777,10 @@ export const EDITOR_SCRIPT = `(function () {
       setPressed("ctx-table-align-center", talign === "center");
       setPressed("ctx-table-align-full", talign === "full");
       setPressed("ctx-table-header", Boolean(currentTable.tHead));
+      var ttpl = tableTemplateOf(currentTable);
+      setPressed("ctx-table-template-standard", ttpl === "standard");
+      setPressed("ctx-table-template-matrix", ttpl === "evidence-matrix");
+      setPressed("ctx-table-template-comparison", ttpl === "evidence-comparison");
     }
   }
   function selectFigure(fig) {
@@ -3577,6 +4053,76 @@ export const EDITOR_SCRIPT = `(function () {
   function actTableAlignLeft() { setTableAlign("left"); }
   function actTableAlignCenter() { setTableAlign("center"); }
   function actTableAlignFull() { setTableAlign("full"); }
+  /* ---- Phase 6: table templates (Evidence Matrix / Evidence Comparison) ---- */
+  function tableTemplateOf(table) {
+    if (!table) return "standard";
+    var t = table.getAttribute("data-ed-template");
+    if (!t && table.parentNode && table.parentNode.getAttribute) t = table.parentNode.getAttribute("data-ed-template");
+    if (t === "evidence-matrix" || t === "evidence-comparison") return t;
+    return "standard";
+  }
+  function tableIsEmpty(table) {
+    var cells = table.querySelectorAll("th, td");
+    for (var i = 0; i < cells.length; i++) {
+      if (cleanCellText(cells[i].textContent) !== "") return false;
+    }
+    return true;
+  }
+  function rebuildTablePreset(table, template) {
+    var preset = TABLE_TEMPLATE_PRESETS[template];
+    if (!preset) return;
+    var cap = table.querySelector("caption");
+    clearEl(table);
+    if (cap) table.appendChild(cap);
+    else {
+      var newCap = document.createElement("caption");
+      newCap.setAttribute("contenteditable", "true");
+      newCap.setAttribute("data-ed-table-caption", "");
+      newCap.textContent = preset.caption;
+      table.appendChild(newCap);
+    }
+    var thead = document.createElement("thead");
+    var headTr = document.createElement("tr");
+    for (var c = 0; c < preset.rows[0].length; c++) {
+      var th = makeCell("th");
+      th.textContent = preset.rows[0][c];
+      headTr.appendChild(th);
+    }
+    thead.appendChild(headTr);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    for (var r = 1; r < preset.rows.length; r++) {
+      var tr = document.createElement("tr");
+      for (var k = 0; k < preset.rows[r].length; k++) {
+        var td = makeCell("td");
+        td.textContent = preset.rows[r][k];
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+  }
+  function setTableTemplate(template) {
+    if (TABLE_TEMPLATES.indexOf(template) === -1) return;
+    var table = activeTable();
+    if (!table) { announce("Select a table first."); return; }
+    var wrap = table.parentNode && table.parentNode.getAttribute && table.parentNode.getAttribute("data-ed-table") !== null ? table.parentNode : table;
+    if (template === "standard") {
+      table.removeAttribute("data-ed-template");
+      if (wrap !== table) wrap.removeAttribute("data-ed-template");
+    } else {
+      if (tableTemplateOf(table) !== template && tableIsEmpty(table)) rebuildTablePreset(table, template);
+      table.setAttribute("data-ed-template", template);
+      if (wrap !== table) wrap.setAttribute("data-ed-template", template);
+    }
+    markDirty();
+    updateContextToolbar();
+    var label = template === "evidence-matrix" ? "Evidence matrix" : template === "evidence-comparison" ? "Evidence comparison" : "Standard";
+    announce("Table template: " + label + ".");
+  }
+  function actTableTemplateStandard() { setTableTemplate("standard"); }
+  function actTableTemplateMatrix() { setTableTemplate("evidence-matrix"); }
+  function actTableTemplateComparison() { setTableTemplate("evidence-comparison"); }
   function actTableDelete() {
     var table = activeTable();
     if (!table) return;
@@ -3705,15 +4251,41 @@ export const EDITOR_SCRIPT = `(function () {
     sup.className = "ed-cite";
     sup.setAttribute("data-ed-cite", picked.value);
     sup.setAttribute("contenteditable", "false");
-    sup.textContent = "[0]";
+    sup.textContent = citationMarker(0);
     range.collapse(false);
     range.insertNode(sup);
     refreshCitations();
+    refreshSourcesPanel();
     onDocInput();
     closeDlg(dlg);
     announce("Citation inserted.");
   }
-  function actFindSource() { openSourceDialog(null); }
+  function insertCitationFor(id) {
+    if (!sourceById(id)) { announce("That source no longer exists."); return; }
+    if (!restoreRange()) { announce("Click in the article text where the citation belongs."); return; }
+    var range = selectionInDoc();
+    if (!range) { announce("Click in the article text where the citation belongs."); return; }
+    var sup = document.createElement("sup");
+    sup.className = "ed-cite";
+    sup.setAttribute("data-ed-cite", id);
+    sup.setAttribute("contenteditable", "false");
+    sup.textContent = citationMarker(0);
+    range.collapse(false);
+    range.insertNode(sup);
+    refreshCitations();
+    refreshSourcesPanel();
+    onDocInput();
+    announce("Citation inserted.");
+  }
+  function actCiteSource(el) { insertCitationFor(el.getAttribute("data-source-id")); }
+  function actFindSource() {
+    openChecklistPanel(null);
+    var card = q("ed-card-sources");
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
+    var input = q("ed-source-search");
+    if (input && input.focus) input.focus();
+    announce("Search the Source library to find a source.");
+  }
   function actBibliography() {
     var bib = q("ed-bibliography");
     if (!bib) {
@@ -3736,6 +4308,187 @@ export const EDITOR_SCRIPT = `(function () {
     if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
     var add = card ? card.querySelector("[data-act=add-source]") : null;
     if (add && add.focus) add.focus();
+  }
+  function setCitationStyle(style) {
+    state.citationStyle = style;
+    refreshCitations();
+    refreshNotes();
+    markDirty();
+    announce(style === "essexfr-compact" ? "Citation style: EssexFR compact." : "Citation style: Numbered [1] [2] [3].");
+  }
+  function actCitationStyle() { setCitationStyle("essexfr-compact"); }
+  function actCitationNumbering() { setCitationStyle("numbered"); }
+
+  /* ---- Phase 6 notes (footnotes / endnotes) ---- */
+  function openNoteDialog(note, attach) {
+    noteAttachRange = attach === true;
+    if (noteAttachRange) {
+      var r = saveRange();
+      if (r) savedRange = r;
+    }
+    if (q("ed-note-id")) q("ed-note-id").value = note ? note.id : "";
+    if (q("ed-note-text")) q("ed-note-text").value = note ? note.text : "";
+    openDlg(q("ed-dlg-note"), noteAttachRange);
+  }
+  function actFootnote() { openNoteDialog(null, true); }
+  function actAddNote() { openNoteDialog(null, false); }
+  function actEditNote(el) {
+    var note = noteById(el.getAttribute("data-note-id"));
+    if (note) openNoteDialog(note, false);
+  }
+  function actRemoveNote(el) {
+    var id = el.getAttribute("data-note-id");
+    var kept = [];
+    for (var i = 0; i < state.notes.length; i++) {
+      if (state.notes[i].id !== id) kept.push(state.notes[i]);
+    }
+    state.notes = kept;
+    if (docEl) {
+      var sups = docEl.querySelectorAll("sup[data-ed-note]");
+      for (var s = sups.length - 1; s >= 0; s--) {
+        if (sups[s].getAttribute("data-ed-note") === id && sups[s].parentNode) sups[s].parentNode.removeChild(sups[s]);
+      }
+    }
+    refreshNotes();
+    markDirty();
+    announce("Note removed.");
+  }
+  function actNoteSave() {
+    var dlg = q("ed-dlg-note");
+    var id = q("ed-note-id") ? q("ed-note-id").value : "";
+    var text = q("ed-note-text") ? q("ed-note-text").value.trim() : "";
+    if (!text) { dlgError(dlg, "Write the note text."); return; }
+    if (text.length > 500) { dlgError(dlg, "The note is too long (max 500 characters)."); return; }
+    if (hasNewline(text)) { dlgError(dlg, "The note must be a single line."); return; }
+    if (hasRawHtml(text) || sourceHasControl(text)) { dlgError(dlg, "The note must be plain text (no HTML or control characters)."); return; }
+    var existing = id ? noteById(id) : null;
+    if (existing) {
+      existing.text = text;
+      refreshNotes();
+      markDirty();
+      closeDlg(dlg);
+      announce("Note saved.");
+      return;
+    }
+    if (state.notes.length >= 50) { dlgError(dlg, "This article already has 50 notes."); return; }
+    var note = { id: uuid(), text: text };
+    state.notes.push(note);
+    var inserted = false;
+    if (noteAttachRange && restoreRange()) {
+      var range = selectionInDoc();
+      if (range) {
+        var sup = document.createElement("sup");
+        sup.className = "ed-note";
+        sup.setAttribute("data-ed-note", note.id);
+        sup.setAttribute("contenteditable", "false");
+        sup.textContent = String(noteNumber(note.id));
+        range.collapse(false);
+        range.insertNode(sup);
+        inserted = true;
+      }
+    }
+    noteAttachRange = false;
+    refreshNotes();
+    markDirty();
+    closeDlg(dlg);
+    announce(inserted ? "Footnote inserted." : "Note saved.");
+  }
+
+  /* ---- Phase 6 archive references + local link check ---- */
+  function refreshArchiveList() {
+    var list = q("ed-archive-list");
+    if (!list) return;
+    clearEl(list);
+    if (!state.sources.length) {
+      var empty = document.createElement("p");
+      empty.className = "panel-empty";
+      empty.textContent = "No sources yet — add a source first.";
+      list.appendChild(empty);
+      return;
+    }
+    for (var i = 0; i < state.sources.length; i++) {
+      var source = state.sources[i];
+      var row = document.createElement("div");
+      row.className = "src archive-row";
+      row.setAttribute("data-archive-source", source.id);
+      var main = document.createElement("div");
+      var b = document.createElement("b");
+      b.textContent = source.label;
+      var span = document.createElement("span");
+      span.textContent = source.archiveRef ? "Archive: " + source.archiveRef : "No archive reference yet.";
+      main.appendChild(b);
+      main.appendChild(span);
+      var actions = document.createElement("div");
+      actions.className = "src-actions";
+      var edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "src-btn";
+      edit.setAttribute("data-act", "edit-source");
+      edit.setAttribute("data-source-id", source.id);
+      edit.setAttribute("aria-label", "Edit archive reference for " + source.label);
+      edit.setAttribute("title", "Edit source and archive reference");
+      edit.appendChild(svgIcon(ICON_EDIT));
+      actions.appendChild(edit);
+      row.appendChild(main);
+      row.appendChild(actions);
+      list.appendChild(row);
+    }
+  }
+  function actArchiveRef() {
+    refreshArchiveList();
+    openDlg(q("ed-dlg-archive"), false);
+  }
+  function actArchiveAdd() {
+    closeDlg(q("ed-dlg-archive"));
+    openSourceDialog(null);
+  }
+  function refreshVerifyList() {
+    var list = q("ed-verify-list");
+    var summary = q("ed-verify-summary");
+    if (!list) return;
+    clearEl(list);
+    var results = sourceCheckLocal(state.sources);
+    var okCount = 0;
+    for (var i = 0; i < results.length; i++) if (results[i].ok) okCount++;
+    if (summary) {
+      summary.textContent = results.length
+        ? results.length + " " + (results.length === 1 ? "source" : "sources") + " checked — " + okCount + " OK, " + (results.length - okCount) + " with issues. Local checks only; links were not fetched."
+        : "No sources yet — add a source first.";
+    }
+    if (!results.length) {
+      var empty = document.createElement("p");
+      empty.className = "panel-empty";
+      empty.textContent = "No sources to check yet.";
+      list.appendChild(empty);
+      return;
+    }
+    for (var n = 0; n < results.length; n++) {
+      var result = results[n];
+      var row = document.createElement("div");
+      row.className = "src verify-row" + (result.ok ? " is-ok" : " has-issue");
+      var main = document.createElement("div");
+      var b = document.createElement("b");
+      b.textContent = (result.ok ? "OK · " : "Issue · ") + result.label;
+      main.appendChild(b);
+      if (!result.ok) {
+        for (var k = 0; k < result.issues.length; k++) {
+          var issue = document.createElement("span");
+          issue.className = "verify-issue";
+          issue.textContent = result.issues[k];
+          main.appendChild(issue);
+        }
+      }
+      row.appendChild(main);
+      list.appendChild(row);
+    }
+  }
+  function actVerifyLinks() {
+    refreshVerifyList();
+    openDlg(q("ed-dlg-verify"), false);
+  }
+  function actVerifyRun() {
+    refreshVerifyList();
+    announce("Link check refreshed.");
   }
   function actZoom100() { setZoom(100); }
   function actZoomIn() { setZoom(zoomPct + 5); }
@@ -3811,6 +4564,16 @@ export const EDITOR_SCRIPT = `(function () {
     }
     if (source) openSourceDialog(source);
   }
+  function refreshResearchSourceLabels() {
+    if (!docEl) return;
+    var els = docEl.querySelectorAll("[data-ed-research]");
+    for (var i = 0; i < els.length; i++) {
+      var type = els[i].getAttribute("data-ed-research");
+      if (type !== "personProfile") continue;
+      var payload = parseJson(els[i].getAttribute("data-ed-payload") || "{}");
+      if (payload && payload.sourceId) fillResearchElement(els[i], type, payload);
+    }
+  }
   function actRemoveSource(el) {
     var id = el.getAttribute("data-source-id");
     var kept = [];
@@ -3820,14 +4583,25 @@ export const EDITOR_SCRIPT = `(function () {
     state.sources = kept;
     if (docEl) {
       var sups = docEl.querySelectorAll("sup[data-ed-cite]");
-      for (var s = 0; s < sups.length; s++) {
+      for (var s = sups.length - 1; s >= 0; s--) {
         if (sups[s].getAttribute("data-ed-cite") === id && sups[s].parentNode) {
           sups[s].parentNode.removeChild(sups[s]);
+        }
+      }
+      var rbEls = docEl.querySelectorAll("[data-ed-research]");
+      for (var r = 0; r < rbEls.length; r++) {
+        var rbPayload = parseJson(rbEls[r].getAttribute("data-ed-payload") || "{}");
+        if (rbPayload && rbPayload.sourceId === id) {
+          delete rbPayload.sourceId;
+          rbEls[r].setAttribute("data-ed-payload", JSON.stringify(rbPayload));
+          fillResearchElement(rbEls[r], rbEls[r].getAttribute("data-ed-research"), rbPayload);
         }
       }
     }
     refreshCitations();
     refreshSourcesPanel();
+    refreshArchiveList();
+    refreshNotes();
     markDirty();
     announce("Source removed.");
   }
@@ -3845,6 +4619,16 @@ export const EDITOR_SCRIPT = `(function () {
     }
     if (!url && !archive) {
       dlgError(dlg, "Add an HTTPS URL or an archive reference.");
+      return;
+    }
+    if (archive && !sourceHasAlnum(archive)) {
+      dlgError(dlg, "The archive reference needs at least one letter or digit.");
+      return;
+    }
+    if (hasNewline(label) || hasNewline(citation) || hasNewline(archive) || hasNewline(url) ||
+        hasRawHtml(label) || hasRawHtml(citation) || hasRawHtml(archive) ||
+        sourceHasControl(label) || sourceHasControl(citation) || sourceHasControl(archive)) {
+      dlgError(dlg, "Use plain single-line text (no HTML or control characters).");
       return;
     }
     var existing = null;
@@ -3867,6 +4651,9 @@ export const EDITOR_SCRIPT = `(function () {
     else delete existing.archiveRef;
     refreshSourcesPanel();
     refreshCitations();
+    refreshArchiveList();
+    refreshResearchSourceLabels();
+    refreshNotes();
     markDirty();
     closeDlg(dlg);
     announce("Source saved.");
@@ -3906,6 +4693,377 @@ export const EDITOR_SCRIPT = `(function () {
   function actDlgClose(el) { closeDlg(dialogOf(el)); }
   function actConflictReload() { reloadServerCopy(); }
   function actConflictCopy() { copyLocalChanges(); }
+
+  /* ---- Phase 6 simple research blocks: Family Tree, Person Profile, Timeline ---- */
+  function rbInput(className, label, maxLength, value) {
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "rb-input " + className;
+    input.setAttribute("maxlength", String(maxLength));
+    input.setAttribute("aria-label", label);
+    input.setAttribute("placeholder", label);
+    input.setAttribute("autocomplete", "off");
+    input.value = value || "";
+    return input;
+  }
+  function rbRemoveRowButton(act) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rb-btn rb-btn--danger";
+    btn.setAttribute("data-act", act);
+    btn.setAttribute("aria-label", "Remove row");
+    btn.setAttribute("title", "Remove row");
+    btn.textContent = "Remove";
+    return btn;
+  }
+  function rbTextUnsafe(values) {
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i] || "";
+      if (hasNewline(v) || hasRawHtml(v) || sourceHasControl(v)) return true;
+    }
+    return false;
+  }
+  function findResearchElement(rbId) {
+    if (!docEl || !rbId) return null;
+    var els = docEl.querySelectorAll("[data-ed-rb-id]");
+    for (var i = 0; i < els.length; i++) {
+      if (els[i].getAttribute("data-ed-rb-id") === rbId) return els[i];
+    }
+    return null;
+  }
+  function saveResearchBlock(type, rbId, payload) {
+    var block = { type: type };
+    for (var k in payload) {
+      if (Object.prototype.hasOwnProperty.call(payload, k)) block[k] = payload[k];
+    }
+    var existing = findResearchElement(rbId);
+    if (existing && existing.parentNode) {
+      var replacement = buildResearchElement(block, rbId);
+      existing.parentNode.replaceChild(replacement, existing);
+      markDirty();
+      updateWords();
+      announce("Research block updated.");
+      return true;
+    }
+    if (!docEl) return false;
+    var el = buildResearchElement(block, uuid());
+    var inserted = false;
+    if (restoreRange()) {
+      var sel = getSel();
+      var anchor = sel ? sel.anchorNode : null;
+      if (anchor && anchor.nodeType !== 1) anchor = anchor.parentNode;
+      while (anchor && anchor.parentNode && anchor.parentNode !== docEl) anchor = anchor.parentNode;
+      if (anchor && anchor.parentNode === docEl) {
+        docEl.insertBefore(el, anchor.nextSibling);
+        inserted = true;
+      }
+    }
+    if (!inserted) docEl.appendChild(el);
+    markDirty();
+    updateWords();
+    announce("Research block inserted.");
+    return true;
+  }
+  function ftAddRow(person) {
+    var box = q("ed-ft-rows");
+    if (!box) return;
+    person = person || {};
+    var row = document.createElement("div");
+    row.className = "ed-rb-row ft-row";
+    row.appendChild(rbInput("ft-name", "Name", 120, person.name));
+    row.appendChild(rbInput("ft-relation", "Relation", 80, person.relation));
+    row.appendChild(rbInput("ft-born", "Born", 40, person.born));
+    row.appendChild(rbInput("ft-died", "Died", 40, person.died));
+    row.appendChild(rbRemoveRowButton("ft-remove-person"));
+    box.appendChild(row);
+  }
+  function actFtAddPerson() {
+    var box = q("ed-ft-rows");
+    if (box && box.querySelectorAll(".ft-row").length >= 20) {
+      dlgError(q("ed-dlg-family-tree"), "A family tree can have at most 20 people.");
+      return;
+    }
+    ftAddRow(null);
+  }
+  function actFtRemovePerson(el) {
+    var row = el.parentNode;
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+  }
+  function openFamilyTreeDialog(existing) {
+    var dlg = q("ed-dlg-family-tree");
+    var payload = existing ? existing.payload : null;
+    if (q("ed-ft-rb-id")) q("ed-ft-rb-id").value = existing ? existing.rbId : "";
+    if (q("ed-ft-title")) q("ed-ft-title").value = payload && payload.title ? payload.title : "";
+    var box = q("ed-ft-rows");
+    if (box) clearEl(box);
+    var people = payload && payload.people && payload.people.length ? payload.people : [{ name: "" }];
+    for (var i = 0; i < people.length; i++) ftAddRow(people[i]);
+    openDlg(dlg, true);
+  }
+  function collectFtPeople() {
+    var box = q("ed-ft-rows");
+    var people = [];
+    if (!box) return people;
+    var rows = box.querySelectorAll(".ft-row");
+    for (var i = 0; i < rows.length; i++) {
+      var person = { name: rows[i].querySelector(".ft-name").value.trim() };
+      var relation = rows[i].querySelector(".ft-relation").value.trim();
+      var born = rows[i].querySelector(".ft-born").value.trim();
+      var died = rows[i].querySelector(".ft-died").value.trim();
+      if (relation) person.relation = relation;
+      if (born) person.born = born;
+      if (died) person.died = died;
+      people.push(person);
+    }
+    return people;
+  }
+  function actFamilyTreeSave() {
+    var dlg = q("ed-dlg-family-tree");
+    var title = q("ed-ft-title") ? q("ed-ft-title").value.trim() : "";
+    var people = collectFtPeople();
+    if (title.length > 120) { dlgError(dlg, "The title is too long (max 120 characters)."); return; }
+    if (!people.length) { dlgError(dlg, "Add at least one person."); return; }
+    if (people.length > 20) { dlgError(dlg, "A family tree can have at most 20 people."); return; }
+    var texts = [title];
+    for (var i = 0; i < people.length; i++) {
+      var p = people[i];
+      if (!p.name) { dlgError(dlg, "Give every person a name, or remove the row."); return; }
+      if (p.name.length > 120) { dlgError(dlg, "A name is too long (max 120 characters)."); return; }
+      if (p.relation && p.relation.length > 80) { dlgError(dlg, "A relation is too long (max 80 characters)."); return; }
+      if (p.born && p.born.length > 40) { dlgError(dlg, "A birth date is too long (max 40 characters)."); return; }
+      if (p.died && p.died.length > 40) { dlgError(dlg, "A death date is too long (max 40 characters)."); return; }
+      texts.push(p.name);
+      if (p.relation) texts.push(p.relation);
+      if (p.born) texts.push(p.born);
+      if (p.died) texts.push(p.died);
+    }
+    if (rbTextUnsafe(texts)) { dlgError(dlg, "Use plain single-line text (no HTML or control characters)."); return; }
+    var payload = { title: title, people: people };
+    if (saveResearchBlock("familyTree", q("ed-ft-rb-id") ? q("ed-ft-rb-id").value : "", payload)) closeDlg(dlg);
+  }
+  function actFamilyTree() { openFamilyTreeDialog(null); }
+
+  function populatePersonSources(selectedId) {
+    var sel = q("ed-person-source");
+    if (!sel) return;
+    clearEl(sel);
+    var none = document.createElement("option");
+    none.value = "";
+    none.textContent = "No linked source";
+    sel.appendChild(none);
+    for (var i = 0; i < state.sources.length; i++) {
+      var opt = document.createElement("option");
+      opt.value = state.sources[i].id;
+      opt.textContent = state.sources[i].label;
+      if (state.sources[i].id === selectedId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+  function openPersonDialog(existing) {
+    var dlg = q("ed-dlg-person");
+    var payload = existing ? existing.payload : null;
+    if (q("ed-person-rb-id")) q("ed-person-rb-id").value = existing ? existing.rbId : "";
+    if (q("ed-person-name")) q("ed-person-name").value = payload && payload.name ? payload.name : "";
+    if (q("ed-person-relation")) q("ed-person-relation").value = payload && payload.relation ? payload.relation : "";
+    if (q("ed-person-born")) q("ed-person-born").value = payload && payload.born ? payload.born : "";
+    if (q("ed-person-died")) q("ed-person-died").value = payload && payload.died ? payload.died : "";
+    if (q("ed-person-residence")) q("ed-person-residence").value = payload && payload.residence ? payload.residence : "";
+    if (q("ed-person-note")) q("ed-person-note").value = payload && payload.note ? payload.note : "";
+    populatePersonSources(payload && payload.sourceId ? payload.sourceId : "");
+    openDlg(dlg, true);
+  }
+  function actPersonSave() {
+    var dlg = q("ed-dlg-person");
+    var name = q("ed-person-name") ? q("ed-person-name").value.trim() : "";
+    var relation = q("ed-person-relation") ? q("ed-person-relation").value.trim() : "";
+    var born = q("ed-person-born") ? q("ed-person-born").value.trim() : "";
+    var died = q("ed-person-died") ? q("ed-person-died").value.trim() : "";
+    var residence = q("ed-person-residence") ? q("ed-person-residence").value.trim() : "";
+    var note = q("ed-person-note") ? q("ed-person-note").value.trim() : "";
+    var sourceId = q("ed-person-source") ? q("ed-person-source").value : "";
+    if (!name) { dlgError(dlg, "Give the person a name."); return; }
+    if (name.length > 120) { dlgError(dlg, "The name is too long (max 120 characters)."); return; }
+    if (relation.length > 80) { dlgError(dlg, "The relation is too long (max 80 characters)."); return; }
+    if (born.length > 40 || died.length > 40) { dlgError(dlg, "A date is too long (max 40 characters)."); return; }
+    if (residence.length > 120) { dlgError(dlg, "The residence is too long (max 120 characters)."); return; }
+    if (note.length > 500) { dlgError(dlg, "The note is too long (max 500 characters)."); return; }
+    if (rbTextUnsafe([name, relation, born, died, residence, note])) {
+      dlgError(dlg, "Use plain single-line text (no HTML or control characters).");
+      return;
+    }
+    var payload = { name: name };
+    if (relation) payload.relation = relation;
+    if (born) payload.born = born;
+    if (died) payload.died = died;
+    if (residence) payload.residence = residence;
+    if (note) payload.note = note;
+    if (sourceId) payload.sourceId = sourceId;
+    if (saveResearchBlock("personProfile", q("ed-person-rb-id") ? q("ed-person-rb-id").value : "", payload)) closeDlg(dlg);
+  }
+  function actPerson() { openPersonDialog(null); }
+
+  function tlAddRow(event) {
+    var box = q("ed-tl-rows");
+    if (!box) return;
+    event = event || {};
+    var row = document.createElement("div");
+    row.className = "ed-rb-row tl-row";
+    row.appendChild(rbInput("tl-date", "Date", 40, event.date));
+    row.appendChild(rbInput("tl-text", "Event", 200, event.text));
+    row.appendChild(rbRemoveRowButton("tl-remove-event"));
+    box.appendChild(row);
+  }
+  function actTlAddEvent() {
+    var box = q("ed-tl-rows");
+    if (box && box.querySelectorAll(".tl-row").length >= 20) {
+      dlgError(q("ed-dlg-timeline"), "A timeline can have at most 20 events.");
+      return;
+    }
+    tlAddRow(null);
+  }
+  function actTlRemoveEvent(el) {
+    var row = el.parentNode;
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+  }
+  function openTimelineDialog(existing) {
+    var dlg = q("ed-dlg-timeline");
+    var payload = existing ? existing.payload : null;
+    if (q("ed-tl-rb-id")) q("ed-tl-rb-id").value = existing ? existing.rbId : "";
+    if (q("ed-tl-title")) q("ed-tl-title").value = payload && payload.title ? payload.title : "";
+    var box = q("ed-tl-rows");
+    if (box) clearEl(box);
+    var events = payload && payload.events && payload.events.length ? payload.events : [{ date: "", text: "" }];
+    for (var i = 0; i < events.length; i++) tlAddRow(events[i]);
+    openDlg(dlg, true);
+  }
+  function actTimelineSave() {
+    var dlg = q("ed-dlg-timeline");
+    var title = q("ed-tl-title") ? q("ed-tl-title").value.trim() : "";
+    if (title.length > 120) { dlgError(dlg, "The title is too long (max 120 characters)."); return; }
+    var box = q("ed-tl-rows");
+    var rows = box ? box.querySelectorAll(".tl-row") : [];
+    if (!rows.length) { dlgError(dlg, "Add at least one event."); return; }
+    if (rows.length > 20) { dlgError(dlg, "A timeline can have at most 20 events."); return; }
+    var events = [];
+    var texts = [title];
+    for (var i = 0; i < rows.length; i++) {
+      var date = rows[i].querySelector(".tl-date").value.trim();
+      var text = rows[i].querySelector(".tl-text").value.trim();
+      if (!date) { dlgError(dlg, "Give every event a date."); return; }
+      if (!text) { dlgError(dlg, "Give every event a description."); return; }
+      if (date.length > 40) { dlgError(dlg, "A date is too long (max 40 characters)."); return; }
+      if (text.length > 200) { dlgError(dlg, "An event description is too long (max 200 characters)."); return; }
+      texts.push(date);
+      texts.push(text);
+      events.push({ date: date, text: text });
+    }
+    if (rbTextUnsafe(texts)) { dlgError(dlg, "Use plain single-line text (no HTML or control characters)."); return; }
+    var payload = { title: title, events: events };
+    if (saveResearchBlock("timeline", q("ed-tl-rb-id") ? q("ed-tl-rb-id").value : "", payload)) closeDlg(dlg);
+  }
+  function actTimeline() { openTimelineDialog(null); }
+
+  function researchHolder(el) {
+    var node = el;
+    while (node && node !== root) {
+      if (node.nodeType === 1 && node.getAttribute && node.getAttribute("data-ed-research")) return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+  function openResearchEditor(holder) {
+    if (!holder) return;
+    var type = holder.getAttribute("data-ed-research");
+    var rbId = holder.getAttribute("data-ed-rb-id") || "";
+    var payload = parseJson(holder.getAttribute("data-ed-payload") || "{}") || {};
+    var existing = { rbId: rbId, payload: payload };
+    if (type === "familyTree") openFamilyTreeDialog(existing);
+    else if (type === "personProfile") openPersonDialog(existing);
+    else if (type === "timeline") openTimelineDialog(existing);
+  }
+  function actEditResearch(el) { openResearchEditor(researchHolder(el)); }
+  function actRemoveResearch(el) {
+    var holder = researchHolder(el);
+    if (holder && holder.parentNode) {
+      holder.parentNode.removeChild(holder);
+      markDirty();
+      updateWords();
+      announce("Research block removed.");
+    }
+  }
+
+  /* ---- Phase 6: Collections link-outs + Parish metadata/Discover helper ---- */
+  function actOpenCollections(el, event) {
+    var href = el && el.getAttribute ? el.getAttribute("href") : "";
+    if (!href) return;
+    if (event && event.preventDefault) event.preventDefault();
+    var win = window.open(href, "_blank", "noopener,noreferrer");
+    if (win && win.focus) { try { win.focus(); } catch (err) {} }
+    var label = el.getAttribute("data-collection-label") || "Collections";
+    announce("Opening " + label + " from Collections in a new tab.");
+  }
+  function parishRow(parent, label, value) {
+    var row = document.createElement("div");
+    row.className = "src parish-row";
+    var main = document.createElement("div");
+    var b = document.createElement("b");
+    b.textContent = label;
+    var span = document.createElement("span");
+    span.textContent = value;
+    main.appendChild(b);
+    main.appendChild(span);
+    row.appendChild(main);
+    parent.appendChild(row);
+  }
+  function parishLink(parent, label, href) {
+    var a = document.createElement("a");
+    a.className = "panel-action parish-link";
+    a.setAttribute("href", href);
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener noreferrer");
+    a.textContent = label;
+    parent.appendChild(a);
+  }
+  function actParish() {
+    var meta = q("ed-parish-meta");
+    var links = q("ed-parish-links");
+    var topics = [];
+    for (var i = 0; i < state.facetIds.length; i++) {
+      var fid = state.facetIds[i];
+      var flabel = fid;
+      for (var f = 0; f < state.facetOptions.length; f++) {
+        if (state.facetOptions[f].id === fid) { flabel = state.facetOptions[f].label; break; }
+      }
+      if (topics.indexOf(flabel) === -1) topics.push(flabel);
+    }
+    if (meta) {
+      clearEl(meta);
+      parishRow(meta, "Title", state.title || "Untitled article");
+      parishRow(meta, "Summary", state.summary || "No summary yet — add one in Discover & sharing.");
+      parishRow(meta, "Topics", topics.length ? topics.join(", ") : "No topics chosen yet.");
+      parishRow(meta, "Tags", state.tags.length ? state.tags.join(", ") : "No tags yet.");
+    }
+    if (links) {
+      clearEl(links);
+      parishLink(links, "Open Discover research", "/community");
+      var queries = [];
+      for (var t = 0; t < state.tags.length && queries.length < 3; t++) {
+        var qt = String(state.tags[t] || "").trim().slice(0, 100);
+        if (qt && queries.indexOf(qt) === -1) queries.push(qt);
+      }
+      for (var p = 0; p < topics.length && queries.length < 3; p++) {
+        var pt = String(topics[p] || "").trim().slice(0, 100);
+        if (pt && queries.indexOf(pt) === -1) queries.push(pt);
+      }
+      for (var k = 0; k < queries.length; k++) {
+        parishLink(links, "Discover: " + queries[k], "/community?q=" + encodeURIComponent(queries[k]));
+      }
+      parishLink(links, "Open Collections Maps", COLLECTIONS_MAPS_URL);
+      parishLink(links, "Open Collections Wills records", COLLECTIONS_WILLS_URL);
+    }
+    openDlg(q("ed-dlg-parish"), false);
+    announce("Parish research: article metadata and Discover filters.");
+  }
 
   /* ---- the K inventory: every data-act renderEditorMain emits ---- */
   var ACTS = {
@@ -3986,6 +5144,9 @@ export const EDITOR_SCRIPT = `(function () {
     "ctx-table-align-center": actTableAlignCenter,
     "ctx-table-align-full": actTableAlignFull,
     "ctx-table-delete": actTableDelete,
+    "ctx-table-template-standard": actTableTemplateStandard,
+    "ctx-table-template-matrix": actTableTemplateMatrix,
+    "ctx-table-template-comparison": actTableTemplateComparison,
     "cover-image": actCoverImage,
     "cover-set": actCoverSet,
     "card-preview": actCardPreview,
@@ -4006,12 +5167,36 @@ export const EDITOR_SCRIPT = `(function () {
     "panel-toggle": actPanelToggle,
     "insert-citation": actInsertCitation,
     "cite-insert": actCiteInsert,
+    "cite-source": actCiteSource,
     "find-source": actFindSource,
     "add-source": actAddSource,
     "edit-source": actEditSource,
     "remove-source": actRemoveSource,
     "source-save": actSourceSave,
+    "citation-style": actCitationStyle,
+    "citation-numbering": actCitationNumbering,
     "bibliography": actBibliography,
+    "footnote": actFootnote,
+    "add-note": actAddNote,
+    "edit-note": actEditNote,
+    "remove-note": actRemoveNote,
+    "note-save": actNoteSave,
+    "archive-ref": actArchiveRef,
+    "archive-add": actArchiveAdd,
+    "verify-links": actVerifyLinks,
+    "verify-run": actVerifyRun,
+    "family-tree": actFamilyTree,
+    "timeline": actTimeline,
+    "person": actPerson,
+    "edit-research": actEditResearch,
+    "remove-research": actRemoveResearch,
+    "ft-add-person": actFtAddPerson,
+    "ft-remove-person": actFtRemovePerson,
+    "family-tree-save": actFamilyTreeSave,
+    "person-save": actPersonSave,
+    "tl-add-event": actTlAddEvent,
+    "tl-remove-event": actTlRemoveEvent,
+    "timeline-save": actTimelineSave,
     "spelling": actSpelling,
     "outline": actOutline,
     "sources-panel": actSourcesPanel,
@@ -4036,20 +5221,15 @@ export const EDITOR_SCRIPT = `(function () {
        yet (data-soon="true"): visible, focusable, and honest about it — they
        answer SOON_TEXT instead of sitting dead or faking a result. The full
        per-button list is evidence/button-inventory.md. */
-    "documents": actSoon,
-    "map": actSoon,
-    "family-tree": actSoon,
-    "timeline": actSoon,
+    "documents": actOpenCollections,
+    "map": actOpenCollections,
+    "parish": actParish,
+    "historic-map": actOpenCollections,
     "place": actSoon,
-    "footnote": actSoon,
     "margins": actSoon,
     "columns": actSoon,
     "page-size": actSoon,
-    "citation-style": actSoon,
-    "citation-numbering": actSoon,
     "record-image": actSoon,
-    "archive-ref": actSoon,
-    "verify-links": actSoon,
     "readability": actSoon,
     "comments": actSoon,
     "suggesting": actSoon,
@@ -4059,10 +5239,7 @@ export const EDITOR_SCRIPT = `(function () {
     "print-layout": actSoon,
     "web-layout": actSoon,
     "fit-page": actSoon,
-    "person": actSoon,
-    "parish": actSoon,
     "date-check": actSoon,
-    "historic-map": actSoon,
     "duplicate-check": actSoon,
     "share-preview": actSoon
   };
@@ -4154,6 +5331,9 @@ export const EDITOR_SCRIPT = `(function () {
     updateDek();
     updateWorkspaceLabel();
     refreshShareList();
+    refreshCitationStyleUi();
+    refreshSourcesPanel();
+    refreshNotes();
     loadEngine();
   }
 
@@ -4165,4 +5345,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "vhP2a2WQMorutO7MhdjxeSt7r7R/z4yYtSBG8q8tbTI=";
+export const EDITOR_SCRIPT_HASH = "QnbwCTiCeqXHfuGvoPncduAPLLYf4AJ+NdcDQqBFtF8=";

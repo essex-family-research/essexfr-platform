@@ -46,6 +46,21 @@ import {
   EDITOR_TEXT_COLOR_HEX,
 } from "../editor/format";
 import {
+  citationStyleFromMarkdown,
+  decodeNotesPayload,
+  DEFAULT_CITATION_STYLE,
+  NOTES_DIRECTIVE_RE,
+  NOTE_REF_RE,
+  type CitationStyle,
+} from "../editor/references";
+import {
+  noteRefHtml,
+  parseResearchBlockPayload,
+  renderNotesSectionHtml,
+  renderResearchBlockHtml,
+  RESEARCH_BLOCK_LINE_RE,
+} from "../editor/research-blocks";
+import {
   parseDocMarker,
   parseFigureMarker,
   parseTableMarker,
@@ -205,6 +220,12 @@ export function parseImageCaption(caption: string): ParsedFigure | null {
 interface RenderState {
   options: MarkdownOptions;
   autolink: boolean;
+  /** Phase 6 citation style declared by a {{efr:style|...}} directive. */
+  citationStyle: CitationStyle;
+  /** Phase 6 QA F2: count of decoded notes in the first notes directive. */
+  notesCount: number;
+  /** First notes directive already considered (duplicates are dropped). */
+  notesEmitted: boolean;
   /** Parsed figures in document order (pre-scan; term thumbnails use it). */
   figures: ParsedFigure[];
   /** line index of each figure's image paragraph start → figures index. */
@@ -346,6 +367,12 @@ function figureLayoutAfter(lines: readonly string[], start: number): "float" | "
  */
 function tableHtml(table: ParsedTableBlock): string {
   const align = table.align !== "left" ? ` data-efr-align="${table.align}"` : "";
+  // Phase 6 table templates (evidence-matrix / evidence-comparison) come from
+  // the closed allowlist in editorial.ts; they only add styling hooks.
+  const template = table.template;
+  const templateAttr = template ? ` data-efr-template="${template}"` : "";
+  const scrollClass = template ? `efr-table-scroll efr-table-scroll--${template}` : "efr-table-scroll";
+  const tableClass = template ? `efr-table efr-table--${template}` : "efr-table";
   const caption = table.caption ? `<caption>${escapeHtml(table.caption)}</caption>` : "";
   const head = table.headerRow
     ? `<thead><tr>${table.rows[0]
@@ -358,7 +385,7 @@ function tableHtml(table: ParsedTableBlock): string {
         .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`
     : "";
-  return `<div class="efr-table-scroll"${align}><table class="efr-table">${caption}${head}${body}</table></div>`;
+  return `<div class="${scrollClass}"${align}${templateAttr}><table class="${tableClass}"${templateAttr}>${caption}${head}${body}</table></div>`;
 }
 
 function termHtml(term: ArticleTerm, matched: string, state: RenderState): string {
@@ -498,11 +525,22 @@ function renderInline(input: string, state: RenderState, allowTerms: boolean): s
   // formatted run may itself contain backticks, and the marker body is not
   // markdown to be interpreted. The placeholder survives escaping/strong/em.
   const formats: ProtectedFormat[] = [];
-  const protectedInput = input.replace(INLINE_FORMAT_RE, (match, attrs: string, body: string) => {
-    const text = escapeHtml(restoreLiteralMarkers(unescapeFormatBody(body)));
-    const idx = formats.push({ html: wrapInlineFormat(text, attrs), text, raw: match }) - 1;
-    return "\uE000" + idx + "\uE001";
-  });
+  const protectedInput = input
+    .replace(INLINE_FORMAT_RE, (match, attrs: string, body: string) => {
+      const text = escapeHtml(restoreLiteralMarkers(unescapeFormatBody(body)));
+      const idx = formats.push({ html: wrapInlineFormat(text, attrs), text, raw: match }) - 1;
+      return "\uE000" + idx + "\uE001";
+    })
+    // Phase 6 endnote marker `{{efr:note|N}}` → superscript anchor to the
+    // notes block. QA F2: a dangling/out-of-range index (no matching note in
+    // the document's first notes block) stays literal escaped text — never a
+    // link to a missing anchor.
+    .replace(NOTE_REF_RE, (match, n: string) => {
+      const noteIndex = Number(n);
+      if (noteIndex < 1 || noteIndex > state.notesCount) return match;
+      const idx = formats.push({ html: noteRefHtml(noteIndex), text: match, raw: match }) - 1;
+      return "\uE000" + idx + "\uE001";
+    });
   // Tokenise code spans next so their content is never interpreted.
   const parts = protectedInput.split(/(`[^`\n]+`)/g);
   return parts
@@ -638,7 +676,13 @@ function tokenizeText(text: string, state: RenderState, interactive: boolean): s
         const end = start + m[0].length;
         const after = end < text.length ? text[end] : "";
         if (after !== "(") {
-          candidate = { start, end, render: (slice) => `<sup class="refn">${slice}</sup>` };
+          const compact = state.citationStyle === "essexfr-compact";
+          candidate = {
+            start,
+            end,
+            render: (slice) =>
+              `<sup class="refn${compact ? " refn--compact" : ""}">${compact ? slice.slice(1, -1) : slice}</sup>`,
+          };
         }
       }
     }
@@ -708,13 +752,37 @@ function postInline(html: string, state: RenderState, allowTerms: boolean): stri
  * Block renderer
  * ---------------------------------------------------------------------- */
 
+/**
+ * QA F2: notes count from the FIRST notes directive outside fenced code
+ * blocks. Only this block renders (duplicates are ignored), so `note|N`
+ * references can be bounds-checked against the anchors that really exist.
+ */
+function preScanNotes(lines: readonly string[]): string[] {
+  let inFence = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^```/.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const match = NOTES_DIRECTIVE_RE.exec(trimmed);
+    if (match) return decodeNotesPayload(match[1]);
+  }
+  return [];
+}
+
 export function renderMarkdown(markdown: string, options: MarkdownOptions = {}): string {
   const source = markdown.replace(/\r\n?/g, "\n").replace(/\u0000/g, "");
   const lines = source.split("\n");
 
+  const scannedNotes = preScanNotes(lines);
   const state: RenderState = {
     options,
     autolink: options.autolink === true,
+    citationStyle: citationStyleFromMarkdown(source) ?? DEFAULT_CITATION_STYLE,
+    notesCount: scannedNotes.length,
+    notesEmitted: false,
     figures: [],
     figureAtLine: new Map(),
     figureEmitted: 0,
@@ -821,6 +889,46 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
     if (line.trim() === "") {
       i += 1;
       continue;
+    }
+
+    // Phase 6 directives: citation style, endnotes block, research blocks.
+    // Directive lines never render as body text; malformed payloads are
+    // dropped silently (the renderer never echoes the encoded payload).
+    const trimmed = line.trim();
+    if (
+      trimmed.startsWith("{{efr:style|") ||
+      trimmed.startsWith("{{efr:notes|") ||
+      trimmed.startsWith("{{efr:rb|")
+    ) {
+      const rbMatch = RESEARCH_BLOCK_LINE_RE.exec(trimmed);
+      if (rbMatch) {
+        const block = parseResearchBlockPayload(rbMatch[1], rbMatch[2]);
+        if (block) out.push(renderResearchBlockHtml(block));
+        i += 1;
+        continue;
+      }
+      const notesMatch = NOTES_DIRECTIVE_RE.exec(trimmed);
+      if (notesMatch) {
+        // QA F2: duplicate notes directives are ignored; only the first one
+        // (already counted by preScanNotes) can render its anchors.
+        if (!state.notesEmitted) {
+          state.notesEmitted = true;
+          const notes = decodeNotesPayload(notesMatch[1]);
+          if (notes.length > 0) out.push(renderNotesSectionHtml(notes));
+        }
+        i += 1;
+        continue;
+      }
+      if (trimmed === "{{efr:style|essexfr-compact}}" || trimmed === "{{efr:style|numbered}}") {
+        i += 1;
+        continue;
+      }
+      // Any other well-formed Phase 6 directive line (malformed payload,
+      // unknown style) is dropped rather than echoed as body text.
+      if (/^\{\{efr:(?:style|notes|rb)\|[^{}]*\}\}$/.test(trimmed)) {
+        i += 1;
+        continue;
+      }
     }
 
     // Heading (normalised: lowest heading level in the document → h2, so the

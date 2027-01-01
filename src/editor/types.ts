@@ -32,12 +32,30 @@ export type {
   EditorTextColor,
 };
 
+import type { CitationStyle, EditorNote } from "./references";
+import type { ResearchBlock } from "./research-blocks";
+export type {
+  CitationStyle,
+  EditorNote,
+} from "./references";
+export type {
+  FamilyTreeBlock,
+  FamilyTreePerson,
+  PersonProfileBlock,
+  ResearchBlock,
+  ResearchBlockType,
+  TimelineBlock,
+  TimelineEvent,
+} from "./research-blocks";
+
 export interface EditorRun {
   text: string;
   marks?: EditorMark[];
   /** https URL only. */
   link?: string;
   citationId?: string;
+  /** Phase 6 — references document.notes[] by id (endnote / footnote marker). */
+  noteId?: string;
   termId?: string;
   /** Phase 4 formatting tokens (closed allowlists in format.ts). */
   fontFamily?: EditorFontFamily;
@@ -53,12 +71,14 @@ import type {
   EditorAccent,
   EditorFigureSize,
   EditorTableAlign,
+  EditorTableTemplate,
   EditorTheme,
 } from "./editorial";
 export type {
   EditorAccent,
   EditorFigureSize,
   EditorTableAlign,
+  EditorTableTemplate,
   EditorTheme,
 } from "./editorial";
 
@@ -109,13 +129,16 @@ export interface EditorTableBlock {
   caption?: string;
   /** Omitted when "left". */
   align?: EditorTableAlign;
+  /** Phase 6: optional table template; omitted when "standard". */
+  template?: EditorTableTemplate;
 }
 
 export type EditorBlock =
   | EditorTextBlock
   | EditorListBlock
   | EditorFigureBlock
-  | EditorTableBlock;
+  | EditorTableBlock
+  | ResearchBlock;
 
 export interface EditorDocument {
   schemaVersion: 1;
@@ -124,6 +147,10 @@ export interface EditorDocument {
   /** Phase 5 accent colour; omitted when the default "burgundy". */
   accent?: EditorAccent;
   blocks: EditorBlock[];
+  /** Phase 6 additive citation style; omitted = "numbered" (Phase 4 behaviour). */
+  citationStyle?: CitationStyle;
+  /** Phase 6 additive endnotes referenced by EditorRun.noteId. */
+  notes?: EditorNote[];
 }
 
 /* ---- sidecar shapes (design §Data, handoff §sidecars) ---- */

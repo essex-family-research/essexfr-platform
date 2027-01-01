@@ -131,10 +131,10 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
     expect(EDITOR_HIGHLIGHTS).toContain("yellow");
   });
 
-  it("promotes Phase 4 + Phase 5 controls and disables the remaining unavailable controls with a reason", () => {
+  it("promotes Phase 4 + Phase 5 + Phase 6 controls and disables the remaining unavailable controls with a reason", () => {
     expect(RIBBON_INVENTORY).toHaveLength(102);
-    expect(REAL_RIBBON_ACTS).toHaveLength(72);
-    expect(SOON_RIBBON_ACTS).toHaveLength(29);
+    expect(REAL_RIBBON_ACTS).toHaveLength(84);
+    expect(SOON_RIBBON_ACTS).toHaveLength(17);
     const promoted = [
       "paste",
       "cut",
@@ -153,7 +153,21 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
       "indent",
       "line-spacing",
     ];
-    for (const act of promoted) {
+    const phase6 = [
+      "citation-style",
+      "citation-numbering",
+      "archive-ref",
+      "verify-links",
+      "footnote",
+      "family-tree",
+      "timeline",
+      "person",
+      "documents",
+      "map",
+      "historic-map",
+      "parish",
+    ];
+    for (const act of [...promoted, ...phase6]) {
       expect(REAL_RIBBON_ACTS, act).toContain(act);
       expect(SOON_RIBBON_ACTS, act).not.toContain(act);
     }

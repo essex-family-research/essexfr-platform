@@ -393,7 +393,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("routes every not-yet-built ribbon control to the honest notice, never to a no-op", () => {
-    expect(SOON_RIBBON_ACTS.length).toBe(29);
+    expect(SOON_RIBBON_ACTS.length).toBe(17);
     for (const act of SOON_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must map to actSoon`).toContain(`"${act}": actSoon`);
     }
@@ -458,7 +458,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
-    expect(REAL_RIBBON_ACTS.length).toBe(72);
+    expect(REAL_RIBBON_ACTS.length).toBe(84);
     expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
     expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
     expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');
@@ -743,6 +743,128 @@ describe("EDITOR_SCRIPT conflict reload renders the canonical document (D1)", ()
 
   it("renders an empty document as a single empty paragraph, never as an empty list", () => {
     expect(reloadServerCopy([])).toBe("<p><br></p>");
+  });
+});
+
+describe("Phase 6 references & research blocks in EDITOR_SCRIPT", () => {
+  it("persists citationStyle and notes additively on the canonical document", () => {
+    expect(EDITOR_SCRIPT).toContain("function currentDocument()");
+    expect(EDITOR_SCRIPT).toContain("document: currentDocument()");
+    expect(EDITOR_SCRIPT).toContain("if (state.citationStyle) doc.citationStyle = state.citationStyle;");
+    expect(EDITOR_SCRIPT).toContain("if (state.notes && state.notes.length) doc.notes = state.notes;");
+    expect(EDITOR_SCRIPT).toContain("state.notes = state.notes || [];");
+    // omitted when absent → Phase 4 documents stay byte-identical
+    expect(EDITOR_SCRIPT).not.toContain("doc.citationStyle = state.citationStyle ||");
+  });
+
+  it("serialises note markers into run.noteId and rebuilds them from canonical JSON", () => {
+    expect(EDITOR_SCRIPT).toContain('child.getAttribute("data-ed-note")');
+    expect(EDITOR_SCRIPT).toContain("if (r.noteId) run.noteId = r.noteId;");
+    expect(EDITOR_SCRIPT).toContain('nsup.setAttribute("data-ed-note", run.noteId)');
+    expect(EDITOR_SCRIPT).toContain("function refreshNotes()");
+    expect(EDITOR_SCRIPT).toContain('data-ed-synthetic", "notes"');
+  });
+
+  it("switches citation style for real (markers, bibliography class, pressed chips, dirty save)", () => {
+    expect(EDITOR_SCRIPT).toContain('"citation-style": actCitationStyle');
+    expect(EDITOR_SCRIPT).toContain('"citation-numbering": actCitationNumbering');
+    expect(EDITOR_SCRIPT).not.toContain('"citation-style": actSoon');
+    expect(EDITOR_SCRIPT).not.toContain('"citation-numbering": actSoon');
+    expect(EDITOR_SCRIPT).toContain("function setCitationStyle(style)");
+    expect(EDITOR_SCRIPT).toContain('state.citationStyle = style;');
+    expect(EDITOR_SCRIPT).toContain("function citationMarker(n)");
+    expect(EDITOR_SCRIPT).toContain('list.className = "refs-compact"');
+    expect(EDITOR_SCRIPT).toContain("refreshCitationStyleUi()");
+  });
+
+  it("implements the Source library search, per-source citation and archive references", () => {
+    expect(EDITOR_SCRIPT).toContain("function sourceMatchesQuery(source, query)");
+    expect(EDITOR_SCRIPT).toContain('q("ed-source-search")');
+    expect(EDITOR_SCRIPT).toContain('"cite-source": actCiteSource');
+    expect(EDITOR_SCRIPT).toContain("function insertCitationFor(id)");
+    expect(EDITOR_SCRIPT).toContain('"archive-ref": actArchiveRef');
+    expect(EDITOR_SCRIPT).toContain('"archive-add": actArchiveAdd');
+    expect(EDITOR_SCRIPT).toContain("function refreshArchiveList()");
+    expect(EDITOR_SCRIPT).toContain("The archive reference needs at least one letter or digit.");
+    expect(EDITOR_SCRIPT).not.toContain('"archive-ref": actSoon');
+  });
+
+  it("keeps Verify links a deterministic local check (no fake online verification)", () => {
+    expect(EDITOR_SCRIPT).toContain('"verify-links": actVerifyLinks');
+    expect(EDITOR_SCRIPT).toContain('"verify-run": actVerifyRun');
+    expect(EDITOR_SCRIPT).toContain("function sourceCheckLocal(sources)");
+    expect(EDITOR_SCRIPT).toContain("Local checks only; links were not fetched.");
+    expect(EDITOR_SCRIPT).not.toContain('"verify-links": actSoon');
+    // never fetches a source URL — the only network call stays same-origin save/media
+    expect(EDITOR_SCRIPT).not.toMatch(/fetch\s*\(\s*[a-zA-Z.]*url/i);
+  });
+
+  it("implements notes (footnote insertion, edit, remove) and keeps the dialog wired", () => {
+    expect(EDITOR_SCRIPT).toContain('"footnote": actFootnote');
+    expect(EDITOR_SCRIPT).toContain('"add-note": actAddNote');
+    expect(EDITOR_SCRIPT).toContain('"edit-note": actEditNote');
+    expect(EDITOR_SCRIPT).toContain('"remove-note": actRemoveNote');
+    expect(EDITOR_SCRIPT).toContain('"note-save": actNoteSave');
+    expect(EDITOR_SCRIPT).toContain("function openNoteDialog(note, attach)");
+    expect(EDITOR_SCRIPT).not.toContain('"footnote": actSoon');
+  });
+
+  it("inserts, edits, serialises and removes the simple research blocks", () => {
+    for (const [act, handler] of [
+      ["family-tree", "actFamilyTree"],
+      ["timeline", "actTimeline"],
+      ["person", "actPerson"],
+      ["edit-research", "actEditResearch"],
+      ["remove-research", "actRemoveResearch"],
+      ["family-tree-save", "actFamilyTreeSave"],
+      ["person-save", "actPersonSave"],
+      ["timeline-save", "actTimelineSave"],
+      ["ft-add-person", "actFtAddPerson"],
+      ["ft-remove-person", "actFtRemovePerson"],
+      ["tl-add-event", "actTlAddEvent"],
+      ["tl-remove-event", "actTlRemoveEvent"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+    }
+    for (const act of ["family-tree", "timeline", "person"]) {
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+    expect(EDITOR_SCRIPT).toContain("function buildResearchElement(block, rbId)");
+    expect(EDITOR_SCRIPT).toContain("function saveResearchBlock(type, rbId, payload)");
+    expect(EDITOR_SCRIPT).toContain('el.setAttribute("data-ed-payload", JSON.stringify(payload));');
+    expect(EDITOR_SCRIPT).toContain('el.getAttribute("data-ed-research")');
+    expect(EDITOR_SCRIPT).toContain("function fillResearchElement(el, type, payload)");
+    expect(EDITOR_SCRIPT).toContain("function refreshResearchSourceLabels()");
+    // deferred controls stay honestly disabled
+    for (const act of ["record-image", "place", "date-check"]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": actSoon`);
+    }
+    // Phase 6 completion: Collections link-outs and the Parish metadata helper
+    expect(EDITOR_SCRIPT).toContain('"documents": actOpenCollections');
+    expect(EDITOR_SCRIPT).toContain('"map": actOpenCollections');
+    expect(EDITOR_SCRIPT).toContain('"historic-map": actOpenCollections');
+    expect(EDITOR_SCRIPT).toContain('"parish": actParish');
+    expect(EDITOR_SCRIPT).toContain("https://essexfr.org/maps");
+    expect(EDITOR_SCRIPT).toContain("https://essexfr.org/wills");
+    expect(EDITOR_SCRIPT).toContain('"/community?q=" + encodeURIComponent');
+    // Phase 6 table templates
+    for (const [act, handler] of [
+      ["ctx-table-template-standard", "actTableTemplateStandard"],
+      ["ctx-table-template-matrix", "actTableTemplateMatrix"],
+      ["ctx-table-template-comparison", "actTableTemplateComparison"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+    }
+    expect(EDITOR_SCRIPT).toContain("Evidence matrix");
+    expect(EDITOR_SCRIPT).toContain("Evidence comparison");
+    expect(EDITOR_SCRIPT).toContain("function setTableTemplate(template)");
+    expect(EDITOR_SCRIPT).toContain('wrap.setAttribute("data-ed-template", template)');
+  });
+
+  it("counts and clears person-profile source links when a source is removed", () => {
+    expect(EDITOR_SCRIPT).toContain("rbEls[r].getAttribute(\"data-ed-payload\")");
+    expect(EDITOR_SCRIPT).toContain("delete rbPayload.sourceId;");
+    expect(EDITOR_SCRIPT).toContain("refreshResearchSourceLabels();");
   });
 });
 

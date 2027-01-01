@@ -343,6 +343,54 @@ describe("GET /editor/:id page", () => {
     expect(res.status).toBe(404);
     expect(await res.text()).toContain("That article does not exist.");
   });
+
+  it("renders Phase 6 references, notes and research blocks from the studio DTO", async () => {
+    const sourceId = "22222222-0000-4000-8000-000000000000";
+    const noteId = "44444444-0000-4000-8000-000000000000";
+    const { env } = makeEnv({
+      handler: (call) => {
+        if (call.url.includes(`/api/editor/articles/${AID}/shares`)) return json({ data: { shares: [] } });
+        if (call.url.includes(`/api/editor/articles/${AID}`)) {
+          return json(
+            {
+              data: dtoFixture({
+                document: {
+                  schemaVersion: 1,
+                  citationStyle: "essexfr-compact",
+                  notes: [{ id: noteId, text: "Footnote text from the studio DTO." }],
+                  blocks: [
+                    { type: "paragraph", runs: [{ text: "Cited", citationId: sourceId, noteId }] },
+                    { type: "familyTree", title: "The Smiths", people: [{ name: "John Smith" }] },
+                  ],
+                },
+                sources: [
+                  {
+                    id: sourceId,
+                    label: "Census",
+                    citationText: "1851 Census, TNA HO107",
+                    url: "https://example.org/census",
+                  },
+                ],
+              }),
+            },
+            200,
+            { etag: '"7"' },
+          );
+        }
+        if (call.url.endsWith("/api/editor/facets")) return json({ data: { facets: [] } });
+        return json({ error: "not_found" }, 404);
+      },
+    });
+    const res = await get(env, `/editor/${AID}`);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('data-bib-style="compact"');
+    expect(html).toContain(`data-ed-note="${noteId}"`);
+    expect(html).toContain('data-ed-research="familyTree"');
+    expect(html).toContain("Footnote text from the studio DTO.");
+    expect(html).toContain('id="ed-card-notes"');
+    expect(html).toContain('id="ed-source-search"');
+  });
 });
 
 describe("/api/editor/* proxy", () => {

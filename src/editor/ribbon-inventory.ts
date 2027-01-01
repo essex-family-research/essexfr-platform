@@ -80,15 +80,15 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
 
   /* ---- Insert ---- */
   b("insert", "Media", "Pictures", "pictures", false),
-  b("insert", "Media", "Documents", "documents", true),
-  b("insert", "Media", "Map", "map", true),
-  b("insert", "Research blocks", "Family tree", "family-tree", true),
-  b("insert", "Research blocks", "Timeline", "timeline", true),
+  b("insert", "Media", "Documents", "documents", false),
+  b("insert", "Media", "Map", "map", false),
+  b("insert", "Research blocks", "Family tree", "family-tree", false),
+  b("insert", "Research blocks", "Timeline", "timeline", false),
   b("insert", "Research blocks", "Place", "place", true),
   b("insert", "Research blocks", "Table", "table", false),
   b("insert", "Text", "Quote", "insert-quote", false),
   b("insert", "Text", "Link", "insert-link", false),
-  b("insert", "Text", "Footnote", "footnote", true),
+  b("insert", "Text", "Footnote", "footnote", false),
 
   /* ---- Design ---- */
   b("design", "Article theme", "Editorial", "theme-editorial", false),
@@ -116,11 +116,11 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   b("refs", "Citations", "Insert citation", "insert-citation", false),
   b("refs", "Citations", "Find source", "find-source", false),
   b("refs", "Citations", "Bibliography", "bibliography", false),
-  b("refs", "Style", "EssexFR compact", "citation-style", true),
-  b("refs", "Style", "Numbered [1] [2] [3]", "citation-numbering", true),
+  b("refs", "Style", "EssexFR compact", "citation-style", false),
+  b("refs", "Style", "Numbered [1] [2] [3]", "citation-numbering", false),
   b("refs", "Evidence", "Record image", "record-image", true),
-  b("refs", "Evidence", "Archive ref", "archive-ref", true),
-  b("refs", "Evidence", "Verify links", "verify-links", true),
+  b("refs", "Evidence", "Archive ref", "archive-ref", false),
+  b("refs", "Evidence", "Verify links", "verify-links", false),
 
   /* ---- Review ---- */
   b("review", "Proofing", "Spelling", "spelling", false),
@@ -152,10 +152,10 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   b("view", "Zoom", "Fit page", "fit-page", true),
 
   /* ---- Research ---- */
-  b("research", "Genealogy tools", "Person", "person", true),
-  b("research", "Genealogy tools", "Parish", "parish", true),
+  b("research", "Genealogy tools", "Person", "person", false),
+  b("research", "Genealogy tools", "Parish", "parish", false),
   b("research", "Genealogy tools", "Date check", "date-check", true),
-  b("research", "Genealogy tools", "Historic map", "historic-map", true),
+  b("research", "Genealogy tools", "Historic map", "historic-map", false),
   b("research", "Explain", "Define term", "define-term", false),
   b("research", "Trust", "Duplicate check", "duplicate-check", true),
   b("research", "Trust", "Image licence", "image-licence", false),

@@ -287,7 +287,7 @@ try {
     else assert.ok(s.title.includes("Not available yet"), `${s.act} reason title`);
   }
   const beforeDisabled = await html();
-  await page.locator('[data-soon="true"][data-act="documents"]').click({ force: true }).catch(() => {});
+  await page.locator('[data-soon="true"][data-act="place"]').click({ force: true }).catch(() => {});
   assert.equal(await html(), beforeDisabled, "disabled control must not mutate content");
   assert.equal(await page.locator("#ed-toast").getAttribute("hidden"), "", "no placeholder toast");
 
