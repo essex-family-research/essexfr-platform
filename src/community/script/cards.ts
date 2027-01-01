@@ -1,24 +1,25 @@
 /**
  * OWNER: Agent 3 — Cards, Grid/List & Accessibility
  *
- * Runtime card builder moved out of the original single script in task 1.2
- * (Wave 0 preserves the existing markup). Agent 3 rewrites this in Wave 1
- * for the stretched-link card, real metadata, featured flag, slideshow
- * controls and grid/list behaviour.
+ * Runtime card builder (task 4.1–4.6): stretched-link card with one title
+ * anchor, truthful `item.featured === true` (never index 0), real metadata
+ * (canonical facet list, plain author + initials, reading time, en-GB
+ * `<time datetime>` published date, shared label), and the slideshow
+ * pause/play control for 2+ image cards. DOM APIs only — never innerHTML.
  *
  * FROZEN INTERFACE used by results-ui.ts (Agent 2):
  *   cardNode(item, index) -> Element (article.card with .media / .bd)
  *   cardTagText(item, featured) -> string (exact twin of server guestCardTag,
  *     qa BUG-1)
  *   mediaSrc(id) -> string (community WebP allowlist / media gateway)
- *   initCards() -> called once from boot.ts (no-op placeholder in Wave 0).
+ *   initCards() -> called once from boot.ts.
  */
 
 export const CARDS_SCRIPT = `
   // OWNER: Agent 3 — Cards, Grid/List & Accessibility
   // Runtime card builder (cardNode), mediaSrc, imagesOf and cardTagText —
-  // the exact twin of the server guestCardTag. initCards() is the Wave 1
-  // hook called once from boot.ts.
+  // the exact twin of the server guestCardTag. initCards() is the hook
+  // called once from boot.ts.
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   // Approved community WebP images (R2 essex-media/media/astro-public/community/):
   // public /media/<uuid> id -> file. Mapped ids are served SAME-ORIGIN through
@@ -58,9 +59,9 @@ export const CARDS_SCRIPT = `
   // grid and list — the mode is pure CSS on the container). Exactly the same
   // rules as the server's guestCardTag: a card carrying item.sharedBy leads
   // with "Shared with you · <sharer>" (+ the first facet label), then
-  // " · Featured" on the first card; public cards never say "Shared with
-  // you". qa-verdict BUG-1 (2026-12-28): the dynamic path used to drop
-  // item.sharedBy, so a search-rebuilt shared card lost its label.
+  // " · Featured" when the item is truly featured; public cards never say
+  // "Shared with you". qa-verdict BUG-1 (2026-12-28): the dynamic path used
+  // to drop item.sharedBy, so a search-rebuilt shared card lost its label.
   function cardTagText(item, featured) {
     var facets = item && item.facets && item.facets.length ? item.facets : [];
     var facetLabel = facets.length > 0 && typeof facets[0].label === "string" ? facets[0].label : "";
@@ -70,6 +71,16 @@ export const CARDS_SCRIPT = `
     return label;
   }
   var MAX_IMAGES = 4;
+
+  // Canonical facet kind order + human-facing labels (same as cards.ts).
+  var FACET_ORDER = ["SURNAME", "PARISH", "RECORD_TYPE", "PERIOD", "THEME"];
+  var FACET_KIND_LABEL = {
+    SURNAME: "Surname",
+    PARISH: "Parish",
+    RECORD_TYPE: "Record type",
+    PERIOD: "Period",
+    THEME: "Theme"
+  };
 
   function initCards() {}
 
@@ -94,11 +105,64 @@ export const CARDS_SCRIPT = `
     return out.slice(0, MAX_IMAGES);
   }
 
+  // Real facets only, in canonical kind order; missing/empty labels omitted.
+  function orderedFacets(item) {
+    var out = [];
+    var list = item && item.facets;
+    if (Object.prototype.toString.call(list) !== "[object Array]") {
+      return out;
+    }
+    for (var k = 0; k < FACET_ORDER.length; k += 1) {
+      var kind = FACET_ORDER[k];
+      for (var i = 0; i < list.length; i += 1) {
+        var facet = list[i];
+        if (facet && facet.kind === kind && typeof facet.label === "string" && facet.label.trim() !== "") {
+          out.push({
+            kind: kind,
+            slug: typeof facet.slug === "string" ? facet.slug : "",
+            label: facet.label
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  // en-GB published date (server: guestPublishedDate); null when absent,
+  // null or unparseable so no placeholder value is ever invented.
+  function cardPublishedAt(item) {
+    var raw = item && item.publishedAt;
+    if (typeof raw !== "string" || raw.trim() === "") {
+      return null;
+    }
+    var date = new Date(raw);
+    if (isNaN(date.getTime())) {
+      return null;
+    }
+    var label = "";
+    try {
+      label = new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric"
+      }).format(date);
+    } catch (error) {
+      label = "";
+    }
+    if (!label) {
+      return null;
+    }
+    return { iso: raw, label: label };
+  }
+
   function cardNode(item, index) {
     var images = imagesOf(item);
-    var featured = index === 0;
+    var featured = item && item.featured === true;
     var slide = images.length > 1;
-    var card = el("article", "card rv" + (featured ? " feat" : "") + (slide ? " slide" : ""), null);
+    var card = el("article", "card" + (featured ? " feat" : "") + (slide ? " slide" : "") + " rv", null);
+    card.setAttribute("data-article-slug", typeof item.slug === "string" ? item.slug : "");
+    card.setAttribute("data-featured", featured ? "true" : "false");
+    card.setAttribute("tabindex", "-1");
     // Same media layer as the server render: images + scrim + dots in one
     // box so grid mode fills the card and list mode shows the left column.
     var media = el("div", "media", null);
@@ -140,11 +204,27 @@ export const CARDS_SCRIPT = `
     var heading = document.createElement("h3");
     var titleLink = document.createElement("a");
     titleLink.setAttribute("href", "/community/" + item.slug);
+    titleLink.setAttribute("data-discover-card-link", "");
     titleLink.textContent = typeof item.title === "string" ? item.title : "";
     heading.appendChild(titleLink);
     body.appendChild(heading);
     if (typeof item.excerpt === "string" && item.excerpt !== "") {
       body.appendChild(el("p", "", item.excerpt));
+    }
+    var facets = orderedFacets(item);
+    if (facets.length > 0) {
+      var facetList = el("ul", "card-facets", null);
+      for (var f = 0; f < facets.length; f += 1) {
+        var facet = facets[f];
+        var facetItem = document.createElement("li");
+        facetItem.setAttribute("data-facet-kind", facet.kind);
+        facetItem.setAttribute("data-facet-slug", facet.slug);
+        var kindLabel = el("span", "facet-kind-sr", FACET_KIND_LABEL[facet.kind] + ":");
+        facetItem.appendChild(kindLabel);
+        facetItem.appendChild(document.createTextNode(" " + facet.label));
+        facetList.appendChild(facetItem);
+      }
+      body.appendChild(facetList);
     }
     var meta = el("div", "meta", null);
     var author = item.author || {};
@@ -159,8 +239,27 @@ export const CARDS_SCRIPT = `
     if (minutes > 0) {
       meta.appendChild(el("span", "", "· " + minutes + " min read"));
     }
+    var published = cardPublishedAt(item);
+    if (published !== null) {
+      var dateNode = document.createElement("time");
+      dateNode.setAttribute("datetime", published.iso);
+      dateNode.textContent = published.label;
+      meta.appendChild(dateNode);
+    }
     body.appendChild(meta);
     card.appendChild(body);
+    if (slide) {
+      var toggle = document.createElement("button");
+      toggle.setAttribute("type", "button");
+      toggle.className = "card-slide-toggle";
+      toggle.setAttribute("data-discover-slideshow-toggle", "");
+      toggle.setAttribute("aria-label", "Pause slideshow");
+      toggle.setAttribute("aria-pressed", "false");
+      var toggleIcon = el("span", "slide-toggle-icon", null);
+      toggleIcon.setAttribute("aria-hidden", "true");
+      toggle.appendChild(toggleIcon);
+      card.appendChild(toggle);
+    }
     return card;
   }
 `;

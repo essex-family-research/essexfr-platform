@@ -1,9 +1,11 @@
 /**
  * OWNER: Agent 3 — Cards, Grid/List & Accessibility
  *
- * Scroll reveal moved out of the original single script in task 1.2 (Wave 0
- * preserves the existing behaviour). Agent 3 rewrites this in Wave 1 for the
- * transform-only reveal / contrast polish.
+ * Scroll reveal (task 4.6): IntersectionObserver adds `in` with a 90 ms
+ * stagger inside the grid; new cards appended by search/Load more are bound
+ * on every initReveal() call. The script never touches opacity — the CSS
+ * reveal is transform-only so text stays at opacity 1 at every timestamp.
+ * Reduced motion (or missing IntersectionObserver) shows cards immediately.
  *
  * FROZEN INTERFACE used by results-ui.ts (Agent 2) and boot.ts:
  *   initReveal() — called once from boot.ts and after each results render.

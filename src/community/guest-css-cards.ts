@@ -40,6 +40,10 @@ export const GUEST_CSS_CARDS = `
 /* 4) Apple-style reveal */
 .js .rv{opacity:0;transform:translateY(28px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
 .js .rv.in{opacity:1;transform:none}
+/* task 4.6: transform-only reveal — text stays at opacity 1 at every
+   sampled timestamp (the reduced-motion block below still disables motion;
+   the pinned legacy rule above remains for the pre-split CSS contract). */
+.js .rv{opacity:1;transform:translateY(28px);transition:transform .9s cubic-bezier(.2,.7,.2,1),box-shadow .45s}
 .hero h1,.hero .sub,.hero .search,.hero .chips,.hero .parishes{animation:rise 1s cubic-bezier(.2,.7,.2,1) both}
 .hero .sub{animation-delay:.08s}.hero .search{animation-delay:.16s}.hero .chips{animation-delay:.24s}.hero .parishes{animation-delay:.32s}
 @keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
@@ -83,5 +87,61 @@ export const GUEST_CSS_CARDS = `
 @media(max-width:767px){
  .g-view-list .card,.g-view-list .card.feat{grid-template-columns:minmax(0,1fr);min-height:0}
  .g-view-list .media{aspect-ratio:16/10}
+}
+/* ---------------------------------------------------------------------- *
+ * task 4.1–4.6: stretched link, truthful featured, real metadata,
+ * grid/list metadata density, slideshow pause control, focus/tap targets
+ * and transform-only reveal. New rules consume the Agent 1 design adapter
+ * custom properties only (no raw colour literals; no new borders).
+ * ---------------------------------------------------------------------- */
+.card{scroll-margin-top:80px}
+/* Stretched title link: the anchor pseudo-element fills the positioned card
+   so the whole card is one link hit area (identical in grid and list). */
+.card h3 a::after{content:"";position:absolute;inset:0;z-index:1}
+.card h3 a:focus-visible{outline:none}
+.card h3 a:focus-visible::after{outline:2px solid var(--disc-color-on-ink);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--disc-color-ink)}
+.card:focus{outline:2px solid var(--disc-color-ink);outline-offset:2px}
+.card:focus-visible{outline:2px solid var(--disc-color-ink);outline-offset:2px}
+/* Decorative dots paint above the link layer but ignore pointer events so
+   clicks/taps pass through to the stretched link; the pause control below
+   sits on a higher layer and stays operable. */
+.card .dots{pointer-events:none}
+.card .meta{flex-wrap:wrap;row-gap:2px;white-space:normal;min-width:0}
+.meta time{white-space:nowrap}
+/* Slideshow pause/play control: sibling of the anchor, above the stretched
+   pseudo-element (z-index 2 > 1); 40px desktop / 44px mobile target. */
+.card-slide-toggle{position:absolute;top:12px;right:12px;z-index:2;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border-radius:var(--disc-radius-pill);background:var(--disc-color-surface);color:var(--disc-color-ink);cursor:pointer}
+.card-slide-toggle:hover{background:var(--disc-color-band)}
+.card-slide-toggle:focus-visible{outline:2px solid var(--disc-color-ink);outline-offset:2px;box-shadow:0 0 0 2px var(--disc-color-surface)}
+.card.slide .dots{right:64px}
+/* Keep the tag chip clear of the pause control in both grid and list. */
+.card.slide .tag{right:76px}
+/* CSS-drawn pause bars / play triangle (no glyph, no new icon registry). */
+.slide-toggle-icon{display:block;position:relative;width:12px;height:12px}
+.slide-toggle-icon::before,.slide-toggle-icon::after{content:"";position:absolute;top:0;width:3px;height:12px;background:currentColor;border-radius:1px}
+.slide-toggle-icon::before{left:2px}
+.slide-toggle-icon::after{right:2px}
+.card-slide-toggle[aria-pressed="true"] .slide-toggle-icon::before,.card-slide-toggle[data-slide-manual="true"] .slide-toggle-icon::before{left:2px;width:9px;height:12px;clip-path:polygon(0 0,100% 50%,0 100%);border-radius:0}
+.card-slide-toggle[aria-pressed="true"] .slide-toggle-icon::after,.card-slide-toggle[data-slide-manual="true"] .slide-toggle-icon::after{display:none}
+/* Facets: one real labelled chip per facet; grid shows the first two,
+   list shows every available facet with its visible kind label. */
+.card-facets{display:flex;flex-wrap:wrap;align-items:center;gap:6px;list-style:none;margin:2px 0 0;padding:0;min-width:0}
+.card-facets li{display:inline-flex;align-items:baseline;gap:4px;max-width:100%;padding:3px 8px;border-radius:var(--disc-radius-pill);background:var(--disc-color-band);color:var(--disc-color-ink);font-size:11.5px;line-height:1.35;overflow-wrap:break-word}
+.card-facets li:nth-child(n+3){display:none}
+.facet-kind-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+/* List mode: metadata-dense row — all facets visible, kind labels shown,
+   author + reading time + date in the meta row; image column stays 220px
+   on desktop and stacks under 768px (existing rule above). */
+.g-view-list .card-facets{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.g-view-list .card-facets li{display:inline-flex;font-size:12.5px;padding:3px 9px}
+.g-view-list .card-facets li:nth-child(n+3){display:inline-flex}
+.g-view-list .facet-kind-sr{position:static;width:auto;height:auto;overflow:visible;clip:auto;clip-path:none;white-space:normal;color:var(--disc-color-muted);font-weight:600}
+.g-view-list .card .meta{flex-wrap:wrap;white-space:normal}
+.g-view-list .card-slide-toggle{left:168px;right:auto;top:auto;bottom:12px}
+@media(max-width:760px){
+ .card-slide-toggle{width:44px;height:44px;min-width:44px;min-height:44px;top:10px;right:10px}
+}
+@media(max-width:767px){
+ .g-view-list .card-slide-toggle{left:auto;right:10px;top:10px;bottom:auto;width:44px;height:44px;min-width:44px;min-height:44px}
 }
 `;
