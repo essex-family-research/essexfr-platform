@@ -9,6 +9,7 @@
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { MENUBAR_SCRIPT, MENUBAR_SCRIPT_HASH } from "./menubar-script";
 import { SHELL_SCRIPT } from "./shell-script";
 import {
   cspHeader,
@@ -28,6 +29,10 @@ describe("script hash and CSP", () => {
     expect(sha256Base64(SHELL_SCRIPT)).toBe(SHELL_SCRIPT_HASH);
   });
 
+  it("pins MENUBAR_SCRIPT_HASH to the base64 SHA-256 of the exact menubar script", () => {
+    expect(sha256Base64(MENUBAR_SCRIPT)).toBe(MENUBAR_SCRIPT_HASH);
+  });
+
   it("keeps the frozen Phase 1 legacy hash", () => {
     expect(LEGACY_CSP_HASH).toBe("LuVRGmJs5/sUJqUt/rgc0ypG8BOORAkgtJ1VCzMgi28=");
   });
@@ -39,9 +44,11 @@ describe("script hash and CSP", () => {
   });
 
   it("v50Csp and legacyCsp use their respective hashes", () => {
-    expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
+    expect(v50Csp()).toBe(cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]));
     expect(legacyCsp()).toBe(cspHeader(LEGACY_CSP_HASH));
-    expect(v50Csp()).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}'`);
+    expect(v50Csp()).toContain(
+      `script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}'`,
+    );
     expect(legacyCsp()).toContain(`script-src 'sha256-${LEGACY_CSP_HASH}'`);
     expect(v50Csp()).not.toContain(LEGACY_CSP_HASH);
   });
@@ -53,13 +60,19 @@ describe("script hash and CSP", () => {
     expect(sha256Base64(GUEST_SCRIPT)).toBe(GUEST_SCRIPT_HASH);
   });
 
-  it("v50Csp([hash]) lists both hashes while v50Csp() stays single-hash", async () => {
+  it("v50Csp([hash]) lists shell + menubar + extra hashes while v50Csp() stays base two-hash", async () => {
     const { GUEST_SCRIPT_HASH } = await import("../community/guest-script");
-    const two = v50Csp([GUEST_SCRIPT_HASH]);
-    expect(two).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${GUEST_SCRIPT_HASH}'`);
-    expect(two.split("script-src")[1]?.match(/sha256-/g)).toHaveLength(2);
-    // The no-arg form is byte-identical to the single-shell-hash header.
-    expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
+    const three = v50Csp([GUEST_SCRIPT_HASH]);
+    expect(three).toBe(
+      cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH]),
+    );
+    expect(three).toContain(
+      `script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${GUEST_SCRIPT_HASH}'`,
+    );
+    expect(three.split("script-src")[1]?.match(/sha256-/g)).toHaveLength(3);
+    // The no-arg form is byte-identical to the shell + menubar header.
+    expect(v50Csp()).toBe(cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]));
+    expect(v50Csp().split("script-src")[1]?.match(/sha256-/g)).toHaveLength(2);
     expect(v50Csp()).not.toContain(GUEST_SCRIPT_HASH);
   });
 
@@ -71,14 +84,16 @@ describe("script hash and CSP", () => {
       "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
         SHELL_SCRIPT_HASH +
         "' 'sha256-" +
+        MENUBAR_SCRIPT_HASH +
+        "' 'sha256-" +
         SIGNUP_SCRIPT_HASH +
         "'; img-src 'self' https://public-media.essexfr.org; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     );
-    expect(signup.match(/sha256-/g)).toHaveLength(2);
+    expect(signup.match(/sha256-/g)).toHaveLength(3);
     expect(signup.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
-    // defaults and the login/forgot auth CSP stay single-hash
-    expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
-    expect(v50Csp([], { imgPublicMedia: true }).match(/sha256-/g)).toHaveLength(1);
+    // defaults and the login/forgot auth CSP stay shell + menubar two-hash
+    expect(v50Csp()).toBe(cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]));
+    expect(v50Csp([], { imgPublicMedia: true }).match(/sha256-/g)).toHaveLength(2);
   });
 
   it("add-auth-pages: imgPublicMedia widens img-src on auth pages only; defaults stay byte-identical", () => {
@@ -86,14 +101,16 @@ describe("script hash and CSP", () => {
     expect(auth).toBe(
       "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
         SHELL_SCRIPT_HASH +
+        "' 'sha256-" +
+        MENUBAR_SCRIPT_HASH +
         "'; img-src 'self' https://public-media.essexfr.org; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     );
-    // single shell hash, no connect-src, no other change
-    expect(auth.match(/sha256-/g)).toHaveLength(1);
+    // shell + menubar hashes only, no connect-src, no other change
+    expect(auth.match(/sha256-/g)).toHaveLength(2);
     expect(auth).not.toContain("connect-src");
     expect(auth).not.toContain("unsafe-inline' ;");
     // the option is opt-in: every existing form is unchanged
-    expect(v50Csp()).toBe(cspHeader(SHELL_SCRIPT_HASH));
+    expect(v50Csp()).toBe(cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]));
     expect(v50Csp()).not.toContain("public-media.essexfr.org");
     expect(v50Csp([], { connectSelf: true })).not.toContain("public-media.essexfr.org");
     expect(legacyCsp()).not.toContain("public-media.essexfr.org");

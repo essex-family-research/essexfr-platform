@@ -41,18 +41,12 @@ import { escapeAttr, escapeHtml } from "../design/components";
 import type { DiscoverItem, FacetKind, PublicFacet } from "../discovery/api";
 import {
   COMMUNITY_HREF,
-  HOME_HREF,
-  LEARNING_HREF,
-  LOGIN_HREF,
-  LOGO_SRC,
-  MAPS_HREF,
-  MYSTERIES_CORE_HREF,
-  MYSTERIES_HREF,
-  MYSTERIES_RING_HREF,
   SIGNUP_HREF,
   SITE_NAME,
-  WILLS_HREF,
 } from "../shell/nav";
+import { MENUBAR_CSS } from "../shell/menubar-css";
+import { MENUBAR_SCRIPT } from "../shell/menubar-script";
+import { renderMenubar } from "../shell/menubar";
 import { CANONICAL_ORIGIN } from "../blog/pages";
 import { communityImageSrc } from "../media/community-webp";
 import { GUEST_CSS } from "./guest-css";
@@ -69,8 +63,6 @@ const PARISH_LINE = "Thorndon · Ingrave · Hutton · Mountnessing · Shenfield 
 
 const CHEVRON_SVG =
   '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>';
-const BURGER_SVG =
-  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>';
 const SEARCH_SVG =
   '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>';
 /* Grid/list toggle glyphs — the EXACT 18×18 Lucide-style stroke SVGs the
@@ -83,58 +75,17 @@ const LIST_SVG =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
 
 /* -------------------------------------------------------------------------
- * Menubar (desktop nav + mobile burger)
+ * Menubar: the ONE shared v11 component (guest state — Sign in / Create
+ * account pill + burger; Community marked current). See src/shell/menubar.ts.
  * ---------------------------------------------------------------------- */
 
-function dropMenu(id: "collections" | "mysteries", label: string, links: ReadonlyArray<{ label: string; href: string }>): string {
-  const items = links
-    .map((link) => `<a href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`)
-    .join("");
-  return `<details class="g-drop" data-menu="${escapeAttr(id)}"><summary>${escapeHtml(label)} ${CHEVRON_SVG}</summary><div class="g-drop-panel">${items}</div></details>`;
-}
-
-const COLLECTION_LINKS = [
-  { label: "Maps", href: MAPS_HREF },
-  { label: "Wills", href: WILLS_HREF },
-] as const;
-
-const MYSTERY_LINKS = [
-  { label: "Core Parishes", href: MYSTERIES_CORE_HREF },
-  { label: "Ring Project", href: MYSTERIES_RING_HREF },
-  { label: "All Mysteries", href: MYSTERIES_HREF },
-] as const;
-
 function guestHeader(): string {
-  const mnav = [
-    `<a href="${escapeAttr(HOME_HREF)}">Home</a>`,
-    '<p class="mnav-label">Collections</p>',
-    ...COLLECTION_LINKS.map((link) => `<a class="mnav-sub" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`),
-    `<a href="${escapeAttr(LEARNING_HREF)}">Learning</a>`,
-    '<p class="mnav-label">Mysteries</p>',
-    ...MYSTERY_LINKS.map((link) => `<a class="mnav-sub" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`),
-    `<a class="on" href="${escapeAttr(COMMUNITY_HREF)}" aria-current="page">Community</a>`,
-    "<hr>",
-    `<a href="${escapeAttr(LOGIN_HREF)}">Sign in</a>`,
-    `<a class="btn" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>`,
-  ].join("");
-  return `<header class="bar"><div class="bar-in">
- <a class="brand" href="${escapeAttr(COMMUNITY_HREF)}"><img src="${escapeAttr(LOGO_SRC)}" width="30" height="30" alt="">${escapeHtml(
-   SITE_NAME,
- )}</a>
- <nav class="g-nav" aria-label="Primary"><a href="${escapeAttr(HOME_HREF)}">Home</a>${dropMenu(
-   "collections",
-   "Collections",
-   COLLECTION_LINKS,
- )}<a href="${escapeAttr(LEARNING_HREF)}">Learning</a>${dropMenu(
-   "mysteries",
-   "Mysteries",
-   MYSTERY_LINKS,
- )}<a class="on" href="${escapeAttr(COMMUNITY_HREF)}" aria-current="page">Community</a></nav>
- <div class="actions"><a class="signin" href="${escapeAttr(LOGIN_HREF)}">Sign in</a><a class="btn" href="${escapeAttr(
-   SIGNUP_HREF,
- )}">Create account</a></div>
- <details class="burger"><summary aria-label="Menu">${BURGER_SVG}</summary><div class="mnav">${mnav}</div></details>
-</div></header>`;
+  return renderMenubar({
+    account: null,
+    active: "community",
+    currentPath: COMMUNITY_HREF,
+    panelAuth: "both",
+  });
 }
 
 /* -------------------------------------------------------------------------
@@ -403,8 +354,10 @@ const EMPTY_GUEST_VIEW: DiscoverView = {
  * Complete HTML document for the guest (signed-out) /community Discover
  * page. `view` is the real server-side Discover result (same shape as the
  * signed-in feed); omitted → the honest empty state, never sample cards.
- * Exactly one inline <script> (GUEST_SCRIPT in <head>); the route serves CSP
- * `cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true })`.
+ * Two inline scripts: GUEST_SCRIPT in <head> (the Discover client) and
+ * MENUBAR_SCRIPT before </body> (the shared menubar v11 behaviour); the
+ * route serves CSP `cspHeaderHashes([MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH],
+ * { connectSelf: true })`.
  * `origin` (the request origin) builds the absolute Open Graph / Twitter
  * card URLs so shared links show thumbnail + title + summary + link
  * (brief §6); without it the canonical origin is used.
@@ -439,7 +392,9 @@ export function renderGuestCommunityPage(options: { view?: DiscoverView; origin?
 <meta name="description" content="${escapeAttr(GUEST_DESCRIPTION)}">
 <title>${escapeHtml(GUEST_TITLE)}</title>
 ${og}
-<script>${GUEST_SCRIPT}</script><style>${GUEST_CSS}</style>
+<script>${GUEST_SCRIPT}</script><style>${GUEST_CSS}
+
+${MENUBAR_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -448,6 +403,7 @@ ${guestHeader()}
 ${renderDiscoverMain(view, { member: false })}
 </main>
 ${GUEST_FOOTER}
+<script>${MENUBAR_SCRIPT}</script>
 </body>
 </html>`;
 }

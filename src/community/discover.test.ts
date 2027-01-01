@@ -4,7 +4,8 @@
 // no cream, no eyebrow, shared-with-you labels), SSR route behaviour through
 // worker.fetch with a fake EDITORIAL_STUDIO binding (guest → public feed,
 // signed-in → session-scoped /api/discover), the V50_DISCOVERY flag matrix,
-// the CSPs (guest single-hash, signed-in two-hash), and the JSON proxies
+// the CSPs (guest two-hash [menubar + guest], signed-in three-hash
+// [dashboard + menubar + guest]), and the JSON proxies
 // (public allowlist + header stripping + the member-path cookie routing).
 
 import { createHash } from "node:crypto";
@@ -14,7 +15,8 @@ import type { Env } from "../env";
 import { GUEST_SCRIPT, GUEST_SCRIPT_HASH } from "./guest-script";
 import { renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./pages";
 import type { DiscoverItem } from "../discovery/api";
-import { SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { cspHeaderHashes, SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import type { WallOwnerSummary } from "../wall/backend";
 
@@ -116,10 +118,16 @@ describe("Discover feed render — hero and search band (shared fragment)", () =
       expect(markup).not.toContain('class="kicker"');
       expect(markup).not.toMatch(/cream/i);
     }
-    // The signed-in shell differs ONLY by the dashboard chrome.
-    expect(html).toContain('<header class="bar">');
-    expect(memberHtml(view())).toContain('<aside class="dash-side"');
-    expect(memberHtml(view())).not.toContain('<header class="bar">');
+    // BOTH shells carry the shared menubar v11; they differ by account state
+    // and the dashboard chrome only.
+    expect(html).toContain('<header class="mb-top" id="mb-top">');
+    expect(html).toContain('class="mb-signin"');
+    expect(html).not.toContain('<aside class="dash-side"');
+    const memberDoc = memberHtml(view());
+    expect(memberDoc).toContain('<aside class="dash-side"');
+    expect(memberDoc).toContain('class="mb-avatarbtn"'); // logged-in avatar state
+    expect(memberDoc).not.toContain('class="mb-signin"');
+    expect(memberDoc).not.toContain('class="mb-cta"');
   });
 
   it("renders the real GET search form with a Search button", () => {
@@ -371,8 +379,9 @@ describe("Discover feed render — cards (shared fragment, DSC-14)", () => {
     expect(escaped).not.toContain("<script>alert");
     expect(escaped).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
     expect(escaped).toContain('<span class="av" aria-hidden="true">&lt;&gt;</span>');
-    // The only two <script> blocks on the signed-in page are shell + guest scripts.
-    expect(escaped.match(/<script>/g) ?? []).toHaveLength(2);
+    // The only three <script> blocks on the signed-in page are the dashboard
+    // shell, the shared menubar and the shared Discover scripts.
+    expect(escaped.match(/<script>/g) ?? []).toHaveLength(3);
   });
 });
 
@@ -720,19 +729,26 @@ describe("/community feed route", () => {
     // "". Neither reaches 101 chars, so they pass local validation to backend.
   });
 
-  it("serves the two-hash CSP (shell + shared Discover script) with exactly two script blocks matching it", async () => {
+  it("serves the three-hash CSP (dashboard + menubar + shared Discover script) with exactly three script blocks matching it", async () => {
     const { env } = okEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`, { headers: SIGNED_IN_HEADERS }), env);
     const html = await res.text();
     const scripts = html.match(/<script>[\s\S]*?<\/script>/g) ?? [];
-    expect(scripts).toHaveLength(2);
+    expect(scripts).toHaveLength(3);
     const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
     const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
-    expect(digests).toEqual(
-      expect.arrayContaining([DASHBOARD_SCRIPT_HASH, GUEST_SCRIPT_HASH]),
-    );
+    // Document order: dashboard shell script, menubar script, Discover client.
+    expect(digests).toEqual([DASHBOARD_SCRIPT_HASH, MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH]);
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain(`'sha256-${DASHBOARD_SCRIPT_HASH}' 'sha256-${GUEST_SCRIPT_HASH}'`);
+    expect(csp).toBe(
+      cspHeaderHashes(
+        [DASHBOARD_SCRIPT_HASH, MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH],
+        { connectSelf: true },
+      ),
+    );
+    expect(csp).toContain(
+      `'sha256-${DASHBOARD_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${GUEST_SCRIPT_HASH}'`,
+    );
     // The shared Discover script fetches the same-origin JSON proxy, so ONLY
     // the Discover page allows connect-src 'self' (default-src stays 'none').
     expect(csp).toContain("connect-src 'self'");
@@ -749,23 +765,27 @@ describe("/community feed route", () => {
     expect(scriptSrc).not.toContain("unsafe-inline");
   });
 
-  it("serves the guest document to cookie-less readers with ONE script under the guest CSP", async () => {
+  it("serves the guest document to cookie-less readers with TWO scripts under the guest CSP", async () => {
     const { env } = okEnv();
     const res = await worker.fetch(new Request(`${ORIGIN}/community`), env);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("<h1>Discover</h1>");
-    expect(html).toContain('<header class="bar">');
+    expect(html).toContain('<header class="mb-top" id="mb-top">');
     expect(html).not.toContain('<aside class="dash-side"');
-    expect(html.match(/<script>/g) ?? []).toHaveLength(1);
+    // GUEST_SCRIPT in <head> + MENUBAR_SCRIPT before </body>.
+    expect(html.match(/<script>/g) ?? []).toHaveLength(2);
     const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toBe(
+      cspHeaderHashes([MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH], { connectSelf: true }),
+    );
     expect(csp).toContain(`sha256-${GUEST_SCRIPT_HASH}`);
     expect(csp).not.toContain(DASHBOARD_SCRIPT_HASH);
   });
 });
 
 describe("V50-02 flag matrix on /community", () => {
-  it("V50_DISCOVERY=off serves the V50-01 rollback page with one script and zero calls", async () => {
+  it("V50_DISCOVERY=off serves the V50-01 rollback page with two scripts (shell + menubar) and zero calls", async () => {
     const { env, calls } = okEnv();
     const res = await worker.fetch(
       new Request(`${ORIGIN}/community?q=wood&kind=SURNAME`),
@@ -777,13 +797,20 @@ describe("V50-02 flag matrix on /community", () => {
     expect(html).toContain("What you can do now");
     expect(html).toContain('<a href="/community">Published research</a>');
     expect(html).toContain('<a href="/wall/login">Sign in</a>');
-    expect(html.match(/<script>/g) ?? []).toHaveLength(1);
+    // Shell script + the shared menubar script (the v11 header ships both).
+    expect(html.match(/<script>/g) ?? []).toHaveLength(2);
+    const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? "");
+    const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
+    expect(digests).toEqual([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]);
     expect(html).not.toContain("data-discover-form");
     expect(html).not.toContain('class="card');
     expect(calls).toHaveLength(0);
     const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toBe(cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]));
     expect(csp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+    expect(csp).toContain(`sha256-${MENUBAR_SCRIPT_HASH}`);
     expect(csp).not.toContain(GUEST_SCRIPT_HASH);
+    expect(csp).not.toContain("connect-src"); // only the Discover feed allows it
   });
 
   it("V50_DISCOVERY=off serves the rollback page for an owner too", async () => {
@@ -1082,13 +1109,16 @@ describe("GET /api/public/facets proxy", () => {
 /* ------------------------------------------------------------------ */
 
 describe("renderCommunityRollbackPage", () => {
-  it("keeps the V50-01 hero, kicker, CTA and live cards with one script", () => {
+  it("keeps the V50-01 hero, kicker, CTA and live cards with the shell + menubar scripts", () => {
     const html = renderCommunityRollbackPage();
     expect(html).toContain('<p class="kicker">Community</p>');
     expect(html).toContain("<h1>Find research that helps yours.</h1>");
     expect(html).toContain('<a class="btn btn--primary" href="/community">Explore research ');
     expect(html).toContain("What you can do now");
-    expect(html.match(/<script>/g) ?? []).toHaveLength(1);
+    expect(html.match(/<script>/g) ?? []).toHaveLength(2);
+    const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? "");
+    const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
+    expect(digests).toEqual([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]);
     expect(html).not.toContain("data-discover-form");
   });
 });

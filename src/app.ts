@@ -45,6 +45,7 @@ import {
 import { renderCommunityNotFoundPage, renderCommunityPage, renderCommunityRollbackPage, type DiscoverView } from "./community/pages";
 import { renderGuestCommunityPage } from "./community/guest";
 import { GUEST_SCRIPT_HASH } from "./community/guest-script";
+import { MENUBAR_SCRIPT_HASH } from "./shell/menubar-script";
 import {
   fetchDiscover,
   fetchMemberArticle,
@@ -2640,15 +2641,19 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   const feedHeaders: Record<string, string> = guest
     ? {
         ...privateHeaders(mode),
-        "Content-Security-Policy": cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true }),
+        // + the shared menubar v11 script (both pages render it).
+        "Content-Security-Policy": cspHeaderHashes(
+          [MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH],
+          { connectSelf: true },
+        ),
       }
     : {
         ...privateHeaders(mode),
         // connect-src 'self' lets the (shared) Discover script fetch the
         // same-origin proxy; hashes cover the dashboard shell script + the
-        // shared guest/Discover client script.
+        // shared menubar v11 script + the shared guest/Discover client script.
         "Content-Security-Policy": cspHeaderHashes(
-          [DASHBOARD_SCRIPT_HASH, GUEST_SCRIPT_HASH],
+          [DASHBOARD_SCRIPT_HASH, MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH],
           { connectSelf: true },
         ),
       };
@@ -3216,6 +3221,12 @@ async function handleEditorPage(
     // renderDashboardPage wraps extraScript in its own <script> tag — pass the
     // raw script body so the CSP hash matches EDITOR_SCRIPT_HASH.
     extraScript: EDITOR_SCRIPT,
+    // Menubar v11: the editor page never rendered a menubar (brief: only
+    // integrate where one already renders), so it opts out — no menubar
+    // markup/CSS/script is added and editorCsp() is unchanged. The document
+    // is NOT byte-identical to base: the shared design/shell sheets it
+    // already inlines shrank in v11 (CSP identical, no menubar; CSS shrank).
+    menubar: false,
   });
   return htmlResponse(html, 200, editorHeaders());
 }
@@ -3303,9 +3314,13 @@ async function resolveAdminActor(env: Env, request: Request): Promise<AdminActor
 function adminHeaders(): Record<string, string> {
   return {
     ...PRIVATE_HEADERS,
-    "Content-Security-Policy": cspHeaderHashes([DASHBOARD_SCRIPT_HASH, ADMIN_SCRIPT_HASH], {
-      connectSelf: true,
-    }),
+    // Menubar v11: signed-in pages (including /admin) render the shared
+    // menubar script above the dashboard shell, so its hash joins the
+    // dashboard + admin inline script hashes.
+    "Content-Security-Policy": cspHeaderHashes(
+      [DASHBOARD_SCRIPT_HASH, MENUBAR_SCRIPT_HASH, ADMIN_SCRIPT_HASH],
+      { connectSelf: true },
+    ),
   };
 }
 

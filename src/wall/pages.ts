@@ -134,11 +134,12 @@ function wallActiveNav(path: string): DashboardNav {
  *   (app context) and profile chip come from the shell.
  * Existing callers pass no extraCss, so their output stays byte-identical.
  */
-/** Shell owner view: display name plus the same-origin avatar URL if any. */
+/** Shell owner view: display name, real @handle (menubar v11) + avatar URL. */
 export function shellOwnerOf(owner: WallOwnerSummary): ShellOwner {
   return {
     displayName: owner.displayName,
     avatarUrl: owner.hasAvatar ? `/wall/avatar/${owner.authorId}` : null,
+    username: owner.username,
   };
 }
 

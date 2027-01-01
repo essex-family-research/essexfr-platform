@@ -35,8 +35,8 @@ export const CONSOLE_CSS = `html, body { overflow-x: hidden; }
    each view keeps its title/subtitle/toolbar fixed and only the list regions
    (wills/maps/blog rows, review cards, People with access, Needs your
    attention, Recent activity) scroll inside their own remaining height. */
-body.admin-page .dash-frame { height: 100dvh; min-height: 100dvh; overflow: hidden; }
-body.admin-page .dash-main { height: 100dvh; min-height: 0; overflow: hidden; }
+body.admin-page .dash-frame { height: calc(100dvh - 52px - env(safe-area-inset-top, 0px)); min-height: calc(100dvh - 52px - env(safe-area-inset-top, 0px)); overflow: hidden; }
+body.admin-page .dash-main { height: 100%; min-height: 0; overflow: hidden; }
 body.admin-page .dash-content {
   flex: 1 1 auto; height: auto; min-height: 0; overflow: hidden;
   display: flex; flex-direction: column;

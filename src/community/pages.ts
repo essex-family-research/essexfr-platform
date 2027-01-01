@@ -17,6 +17,7 @@ import { renderDashboardContent } from "../dashboard/content";
 import type { DashboardUser } from "../dashboard/types";
 import { escapeAttr, escapeHtml } from "../design/components";
 import { renderShellPage, type ShellOwner } from "../shell/shell";
+import { COMMUNITY_HREF } from "../shell/nav";
 import { GUEST_CSS } from "./guest-css";
 import { GUEST_SCRIPT } from "./guest-script";
 import { renderDiscoverMain, renderGuestCommunityPage } from "./guest";
@@ -180,6 +181,7 @@ export function renderCommunityPage(
     title: "Community",
     user: dashboard,
     activeNav: "discover",
+    currentPath: COMMUNITY_HREF,
     main: renderDiscoverMain(view, { member: true }),
     contentCss: GUEST_CSS,
     extraScript: GUEST_SCRIPT,

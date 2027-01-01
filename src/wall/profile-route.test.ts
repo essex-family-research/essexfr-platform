@@ -224,9 +224,9 @@ describe("GET /wall/profile — render", () => {
     expect(digest).toBe(PROFILE_PAGE_EXTRA_HASH);
   });
 
-  it("ships exactly two inline scripts (shell + combined panels)", async () => {
+  it("ships exactly three inline scripts (dashboard shell + menubar + combined panels)", async () => {
     const { body } = await render();
-    expect(body.match(/<script>/g) ?? []).toHaveLength(2);
+    expect(body.match(/<script>/g) ?? []).toHaveLength(3);
   });
 
   it("replays the member's own private details (session-gated + no-store)", async () => {

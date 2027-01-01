@@ -83,21 +83,36 @@ function stepOf(main: string, n: number): string {
 }
 
 describe("shared reference-design rules across the three auth pages", () => {
+  // Menubar v11: every shell page ships SHELL_SCRIPT + MENUBAR_SCRIPT, plus
+  // the page's own script (EYE on sign-in, SIGNUP on /wall/signup; forgot has
+  // none) — so 3 / 3 / 2 inline scripts.
   const pages: Array<[string, string, number]> = [
-    ["sign-in", renderSignInPage(), 2],
-    ["sign-up", renderSignUpPage(), 2],
-    ["forgot", renderForgotPasswordPage({ emailAvailable: false }), 1],
+    ["sign-in", renderSignInPage(), 3],
+    ["sign-up", renderSignUpPage(), 3],
+    ["forgot", renderForgotPasswordPage({ emailAvailable: false }), 2],
   ];
 
   it("composes the ONE shared v50 shell (public context: menubar, burger, footer, no sidebar) and auth-shell body class", () => {
     for (const [name, html] of pages) {
-      expect(html, name).toContain('<header class="site-header">');
-      expect(html, name).toContain('class="pill-nav"');
-      expect(html, name).toContain("data-menu-button");
-      expect(html, name).toContain('aria-controls="mobile-menu"');
-      expect(html, name).toContain("id=\"mobile-menu\"");
+      // Menubar v11: the ONE shared header replaces the old pill header.
+      expect(html, name).toContain('<header class="mb-top"');
+      expect(html, name).toContain('<nav class="mb-nav" aria-label="Primary">');
+      expect(html, name).toContain("data-mb-burger");
+      expect(html, name).toContain('aria-controls="mb-panel"');
+      expect(html, name).toContain('id="mb-panel"');
+      // guest account actions: Sign in + the Create account CTA
+      expect(html, name).toContain('class="mb-signin" href="/wall/login"');
+      expect(html, name).toContain('class="mb-cta" href="/wall/signup"');
       expect(html, name).toContain('<footer class="site-footer">');
       expect(html, name).not.toContain("<aside");
+      // The old pill header chrome never renders as MARKUP. (SHELL_SCRIPT's
+      // body still carries inert legacy selector strings — those are script
+      // text, not elements, so strip <script> bodies before asserting.)
+      const markup = html.replace(/<script>[\s\S]*?<\/script>/g, "");
+      expect(markup, name).not.toContain('<header class="site-header">');
+      expect(markup, name).not.toContain("pill-nav");
+      expect(markup, name).not.toContain("data-menu-button");
+      expect(markup, name).not.toContain('id="mobile-menu"');
       expect(html, name).toContain('<meta name="robots" content="noindex, nofollow">');
       expect(html, name).toContain('<body class="site site--public auth-shell">');
       expect(html, name).not.toMatch(/\son(?:click|input|submit|change|load)=/i);
@@ -122,13 +137,21 @@ describe("shared reference-design rules across the three auth pages", () => {
 
   it("uses the approved v50 menubar, never the reference's old one", () => {
     const html = renderSignInPage();
-    const start = html.indexOf('<nav class="pill-nav"');
+    const start = html.indexOf('<nav class="mb-nav"');
+    expect(start, "v11 menubar nav exists").toBeGreaterThanOrEqual(0);
     const nav = html.slice(start, html.indexOf("</nav>", start));
     for (const label of ["Home", "Collections", "Learning", "Mysteries", "Community"]) {
       expect(nav, label).toContain(`>${label}`);
     }
     expect(nav).not.toContain("Wills");
     expect(nav).not.toContain("Maps");
+    // the reference's old header/nav never renders as MARKUP (script bodies
+    // may still name the inert legacy selectors — strip them first)
+    const markup = html.replace(/<script>[\s\S]*?<\/script>/g, "");
+    expect(markup).not.toContain('<header class="site-header">');
+    expect(markup).not.toContain("pill-nav");
+    expect(markup).not.toContain("data-mega-button");
+    expect(markup).not.toContain('id="mega-panel"');
   });
 
   it("hides Google, Passkey, Apple and the 'or' divider entirely (no dead buttons)", () => {
@@ -666,6 +689,20 @@ function rule0(selector: string): string {
 }
 
 describe("AUTH_CSS hygiene", () => {
+  it("page-shell side padding follows the 22px desktop / 16px mobile standard", () => {
+    // secondary fix: .auth-page sides were 40/14 (viewport clamp) — the card
+    // design (865px max-width, viewport-fit heights) is unchanged.
+    expect(rule0(".auth-page")).toContain("padding: 14px 16px 22px");
+    expect(AUTH_CSS).toContain("padding: clamp(10px, 2vh, 20px) 22px");
+    expect(AUTH_CSS).toContain("padding: 8px 22px");
+    expect(AUTH_CSS).toContain("padding: 10px 16px 14px");
+    expect(AUTH_CSS).toContain("padding: 4px 16px 6px");
+    expect(AUTH_CSS).not.toContain("clamp(16px, 3vw, 40px)");
+    expect(AUTH_CSS).not.toContain("clamp(12px, 2.4vw, 32px)");
+    // card design preserved: the 865px viewport-fit card is untouched
+    expect(rule0(".auth-frame")).toContain("max-width: 865px");
+  });
+
   it("is token-only: no colour literals, no cream, only allowed var() groups", () => {
     expect(AUTH_CSS).not.toMatch(HEX_LITERAL);
     expect(AUTH_CSS).not.toMatch(FUNCTION_COLOUR);

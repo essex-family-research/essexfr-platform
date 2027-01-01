@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { escapeHtml } from "../design/components";
 import { DASHBOARD_CSS } from "./shell-css";
 import { DASHBOARD_SCRIPT, DASHBOARD_SCRIPT_HASH } from "./shell-script";
+import { MENUBAR_SCRIPT, MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import { renderAvatar, renderDashboardPage, type DashboardPageOptions } from "./shell";
 import {
   AVATAR_THEMES,
@@ -66,19 +67,21 @@ describe("CSP hash", () => {
     expect(sha256Base64(DASHBOARD_SCRIPT)).toBe(DASHBOARD_SCRIPT_HASH);
   });
 
-  it("the single inline script in a rendered page hashes to DASHBOARD_SCRIPT_HASH", () => {
+  it("the two inline scripts in a rendered page hash to DASHBOARD_SCRIPT_HASH then MENUBAR_SCRIPT_HASH", () => {
     const html = page();
     const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    expect(matches).toHaveLength(1);
+    expect(matches).toHaveLength(2);
     expect(sha256Base64(matches[0]?.[1] ?? "")).toBe(DASHBOARD_SCRIPT_HASH);
+    expect(sha256Base64(matches[1]?.[1] ?? "")).toBe(MENUBAR_SCRIPT_HASH);
   });
 
-  it("extraScript is emitted as a second inline script after the shell script", () => {
+  it("extraScript is emitted as a third inline script after the dashboard and menubar scripts", () => {
     const html = page({ extraScript: "var extra = 1;" });
     const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    expect(matches).toHaveLength(2);
+    expect(matches).toHaveLength(3);
     expect(matches[0]?.[1]).toBe(DASHBOARD_SCRIPT);
-    expect(matches[1]?.[1]).toBe("var extra = 1;");
+    expect(matches[1]?.[1]).toBe(MENUBAR_SCRIPT);
+    expect(matches[2]?.[1]).toBe("var extra = 1;");
     expect(page({ extraScript: "" })).toBe(page());
     expect(page({ extraScript: undefined })).toBe(page());
   });
@@ -205,16 +208,37 @@ describe("document structure", () => {
     expect(page({ bodyClass: "auth-shell" })).toContain('<body class="auth-shell">');
   });
 
-  it("every svg is a 24x24 aria-hidden icon and NO brand logo/brand name ever renders", () => {
+  it("every svg is a 24x24 aria-hidden icon and the brand renders ONLY in the v11 menubar", () => {
     const svgs = html.match(/<svg[^>]*>/g) ?? [];
     expect(svgs.length).toBeGreaterThan(0);
     for (const svg of svgs) {
       expect(svg, svg).toContain('viewBox="0 0 24 24"');
       expect(svg, svg).toContain('aria-hidden="true"');
     }
-    // V50-04 M3 brand-free default: no logo asset, no .dash-logo element and
-    // no brand-name link in the sidebar, the drawer or the mobile bar.
-    expect(html).not.toContain("/logo-wood.svg");
+    // V50-04 M3, scoped for menubar v11: the sidebar and the drawer stay
+    // brand-free — the ONE brand lockup (logo + name) lives inside the
+    // shared <header class="mb-top"> above the frame. Menubar pages render
+    // NO .dash-mobilebar at all (single-bar fix); the editor opt-out still
+    // renders it, brand-free.
+    for (const [name, start, end] of [
+      ["sidebar", '<aside class="dash-side"', "</aside>"],
+      ["drawer", '<aside class="dash-drawer"', "</aside>"],
+    ] as const) {
+      const slice = region(html, start, end);
+      expect(slice, name).not.toContain("/logo-wood.svg");
+      expect(slice, name).not.toContain("Essex Family Research");
+    }
+    expect(html).not.toContain('<header class="dash-mobilebar">');
+    const editor = page({ menubar: false });
+    const editorBar = region(editor, '<header class="dash-mobilebar">', "</header>");
+    expect(editorBar).not.toContain("/logo-wood.svg");
+    expect(editorBar).not.toContain("Essex Family Research");
+    // exactly one logo asset on the page, inside the menubar
+    expect(html.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(1);
+    const menubar = region(html, '<header class="mb-top', "</header>");
+    expect(menubar).toContain("/logo-wood.svg");
+    expect(menubar).toContain(">Essex Family Research</span>");
+    // no legacy brand chrome anywhere on the page
     expect(html).not.toContain('aria-label="Essex Family Research home"');
     expect(html).not.toContain("dash-logo");
     expect(html).not.toMatch(/[♡◯▱✕✓→]/);
@@ -313,9 +337,24 @@ describe("sidebar nav", () => {
 });
 
 describe("brand-free default on every signed-in page (V50-04 M3)", () => {
-  it("renders no logo and no brand name in the sidebar, drawer or mobile bar", () => {
+  it("renders no logo and no brand name in the sidebar, drawer or mobile bar (the v11 menubar carries the brand)", () => {
     const html = page();
-    expect(html).not.toContain("/logo-wood.svg");
+    // The brand lives ONLY in the shared menubar header above the frame…
+    expect(html.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(1);
+    const menubar = region(html, '<header class="mb-top', "</header>");
+    expect(menubar).toContain("/logo-wood.svg");
+    expect(menubar).toContain(">Essex Family Research</span>");
+    // …and never inside the sidebar or the drawer (menubar pages carry no
+    // .dash-mobilebar at all; the editor opt-out's bar is brand-free too).
+    for (const [name, start, end] of [
+      ["sidebar", '<aside class="dash-side"', "</aside>"],
+      ["drawer", '<aside class="dash-drawer"', "</aside>"],
+    ] as const) {
+      const slice = region(html, start, end);
+      expect(slice, name).not.toContain("/logo-wood.svg");
+      expect(slice, name).not.toContain("Essex Family Research");
+    }
+    expect(html).not.toContain('<header class="dash-mobilebar">');
     expect(html).not.toContain('aria-label="Essex Family Research home"');
     expect(html).not.toContain('class="dash-logo"');
     expect(html).not.toContain('class="dash-logo dash-logo--sm"');
@@ -528,25 +567,74 @@ describe("account menu + empty notifications", () => {
       expect(html, `mock token ${token}`).not.toContain(token);
     }
     expect(html).not.toMatch(/ff3b30/);
-    // exactly one notification panel per menu root (sidebar, drawer, mobile bar)
-    expect(html.match(/data-notif-panel hidden/g) ?? []).toHaveLength(3);
-    expect(html.match(/<div class="dash-menu-anchor" data-menu-root>/g) ?? []).toHaveLength(3);
+    // exactly one notification panel per menu root (sidebar + drawer; the
+    // menubar page has no mobile bar and the menubar mega carries links)
+    expect(html.match(/data-notif-panel hidden/g) ?? []).toHaveLength(2);
+    // two menu roots remain: sidebar + drawer (no mobile bar on menubar pages)
+    expect(html.match(/<div class="dash-menu-anchor" data-menu-root>/g) ?? []).toHaveLength(2);
   });
 });
 
-describe("mobile drawer + top bar", () => {
+describe("single 52px chrome on menubar pages (D2 fix: no duplicate bar)", () => {
   const html = page();
 
-  it("renders the frosted top bar with burger wiring and the avatar menu (brand-free)", () => {
-    expect(html).toContain('<header class="dash-mobilebar">');
-    expect(html).toContain(
+  it("renders NO .dash-mobilebar — the ONE menubar carries burger + avatar", () => {
+    expect(html).not.toContain('<header class="dash-mobilebar">');
+    expect(html).not.toContain("data-drawer-open aria-expanded");
+    expect(html).not.toContain('class="dash-spacer"');
+    expect(html).not.toContain('class="dash-menu dash-menu--down"');
+    // exactly one <header> on the page: the menubar
+    expect((html.match(/<header /g) ?? []).length).toBe(1);
+    expect(html).toContain('<header class="mb-top mb-top--dash" id="mb-top">');
+    expect(html).toContain('data-mb-burger');
+    expect(html).toContain('class="mb-avatarbtn"');
+    expect(html).not.toContain('class="dash-logo dash-logo--sm"');
+  });
+
+  it("the menubar burger panel carries the drawer's research destinations + nav/mega leads", () => {
+    const panel = region(html, '<nav class="mb-mobile" id="mb-panel"', "</nav>");
+    for (const [label, href] of [
+      ["Discover", "/community"],
+      ["My research", "/wall"],
+      ["Write / Editor", "/editor"],
+      ["Settings", "/wall/profile"],
+    ] as const) {
+      expect(panel, label).toContain(`href="${href}"`);
+      expect(panel, label).toContain(`>${label}</a>`);
+    }
+    expect(panel).toContain('<p class="mb-panel-label">Your research</p>');
+    // nav links + mega lead links
+    expect(panel).toContain(">Home</a>");
+    expect(panel).toContain(">Learning</a>");
+    expect(panel).toContain('<p class="mb-panel-label">Collections</p>');
+    expect(panel).toContain('<p class="mb-panel-label">Mysteries</p>');
+    // signed-in panel never carries auth actions
+    expect(panel).not.toContain('href="/wall/login"');
+    expect(panel).not.toContain("Sign in</a>");
+    // account mega keeps the real notifications/profile/sign-out destinations
+    const mega = region(html, '<section class="mb-mega" id="mb-mega-account"', "</section>");
+    expect(mega).toContain('href="/wall/profile?section=email"');
+    expect(mega).toContain('href="/wall/profile"');
+    expect(mega).toContain('action="/wall/logout"');
+  });
+
+  it("the editor opt-out (menubar: false) keeps the mobile bar + drawer trigger", () => {
+    const editor = page({ menubar: false });
+    expect(editor).toContain('<header class="dash-mobilebar">');
+    expect(editor).toContain(
       'data-drawer-open aria-expanded="false" aria-controls="dash-drawer" aria-label="Open menu"',
     );
-    // V50-04 M3: the mobile bar is brand-free too — burger, spacer, avatar.
-    expect(html).not.toContain('class="dash-logo dash-logo--sm"');
-    expect(html).not.toContain("/logo-wood.svg");
-    expect(html).toContain('<span class="dash-spacer"></span>');
-    expect(html).toContain('class="dash-menu dash-menu--down"');
+    expect(editor).toContain('<span class="dash-spacer"></span>');
+    expect(editor).toContain('class="dash-menu dash-menu--down"');
+    expect(editor).not.toContain("mb-top");
+    // drawer component behaviour markup kept on both variants below
+  });
+
+  it("the menubar:false opt-out keeps the Admin mobile-bar title (admin v26)", () => {
+    const admin = page({ activeNav: "admin", adminView: "wills", menubar: false });
+    expect(admin).toContain('<b class="dash-mobilebar-title">Admin</b>');
+    expect(admin).not.toContain("mb-top");
+    expect(bodyOf(page({ menubar: false }))).not.toContain('<b class="dash-mobilebar-title">');
   });
 
   it("renders the 280px drawer + hidden overlay with a close button", () => {
@@ -585,12 +673,17 @@ describe("escaping", () => {
     expect(html).not.toMatch(/<img src=x/);
     expect(html).toContain(escapeHtml(nastyName));
     expect(html).toContain(escapeHtml(nastyUser));
-    // menu aria-label carries the escaped name + visible initials + @handle (WCAG 2.5.3)
+    // menubar avatar aria-label carries the escaped name + @handle
+    // (WCAG 2.5.3)
     expect(html).toContain(
-      `aria-label="Account menu for ${escapeHtml(
-        initialsOf(nastyName),
-      )} ${escapeHtml(nastyName)} @${escapeHtml(nastyUser)}"`,
+      `aria-label="Account menu for ${escapeHtml(nastyName)} @${escapeHtml(
+        nastyUser,
+      )}"`,
     );
+    // the sidebar profile button keeps the WCAG label-in-name tokens in-button
+    // (sr-only context + visible name/handle, no aria-label)
+    expect(html).toContain('<span class="dash-sr">Account menu for</span>');
+    expect(html).not.toMatch(/dash-profile-btn"[^>]*aria-label=/);
   });
 
   it("escapes the avatar URL attribute (no attribute breakout)", () => {
@@ -780,12 +873,21 @@ describe("tooltips: data-tooltip + CSS on hover/focus-visible (admin v26)", () =
   });
 
   it("profile button, account-menu items, burger and drawer close carry tooltips", () => {
-    expect(html.match(/data-tooltip="Account menu"/g) ?? []).toHaveLength(3); // sidebar + drawer profile + mobile avatar
+    // Menubar pages have two menu roots (sidebar + drawer): the dashboard
+    // mobile bar (and its avatar/menu) is replaced by the shared menubar.
+    expect(html.match(/data-tooltip="Account menu"/g) ?? []).toHaveLength(2); // sidebar + drawer profile
     for (const item of ["View Profile", "Notifications", "Sign Out"]) {
-      expect(html.match(new RegExp(`data-tooltip="${item}"`, "g")) ?? [], item).toHaveLength(3); // 3 menu roots
+      expect(html.match(new RegExp(`data-tooltip="${item}"`, "g")) ?? [], item).toHaveLength(2); // 2 menu roots
     }
-    expect(html).toContain('aria-label="Open menu" data-tooltip="Open menu"');
     expect(html).toContain('aria-label="Close menu" data-tooltip="Close menu"');
+    // The editor opt-out (menubar: false, no shared menubar) keeps the mobile
+    // bar with its third menu root, burger and avatar tooltips.
+    const editor = page({ menubar: false });
+    expect(editor.match(/data-tooltip="Account menu"/g) ?? []).toHaveLength(3); // sidebar + drawer + mobile avatar
+    for (const item of ["View Profile", "Notifications", "Sign Out"]) {
+      expect(editor.match(new RegExp(`data-tooltip="${item}"`, "g")) ?? [], item).toHaveLength(3); // 3 menu roots
+    }
+    expect(editor).toContain('aria-label="Open menu" data-tooltip="Open menu"');
     // aria-labels kept everywhere (unchanged accessible names)
     expect(html).toContain('data-collapse aria-label="Collapse sidebar" title="Collapse sidebar"');
     expect(html).toContain('aria-haspopup="menu"');
