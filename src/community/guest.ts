@@ -162,8 +162,9 @@ const GUEST_FOOTER = `<footer><div class="f-in">
  * Complete HTML document for the guest (signed-out) /community Discover
  * page. `view` is the real server-side Discover result (same shape as the
  * signed-in feed); omitted → the honest empty state, never sample cards.
- * Exactly one inline <script> (GUEST_SCRIPT in <head>); the route serves CSP
- * `cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true })`.
+ * Two inline scripts: GUEST_SCRIPT in <head> and the shared MENUBAR_SCRIPT
+ * before </body>; the route serves CSP
+ * `cspHeaderHashes([MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH], { connectSelf: true })`.
  * `origin` (the request origin) builds the absolute Open Graph / Twitter
  * card URLs so shared links show thumbnail + title + summary + link
  * (brief §6); without it the canonical origin is used.

@@ -196,12 +196,23 @@ const activeChildren = [];
 
 function spawnWorker(label, args, cwd, logPath) {
   const logFd = fs.openSync(logPath, "a");
+  // Isolate the local dev registry so other sessions' wrangler dev workers
+  // with the same service name cannot hijack the mock studio binding.
+  const registryPath =
+    process.env.WRANGLER_REGISTRY_PATH ||
+    path.join(process.env.TMPDIR || "/tmp", `discover-e2e-registry-${process.pid}`);
+  try {
+    fs.mkdirSync(registryPath, { recursive: true });
+  } catch {
+    /* best effort */
+  }
   const child = spawn(WRANGLER_BIN, args, {
     cwd,
     env: {
       ...process.env,
       CI: "1",
       WRANGLER_SEND_METRICS: "false",
+      WRANGLER_REGISTRY_PATH: registryPath,
       NO_COLOR: "1",
       FORCE_COLOR: "0",
     },

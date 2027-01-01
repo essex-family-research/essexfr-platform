@@ -152,12 +152,12 @@ generated value; resolve rebase conflicts by re-running the tool).
 
 - **Completed and verified:** D1 (1.1–1.8), D2 (3.1–3.7), D3 (4.1–4.6, 4.8),
   platform D4 (2.4–2.6), and the discoverable mock E2E infrastructure
-  (0.2, 0.4). `pnpm typecheck`, `pnpm test` (63 files / 1342 tests) and
+  (0.2, 0.4). `pnpm typecheck`, `pnpm test` (64 files / 1366 tests) and
   `pnpm build` pass.
 - **Mock E2E:** 37 scenarios, 72 case/viewport runs per engine → **144
   passed, 0 failed, 0 expected-fail, 0 skipped** on Chromium 161.0.8219.4 +
   WebKit 27.2, including visual baselines in
-  `docs/evidence/discover-v2/baselines/`. Coverage is NOT "36 × 4 viewports":
+  `docs/evidence/discover-v2/baselines/`. Coverage is NOT "37 × 4 viewports":
   only four scenarios run at all four viewports; the report exposes
   `coverage.runsByEngineViewport` and `summary.omittedViewportRuns` (76 per
   engine). Full four-viewport coverage remains a follow-up; mock signed-in
@@ -187,9 +187,14 @@ generated value; resolve rebase conflicts by re-running the tool).
     and all-engine acceptance remain open.
   - Shared Design System pin #38 is not yet adopted (adapter fallback only);
     no competing token/icon registry was added.
-  - Independent QA was run on `29cc36d` and returned PASS WITH FINDINGS
-    (MEDIUM fixes applied in the follow-up commit; re-run required on the new
-    head). No merge to `main` and no production deploy occurred.
+  - Independent QA: PASS WITH FINDINGS on `29cc36d`, `bfba328`, `9d62828`
+    and final merged head (see latest QA record); all MEDIUM/LOW findings
+    fixed or documented as non-blocking follow-ups. Main advanced with
+    Menubar v11 + Phase 3/4; the branch merged `origin/main` (`96364f4`,
+    `8946d19`), resolved conflicts to shared Menubar v11, and aligned the
+    stale `hideBrandLogo` dashboard tests introduced by main PR #27
+    (test-only main regression fix). No merge to `main` and no production
+    deploy occurred.
 
 ## Workflow follow-up
 

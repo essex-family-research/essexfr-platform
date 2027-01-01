@@ -8,7 +8,7 @@
  * lane stylesheets in deterministic order, keeping the single approved
  * mockup output equivalent to the pre-split stylesheet:
  *   - design-adapter.ts       `:root` --disc-* custom properties (Agent 1)
- *   - guest-css-core.ts       base, menubar, hero, search, CTA, overlays (Agent 1)
+ *   - guest-css-core.ts       base, hero, search, CTA, overlays (Agent 1)
  *   - guest-css-filters.ts    chips/Themes, band head, sort, states (Agent 2)
  *   - guest-css-cards.ts      cards, grid/list, reveal (Agent 3)
  *

@@ -1,7 +1,8 @@
 /**
  * OWNER: Agent 1 — Core & Navigation
  *
- * Discover core styles: reset/type, mockup menubar + dropdown menus, hero,
+ * Discover core styles: reset/type, hero, search, CTA, footer (shared Menubar
+ * v11 chrome comes from MENUBAR_CSS appended by `guest.ts`),
  * search bar, CTA, footer, base results region, tablet/mobile shell rules,
  * and the generic picker overlay / bottom-sheet rules (task 1.4).
  * Concatenated by `guest-css.ts` (adapter → core → filters → cards).

@@ -406,7 +406,7 @@ reported):**
    /api/internal/e2e/synthetic/seed` with the namespace + corpus (public,
    featured, private draft, revoked, shared-with-recipient, shared-with-
    outsider). The internal endpoints belong to the separately owned studio
-   companion PR (Studio-R2); they are not available until it merges.
+   companion PR (Studio-R2) — now merged at `fc4e5619e76581d2639430af60330d541bae5cad`; integration E2E still awaits allowed Neon dev config.
 5. **Journeys** — guest feed (public only), owner/member feed (public + own
    shares), recipient (shared-with-me only), outsider (no shares),
    private/revoked absent from items/totals/facets, member total differs from
@@ -425,16 +425,16 @@ reported):**
    `containsSecretLeak` is unit-tested.
 
 **Blocked status (honest):** the integration suite is **implemented but not
-runnable** in the Agent 4 environment:
+runnable** in this environment:
 
-- **Studio-R2 / studio companion PR**: the `editorial-studio` companion PR
-  (parser/SQL/cursors/totals/facets contract + internal e2e seeding API) is
-  owned by Studio-R2, not merged, and its head SHA is not recorded in
-  `docs/discover-query-contract.md` §13. Platform PR-5 (tasks 2.4/2.5) stays
-  gated on it.
-- **Neon development credentials**: no allowed Neon development branch
-  connection string / studio admin token are provided; no production database
-  is ever used.
+- **Studio companion**: `editorial-studio` PR #24 (parser/SQL/cursors/totals/
+  facets contract + internal e2e seeding API) is **merged** on studio main as
+  `fc4e5619e76581d2639430af60330d541bae5cad`, independent QA PASS on head
+  `889d8e7`, preview deploy run 53082427894 success; recorded in
+  `docs/discover-query-contract.md` §13. This gate is satisfied.
+- **Neon development credentials (remaining blocker)**: no allowed Neon
+  development branch connection string / studio admin token are provided; no
+  production database is ever used.
 - Running `node tools/e2e-discover.mjs --mode=integration` without config
   refuses cleanly (exit 2); the committed
   `docs/evidence/discover-v2/integration-e2e-report.json` records
@@ -451,12 +451,12 @@ companion gates; results and exact browser versions go in the evidence
 packet (`docs/evidence/discover-v2/`), with rollback note
 (`V50_DISCOVERY=off`, `V50_SHELL=off`) and unverified items listed honestly
 (Firefox launch defect in this environment, real-device Safari, integration
-run pending Studio-R2 / Neon dev config). No merge or production deploy
+run pending allowed Neon dev config/credentials). No merge or production deploy
 without owner approval.
 
 ## Final integration run (2026-12-31)
 
-- `pnpm typecheck && pnpm test && pnpm build`: pass (63 files / 1342 tests).
+- `pnpm typecheck && pnpm test && pnpm build`: pass (64 files / 1366 tests).
 - `node tools/e2e-discover.mjs --mode=mock --engines=chromium,webkit`:
   **144 passed, 0 failed, 0 expected-fail, 0 skipped** across 37 scenarios
   (72 case/viewport runs per engine; Chromium 161.0.8219.4 + WebKit 27.2),

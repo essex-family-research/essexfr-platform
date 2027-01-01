@@ -4,10 +4,11 @@
  *
  * OWNER: Agent 1 — Core & Navigation.
  *
- * One inline <script> in <head> (so `js` is on <html> before first paint and
- * the reveal hidden state never flashes); its base64 SHA-256 is pinned in
- * `GUEST_SCRIPT_HASH` and is the only script hash on the guest page CSP
- * (`cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true })`).
+ * One inline Discover <script> in <head> (so `js` is on <html> before first
+ * paint and the reveal hidden state never flashes); its base64 SHA-256 is
+ * pinned in `GUEST_SCRIPT_HASH`. The guest page CSP lists this hash together
+ * with the shared Menubar hash:
+ * `cspHeaderHashes([MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH], { connectSelf: true })`.
  * guest-script.test.ts recomputes the hash from this exact string and pins
  * the hygiene rules: DOM APIs only (createElement / textContent /
  * setAttribute — never innerHTML), fetch only to /api/discover with

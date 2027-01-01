@@ -2548,7 +2548,7 @@ async function handleSubmissionProxy(request: Request, env: Env): Promise<Respon
 // V50-02 Discover feed (design §4.2, spec V502-R6/R8/R11).
 // v50 only: with V50_SHELL=off every /community* path falls through to the
 // final Phase 1 JSON 404 below; with V50_DISCOVERY=off /community serves the
-// kept V50-01 hero/live-links view (single shell-script CSP).
+// kept V50-01 hero/live-links view (shared shell + menubar CSP).
 // ---------------------------------------------------------------------------
 
 async function handleCommunity(request: Request, env: Env, wallPath: string, mode: ShellMode): Promise<Response> {
@@ -2561,13 +2561,13 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   const route = resolveCommunityRoute(segments);
   if (!route || !route.available) {
     // Unknown or declared-but-unavailable destination: shared 404 shell page
-    // (one inline script, single shell-hash CSP — unchanged from V50-01).
+    // (shared shell + menubar scripts/CSP, as on the V50-01 shell pages).
     return htmlResponse(renderCommunityNotFoundPage(wallPath), 404, privateHeaders(mode));
   }
   const hasCookie = request.headers.get("cookie") !== null;
 
   // Rollback (V502-R11): discovery off serves the V50-01 page byte-for-byte,
-  // with no discovery calls and the single shell-script CSP. That page shows an
+  // with no discovery calls and the shared shell + menubar CSP. That page shows an
   // owner profile chip, so it resolves owner data here — only on this path.
   if (!discoveryEnabled(env)) {
     let owner: WallOwnerSummary | null = null;
@@ -2597,9 +2597,10 @@ async function handleCommunity(request: Request, env: Env, wallPath: string, mod
   }
 
   // Guests (no valid session) get the approved guest Discover page: a
-  // standalone document (no app sidebar) that ships ONE inline script
-  // (GUEST_SCRIPT in <head>), so its CSP lists only the guest hash plus
-  // connect-src 'self' for the same-origin discovery fetch.
+  // standalone document (no app sidebar) that ships the shared Menubar v11
+  // script before </body> and GUEST_SCRIPT in <head>, so its CSP lists the
+  // menubar + guest hashes plus connect-src 'self' for the same-origin
+  // discovery fetch.
   // Signed-in members/owners get the SAME Discover page (same hero, search,
   // chips, cards — renderDiscoverMain + GUEST_CSS + GUEST_SCRIPT) wrapped in
   // the DASHBOARD shell: the sidebar/mobile drawer is the only difference

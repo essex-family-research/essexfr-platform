@@ -35,6 +35,6 @@ node tools/e2e-discover.mjs --mode=integration   # refuses (exit 2) without safe
 Wave 0 shipped the mock rig + smoke cases (task 2.6). Wave 1 (task 5.1)
 adds the full spec-based matrix (`tools/discover-e2e/scenarios/*.mjs`),
 visual-regression infrastructure and the integration-mode harness with
-guardrails (task 5.2, blocked on Studio-R2 / Studio companion / Neon dev
+guardrails (task 5.2, blocked on allowed Neon dev config/credentials; Studio companion merged at `fc4e5619e7`)
 config). Gates (5.3), independent QA (5.4) and the final evidence packet
 (5.5) run in Wave 2 after lanes merge.
