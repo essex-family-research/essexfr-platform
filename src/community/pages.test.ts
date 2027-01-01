@@ -80,9 +80,9 @@ describe("community rollback page (anonymous)", () => {
   it("renders the app-context shell with sidebar, menubar and hero", () => {
     expect(rollbackAnonymous).toContain('class="site site--app"');
     expect(rollbackAnonymous).toContain('<aside class="sidebar"');
-    expect(rollbackAnonymous).toContain('<header class="mb-top" id="mb-top">');
-    expect(rollbackAnonymous).toContain('<nav class="mb-nav" aria-label="Primary">');
-    expect(rollbackAnonymous).toContain('class="site-footer"');
+    expect(rollbackAnonymous).toContain('<header id="top" class="site-header"');
+    expect(rollbackAnonymous).toContain('<nav aria-label="Main">');
+    expect(rollbackAnonymous).toContain('<footer class="efr-footer">');
     expect(rollbackAnonymous).toContain("<h1>Find research that helps yours.</h1>");
     expect(rollbackAnonymous).toContain('<p class="kicker">Community</p>');
     expect(rollbackAnonymous).toContain(
@@ -190,14 +190,14 @@ describe("community feed page (discover-sync)", () => {
       expect(main).not.toContain("Find research that helps yours.");
     }
     // No session → the standalone guest document with the guest-state menubar.
-    expect(feed).toContain('<header class="mb-top" id="mb-top">');
-    expect(feed).toContain('class="mb-signin"');
+    expect(feed).toContain('<header id="top" class="site-header"');
+    expect(feed).toContain('class="signin" href="/wall/login"');
     expect(feed).not.toContain('<aside class="dash-side"');
     // Signed in → the dashboard shell with the logged-in (avatar) menubar.
     expect(feedMember).toContain('<aside class="dash-side"');
-    expect(feedMember).toContain('class="mb-avatarbtn"');
-    expect(feedMember).not.toContain('class="mb-signin"');
-    expect(feedMember).not.toContain('class="mb-cta"');
+    expect(feedMember).toContain('class="avatarBtn"');
+    expect(feedMember).not.toContain('href="/wall/login"');
+    expect(feedMember).not.toContain('href="/wall/signup"');
     expect(feedMember).toContain('aria-current="page"');
   });
 
@@ -230,10 +230,10 @@ describe("community feed page (discover-sync)", () => {
     // V50-04 M3: the signed-in Discover shell is brand-free by default — the
     // dashboard chrome (sidebar, drawer, mobile bar) carries no logo/brand
     // name. The ONE logo on the page is the shared menubar's 36×36 mark.
-    expect(feedMember.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(1);
-    expect(feedMember).toContain(
-      '<img class="mb-logo" src="/logo-wood.svg" width="36" height="36" alt="">',
-    );
+    expect(feedMember.match(/\/logo-wood\.svg/g) ?? []).toHaveLength(0);
+    expect(feedMember.match(/src="\/wood-logo-288\.webp"/g) ?? []).toHaveLength(1);
+    expect(feedMember).toContain('class="logoImg"');
+    expect(feedMember).toContain('srcset="/wood-logo-144.webp 144w, /wood-logo-288.webp 288w"');
     expect(feedMember).not.toContain('aria-label="Essex Family Research home"');
     expect(feedMember).not.toContain("dash-logo");
     expect(
@@ -314,10 +314,10 @@ describe("community not-found page", () => {
   });
 
   it("marks the Community nav link aria-current=page only when the requested path really is /community", () => {
-    const onIndex = notFound.match(/<a class="mb-link current" href="\/community"[^>]*>/)?.[0] ?? "";
+    const onIndex = notFound.match(/<a href="\/community" class="current"[^>]*>/)?.[0] ?? "";
     expect(onIndex).toContain('aria-current="page"');
     const deeper = renderCommunityNotFoundPage("/community/not-a-real-page");
-    const deepLink = deeper.match(/<a class="mb-link current" href="\/community"[^>]*>/)?.[0] ?? "";
+    const deepLink = deeper.match(/<a href="\/community" class="current"[^>]*>/)?.[0] ?? "";
     expect(deepLink).toContain('aria-current="true"');
     expect(deepLink).not.toContain('aria-current="page"');
   });

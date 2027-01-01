@@ -1,241 +1,169 @@
 /**
- * MENUBAR_CSS contract (src/shell/menubar-css.ts): mockup v11 values (52px
- * fixed frosted bar, 1280/22 container, mega grid, responsive 980/760/480),
- * the #9d1628 red confined to menubar scope, the page-behind blur while any
- * dropdown is open (with prefers-reduced-motion), and the shared page-padding
- * standard (22px desktop / 16px <=760 below the bar; breadcrumb at y=74/68).
+ * Chrome stylesheet contract: the platform ships the pinned canonical
+ * menubar.css / footer.css / tokens.json artifacts and only appends the
+ * platform layout integration rules. Proves token parity with the generated
+ * tokens.css, canonical selector ownership, and the platform offsets that keep
+ * sidebar/dashboard/discover layouts working under the fixed 52px bar.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MENUBAR_CSS } from "./menubar-css";
-import { MENUBAR_SCRIPT } from "./menubar-script";
+import { footerCss, menubarCss } from "../generated/design-system/adapters/worker.mjs";
+import {
+  FOOTER_CSS,
+  MENUBAR_CSS,
+  PLATFORM_MENUBAR_CSS,
+  TOKENS_CSS,
+} from "./menubar-css";
 
-function rules(): string[] {
-  return MENUBAR_CSS.split("}").map((r) => r.trim()).filter((r) => r !== "");
+const TOKENS_FILE = readFileSync("src/generated/design-system/tokens.css", "utf8");
+
+function cssVarsDefined(css: string): Map<string, string> {
+  const vars = new Map<string, string>();
+  for (const match of css.matchAll(/(--efr-[a-z0-9-]+):\s*([^;]+);/g)) {
+    vars.set(match[1] ?? "", (match[2] ?? "").trim());
+  }
+  return vars;
 }
 
-function ruleFor(selector: string): string {
-  const found = rules().find((r) => r.includes(selector));
-  expect(found, `rule for ${selector}`).toBeDefined();
-  return found as string;
-}
-
-describe("MENUBAR_CSS — mockup v11 bar", () => {
-  it("pins the fixed 52px frosted bar (mockup .top/.bar/.barInner)", () => {
-    expect(ruleFor(".mb-top {")).toContain("position: fixed");
-    expect(ruleFor(".mb-top {")).toContain("z-index: 100");
-    const bar = ruleFor(".mb-bar {");
-    expect(bar).toContain("rgba(251, 251, 253, 0.92)");
-    expect(bar).toContain("backdrop-filter: saturate(180%) blur(20px)");
-    const inner = ruleFor(".mb-bar-inner {");
-    expect(inner).toContain("max-width: 1280px");
-    expect(inner).toContain("height: 52px");
-    expect(inner).toContain("padding: 0 22px");
-    expect(inner).toContain("justify-content: space-between");
-    expect(inner).toContain("gap: clamp(28px, 5vw, 72px)");
+describe("canonical artifact ownership", () => {
+  it("MENUBAR_CSS is the canonical menubar.css followed by the platform integration rules", () => {
+    expect(MENUBAR_CSS.startsWith(menubarCss)).toBe(true);
+    expect(MENUBAR_CSS).toBe(`${menubarCss}\n\n${PLATFORM_MENUBAR_CSS}`);
+    // canonical shared sheet carries the approved v11 selectors
+    for (const selector of [
+      ".site-header {",
+      ".site-header .bar {",
+      ".site-header .barInner {",
+      ".site-header .brand {",
+      ".site-header .account {",
+      ".site-header .avatarBtn {",
+      ".site-header .burger {",
+      ".site-header .mega {",
+      ".site-header .megaInner {",
+      ".site-header .mm-auth {",
+    ]) {
+      expect(menubarCss, selector).toContain(selector);
+    }
+    // canonical values (52px bar via the token)
+    expect(menubarCss).toContain("height: var(--efr-menubar-height)");
+    expect(menubarCss).toContain("top: var(--efr-menubar-height)");
+    // no retired local menubar classes are shipped
+    expect(MENUBAR_CSS).not.toMatch(/\.mb-(top|nav|link|mega|burger|panel|signin|cta|avatar)\b/);
   });
 
-  it("pins the nav, brand and account mockup numbers", () => {
-    expect(ruleFor(".mb-nav {")).toContain("max-width: 560px");
-    expect(ruleFor(".mb-nav a,\n.mb-nav button")).toContain("font-size: 14px");
-    expect(ruleFor(".mb-brand {")).toContain("font-size: 16px");
-    expect(ruleFor(".mb-brand {")).toContain("font-weight: 600");
-    expect(ruleFor(".mb-logo {")).toContain("width: 36px");
+  it("FOOTER_CSS is the pinned canonical footer.css (no local site-footer rules)", () => {
+    expect(FOOTER_CSS).toBe(footerCss);
+    expect(FOOTER_CSS).toContain(".efr-footer {");
+    expect(FOOTER_CSS).toContain(".efr-footer .foot-cols {");
+    expect(FOOTER_CSS).toContain(".efr-footer .foot-note {");
+    expect(MENUBAR_CSS).not.toContain(".site-footer");
   });
 
-  it("pins the red #9d1628 CTA pill that NEVER wraps to two lines", () => {
-    const cta = ruleFor(".mb-cta {");
-    expect(cta).toContain("background: #9d1628");
-    expect(cta).toContain("border-radius: 999px");
-    expect(cta).toContain("white-space: nowrap");
-    expect(cta).toContain("font-size: clamp(12px, 3.4vw, 14px)");
-    expect(cta).toContain("padding: 9px clamp(12px, 3vw, 18px)");
-    expect(ruleFor(".mb-signin {")).toContain("font-size: 14px");
-    expect(ruleFor(".mb-signin {")).toContain("white-space: nowrap");
+  it("TOKENS_CSS emits every canonical tokens.json custom property with exact parity with tokens.css", () => {
+    const canonical = cssVarsDefined(TOKENS_FILE);
+    const emitted = cssVarsDefined(TOKENS_CSS);
+    expect(canonical.size).toBe(64);
+    expect(emitted.size).toBe(64);
+    for (const [name, value] of canonical) {
+      expect(emitted.get(name), name).toBe(value);
+    }
+    expect(TOKENS_CSS).toContain(":root {");
+    expect(TOKENS_CSS).toContain("--efr-menubar-height: 52px;");
+    expect(TOKENS_CSS).toContain("--efr-color-accent-hover: #9d1628;");
+    expect(TOKENS_CSS).not.toContain("font-family");
   });
 
-  it("pins the logged-in avatar circle + triangle", () => {
-    const avatar = ruleFor(".mb-avatar {");
-    expect(avatar).toContain("width: 34px");
-    expect(avatar).toContain("border-radius: 50%");
-    expect(avatar).toContain("background: #000");
-    const tri = ruleFor(".mb-tri {");
-    expect(tri).toContain("border-top: 6px solid #000");
-  });
-
-  it("keeps the #9d1628 red confined to menubar scope (hover/CTA/focus only)", () => {
-    const redRules = rules().filter((r) => r.includes("#9d1628"));
-    expect(redRules.length).toBeGreaterThan(0);
-    for (const rule of redRules) {
-      const selector = rule.split("{")[0];
-      expect(
-        /\.mb-|body\.mb-open|\.sidebar|\.dash-|body \.skip-link|main/.test(selector),
-        `red outside menubar/page scope: ${selector}`,
-      ).toBe(true);
-      // nav/link hovers and the CTA/focus ring are the only red carriers
-      expect(selector).toMatch(/\.mb-nav|\.mb-cta|\.mb-signin|\.mb-panel-link|\.mb-big|\.mb-small|\.mb-top :focus-visible/);
+  it("every --efr-* variable referenced by the canonical sheets is defined in TOKENS_CSS", () => {
+    const defined = new Set(cssVarsDefined(TOKENS_CSS).keys());
+    const referenced = new Set<string>();
+    for (const match of `${menubarCss}\n${footerCss}`.matchAll(/var\((--efr-[a-z0-9-]+)\)/g)) {
+      referenced.add(match[1] ?? "");
+    }
+    expect(referenced.size).toBeGreaterThan(20);
+    for (const name of referenced) {
+      expect(defined.has(name), `undefined ${name}`).toBe(true);
     }
   });
 });
 
-describe("MENUBAR_CSS — mega dropdown", () => {
-  it("pins the full-width frosted mega at top 52 with the mockup grid", () => {
-    const mega = ruleFor(".mb-mega {");
-    expect(mega).toContain("position: absolute");
-    expect(mega).toContain("left: 0");
-    expect(mega).toContain("right: 0");
-    expect(mega).toContain("top: 52px");
-    expect(mega).toContain("rgba(251, 251, 253, 0.96)");
-    expect(mega).toContain("blur(24px)");
-    expect(mega).toContain("visibility: hidden");
-    const inner = ruleFor(".mb-mega-inner {");
-    expect(inner).toContain("max-width: 1280px");
-    expect(inner).toContain("padding: 36px 22px 52px");
-    expect(inner).toContain("grid-template-columns: 1.15fr 0.85fr 1fr");
-    expect(inner).toContain("gap: clamp(28px, 5vw, 56px)");
-    expect(ruleFor(".mb-mega.open {")).toContain("opacity: 1");
-    expect(ruleFor(".mb-mega.open {")).toContain("visibility: visible");
-  });
-
-  it("pins kicker/big/small link typography from the mockup", () => {
-    expect(ruleFor(".mb-kicker {")).toContain("font-size: 13px");
-    expect(ruleFor(".mb-kicker {")).toContain("color: #6e6e73");
-    expect(ruleFor(".mb-big {")).toContain("font-size: 27px");
-    expect(ruleFor(".mb-big {")).toContain("font-weight: 600");
-    expect(ruleFor(".mb-small {")).toContain("font-size: 15px");
-    expect(ruleFor(".mb-small {")).toContain("font-weight: 500");
-    expect(ruleFor(".mb-handle {")).toContain("font-size: 15px");
-  });
-});
-
-describe("MENUBAR_CSS — page-behind blur", () => {
-  it("blurs + scales the page content while body.mb-open", () => {
-    const open = ruleFor("body.mb-open main {");
-    expect(open).toContain("filter: blur(16px) saturate(1.35)");
-    expect(open).toContain("transform: scale(1.04)");
-    expect(ruleFor("main {")).toContain("transform-origin: 50% 0");
-    expect(ruleFor("main {")).toContain("transition: filter 0.35s ease, transform 0.35s ease");
-    // clip at BOTH roots so the 1.04 scale never reports horizontal overflow
-    expect(ruleFor("body.mb-open,\nhtml.mb-open {")).toContain("overflow-x: clip");
-  });
-
-  it("respects prefers-reduced-motion", () => {
-    expect(MENUBAR_CSS).toContain("@media (prefers-reduced-motion: reduce)");
-    const idx = MENUBAR_CSS.indexOf("@media (prefers-reduced-motion: reduce)");
-    const block = MENUBAR_CSS.slice(idx);
-    expect(block).toContain("transition: none");
-  });
-
-  it("offsets the fixed bar: body padding-top 52 (+ safe area)", () => {
-    expect(ruleFor("body {")).toContain("padding-top: calc(52px + env(safe-area-inset-top, 0px))");
-  });
-});
-
-describe("MENUBAR_CSS — page padding standard (supplement 2026-12-30)", () => {
-  it("22px desktop / 16px <=760 top+bottom on the first/last page child", () => {
-    const first = ruleFor("main:not(.dash-content) > :first-child {");
-    expect(first).toContain("padding-top: 22px");
-    const last = ruleFor("main:not(.dash-content) > :last-child {");
-    expect(last).toContain("padding-bottom: 22px");
-    expect(MENUBAR_CSS).toMatch(
-      /@media \(max-width: 760px\) \{[^}]*main:not\(\.dash-content\) > :first-child \{ padding-top: 16px; \}/s,
+describe("platform layout integration under the fixed canonical bar", () => {
+  it("offsets the body, app shell, sidebar and dashboard chrome below the 52px bar", () => {
+    expect(PLATFORM_MENUBAR_CSS).toContain(
+      "padding-top: calc(var(--efr-menubar-height) + env(safe-area-inset-top, 0px))",
     );
-    const dash = ruleFor(".dash-content {");
-    expect(dash).toContain("padding-top: 22px");
-    expect(dash).toContain("padding-bottom: 22px");
-    // dashboard content top padding (16 on phones) — same media block
-    expect(MENUBAR_CSS).toMatch(
+    expect(PLATFORM_MENUBAR_CSS).toContain(
+      ".sidebar {\n  top: calc(var(--efr-menubar-height) + env(safe-area-inset-top, 0px));",
+    );
+    expect(PLATFORM_MENUBAR_CSS).toContain(
+      "height: calc(100vh - var(--efr-menubar-height) - env(safe-area-inset-top, 0px));",
+    );
+    expect(PLATFORM_MENUBAR_CSS).toContain(".dash-frame {");
+    expect(PLATFORM_MENUBAR_CSS).toContain(
+      ".dash-side {\n  top: calc(var(--efr-menubar-height) + var(--safe-top, 0px));",
+    );
+    expect(PLATFORM_MENUBAR_CSS).toContain(
+      "body .skip-link:focus {\n  top: calc(var(--efr-menubar-height) + env(safe-area-inset-top, 0px) + 8px);",
+    );
+  });
+
+  it("keeps the shared page padding standard (22px desktop / 16px <=760)", () => {
+    expect(PLATFORM_MENUBAR_CSS).toContain("main:not(.dash-content) > :first-child {\n  padding-top: 22px;");
+    expect(PLATFORM_MENUBAR_CSS).toContain("main:not(.dash-content) > :last-child {\n  padding-bottom: 22px;");
+    expect(PLATFORM_MENUBAR_CSS).toMatch(
+      /@media \(max-width: 760px\) \{[\s\S]*?main:not\(\.dash-content\) > :first-child \{ padding-top: 16px; \}/,
+    );
+    expect(PLATFORM_MENUBAR_CSS).toMatch(
       /@media \(max-width: 760px\) \{[\s\S]*?\.dash-content \{ padding-top: 16px; padding-bottom: 16px; \}/,
     );
   });
 
-  it("keeps sidebar/drawer/mobilebar functional under the fixed bar", () => {
-    expect(ruleFor(".sidebar {")).toContain("top: calc(52px + env(safe-area-inset-top, 0px))");
-    expect(ruleFor(".sidebar {")).toContain("height: calc(100vh - 52px");
-    expect(ruleFor(".dash-side {")).toContain("top: calc(52px + var(--safe-top, 0px))");
-    expect(ruleFor(".dash-mobilebar {")).toContain("top: calc(52px + var(--safe-top, 0px))");
-    expect(ruleFor(".dash-drawer {")).toContain("top: calc(52px + var(--safe-top, 0px))");
-    expect(ruleFor("body .skip-link:focus {")).toContain("calc(52px + env(safe-area-inset-top, 0px) + 8px)");
-  });
-});
-
-describe("MENUBAR_CSS — responsive breakpoints (mockup 980/760/480)", () => {
-  it("hides brand text <=980", () => {
-    expect(MENUBAR_CSS).toContain("@media (max-width: 980px) {\n  .mb-brand span { display: none; }");
+  it("blurs the page behind while the canonical behaviour sets body.menu-open", () => {
+    expect(MENUBAR_CSS).toContain("body.menu-open main {");
+    expect(PLATFORM_MENUBAR_CSS).toContain("filter: blur(16px) saturate(1.35)");
+    expect(PLATFORM_MENUBAR_CSS).toContain("transform: scale(1.04)");
+    expect(PLATFORM_MENUBAR_CSS).toContain("overflow-x: clip");
+    expect(PLATFORM_MENUBAR_CSS).toContain("@media (prefers-reduced-motion: reduce)");
   });
 
-  it("hides nav, shows burger, thins the bar <=760 — megas stay openable", () => {
-    const block = MENUBAR_CSS.slice(MENUBAR_CSS.indexOf("@media (max-width: 760px)"));
-    expect(block).toContain(".mb-nav { display: none; }");
-    expect(block).toContain(".mb-burger { display: inline-flex; }");
-    expect(block).toContain(".mb-bar-inner { gap: 12px; padding: 0 16px; }");
-    // D1 fix: never display:none the megas — the avatar tap must open a
-    // VISIBLE full-width account menu (mockup keeps .mega openable <=760).
-    expect(MENUBAR_CSS).not.toContain(".mb-mega { display: none; }");
-    expect(MENUBAR_CSS).not.toMatch(/\.mb-mega\s*\{[^}]*display:\s*none/);
-  });
-
-  it("collapses .mb-mega-inner to ONE mockup column <=760 (gap 26, pad 28/22/40)", () => {
-    const block = MENUBAR_CSS.slice(MENUBAR_CSS.indexOf("@media (max-width: 760px)"));
-    expect(block).toContain(
-      ".mb-mega-inner { grid-template-columns: 1fr; gap: 26px; padding: 28px 22px 40px; }",
+  it("shows the canonical dashboard burger below 1024px on site-header--dash pages only", () => {
+    expect(PLATFORM_MENUBAR_CSS).toMatch(
+      /@media \(max-width: 1023px\) \{\s*\.site-header--dash \.burger \{ display: flex; \}/,
     );
-    // side padding stays the mockup's 22px (not the page-shell 16px)
-    expect(block).toContain("padding: 28px 22px 40px");
-    expect(block).not.toContain("padding: 28px 16px 40px");
-  });
-
-  it("shows the dashboard burger below 1024 (single-bar replacement for .dash-mobilebar)", () => {
-    expect(MENUBAR_CSS).toContain(
-      "@media (max-width: 1023px) {\n  .mb-top--dash .mb-burger { display: inline-flex; }",
+    // shell/guest pages keep the canonical 760px flip (no dash class rule)
+    const tabletBlock = PLATFORM_MENUBAR_CSS.slice(
+      PLATFORM_MENUBAR_CSS.indexOf("@media (max-width: 1023px)"),
+      PLATFORM_MENUBAR_CSS.indexOf("/* ---- canonical mobile panel"),
     );
-    // shell/guest pages keep the mockup flip: no dash class => no burger
-    // between 761-1023 (the rule is scoped to .mb-top--dash only)
-    const tablet = MENUBAR_CSS.slice(
-      MENUBAR_CSS.indexOf("@media (max-width: 1023px)"),
-      MENUBAR_CSS.indexOf("@media (max-width: 480px)"),
+    expect(tabletBlock.match(/\.burger/g) ?? []).toHaveLength(1);
+  });
+
+  it("re-shows the canonical mobile panel auth links inside an authenticated header", () => {
+    // canonical menubar.css hides .signin/.cta anywhere under an authenticated
+    // header; the adapter scopes the mobile panel auth block back on.
+    expect(menubarCss).toContain(".site-header[data-session-state='authenticated'] .signin");
+    expect(PLATFORM_MENUBAR_CSS).toContain(
+      ".site-header[data-session-state='authenticated'] .mega .mm-auth .signin",
     );
-    expect(tablet.trim().endsWith("}")).toBe(true);
-    expect(tablet.match(/\.mb-burger/g) ?? []).toHaveLength(1);
+    expect(PLATFORM_MENUBAR_CSS).toContain(
+      ".site-header[data-session-state='authenticated'] .mega .mm-auth .cta",
+    );
+    expect(PLATFORM_MENUBAR_CSS).toContain("display: inline-block;");
   });
 
-  it("compact brand/logo/actions <=480", () => {
-    const block = MENUBAR_CSS.slice(MENUBAR_CSS.indexOf("@media (max-width: 480px)"));
-    expect(block).toContain(".mb-logo { width: 32px; height: 32px; }");
-    expect(block).toContain(".mb-account { gap: 10px; }");
-    expect(block).toContain(".mb-signin { font-size: 13px; }");
-    expect(block).toContain(".mb-cta { padding: 8px 12px; }");
+  it("styles the real POST sign-out button inside the canonical account mega", () => {
+    expect(PLATFORM_MENUBAR_CSS).toContain(".site-header .site-signout {");
+    expect(PLATFORM_MENUBAR_CSS).toContain(".site-header .site-signout-btn {");
+    expect(PLATFORM_MENUBAR_CSS).toContain(".site-header button.cta {");
   });
 
-  it("burger icon toggles through aria-expanded", () => {
-    expect(MENUBAR_CSS).toContain('.mb-burger[aria-expanded="true"] .mb-burger-open { display: none; }');
-    expect(MENUBAR_CSS).toContain('.mb-burger[aria-expanded="false"] .mb-burger-close { display: none; }');
-  });
-
-  it("gives every bar control a visible focus ring", () => {
-    const focus = ruleFor(".mb-top :focus-visible {");
-    expect(focus).toContain("outline: 2px solid #9d1628");
-    expect(focus).toContain("outline-offset: 2px");
-  });
-
-  it("loads no external asset and defines the mobile panel as full-width frosted", () => {
+  it("keeps the mobile panel scrollable and loads no external asset", () => {
+    expect(PLATFORM_MENUBAR_CSS).toContain("#mega-mobile {");
+    expect(PLATFORM_MENUBAR_CSS).toContain("overflow-y: auto;");
     expect(MENUBAR_CSS).not.toMatch(/url\(/);
-    expect(MENUBAR_CSS).not.toMatch(/@import/);
-    const mobile = ruleFor(".mb-mobile {");
-    expect(mobile).toContain("left: 0");
-    expect(mobile).toContain("right: 0");
-    expect(mobile).toContain("top: 52px");
-    expect(mobile).toContain("rgba(251, 251, 253, 0.96)");
-    expect(mobile).toContain("overflow-y: auto");
-    expect(ruleFor(".mb-mobile.open {")).toContain("visibility: visible");
-  });
-});
-
-describe("MENUBAR_CSS — injected alongside the menubar script", () => {
-  it("exports non-empty CSS with balanced braces", () => {
-    expect(MENUBAR_CSS.length).toBeGreaterThan(2000);
+    expect(FOOTER_CSS).not.toMatch(/url\(/);
+    expect(MENUBAR_CSS).not.toContain("@import");
     const opens = (MENUBAR_CSS.match(/\{/g) ?? []).length;
     const closes = (MENUBAR_CSS.match(/\}/g) ?? []).length;
     expect(opens).toBe(closes);
-    void MENUBAR_SCRIPT;
   });
 });

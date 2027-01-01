@@ -20,4 +20,7 @@ declare module "*/generated/design-system/icons.mjs" {
   ): string;
   export function listIconIdsFromRegistry(registry: IconRegistry): string[];
   export function hasIconInRegistry(registry: IconRegistry, id: string): boolean;
+  export function renderIcon(id: string, options?: IconRenderOptions): string;
+  export function hasIcon(id: string): boolean;
+  export function listIconIds(): string[];
 }

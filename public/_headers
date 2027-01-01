@@ -4,3 +4,9 @@
 /hero-thorndon.webp
   Cache-Control: public, max-age=86400, immutable
   X-Content-Type-Options: nosniff
+/wood-logo-144.webp
+  Cache-Control: public, max-age=86400, immutable
+  X-Content-Type-Options: nosniff
+/wood-logo-288.webp
+  Cache-Control: public, max-age=86400, immutable
+  X-Content-Type-Options: nosniff

@@ -1,8 +1,9 @@
 /**
  * SHELL_SCRIPT invariants (contract §shell-script.ts / §script-hash.ts):
  * CSP hash equality, exact header strings, forbidden-token hygiene, allowed
- * setTimeout delays only (180 hover grace / 5200 toast auto-hide), required
- * behaviour markers and no fake-alert content.
+ * setTimeout delay only (5200 toast auto-hide; menubar behaviour is owned by
+ * the canonical MENUBAR_SCRIPT), required behaviour markers and no
+ * fake-alert content.
  *
  * This suite depends only on shell-script.ts + script-hash.ts, so it runs in
  * the W1b worktree before nav.ts / overlays.ts / shell-css.ts (W1a) land.
@@ -145,7 +146,7 @@ describe("script hygiene", () => {
     }
   });
 
-  it("uses setTimeout only with the 180 ms hover grace and 5200 ms toast auto-hide", () => {
+  it("uses setTimeout only for the 5200 ms toast auto-hide", () => {
     const calls = [...SHELL_SCRIPT.matchAll(/setTimeout\(([^)]*)\)/g)].map(
       (match) => match[1],
     );
@@ -158,10 +159,7 @@ describe("script hygiene", () => {
       expect(match, `unexpected setTimeout call: setTimeout(${args})`).not.toBeNull();
       return Number(match?.[1]);
     });
-    for (const delay of delays) {
-      expect([180, 5200]).toContain(delay);
-    }
-    expect(new Set(delays)).toEqual(new Set([180, 5200]));
+    expect(new Set(delays)).toEqual(new Set([5200]));
   });
 
   it("is ES5-only (var/function, no arrows, const, let or backticks)", () => {
@@ -188,15 +186,12 @@ describe("script hygiene", () => {
 
 describe("required behaviour markers", () => {
   const markers = [
-    "data-mega-button",
-    "data-mega-panel",
-    "data-mega-blur",
+    "data-menu-root",
     "data-toast-region",
     "data-toast-demo",
     "data-menu-toggle",
     '[role="menu"]',
     '[role="menuitem"]',
-    'window.matchMedia("(hover: hover) and (pointer: fine)")',
     "Escape",
     "ArrowDown",
     "ArrowUp",
@@ -206,8 +201,7 @@ describe("required behaviour markers", () => {
     "5200",
     "Dismiss",
     ".focus()",
-    "mobile-menu--open",
-    "DESKTOP_MIN_WIDTH = 768",
+    "closeAllMenus",
     "textContent",
     "createElementNS",
   ];
@@ -218,11 +212,14 @@ describe("required behaviour markers", () => {
     }
   });
 
-  it("wires the four sections and builds toasts without HTML strings", () => {
-    expect(SHELL_SCRIPT).toContain("wireBurger()");
-    expect(SHELL_SCRIPT).toContain("wireMega()");
+  it("wires only the platform dropdown + toast sections and builds toasts without HTML strings", () => {
     expect(SHELL_SCRIPT).toContain("wireMenus()");
     expect(SHELL_SCRIPT).toContain("wireToast()");
+    // menubar/mobile-panel behaviour is owned by the canonical MENUBAR_SCRIPT
+    expect(SHELL_SCRIPT).not.toContain("wireBurger");
+    expect(SHELL_SCRIPT).not.toContain("wireMega");
+    expect(SHELL_SCRIPT).not.toContain("data-mega-button");
+    expect(SHELL_SCRIPT).not.toContain("mobile-menu");
     // Toast DOM is built with createElement + textContent only.
     expect(SHELL_SCRIPT).toContain('setAttribute("aria-label", "Dismiss")');
     expect(SHELL_SCRIPT).toContain('type", "button"');

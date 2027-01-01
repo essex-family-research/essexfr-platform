@@ -43,10 +43,10 @@
 
 import { escapeAttr, escapeHtml } from "../design/components";
 import type { DiscoverView } from "./view";
-import { COMMUNITY_HREF, SIGNUP_HREF, SITE_NAME } from "../shell/nav";
-import { MENUBAR_CSS } from "../shell/menubar-css";
+import { COMMUNITY_HREF, SIGNUP_HREF } from "../shell/nav";
+import { FOOTER_CSS, MENUBAR_CSS, TOKENS_CSS } from "../shell/menubar-css";
 import { MENUBAR_SCRIPT } from "../shell/menubar-script";
-import { renderMenubar } from "../shell/menubar";
+import { renderFooter, renderMenubar } from "../shell/menubar";
 import { CANONICAL_ORIGIN } from "../blog/pages";
 import { FACET_KINDS, FACET_PARAM } from "../discovery/contract";
 import { discoverIcon } from "./design-adapter";
@@ -152,11 +152,10 @@ const GUEST_CTA = `<section class="wrap cta rv">
  <a class="btn" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>
 </section>`;
 
-const GUEST_FOOTER = `<footer><div class="f-in">
- <div class="rv"><b>${escapeHtml(SITE_NAME)}</b><br>Parish maps, wills and stories from centuries of Essex life.</div>
- <div class="rv">Parish maps · Historic wills · Learning guides · Unsolved mysteries</div>
- <div class="rv">© ${escapeHtml(SITE_NAME)}</div>
-</div></footer>`;
+/* The shared Footer is owned by the pinned design-system footer.mjs; the
+   guest document renders it through the platform adapter (main-site links,
+   real Worker sign-up destination). */
+const GUEST_FOOTER = renderFooter({ signedIn: false });
 
 /**
  * Complete HTML document for the guest (signed-out) /community Discover
@@ -202,7 +201,11 @@ export function renderGuestCommunityPage(options: { view?: DiscoverView; origin?
 ${og}
 <script>${GUEST_SCRIPT}</script><style>${GUEST_CSS}
 
-${MENUBAR_CSS}</style>
+${TOKENS_CSS}
+
+${MENUBAR_CSS}
+
+${FOOTER_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>

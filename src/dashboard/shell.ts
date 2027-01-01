@@ -44,7 +44,7 @@ import {
   PROFILE_HREF,
   WALL_HREF,
 } from "../shell/nav";
-import { MENUBAR_CSS } from "../shell/menubar-css";
+import { MENUBAR_CSS, TOKENS_CSS } from "../shell/menubar-css";
 import { MENUBAR_SCRIPT } from "../shell/menubar-script";
 import { renderMenubar, shellResearchLinks } from "../shell/menubar";
 import { AVATAR_THEMES, effectiveGrant, initialsOf, type AvatarTheme, type DashboardNav, type DashboardUser } from "./types";
@@ -481,7 +481,7 @@ export function renderDashboardPage(opts: DashboardPageOptions): string {
   // script and its editorCsp() is unchanged — but its document is not
   // byte-identical to the pre-v11 base: the shared design/shell sheets it
   // already inlines shrank in v11 (CSP identical, no menubar; CSS shrank).
-  const menubarCss = withMenubar ? `\n\n${MENUBAR_CSS}` : "";
+  const menubarCss = withMenubar ? `\n\n${TOKENS_CSS}\n\n${MENUBAR_CSS}` : "";
   const extraScript =
     opts.extraScript !== undefined && opts.extraScript !== ""
       ? `\n<script>${opts.extraScript}</script>`

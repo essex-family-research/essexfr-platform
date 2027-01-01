@@ -202,7 +202,7 @@ describe("wall session gate and backend binding", () => {
     // editor keeps the bar). Script/CSS text still names both hooks.
     expect(html).not.toContain('<header class="dash-mobilebar">');
     expect(html).not.toContain("data-drawer-open aria-expanded");
-    expect(html).toContain("data-mb-burger");
+    expect(html).toContain('data-menu="mobile"');
     expect(html).toContain('id="dash-drawer"');
     expect(html).not.toContain('class="menubar"');
     // No divider <hr> in the page content (the dashboard account menu's rule

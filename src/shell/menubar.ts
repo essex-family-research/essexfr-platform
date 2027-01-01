@@ -1,45 +1,55 @@
 /**
- * THE ONE menubar v11 component (approved mockup `menubar-v11.html`,
- * Michael 2026-12-30) — rendered by every surface that shows a menubar:
- * the public/app v50 shell (renderShellPage), the guest Discover document
- * (renderGuestCommunityPage) and the signed-in dashboard shell
- * (renderDashboardPage, except the editor page which has no menubar).
+ * Platform chrome adapter over the pinned Shared Design System v1.0.0
+ * Menubar / Footer artifacts (`src/generated/design-system/`).
  *
- * Markup is identical guest vs logged-in except the account actions:
- *  - guest:    "Sign in" link + "Create account" red pill (#9d1628, one line
- *              at every width — white-space: nowrap, never wraps);
- *  - logged-in: black 34px person circle + black triangle opening the
- *              Account mega (name big + @handle, Notifications ›, Profile,
- *              Sign Out as a REAL POST form to /wall/logout).
+ * The canonical generated artifacts own the Menubar markup, navigation data,
+ * CSS and behaviour, the Footer markup/CSS and the navigation config. This
+ * module is deliberately thin: it only supplies what is platform-specific:
+ *  - real session state (guest vs authenticated member/owner, real name and
+ *    @handle, never a fake login);
+ *  - environment-aware URLs (platform-owned routes stay same-origin; public
+ *    content links resolve to the main site `https://essexfr.org`);
+ *  - platform current/aria state (page vs section, matching the platform
+ *    shell's active option);
+ *  - the platform account destinations (real Notifications email settings,
+ *    real Profile, and Sign Out as a same-origin POST form to /wall/logout);
+ *  - sidebar compatibility: the mobile panel keeps the dashboard's
+ *    Discover / My research / Write / Settings and Admin destinations;
+ *  - the signed-in dashboard burger breakpoint hook (`site-header--dash`).
  *
- * Structure (mockup order): fixed .mb-top > .mb-bar (frosted 52px) with
- * brand / nav (Home, Collections ▾, Learning, Mysteries ▾, Community) /
- * account + burger; then the full-width frosted mega sections
- * (Collections / Mysteries / Account) and the full-width mobile panel,
- * all absolutely positioned at top:52px inside the fixed header — so the
- * header is never inside the page-behind blur wrapper.
- *
- * Every href is an existing real destination from src/shell/nav.ts (never
- * "#"); all text is escaped; aria-expanded / aria-haspopup / aria-controls
- * wire the JS in menubar-script.ts (MENUBAR_SCRIPT, its own CSP hash).
+ * No generated file is edited. The canonical renderer is called first; the
+ * few post-render adapter steps are exact, tested string replacements for the
+ * capabilities the canonical model does not express (POST sign-out, the
+ * platform Notifications destination, platform mobile groups/current state).
  */
 
 import { escapeAttr, escapeHtml } from "../design/components";
 import {
-  ACCOUNT_LINKS,
-  ACCOUNT_SECTION_LABEL,
+  FOOTER_CONFIG,
+  renderFooterFromConfig,
+  type ChromeFooterConfig,
+  type ChromeFooterLink,
+} from "../generated/design-system/footer.mjs";
+import { renderIcon } from "../generated/design-system/icons.mjs";
+import {
+  NAVIGATION,
+  renderMenubarFromConfig,
+  type ChromeAuth,
+  type ChromeMega,
+  type ChromeModel,
+  type ChromeNavLink,
+  type ChromeNavigationConfig,
+  type ChromePrimaryItem,
+  type ChromeSession,
+} from "../generated/design-system/menubar.mjs";
+import {
   COMMUNITY_HREF,
-  HOME_HREF,
-  LEARNING_HREF,
   LOGIN_HREF,
-  LOGO_SRC,
-  MEGA_PANELS,
-  MENUBAR_ITEMS,
+  NOTIFICATIONS_HREF,
+  PROFILE_HREF,
   SIGNOUT_ACTION,
   SIGNUP_HREF,
-  SITE_NAME,
   SIDEBAR_SLOTS,
-  type MegaColumn,
   type NavLink,
 } from "./nav";
 
@@ -53,274 +63,312 @@ export interface MenubarOptions {
   /** null/absent = guest (Sign in + Create account); set = logged-in avatar. */
   account?: MenubarAccount | null;
   /**
-   * Which nav link is current: "home" | "community" | null. Marks the link
-   * .current + aria-current (page when the href equals the path, else true).
+   * Which platform section is current: "home" | "community" | null. The
+   * adapter maps it onto the canonical navigation config's active state.
    */
   active?: "home" | "community" | null;
   /** Current normalised path for the aria-current="page" comparison. */
   currentPath?: string;
   /**
-   * Extra "Your research" group for the burger panel (shell pages keep the
-   * sidebar destinations reachable on mobile: Discover / My research /
-   * Write / Settings). Dashboard pages pass the same destinations so the
-   * single menubar burger panel replaces the retired mobile drawer; guest
-   * Discover passes none (its panel carries the auth actions instead).
+   * Platform-only "Your research" group for the canonical mobile panel
+   * (shell pages keep the sidebar destinations reachable on mobile:
+   * Discover / My research / Write / Settings).
    */
   researchLinks?: readonly NavLink[];
   /**
-   * Grant-gated Admin destinations for the burger panel (same links as the
-   * dashboard sidebar/drawer): `[Admin → /admin]` on other pages, or the six
-   * Admin section links while on `/admin` (mobile/tablet has no visible
-   * sidebar, so this is the only reachable Admin navigation there).
+   * Grant-gated Admin destinations for the canonical mobile panel (same
+   * links as the dashboard sidebar/drawer): `[Admin → /admin]` on other
+   * pages, or the six Admin section links while on `/admin`.
    */
   adminLinks?: readonly NavLink[];
   /** Href of the current Admin section (marks aria-current="page"). */
   adminCurrentHref?: string;
   /**
-   * Logged-out panel actions: "both" (Sign in + Create account — guest and
-   * shell pages alike), "none" (logged-in panels carry no auth actions).
+   * Logged-out panel actions: "both" (guest surfaces keep the auth panel
+   * actions) or "none". Canonical mobile auth actions are only emitted for a
+   * guest session; a signed-in session never receives Sign in / Create
+   * account in the mobile panel.
    */
   panelAuth?: "both" | "none";
   /**
-   * Dashboard chrome: adds `mb-top--dash` to the header so CSS shows the
-   * burger below 1024px (the dashboard sidebar's breakpoint) — the ONE
-   * menubar burger replaces the retired .dash-mobilebar drawer trigger.
-   * Shell/guest pages leave this off and keep the mockup 760px flip.
+   * Dashboard chrome: adds the `site-header--dash` platform class so the
+   * shared burger opens the canonical mobile panel below 1024px (the
+   * dashboard sidebar's breakpoint) instead of only the canonical 760px.
    */
   dash?: boolean;
 }
 
-/* ---- icons (24x24 viewBox, aria-hidden stroke SVGs — never glyphs) ---- */
+export interface FooterOptions {
+  /**
+   * Signed-in app pages omit the "Create account" link from the About
+   * column: a signed-in member does not need the sign-up page (SHELL-R1).
+   */
+  signedIn?: boolean;
+}
 
-const PERSON_SVG =
-  '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.6-3.8 4.6-5.5 7.5-5.5s5.9 1.7 7.5 5.5"/></svg>';
+/** The main site origin that owns the public Essex content links. */
+export const MAIN_SITE_ORIGIN = "https://essexfr.org";
 
-const BURGER_OPEN_SVG =
-  '<svg class="mb-burger-open" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>';
+/* ---- environment-aware URL wiring ---- */
 
-const BURGER_CLOSE_SVG =
-  '<svg class="mb-burger-close" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+const PLATFORM_ROUTE_PREFIXES = ["/community", "/wall", "/editor", "/admin"];
 
-/* ---- helpers ---- */
+/**
+ * Resolve a canonical navigation/footer href for the platform environment.
+ * Platform-owned routes stay same-origin; every other relative public path
+ * (`/`, `/maps/`, `/wills/`, `/learning/…`, `/mysteries/…`) resolves to the
+ * main site so no link is ever dead on the platform preview origin.
+ */
+export function resolvePlatformChromeHref(href: string): string {
+  if (href === "") return href; // placeholder filled by auth.communityUrl
+  if (href.startsWith("#")) return href;
+  if (!href.startsWith("/")) return href;
+  for (const prefix of PLATFORM_ROUTE_PREFIXES) {
+    if (href === prefix || href.startsWith(`${prefix}/`) || href.startsWith(`${prefix}?`)) {
+      return href;
+    }
+  }
+  return `${MAIN_SITE_ORIGIN}${href}`;
+}
 
-/** Strip trailing slashes except root: "/wall/" -> "/wall", "/" stays "/". */
+function mapNavLink(link: ChromeNavLink): ChromeNavLink {
+  return {
+    ...link,
+    href: link.hrefPlaceholder === "community" ? link.href : resolvePlatformChromeHref(link.href),
+  };
+}
+
+function mapMega(mega: ChromeMega): ChromeMega {
+  return {
+    ...mega,
+    sections: mega.sections.map((section) => ({
+      ...section,
+      links: section.links.map(mapNavLink),
+    })),
+  };
+}
+
+function mapPrimary(item: ChromePrimaryItem): ChromePrimaryItem {
+  if (item.type === "link") {
+    return {
+      ...item,
+      ...mapNavLink(item),
+      // Platform shell pages highlight the Community section; add the
+      // canonical activeFor hook so the shared renderer marks it current.
+      ...(item.id === "community" ? { activeFor: "community" } : {}),
+    };
+  }
+  return item;
+}
+
+/** Canonical navigation config with platform-only URL/active wiring. */
+export const PLATFORM_NAVIGATION: ChromeNavigationConfig = {
+  ...NAVIGATION,
+  brand: { ...NAVIGATION.brand, homeHref: resolvePlatformChromeHref(NAVIGATION.brand.homeHref) },
+  megas: Object.fromEntries(
+    Object.entries(NAVIGATION.megas).map(([id, mega]) => [id, mapMega(mega)]),
+  ) as Record<string, ChromeMega>,
+  primary: NAVIGATION.primary.map(mapPrimary),
+};
+
+const FOOTER_ACCOUNT_HREF = "https://essexfr.org/account";
+
+function mapFooterLink(link: ChromeFooterLink, signedIn: boolean): ChromeFooterLink | null {
+  if (link.href === FOOTER_ACCOUNT_HREF) {
+    // Platform account creation is the Worker sign-up route, not the main
+    // site account page; signed-in pages omit the link entirely (SHELL-R1).
+    return signedIn ? null : { href: SIGNUP_HREF, label: "Create account" };
+  }
+  return { ...link, href: resolvePlatformChromeHref(link.href) };
+}
+
+/** Canonical footer config with platform-only URL/sign-in wiring. */
+export function platformFooterConfig(options: FooterOptions = {}): ChromeFooterConfig {
+  const signedIn = options.signedIn === true;
+  return {
+    ...FOOTER_CONFIG,
+    brandHref: resolvePlatformChromeHref(FOOTER_CONFIG.brandHref),
+    columns: FOOTER_CONFIG.columns.map((column) => {
+      if (!column.links) return { ...column };
+      const links = column.links
+        .map((link) => mapFooterLink(link, signedIn))
+        .filter((link): link is ChromeFooterLink => link !== null);
+      return { ...column, links };
+    }),
+  };
+}
+
+/** Render the canonical shared Footer with platform URL/session wiring. */
+export function renderFooter(options: FooterOptions = {}): string {
+  return renderFooterFromConfig(platformFooterConfig(options));
+}
+
+/* ---- menubar adapter helpers ---- */
+
 function normalizePath(path: string): string {
-  if (path.length > 1 && path.charAt(path.length - 1) === "/") {
-    const trimmed = path.replace(/\/+$/, "");
+  const withoutQuery = (path.split(/[?#]/)[0] ?? "/") || "/";
+  if (withoutQuery.length > 1 && withoutQuery.endsWith("/")) {
+    const trimmed = withoutQuery.replace(/\/+$/, "");
     return trimmed === "" ? "/" : trimmed;
   }
-  return path;
-}
-
-function currentAttr(isActive: boolean, href: string, path: string): string {
-  if (!isActive) return "";
-  return normalizePath(href) === path ? ' aria-current="page"' : ' aria-current="true"';
-}
-
-/* ---- nav (centre) ---- */
-
-function navLink(
-  item: Extract<(typeof MENUBAR_ITEMS)[number], { kind: "link" }>,
-  active: MenubarOptions["active"],
-  path: string,
-): string {
-  const isActive = item.id === active;
-  const classes = isActive ? "mb-link current" : "mb-link";
-  const current = currentAttr(isActive, item.href, path);
-  return `<a class="${classes}" href="${escapeAttr(item.href)}"${current}>${escapeHtml(item.label)}</a>`;
-}
-
-function navToggle(
-  item: Extract<(typeof MENUBAR_ITEMS)[number], { kind: "menu" }>,
-): string {
-  return `<button type="button" class="mb-link mb-toggle" data-mb-menu="${escapeAttr(
-    item.id,
-  )}" aria-expanded="false" aria-haspopup="true" aria-controls="mb-mega-${escapeAttr(
-    item.id,
-  )}">${escapeHtml(item.label)}</button>`;
-}
-
-function navHtml(active: MenubarOptions["active"], path: string): string {
-  const items = MENUBAR_ITEMS.map((item) =>
-    item.kind === "link" ? navLink(item, active, path) : navToggle(item),
-  ).join("");
-  return `<nav class="mb-nav" aria-label="Primary">${items}</nav>`;
-}
-
-/* ---- account (right) ---- */
-
-function guestActionsHtml(): string {
-  return `<a class="mb-signin" href="${escapeAttr(LOGIN_HREF)}">Sign in</a><a class="mb-cta" href="${escapeAttr(
-    SIGNUP_HREF,
-  )}">Create account</a>`;
-}
-
-function avatarButtonHtml(account: MenubarAccount): string {
-  const name = account.displayName.trim() !== "" ? account.displayName : "your profile";
-  const username = typeof account.username === "string" ? account.username.trim() : "";
-  const label =
-    username !== ""
-      ? `Account menu for ${name} @${username}`
-      : `Account menu for ${name}`;
-  return `<button type="button" class="mb-avatarbtn" data-mb-menu="account" aria-expanded="false" aria-haspopup="true" aria-controls="mb-mega-account" aria-label="${escapeAttr(
-    label,
-  )}"><span class="mb-avatar" aria-hidden="true">${PERSON_SVG}</span><span class="mb-tri" aria-hidden="true"></span></button>`;
-}
-
-function burgerHtml(): string {
-  return `<button type="button" class="mb-burger" data-mb-burger aria-expanded="false" aria-controls="mb-panel" aria-label="Menu">${BURGER_OPEN_SVG}${BURGER_CLOSE_SVG}</button>`;
-}
-
-/* ---- mega sections ---- */
-
-function megaColumn(column: MegaColumn): string {
-  const links = column.links
-    .map((link) =>
-      link.lead === true
-        ? `<a class="mb-big" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`
-        : `<a class="mb-small" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`,
-    )
-    .join("");
-  return `<div class="mb-mega-col"><p class="mb-kicker">${escapeHtml(
-    column.label,
-  )}</p>${links}</div>`;
-}
-
-function collectionsMegaHtml(): string {
-  const panel = MEGA_PANELS.find((candidate) => candidate.id === "collections");
-  if (!panel) return "";
-  return `<section class="mb-mega" id="mb-mega-collections" data-mb-panel="collections" aria-label="Collections menu"><div class="mb-mega-inner">${panel.columns
-    .map(megaColumn)
-    .join("")}</div></section>`;
-}
-
-function mysteriesMegaHtml(): string {
-  const panel = MEGA_PANELS.find((candidate) => candidate.id === "mysteries");
-  if (!panel) return "";
-  return `<section class="mb-mega" id="mb-mega-mysteries" data-mb-panel="mysteries" aria-label="Mysteries menu"><div class="mb-mega-inner">${panel.columns
-    .map(megaColumn)
-    .join("")}</div></section>`;
-}
-
-function accountMegaHtml(account: MenubarAccount): string {
-  const name = account.displayName.trim() !== "" ? account.displayName : "Your profile";
-  const username = typeof account.username === "string" ? account.username.trim() : "";
-  const handle =
-    username !== "" ? `<p class="mb-handle">@${escapeHtml(username)}</p>` : "";
-  const links = ACCOUNT_LINKS.map(
-    (link) =>
-      `<a class="mb-small" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`,
-  ).join("");
-  return `<section class="mb-mega" id="mb-mega-account" data-mb-panel="account" aria-label="Account menu"><div class="mb-mega-inner">
-<div class="mb-mega-col"><p class="mb-kicker">Account</p><span class="mb-big">${escapeHtml(
-    name,
-  )}</span>${handle}</div>
-<div class="mb-mega-col"><p class="mb-kicker">${escapeHtml(
-    ACCOUNT_SECTION_LABEL,
-  )}</p>${links}</div>
-<div class="mb-mega-col"><p class="mb-kicker">Session</p><form class="mb-signout" method="post" action="${escapeAttr(
-    SIGNOUT_ACTION,
-  )}"><button type="submit" class="mb-small">Sign Out</button></form></div>
-</div></section>`;
-}
-
-/* ---- mobile burger panel ---- */
-
-function mobileLink(
-  link: NavLink,
-  currentPath: string,
-  sub: boolean,
-  currentHref?: string,
-): string {
-  const isCommunity = link.label === "Community" && link.href === COMMUNITY_HREF;
-  const isCurrent = currentHref !== undefined ? link.href === currentHref : isCommunity;
-  const classes = sub
-    ? "mb-panel-link mb-panel-link--sub"
-    : isCurrent
-      ? "mb-panel-link current"
-      : "mb-panel-link";
-  const current = isCurrent
-    ? currentHref !== undefined
-      ? ' aria-current="page"'
-      : currentAttr(true, link.href, currentPath)
-    : "";
-  return `<a class="${classes}" href="${escapeAttr(link.href)}"${current}>${escapeHtml(
-    link.label,
-  )}</a>`;
-}
-
-function mobileGroup(
-  label: string,
-  links: readonly NavLink[],
-  currentPath: string,
-  sub: boolean,
-  currentHref?: string,
-): string {
-  if (links.length === 0) return "";
-  const items = links.map((link) => mobileLink(link, currentPath, sub, currentHref)).join("");
-  return `<p class="mb-panel-label">${escapeHtml(label)}</p>${items}`;
+  return withoutQuery;
 }
 
 /**
- * The v11 burger panel, in nav order: Home / Collections (Maps, Wills) /
- * Learning / Mysteries (Core Parishes, Ring Project, All Mysteries) /
- * Community — then the shell's "Your research" destinations (when given)
- * and the logged-out auth actions (Sign in + Create account).
+ * Platform pathname of an anchor href, or null when it leaves the platform
+ * (external main-site/public links are never the current platform page).
  */
-function mobilePanelHtml(options: MenubarOptions, path: string): string {
-  const nav = MENUBAR_ITEMS.map((item) => {
-    if (item.kind === "link") return mobileLink({ label: item.label, href: item.href }, path, false);
-    const panel = MEGA_PANELS.find((candidate) => candidate.id === item.id);
-    const leads = (panel?.columns[0]?.links ?? []).filter((link) => link.lead === true);
-    return mobileGroup(item.label, leads, path, true);
-  }).join("");
-  const research = options.researchLinks ?? [];
-  const researchHtml = mobileGroup("Your research", research, path, false);
-  const adminLinks = options.adminLinks ?? [];
-  const adminHtml = mobileGroup("Admin", adminLinks, path, false, options.adminCurrentHref ?? "");
-  // Auth panel actions only ever appear for logged-OUT readers; a signed-in
-  // account never renders Sign in / Create account anywhere (panelAuth can
-  // further opt a guest surface out, but never opt a session in).
-  const showAuth =
-    (options.panelAuth ?? (options.account ? "none" : "both")) === "both" &&
-    (options.account ?? null) === null;
-  const auth = showAuth
-    ? `<a class="mb-panel-link" href="${escapeAttr(
-        LOGIN_HREF,
-      )}">Sign in</a><a class="mb-panel-link" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>`
-    : "";
-  return `<nav class="mb-mobile" id="mb-panel" aria-label="Menu"><div class="mb-mobile-inner">${nav}${researchHtml}${adminHtml}${auth}</div></nav>`;
+function platformHrefPath(href: string): string | null {
+  if (!href.startsWith("/") || href.startsWith("//")) return null;
+  return normalizePath(href);
 }
 
-/* ---- the component ---- */
+function sessionFor(account: MenubarAccount | null): ChromeSession {
+  if (account === null) return { state: "guest" };
+  const name = account.displayName.trim();
+  const handle = (account.username ?? "").trim();
+  // The canonical model requires a real name or handle for an authenticated
+  // session; fall back to the canonical account heading only when the session
+  // genuinely carries neither (never fabricate a person).
+  return { state: "authenticated", name: name || handle || "Your account", handle };
+}
+
+/**
+ * Canonical renderer only emits aria-current="page". Keep the platform's
+ * accurate page-vs-section semantics: an anchor is "page" only when its
+ * platform pathname equals the current page; otherwise it is "true".
+ */
+function downgradeNonExactCurrent(html: string, actualPath: string): string {
+  return html.replace(/<a\s([^>]*?)aria-current="page"([^>]*)>/g, (match, before: string, after: string) => {
+    const href = /href="([^"]*)"/.exec(`${before} ${after}`)?.[1] ?? "";
+    const path = platformHrefPath(href);
+    if (path !== null && path === actualPath) return match;
+    return match.replace('aria-current="page"', 'aria-current="true"');
+  });
+}
+
+function mobileGroupHtml(
+  kicker: string,
+  links: readonly NavLink[],
+  adminCurrentHref?: string,
+): string {
+  if (links.length === 0) return "";
+  const items = links
+    .map((link) => {
+      const current =
+        adminCurrentHref !== undefined && adminCurrentHref !== "" && link.href === adminCurrentHref
+          ? ' aria-current="page"'
+          : "";
+      return `<a href="${escapeAttr(link.href)}"${current}>${escapeHtml(link.label)}</a>`;
+    })
+    .join("\n            ");
+  return `<div>
+        <p class="kicker">${escapeHtml(kicker)}</p>
+        <div class="small">
+            ${items}
+        </div>
+      </div>
+      `;
+}
+
+/** Mark the canonical mobile Community link current like the platform did. */
+function markMobileCommunityCurrent(html: string, active: MenubarOptions["active"], actualPath: string): string {
+  const isCommunity = active === "community" || actualPath === "/community" || actualPath.startsWith("/community/");
+  if (!isCommunity) return html;
+  const value = actualPath === "/community" ? "page" : "true";
+  return html.replace(
+    `<a class="big" href="${COMMUNITY_HREF}">Community</a>`,
+    `<a class="big" href="${COMMUNITY_HREF}" aria-current="${value}">Community</a>`,
+  );
+}
+
+function replaceSignOutWithPostForm(html: string): string {
+  const form = (cls: string, buttonCls: string): string =>
+    `<form class="${cls}" method="post" action="${SIGNOUT_ACTION}"><button type="submit" class="${buttonCls}">Sign Out</button></form>`;
+  return html
+    .replace(
+      `<a class="cta" href="${SIGNOUT_ACTION}">Sign Out</a>`,
+      form("site-signout site-signout--cta", "cta"),
+    )
+    .replace(
+      `<a href="${SIGNOUT_ACTION}">Sign Out</a>`,
+      form("site-signout", "site-signout-btn"),
+    );
+}
+
+/**
+ * The canonical renderer emits the guest bar auth links unconditionally and
+ * hides them with CSS for an authenticated header. The platform removes them
+ * from signed-in markup so no hidden Sign in / Create account controls exist
+ * for a signed-in session.
+ */
+function removeGuestBarAuth(html: string): string {
+  return html.replace(
+    `<a class="signin" href="${LOGIN_HREF}">Sign in</a>\n        <a class="cta" href="${SIGNUP_HREF}">Create account</a>\n        `,
+    "",
+  );
+}
+
+/* ---- the platform Menubar ---- */
 
 export function renderMenubar(options: MenubarOptions = {}): string {
   const account = options.account ?? null;
   const active = options.active ?? null;
-  const path = normalizePath(options.currentPath ?? "");
-  const headerClass = options.dash === true ? "mb-top mb-top--dash" : "mb-top";
-  const brand = `<a class="mb-brand" href="${escapeAttr(
-    COMMUNITY_HREF,
-  )}" aria-label="${escapeAttr(SITE_NAME)}"><img class="mb-logo" src="${escapeAttr(
-    LOGO_SRC,
-  )}" width="36" height="36" alt=""><span>${escapeHtml(SITE_NAME)}</span></a>`;
-  const right =
-    account !== null
-      ? `${avatarButtonHtml(account)}${burgerHtml()}`
-      : `${guestActionsHtml()}${burgerHtml()}`;
-  const megas =
-    account !== null
-      ? `${collectionsMegaHtml()}${mysteriesMegaHtml()}${accountMegaHtml(account)}`
-      : `${collectionsMegaHtml()}${mysteriesMegaHtml()}`;
-  return `<header class="${headerClass}" id="mb-top">
-  <div class="mb-bar"><div class="mb-bar-inner">
-    ${brand}
-    ${navHtml(active, path)}
-    <div class="mb-account">${right}</div>
-  </div></div>
-  ${megas}
-  ${mobilePanelHtml(options, path)}
-</header>`;
+  const actualPath = normalizePath(options.currentPath ?? "/");
+
+  const session = sessionFor(account);
+  const auth: ChromeAuth = {
+    signInUrl: LOGIN_HREF,
+    signUpUrl: SIGNUP_HREF,
+    profileUrl: PROFILE_HREF,
+    communityUrl: COMMUNITY_HREF,
+    ...(account !== null ? { signOutUrl: SIGNOUT_ACTION } : {}),
+  };
+
+  // The platform passes an explicit active section; the canonical renderer
+  // derives current state from model.pathname + config.activeFor.
+  const activePath =
+    active === "community" ? COMMUNITY_HREF : active === "home" ? "/" : actualPath;
+  const model: ChromeModel = { pathname: activePath, session, auth };
+
+  let html = renderMenubarFromConfig(PLATFORM_NAVIGATION, model, renderIcon);
+
+  html = markMobileCommunityCurrent(html, active, actualPath);
+
+  // Canonical account mega maps Notifications to auth.communityUrl; the
+  // platform's real notifications destination is the Profile email settings.
+  html = html.replace(
+    `<a href="${COMMUNITY_HREF}">Notifications `,
+    `<a href="${NOTIFICATIONS_HREF}">Notifications `,
+  );
+
+  // Real sign-out: same-origin POST form, never a GET link. Signed-in pages
+  // carry no guest Sign in / Create account controls.
+  if (account !== null) {
+    html = replaceSignOutWithPostForm(html);
+    html = removeGuestBarAuth(html);
+  }
+
+  html = downgradeNonExactCurrent(html, actualPath);
+
+  // Sidebar compatibility: keep the dashboard destinations in the canonical
+  // mobile panel (before the canonical auth block). Injected after the
+  // aria-current downgrade so the exact adminCurrentHref match stays "page".
+  const groups = [
+    mobileGroupHtml("Your research", options.researchLinks ?? []),
+    mobileGroupHtml("Admin", options.adminLinks ?? [], options.adminCurrentHref),
+  ].join("");
+  if (groups !== "") {
+    html = html.replace('<div class="mm-auth">', `${groups}<div class="mm-auth">`);
+  }
+
+  if (options.dash === true) {
+    html = html.replace(
+      '<header id="top" class="site-header" data-menubar',
+      '<header id="top" class="site-header site-header--dash" data-menubar',
+    );
+  }
+  return html;
 }
 
 /** The sidebar destinations the shell keeps reachable in the burger panel. */

@@ -1,16 +1,22 @@
 /**
- * V50 shell navigation model — the single source of truth for every link the
- * shell renders (header pill, mega panels, sidebar slots, mobile menu, footer).
+ * Platform navigation model — the single source of truth for the links the
+ * platform itself owns (app sidebar slots, platform Worker routes and
+ * `/community` routes).
+ *
+ * The shared Menubar / Footer link data (primary navigation, mega panels,
+ * account destinations, footer columns) is no longer duplicated here: it is
+ * owned by the pinned Shared Design System `navigation.json` /
+ * `footer.mjs` artifacts and consumed through the thin adapter in
+ * `src/shell/menubar.ts`.
  *
  * Rules (contract `nav.ts`):
  * - Hidden sidebar slots are data only: `href: null`, `available: false`,
  *   `shipsIn` set; renderers emit nothing for them.
- * - External destinations are limited to the 12 verified essexfr.org URLs in
- *   `EXTERNAL_ALLOWLIST`; internal destinations to `INTERNAL_ALLOWLIST`.
- * - No `#`-only hrefs, no placeholder or legacy control strings.
+ * - Platform-owned internal destinations stay on the platform origin; public
+ *   content links are resolved to the main site by the chrome adapter.
  */
 
-/** A navigation link. `lead` marks the large entries in a mega column. */
+/** A navigation link. Used for platform-only mobile panel groups. */
 export interface NavLink {
   label: string;
   href: string;
@@ -38,21 +44,10 @@ export type IconName =
 export const SITE_NAME = "Essex Family Research";
 export const LOGO_SRC = "/logo-wood.svg";
 
-/* ---- Verified external destinations (live static site, main 9095a6f). ---- */
+/** Main site home — used by structured data/breadcrumbs. */
 export const HOME_HREF = "https://essexfr.org/";
-export const LEARNING_HREF = "https://essexfr.org/learning/";
-export const MYSTERIES_HREF = "https://essexfr.org/mysteries/";
-export const MYSTERIES_CORE_HREF = "https://essexfr.org/mysteries/#districts";
-export const MYSTERIES_RING_HREF = "https://essexfr.org/mysteries/#parish-tools";
-export const MAPS_HREF = "https://essexfr.org/maps";
-export const WILLS_HREF = "https://essexfr.org/wills";
-export const BLOG_HREF = "https://essexfr.org/blog";
-export const SEARCH_HREF = "https://essexfr.org/search";
-export const ACCOUNT_HREF = "https://essexfr.org/account";
-export const ABOUT_HREF = "https://essexfr.org/about";
-export const CONTACT_HREF = "https://essexfr.org/contact";
 
-/* ---- Live Worker routes used by shell links. ---- */
+/* ---- Live Worker routes used by platform shell links. ---- */
 export const COMMUNITY_HREF = "/community";
 export const WALL_HREF = "/wall";
 // V50-04: the sidebar "Write / Editor" row points at the real editor page
@@ -69,137 +64,8 @@ export const PROFILE_HREF = "/wall/profile";
 // toggle posts to /wall/profile/notifications and PRGs back to ?section=email),
 // so the link goes straight to that real destination (never a dead "#").
 export const NOTIFICATIONS_HREF = "/wall/profile?section=email";
-
-/* ---- Header pill ---- */
-export type PillItem =
-  | { kind: "link"; id: "home" | "learning" | "community"; label: string; href: string }
-  | { kind: "menu"; id: "collections" | "mysteries"; label: string };
-
-export const MENUBAR_ITEMS: readonly PillItem[] = [
-  { kind: "link", id: "home", label: "Home", href: HOME_HREF },
-  { kind: "menu", id: "collections", label: "Collections" },
-  { kind: "link", id: "learning", label: "Learning", href: LEARNING_HREF },
-  { kind: "menu", id: "mysteries", label: "Mysteries" },
-  { kind: "link", id: "community", label: "Community", href: COMMUNITY_HREF },
-];
-
-/* ---- Mega panels (menubar v11 mockup columns; every href verified) ----
- *
- * Column kickers follow mockup v11 exactly ("Explore …" / "Browse" / "More
- * from …"). `lead` links are the mockup's 27px big links; the rest are the
- * 15px small links. Mockup secondary labels with NO real destination are
- * omitted (never faked), reported in progress-mimo.md:
- *   Collections: "Parishes", "Archives", "How to read a will", "Map guides".
- *   Mysteries:   "New evidence", "Research methods", "Contribute a clue".
- * Replacements drawn from existing verified routes: "Search all records" →
- * the live search page, "Request help" → the live contact page, "Unsolved
- * cases" → the mysteries hub (same destination the footer's "Unsolved
- * mysteries" link already uses), plus the pre-v11 verified pairs that keep
- * every existing destination reachable from the panel.
- */
-export interface MegaColumn {
-  label: string;
-  links: readonly NavLink[];
-}
-export interface MegaPanel {
-  id: "collections" | "mysteries";
-  label: string;
-  columns: readonly MegaColumn[];
-}
-
-export const MEGA_PANELS: readonly MegaPanel[] = [
-  {
-    id: "collections",
-    label: "Collections",
-    columns: [
-      {
-        label: "Explore Collections",
-        links: [
-          { label: "Maps", href: MAPS_HREF, lead: true },
-          { label: "Wills", href: WILLS_HREF, lead: true },
-        ],
-      },
-      {
-        label: "Browse",
-        links: [
-          { label: "Search all records", href: SEARCH_HREF },
-          { label: "Parish maps & boundaries", href: MAPS_HREF },
-          { label: "Probate records & wills", href: WILLS_HREF },
-        ],
-      },
-      {
-        label: "More from Collections",
-        links: [
-          { label: "Learning guides", href: LEARNING_HREF },
-          { label: "Request help", href: CONTACT_HREF },
-        ],
-      },
-    ],
-  },
-  {
-    id: "mysteries",
-    label: "Mysteries",
-    columns: [
-      {
-        label: "Explore Mysteries",
-        links: [
-          { label: "Core Parishes", href: MYSTERIES_CORE_HREF, lead: true },
-          { label: "Ring Project", href: MYSTERIES_RING_HREF, lead: true },
-          { label: "All Mysteries", href: MYSTERIES_HREF, lead: true },
-        ],
-      },
-      {
-        label: "Browse",
-        links: [
-          { label: "Unsolved cases", href: MYSTERIES_HREF },
-          { label: "The four core districts", href: MYSTERIES_CORE_HREF },
-        ],
-      },
-      {
-        label: "More from Mysteries",
-        links: [
-          { label: "Thorndon Hall ring research", href: MYSTERIES_RING_HREF },
-          { label: "Maps", href: MAPS_HREF },
-          { label: "Wills", href: WILLS_HREF },
-        ],
-      },
-    ],
-  },
-];
-
-/* ---- Account mega (menubar v11, signed-in only): real destinations ---- */
-export interface AccountLink {
-  label: string;
-  href: string;
-}
-export const ACCOUNT_SECTION_LABEL = "Your account";
-export const ACCOUNT_LINKS: readonly AccountLink[] = [
-  // "Notifications ›" — no /notifications route exists; the closest REAL
-  // dashboard destination is the Profile & settings email/notifications
-  // section (see NOTIFICATIONS_HREF above).
-  { label: "Notifications ›", href: NOTIFICATIONS_HREF },
-  { label: "Profile", href: PROFILE_HREF },
-];
-/** Sign Out is a real POST to /wall/logout (rendered as a form, not a link). */
+/** Sign Out is a real same-origin POST to /wall/logout (never a GET link). */
 export const SIGNOUT_ACTION = "/wall/logout";
-
-/* ---- Footer (Phase 1 editorial link set, v50 copy) ---- */
-export const FOOTER_EXPLORE_LINKS: readonly NavLink[] = [
-  { label: "Parish maps", href: MAPS_HREF },
-  { label: "Historic wills", href: WILLS_HREF },
-  { label: "Learning guides", href: LEARNING_HREF },
-  { label: "Unsolved mysteries", href: MYSTERIES_HREF },
-];
-export const FOOTER_ABOUT_LINKS: readonly NavLink[] = [
-  { label: "Our family story", href: ABOUT_HREF },
-  { label: "Blog", href: BLOG_HREF },
-  { label: "Contact us", href: CONTACT_HREF },
-  { label: "Create account", href: SIGNUP_HREF },
-];
-export const FOOTER_SOURCES_TEXT =
-  "Parish registers, wills and land records for Essex families before 1852, researched family to family.";
-export const FOOTER_NOTE =
-  "© Essex Family Research · Wood Surname of Essex. Parish maps, wills and stories from centuries of Essex life.";
 
 /* ---- Sidebar slots (app context) ---- */
 export type SidebarSlotId =
@@ -266,24 +132,9 @@ export function resolveCommunityRoute(segments: readonly string[]): CommunityRou
   return COMMUNITY_ROUTES.find((route) => route.segment === segments[0]) ?? null;
 }
 
-/** All external hrefs the shell may render (exact strings, incl. the two /mysteries/ anchors). */
-export const EXTERNAL_ALLOWLIST: readonly string[] = [
-  HOME_HREF,
-  LEARNING_HREF,
-  MYSTERIES_HREF,
-  MYSTERIES_CORE_HREF,
-  MYSTERIES_RING_HREF,
-  MAPS_HREF,
-  WILLS_HREF,
-  BLOG_HREF,
-  SEARCH_HREF,
-  ACCOUNT_HREF,
-  ABOUT_HREF,
-  CONTACT_HREF,
-];
-
-/** Live internal routes used by shell links. */
+/** Live platform-owned internal routes used by shell links. */
 export const INTERNAL_ALLOWLIST: readonly string[] = [
+  "/",
   COMMUNITY_HREF,
   WALL_HREF,
   EDITOR_HREF,
@@ -293,53 +144,7 @@ export const INTERNAL_ALLOWLIST: readonly string[] = [
   PROFILE_HREF,
   NOTIFICATIONS_HREF,
   SIGNOUT_ACTION,
-  "/",
 ];
-
-/** The lead (big) links of a panel's FIRST column — the mobile panel's nested items. */
-export function megaLeadLinks(id: "collections" | "mysteries"): readonly NavLink[] {
-  const panel = MEGA_PANELS.find((candidate) => candidate.id === id);
-  const first = panel?.columns[0];
-  return first ? first.links.filter((link) => link.lead === true) : [];
-}
-
-/**
- * Every live destination href for the mobile menu (menubar v11, unique, in
- * order): MENUBAR links + the mega panels' LEAD links (the burger panel shows
- * exactly Home / Collections(Maps, Wills) / Learning / Mysteries(Core
- * Parishes, Ring Project, All Mysteries) / Community per the v11 brief) +
- * available sidebar hrefs + Sign in + Create account.
- * Dedupe by href; first occurrence's label wins.
- */
-export function mobileMenuDestinations(): readonly NavLink[] {
-  const out: NavLink[] = [];
-  const seen = new Set<string>();
-  const push = (label: string, href: string): void => {
-    if (seen.has(href)) return;
-    seen.add(href);
-    out.push({ label, href });
-  };
-
-  for (const item of MENUBAR_ITEMS) {
-    if (item.kind === "link") {
-      push(item.label, item.href);
-    } else {
-      // Menu labels have no destination of their own; their nested lead
-      // links (Maps/Wills, Core Parishes/…) follow in panel order.
-      for (const link of megaLeadLinks(item.id)) {
-        push(link.label, link.href);
-      }
-    }
-  }
-  for (const slot of SIDEBAR_SLOTS) {
-    if (slot.available && slot.href !== null) {
-      push(slot.label, slot.href);
-    }
-  }
-  push("Sign in", LOGIN_HREF);
-  push("Create account", SIGNUP_HREF);
-  return out;
-}
 
 /**
  * Same as wall initials(): first + last word that STARTS WITH A LETTER

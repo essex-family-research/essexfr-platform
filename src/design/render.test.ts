@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FOOTER_NOTE } from "../shell/nav";
+import { FOOTER_CONFIG } from "../generated/design-system/footer.mjs";
 import { renderShowcasePage } from "./render";
+
+const FOOTER_NOTE = FOOTER_CONFIG.note;
 
 const page = renderShowcasePage();
 
@@ -27,13 +29,16 @@ describe("showcase page (v50)", () => {
     expect(page).not.toMatch(/<link[^>]+\.css/);
   });
 
-  it("renders through the v50 shell (menubar nav, mega toggle, toast region, no Phase 1 chrome)", () => {
-    expect(page).toContain('class="mb-nav"');
-    expect(page).toContain('data-mb-menu="collections"');
-    expect(page).toContain('data-mb-menu="mysteries"');
-    expect(page).toContain('<nav class="mb-mobile" id="mb-panel"');
+  it("renders through the v50 shell with the canonical shared Menubar/Footer and toast region", () => {
+    expect(page).toContain('<nav aria-label="Main">');
+    expect(page).toContain('data-menu="collections"');
+    expect(page).toContain('data-menu="mysteries"');
+    expect(page).toContain('id="mega-mobile"');
+    expect(page).toContain('<header id="top" class="site-header"');
+    expect(page).toContain('<footer class="efr-footer">');
     expect(page).not.toContain('class="menubar"');
     expect(page).not.toContain("menubar-account");
+    expect(page).not.toContain("mb-top");
     expect(page).toContain('<div class="toast-region"');
     expect(page.match(/<script>/g) ?? []).toHaveLength(2);
     expect(page.match(/<\/script>/g) ?? []).toHaveLength(2);
@@ -41,8 +46,11 @@ describe("showcase page (v50)", () => {
     expect(page).not.toContain("<aside");
   });
 
-  it("references the verbatim logo by URL only", () => {
-    expect(page).toContain('<img class="site-logo" src="/logo-wood.svg"');
+  it("references the verbatim logos by URL only (canonical menubar + footer brand)", () => {
+    expect(page).toContain('class="logoImg"');
+    expect(page).toContain('src="/wood-logo-288.webp"');
+    expect(page).toContain('class="brand-logo"');
+    expect(page).toContain('src="/logo-wood.svg"');
     expect(page).not.toContain('<svg class="site-logo"');
   });
 
@@ -82,14 +90,13 @@ describe("showcase page (v50)", () => {
 
   it("renders the full component inventory", () => {
     for (const marker of [
-      'class="mb-nav"',
-      'class="mb-mobile"',
+      'id="mega-mobile"',
       'class="btn btn--primary"',
       'class="btn btn--secondary"',
       'class="chip"',
       'class="card"',
       'class="breadcrumb"',
-      'class="site-footer"',
+      'class="efr-footer"',
       'class="skip-link"',
     ]) {
       expect(page).toContain(marker);

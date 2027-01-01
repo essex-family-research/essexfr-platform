@@ -1,11 +1,15 @@
 /**
- * MENUBAR_SCRIPT invariants: CSP hash pin, ES5-only syntax, forbidden-token
- * hygiene (same list as the shell script contract), no timers, and the
- * required behaviour markers of the v11 menubar (hover/click mega, burger,
- * body.mb-open blur class, aria-expanded sync, Escape/outside close).
+ * MENUBAR_SCRIPT contract: the platform inlines the canonical Shared Design
+ * System behaviour (pinned `menubar-behaviour.mjs` via the Worker adapter) —
+ * CSP hash pin, hygiene, and the canonical interaction markers (hover/click
+ * menus, outside click, Escape returning focus, inert closed panels, mobile
+ * panel, `menu-open` page-behind hook, real-session hook). No platform-local
+ * second menubar script exists.
  */
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { menubarScript } from "../generated/design-system/adapters/worker.mjs";
 import { MENUBAR_SCRIPT, MENUBAR_SCRIPT_HASH } from "./menubar-script";
 import { cspHeaderHashes, SHELL_SCRIPT_HASH, v50Csp } from "./script-hash";
 
@@ -13,23 +17,34 @@ function sha256Base64(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("base64");
 }
 
-describe("MENUBAR_SCRIPT hash and CSP", () => {
+describe("MENUBAR_SCRIPT is the canonical generated behaviour", () => {
+  it("re-exports the pinned canonical script verbatim", () => {
+    expect(MENUBAR_SCRIPT).toBe(menubarScript);
+    expect(MENUBAR_SCRIPT).toContain("document.querySelector('[data-menubar]')");
+  });
+
   it("pins MENUBAR_SCRIPT_HASH to the base64 SHA-256 of the exact script", () => {
     expect(sha256Base64(MENUBAR_SCRIPT)).toBe(MENUBAR_SCRIPT_HASH);
   });
 
-  it("v50Csp always lists the shell hash then the menubar hash", () => {
-    expect(v50Csp()).toBe(
-      cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]),
-    );
+  it("the platform no longer ships a local menubar behaviour implementation", () => {
+    const source = readFileSync("src/shell/menubar-script.ts", "utf8");
+    expect(source).toContain("../generated/design-system/adapters/worker.mjs");
+    expect(source).toContain("menubarScript");
+    // the retired local script's selectors/classes are gone
+    for (const legacy of ["mb-top", "data-mb-menu", "mb-open", "mb-panel", "closeMegas"]) {
+      expect(source, legacy).not.toContain(legacy);
+    }
+  });
+
+  it("v50Csp lists the shell hash then the canonical menubar hash", () => {
+    expect(v50Csp()).toBe(cspHeaderHashes([SHELL_SCRIPT_HASH, MENUBAR_SCRIPT_HASH]));
     expect(v50Csp().match(/sha256-/g)).toHaveLength(2);
   });
 });
 
 describe("MENUBAR_SCRIPT hygiene", () => {
   const forbidden: RegExp[] = [
-    /setInterval/,
-    /setTimeout/,
     /(^|[^A-Za-z0-9_$])eval([^A-Za-z0-9_$]|$)/,
     /innerHTML/,
     /outerHTML/,
@@ -51,69 +66,59 @@ describe("MENUBAR_SCRIPT hygiene", () => {
     }
   });
 
-  it("is ES5-only (var/function, no arrows, const, let or backticks)", () => {
-    expect(MENUBAR_SCRIPT).not.toMatch(/=>/);
-    expect(MENUBAR_SCRIPT).not.toMatch(/\bconst\s/);
-    expect(MENUBAR_SCRIPT).not.toMatch(/\blet\s/);
-    expect(MENUBAR_SCRIPT).not.toMatch(/`/);
-  });
-
   it("carries no fake-alert, mock notification or sample-person content", () => {
-    for (const token of ["New match", "Strong match", "Patricia", "researchers found", "notifications", "bell", "badge", "Benjamin"]) {
+    for (const token of [
+      "New match",
+      "Strong match",
+      "Patricia",
+      "researchers found",
+      "Benjamin Wood",
+      "bjmw123",
+    ]) {
       expect(MENUBAR_SCRIPT, `token ${token}`).not.toContain(token);
     }
   });
 });
 
-describe("MENUBAR_SCRIPT behaviour markers", () => {
+describe("MENUBAR_SCRIPT canonical behaviour markers", () => {
   const markers = [
-    'getElementById("mb-top")',
-    "[data-mb-menu]",
-    "[data-mb-panel]",
-    "[data-mb-burger]",
-    'getElementById("mb-panel")',
-    'classList.add("mb-open")',
-    'classList.remove("mb-open")',
-    'setAttribute("aria-expanded"',
-    '"(hover: hover)"',
+    "document.querySelector('[data-menubar]')",
+    "document.getElementById('mega-' + name)",
+    "header.querySelector('[data-menu=\"' + name + '\"]')",
+    "removeAttribute('inert')",
+    "setAttribute('inert', '')",
+    "aria-expanded",
+    "matchMedia('(hover: hover)')",
     "Escape",
-    "focusout",
-    "mouseleave",
-    "closeMegas",
-    "closeBurger",
-    "MOBILE_MAX_WIDTH = 760",
-    "DASH_TABLET_MAX_WIDTH = 1023",
-    "mb-top--dash",
-    "addEventListener",
+    "e.preventDefault()",
+    "t.focus()",
+    "document.body.classList.add('menu-open')",
+    "document.body.classList.remove('menu-open')",
+    "essexfr:session",
+    "MutationObserver",
+    "data-menubar-session",
+    "applySession",
+    "closeAll",
+    "openMenu",
+    "resize",
   ];
 
-  it("mentions every marker the v11 contract requires", () => {
+  it("mentions every marker the canonical interaction contract requires", () => {
     for (const marker of markers) {
       expect(MENUBAR_SCRIPT, `marker ${marker}`).toContain(marker);
     }
   });
 
-  it("JS breakpoints match the CSS flip exactly (760 shell / 1023 dashboard)", () => {
-    // the old 768 mismatch (CSS 760 vs JS 768) must not come back
-    expect(MENUBAR_SCRIPT).not.toContain("768");
-    expect(MENUBAR_SCRIPT).toContain("window.innerWidth > burgerLimit");
-    // megas are openable at every width now — resize never hides one
-    expect(MENUBAR_SCRIPT).not.toMatch(/resize[\s\S]{0,200}closeMegas/);
+  it("wires nothing before the header exists and never fakes a session probe", () => {
+    expect(MENUBAR_SCRIPT).toContain("if (!header) return");
+    expect(MENUBAR_SCRIPT).not.toMatch(/fetch\s*\(/);
+    expect(MENUBAR_SCRIPT).toContain("sessionFromAttribute");
   });
 
-  it("the account avatar toggle is CLICK-ONLY (no hover-open; Collections/Mysteries keep hover)", () => {
-    // hover-open listener is registered only for non-account toggles
-    expect(MENUBAR_SCRIPT).toContain('if (name !== "account") {');
-    const hoverIdx = MENUBAR_SCRIPT.indexOf('button.addEventListener("mouseenter"');
-    expect(hoverIdx).toBeGreaterThan(-1);
-    const guardIdx = MENUBAR_SCRIPT.indexOf('if (name !== "account") {');
-    expect(guardIdx).toBeGreaterThan(-1);
-    expect(guardIdx).toBeLessThan(hoverIdx);
-    // first click on a closed avatar opens (openMega path), not closes
-    expect(MENUBAR_SCRIPT).toContain("openMega(name)");
-  });
-
-  it("wires nothing before the header exists (safe on pages without a menubar)", () => {
-    expect(MENUBAR_SCRIPT).toContain('if (!header) return;');
+  it("keeps the hover/click toggle contract: mobile panel is click-only, other menus open on hover", () => {
+    expect(MENUBAR_SCRIPT).toContain("if (name === 'mobile') return");
+    expect(MENUBAR_SCRIPT).toContain("btn.addEventListener('mouseenter'");
+    expect(MENUBAR_SCRIPT).toContain("btn.addEventListener('click'");
+    expect(MENUBAR_SCRIPT).toContain("openName === name");
   });
 });

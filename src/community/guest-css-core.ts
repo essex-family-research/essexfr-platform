@@ -53,9 +53,7 @@ h1{font-size:42px;line-height:1.07;font-weight:700;letter-spacing:-.022em}
 .cta{padding:64px 24px;text-align:center;overflow-wrap:break-word}
 .cta h2{font-size:34px;line-height:1.12;letter-spacing:-.02em;text-wrap:balance}.cta p{color:#6e6e73;margin:12px auto 24px;max-width:min(520px,100%);font-size:18px;padding:0 4px}
 .cta .btn{display:inline-block;padding:13px 28px;font-size:16px}
-footer{background:#f5f5f7;color:#6e6e73;font-size:13.5px;padding:36px 0 44px}
-.f-in{max-width:1280px;margin:auto;padding:0 22px;display:flex;gap:40px;flex-wrap:wrap;justify-content:space-between}
-footer b{color:#333336}
+/* Footer styles are owned by the canonical shared FOOTER_CSS (footer.css). */
 /* platform: results region shell (states live in the filters/results lane) */
 .g-results{display:block;min-width:0}
 .g-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
@@ -63,7 +61,7 @@ footer b{color:#333336}
 /* Menubar v11 page standard: 16px side padding on phones (shared menubar
    chrome is rendered by MENUBAR_CSS appended after this sheet). */
 @media(max-width:760px){
- .wrap{padding:0 16px}.f-in{padding:0 16px}
+ .wrap{padding:0 16px}
  .hero{padding-top:24px;padding-bottom:18px}h1{font-size:34px}.sub{font-size:17px}.parishes{display:none}
  .search{padding-left:16px}.search button{padding:10px 18px}
 }

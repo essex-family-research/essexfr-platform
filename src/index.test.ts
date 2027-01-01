@@ -47,8 +47,8 @@ describe("essexfr-platform foundation shell", () => {
       expect(res.headers.get("content-type")).toContain("text/html");
       expect(res.headers.get("x-robots-tag")).toContain("noindex");
       const html = await res.text();
-      expect(html).toContain('class="mb-nav"');
-      expect(html).toContain('data-mb-menu="mysteries"');
+      expect(html).toContain('<nav aria-label="Main">');
+      expect(html).toContain('data-menu="mysteries"');
       expect(html).toContain('href="https://essexfr.org/learning/"');
       expect(html).toContain('href="https://essexfr.org/blog"');
       expect(html).toContain('name="robots" content="noindex, nofollow"');
@@ -64,7 +64,7 @@ describe("essexfr-platform foundation shell", () => {
     // menubar v11 behaviour.
     expect(homeCsp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
     expect(homeCsp).toContain(`sha256-${MENUBAR_SCRIPT_HASH}`);
-    expect(await home.text()).toContain('class="mb-nav"');
+    expect(await home.text()).toContain('<header id="top" class="site-header"');
 
     const community = await handleRequest(new Request(`${ORIGIN}/community`));
     // Guest Discover contract: no cookie + no backend binding configured →
@@ -73,7 +73,7 @@ describe("essexfr-platform foundation shell", () => {
     expect(community.status).toBe(503);
     expect(community.headers.get("content-type")).toContain("text/html");
     const html = await community.text();
-    expect(html).toContain('<nav class="mb-nav" aria-label="Primary">');
+    expect(html).toContain('<nav aria-label="Main">');
     expect(html).toContain("<h1>Discover</h1>");
     expect(html).not.toContain('<aside');
     expect(html).toContain('class="g-error"');
