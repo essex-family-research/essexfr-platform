@@ -353,13 +353,17 @@ function termHtml(term: ArticleTerm, matched: string, state: RenderState): strin
  * editor and studio. Unknown keys/values are ignored; text stays escaped.
  * ---------------------------------------------------------------------- */
 
-const INLINE_FORMAT_RE = /\{\{efr\|([^|{}]*)\|((?:\\[\s\S]|[^{}])*)\}\}/g;
+const INLINE_FORMAT_RE = /\{\{efr\|([^|{}]*)\|((?:\\[\s\S]|[^{}\\])*)\}\}/g;
 const BLOCK_FORMAT_RE = /^\{\{efr:b\|([^|{}]*)\}\}/;
 const INLINE_MARK_TAGS: Record<string, string> = { u: "u", s: "s", sub: "sub", sup: "sup" };
 const INLINE_MARK_ORDER = ["u", "s", "sub", "sup"] as const;
 
 function unescapeFormatBody(body: string): string {
   return body.replace(/\\([\\{}])/g, "$1");
+}
+
+function hasOwn(record: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key);
 }
 
 function parseInlineFormat(attrs: string): { marks: string[]; style: string } {
@@ -374,13 +378,13 @@ function parseInlineFormat(attrs: string): { marks: string[]; style: string } {
       for (const mark of value.split(",")) {
         if (mark in INLINE_MARK_TAGS) marks.add(mark);
       }
-    } else if (key === "ff" && value in EDITOR_FONT_STACKS) {
+    } else if (key === "ff" && hasOwn(EDITOR_FONT_STACKS, value)) {
       styles.push(`font-family:${EDITOR_FONT_STACKS[value as keyof typeof EDITOR_FONT_STACKS]}`);
     } else if (key === "fs" && (EDITOR_FONT_SIZES as readonly string[]).includes(value)) {
       styles.push(`font-size:${value}px`);
-    } else if (key === "c" && value in EDITOR_TEXT_COLOR_HEX) {
+    } else if (key === "c" && hasOwn(EDITOR_TEXT_COLOR_HEX, value)) {
       styles.push(`color:${EDITOR_TEXT_COLOR_HEX[value as keyof typeof EDITOR_TEXT_COLOR_HEX]}`);
-    } else if (key === "hl" && value in EDITOR_HIGHLIGHT_HEX) {
+    } else if (key === "hl" && hasOwn(EDITOR_HIGHLIGHT_HEX, value)) {
       styles.push(`background-color:${EDITOR_HIGHLIGHT_HEX[value as keyof typeof EDITOR_HIGHLIGHT_HEX]}`);
     }
   }
@@ -425,40 +429,67 @@ function extractBlockFormat(text: string): { style: string; rest: string } {
   return { style: parseBlockFormat(match[1]), rest: text.slice(match[0].length) };
 }
 
+interface ProtectedFormat {
+  html: string;
+  text: string;
+  raw: string;
+}
+
+const FORMAT_PLACEHOLDER_RE = /\uE000([0-9]+)\uE001/g;
+
+function restoreFormatText(input: string, formats: readonly ProtectedFormat[]): string {
+  return input.replace(FORMAT_PLACEHOLDER_RE, (_m, i: string) => formats[Number(i)]?.text ?? "");
+}
+
+function restoreFormatHtml(input: string, formats: readonly ProtectedFormat[]): string {
+  return input.replace(FORMAT_PLACEHOLDER_RE, (_m, i: string) => formats[Number(i)]?.html ?? "");
+}
+
 function renderInline(input: string, state: RenderState, allowTerms: boolean): string {
-  // Tokenise code spans first so their content is never interpreted.
-  const parts = input.split(/(`[^`\n]+`)/g);
+  // Protect Phase 4 formatting markers BEFORE code-span tokenisation: a
+  // formatted run may itself contain backticks, and the marker body is not
+  // markdown to be interpreted. The placeholder survives escaping/strong/em.
+  const formats: ProtectedFormat[] = [];
+  const protectedInput = input.replace(INLINE_FORMAT_RE, (match, attrs: string, body: string) => {
+    const text = escapeHtml(unescapeFormatBody(body));
+    const idx = formats.push({ html: wrapInlineFormat(text, attrs), text, raw: match }) - 1;
+    return "\uE000" + idx + "\uE001";
+  });
+  // Tokenise code spans next so their content is never interpreted.
+  const parts = protectedInput.split(/(`[^`\n]+`)/g);
   return parts
     .map((part) => {
       if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
-        return `<code>${escapeHtml(part.slice(1, -1))}</code>`;
+        const inner = part
+          .slice(1, -1)
+          .replace(FORMAT_PLACEHOLDER_RE, (_m, i: string) => escapeHtml(formats[Number(i)]?.raw ?? ""));
+        return `<code>${escapeHtml(inner)}</code>`;
       }
-      return renderInlineNoCode(part, state, allowTerms);
+      return renderInlineNoCode(part, state, allowTerms, formats);
     })
     .join("");
 }
 
-function renderInlineNoCode(input: string, state: RenderState, allowTerms: boolean): string {
+function renderInlineNoCode(
+  input: string,
+  state: RenderState,
+  allowTerms: boolean,
+  formats: readonly ProtectedFormat[],
+): string {
   // Escape everything first, then apply a fixed set of inline patterns over
   // the escaped text. Because markup characters are already entities, no
   // author-controlled tag can survive.
   let out = escapeHtml(input);
-  // Phase 4 inline formatting tokens are protected before markdown patterns
-  // so emphasis/links can wrap them without interpreting their text.
-  const protectedFormats: string[] = [];
-  out = out.replace(INLINE_FORMAT_RE, (_match, attrs: string, body: string) => {
-    const idx = protectedFormats.push(wrapInlineFormat(unescapeFormatBody(body), attrs)) - 1;
-    return "\uE000" + idx + "\uE001";
-  });
   // Images: ![alt](url)
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt: string, url: string) => {
     const safe = safeImageUrl(url.replace(/&amp;/g, "&"));
-    if (!safe) return alt; // external or unsafe image → plain alt text
-    return `<img src="${escapeHtml(mappedImageSrc(safe, state))}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer">`;
+    const safeAlt = restoreFormatText(alt, formats); // never HTML inside alt=""
+    if (!safe) return safeAlt; // external or unsafe image → plain alt text
+    return `<img src="${escapeHtml(mappedImageSrc(safe, state))}" alt="${safeAlt}" loading="lazy" referrerpolicy="no-referrer">`;
   });
   // Links: [text](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, text: string, url: string) => {
-    const safe = safeHttpUrl(url.replace(/&amp;/g, "&"));
+    const safe = safeHttpUrl(url.replace(/&amp;/g, "&").replace(FORMAT_PLACEHOLDER_RE, ""));
     if (!safe) return text;
     return `<a href="${escapeHtml(safe)}" rel="noopener noreferrer">${text}</a>`;
   });
@@ -467,7 +498,7 @@ function renderInlineNoCode(input: string, state: RenderState, allowTerms: boole
   out = out.replace(/__([^_]+)__/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   out = out.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
-  out = out.replace(/\uE000([0-9]+)\uE001/g, (_match, index: string) => protectedFormats[Number(index)] ?? "");
+  out = restoreFormatHtml(out, formats);
   // Protected post-pass over text-between-tags only (skipped entirely when
   // neither autolinking nor term tagging is on — byte-identical legacy output).
   if (!state.autolink && state.options.terms === undefined) return out;

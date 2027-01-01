@@ -22,6 +22,7 @@ import { escapeAttr, escapeHtml } from "../design/components";
 import { initialsOf } from "../dashboard/types";
 import { WALL_HREF } from "../shell/nav";
 import {
+  EDITOR_ALIGNS,
   EDITOR_FONT_FAMILIES,
   EDITOR_FONT_LABELS,
   EDITOR_FONT_SIZES,
@@ -747,18 +748,24 @@ function isHttps(url: string | undefined): url is string {
 
 function runStyleAttr(run: EditorRun): string {
   const parts: string[] = [];
-  if (run.fontFamily) parts.push(`font-family:${EDITOR_FONT_STACKS[run.fontFamily]}`);
-  if (run.fontSize) parts.push(`font-size:${run.fontSize}px`);
-  if (run.color) parts.push(`color:${EDITOR_TEXT_COLOR_HEX[run.color]}`);
-  if (run.highlight) parts.push(`background-color:${EDITOR_HIGHLIGHT_HEX[run.highlight]}`);
+  if (run.fontFamily && (EDITOR_FONT_FAMILIES as readonly string[]).includes(run.fontFamily))
+    parts.push(`font-family:${EDITOR_FONT_STACKS[run.fontFamily]}`);
+  if (run.fontSize && (EDITOR_FONT_SIZES as readonly string[]).includes(run.fontSize))
+    parts.push(`font-size:${run.fontSize}px`);
+  if (run.color && (EDITOR_TEXT_COLORS as readonly string[]).includes(run.color))
+    parts.push(`color:${EDITOR_TEXT_COLOR_HEX[run.color]}`);
+  if (run.highlight && (EDITOR_HIGHLIGHTS as readonly string[]).includes(run.highlight))
+    parts.push(`background-color:${EDITOR_HIGHLIGHT_HEX[run.highlight]}`);
   return parts.length > 0 ? ` style="${escapeAttr(parts.join(";"))}"` : "";
 }
 
 function blockStyleAttr(block: EditorBlockFormat): string {
   const parts: string[] = [];
-  if (block.align && block.align !== "left") parts.push(`text-align:${block.align}`);
-  if (block.indent) parts.push(`margin-left:${block.indent * EDITOR_INDENT_PX}px`);
-  if (block.lineHeight) parts.push(`line-height:${block.lineHeight}`);
+  if (block.align && block.align !== "left" && (EDITOR_ALIGNS as readonly string[]).includes(block.align))
+    parts.push(`text-align:${block.align}`);
+  if (block.indent && [1, 2, 3].includes(block.indent)) parts.push(`margin-left:${block.indent * EDITOR_INDENT_PX}px`);
+  if (block.lineHeight && (EDITOR_LINE_HEIGHTS as readonly string[]).includes(block.lineHeight))
+    parts.push(`line-height:${block.lineHeight}`);
   return parts.length > 0 ? ` style="${escapeAttr(parts.join(";"))}"` : "";
 }
 

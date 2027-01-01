@@ -161,6 +161,7 @@ try {
       const root = document.querySelector(".jodit-wysiwyg");
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let n, seen = 0;
+      root.focus();
       while ((n = walker.nextNode())) {
         const i = n.nodeValue.indexOf(needle);
         if (i >= 0) {
@@ -171,7 +172,6 @@ try {
           const s = window.getSelection();
           s.removeAllRanges();
           s.addRange(r);
-          root.focus();
           return;
         }
       }
@@ -184,6 +184,7 @@ try {
       const root = document.querySelector(".jodit-wysiwyg");
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let n;
+      root.focus();
       while ((n = walker.nextNode())) {
         const i = n.nodeValue.indexOf(needle);
         if (i >= 0) {
@@ -193,7 +194,6 @@ try {
           const s = window.getSelection();
           s.removeAllRanges();
           s.addRange(r);
-          root.focus();
           return;
         }
       }
@@ -326,6 +326,15 @@ try {
   assert.ok(/font-size:\s*24px/i.test(gammaStyles), `font size applied: ${gammaStyles}`);
   assert.ok(/color:\s*rgb\(29,\s*78,\s*137\)|color:\s*#1d4e89/i.test(gammaStyles), `colour applied: ${gammaStyles}`);
   assert.ok(/background-color:\s*rgb\(251,\s*217,\s*226\)|background-color:\s*#fbd9e2/i.test(gammaStyles), `highlight applied: ${gammaStyles}`);
+  // Clicking a native select (opening then dismissing it) must not apply or dirty.
+  const beforeSelectText = await text();
+  const beforeSelectState = await page.locator("#ed-saved").getAttribute("data-state");
+  await page.locator("#ed-font-family").click();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(80);
+  assert.equal(await text(), beforeSelectText, "clicking a select must not mutate text");
+  assert.ok(!(await html()).includes("inherit"), "select click must not apply inherit styles");
+  assert.equal(await page.locator("#ed-saved").getAttribute("data-state"), beforeSelectState, "select click must not change save state");
 
   // 7. Paragraph formatting: align centre, indent, line spacing, outdent, align left.
   await caretIn("Align me");
@@ -360,6 +369,10 @@ try {
   assert.equal(await editor.evaluate((el) => [...el.querySelectorAll("h1")].some((x) => x.textContent.replace(/\uFEFF/g, "").includes("Heading me"))), true);
   await clickAct("block-h2");
   assert.equal(await editor.evaluate((el) => [...el.querySelectorAll("h2")].some((x) => x.textContent.replace(/\uFEFF/g, "").includes("Heading me"))), true);
+  const h2Tile = await page.locator('[data-act="block-h2"]').first().evaluate((el) => ({ pressed: el.getAttribute("aria-pressed"), on: el.classList.contains("on") }));
+  assert.deepEqual(h2Tile, { pressed: "true", on: true }, "style tile selected state synced");
+  const normalTile = await page.locator('[data-act="block-normal"]').first().evaluate((el) => ({ pressed: el.getAttribute("aria-pressed"), on: el.classList.contains("on") }));
+  assert.deepEqual(normalTile, { pressed: "false", on: false }, "previous style tile cleared");
   await clickAct("block-quote");
   assert.equal(await editor.evaluate((el) => [...el.querySelectorAll("blockquote")].some((x) => x.textContent.replace(/\uFEFF/g, "").includes("Heading me"))), true);
   await clickAct("block-normal");
@@ -469,6 +482,30 @@ try {
     return p ? { align: p.style.textAlign, ml: p.style.marginLeft, lh: p.style.lineHeight } : null;
   });
   assert.deepEqual(reloadedBlock, { align: "right", ml: "24px", lh: "1.5" }, "reloaded block formatting");
+
+  // 13b. Clearing Default font/size/colour on a reloaded formatted run persists.
+  await selectText("existing");
+  await page.selectOption("#ed-font-family", "");
+  await page.waitForTimeout(60);
+  await selectText("existing");
+  await page.selectOption("#ed-font-size", "");
+  await page.waitForTimeout(60);
+  await selectText("existing");
+  await clickAct("font-color");
+  await page.locator('#ed-dlg-color [data-token=""]').click();
+  await page.waitForTimeout(80);
+  await page.locator('[data-tab="file"]').click();
+  await page.waitForTimeout(60);
+  await page.locator('[data-act="save-now"]:visible').first().click();
+  await page.waitForTimeout(500);
+  const clearedPayload = saved[saved.length - 1];
+  const clearedRuns = clearedPayload.document.blocks.flatMap((b) => (b.runs ? b.runs : b.items ? b.items.flat() : []));
+  const cleared = clearedRuns.find((r) => r.text.includes("existing"));
+  assert.ok(cleared, "reloaded styled run serialized");
+  assert.equal(cleared.fontFamily, undefined, "Default font cleared fontFamily");
+  assert.equal(cleared.fontSize, undefined, "Default size cleared fontSize");
+  assert.equal(cleared.color, undefined, "Default colour cleared color");
+  assert.equal(cleared.highlight, "yellow", "highlight unaffected by colour clear");
 
   // 14. No horizontal overflow at 390/834/1440 + axe serious/critical = 0.
   for (const width of [390, 834, 1440]) {

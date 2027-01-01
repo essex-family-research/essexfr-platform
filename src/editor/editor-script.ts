@@ -592,7 +592,7 @@ export const EDITOR_SCRIPT = `(function () {
           else out.push({ text: "", marks: [], link: null, termId: null, citationId: citeId });
         } else if (tag === "BR") {
           /* an empty line carries no run */
-        } else if (child.getAttribute && (child.getAttribute("data-jodit-placeholder") || child.getAttribute("data-jodit-temp") === "true" || child.getAttribute("data-jodit-selection_marker") || (child.id && child.id.indexOf("jodit-selection_marker") === 0))) {
+        } else if (child.getAttribute && (child.getAttribute("data-jodit-placeholder") || child.getAttribute("data-jodit-temp") || child.getAttribute("data-jodit-selection_marker") || (child.id && child.id.indexOf("jodit-selection_marker") === 0))) {
           /* engine placeholder / temporary selection marker, never content */
         } else {
           var next = copyStyle(style);
@@ -622,7 +622,13 @@ export const EDITOR_SCRIPT = `(function () {
       var r = raw[i];
       if (!r.text && !r.citationId) continue;
       var run = { text: r.text };
-      if (r.marks && r.marks.length) run.marks = r.marks;
+      if (r.marks && r.marks.length) {
+        var ordered = [];
+        for (var mi = 0; mi < FMT.marks.length; mi++) {
+          if (r.marks.indexOf(FMT.marks[mi]) !== -1) ordered.push(FMT.marks[mi]);
+        }
+        run.marks = ordered;
+      }
       if (r.link) run.link = r.link;
       if (r.termId) run.termId = r.termId;
       if (r.citationId) run.citationId = r.citationId;
@@ -798,15 +804,15 @@ export const EDITOR_SCRIPT = `(function () {
   }
   function runStyleCss(run) {
     var parts = [];
-    if (run.fontFamily && FMT.fontStacks[run.fontFamily]) parts.push("font-family:" + FMT.fontStacks[run.fontFamily]);
+    if (run.fontFamily && hasKey(FMT.fontStacks, run.fontFamily)) parts.push("font-family:" + FMT.fontStacks[run.fontFamily]);
     if (run.fontSize && FMT.fontSizes.indexOf(String(run.fontSize)) >= 0) parts.push("font-size:" + run.fontSize + "px");
-    if (run.color && FMT.colorHex[run.color]) parts.push("color:" + FMT.colorHex[run.color]);
-    if (run.highlight && FMT.highlightHex[run.highlight]) parts.push("background-color:" + FMT.highlightHex[run.highlight]);
+    if (run.color && hasKey(FMT.colorHex, run.color)) parts.push("color:" + FMT.colorHex[run.color]);
+    if (run.highlight && hasKey(FMT.highlightHex, run.highlight)) parts.push("background-color:" + FMT.highlightHex[run.highlight]);
     return parts.join(";");
   }
   function applyBlockFormat(el, block) {
     if (!el || !block) return;
-    if (block.align === "center" || block.align === "right" || block.align === "justify") el.style.textAlign = block.align;
+    if ((block.align === "center" || block.align === "right" || block.align === "justify") && FMT.aligns.indexOf(block.align) !== -1) el.style.textAlign = block.align;
     var lvl = parseInt(block.indent, 10);
     if (lvl >= 1 && lvl <= 3) {
       el.style.marginLeft = (lvl * FMT.indentPx) + "px";
@@ -2043,7 +2049,10 @@ export const EDITOR_SCRIPT = `(function () {
   /* ---- reader view, workspace modes, zoom, checklist disclosure, overflow menu ---- */
   function setPressed(act, on) {
     var btns = root.querySelectorAll('[data-act="' + act + '"]');
-    for (var i = 0; i < btns.length; i++) btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+      if (btns[i].classList && btns[i].classList.contains("style")) btns[i].classList.toggle("on", Boolean(on));
+    }
   }
   function keepSelection(fn) {
     var had = selectionInDoc();
@@ -2354,7 +2363,7 @@ export const EDITOR_SCRIPT = `(function () {
   }
   function cleanTempMarkers() {
     if (!docEl) return;
-    var nodes = docEl.querySelectorAll('[data-jodit-temp="true"], [data-jodit-selection_marker], [id^="jodit-selection_marker"]');
+    var nodes = docEl.querySelectorAll('[data-jodit-temp], [data-jodit-selection_marker], [id^="jodit-selection_marker"]');
     for (var i = nodes.length - 1; i >= 0; i--) {
       var n = nodes[i];
       if (n.parentNode) {
@@ -2448,6 +2457,7 @@ export const EDITOR_SCRIPT = `(function () {
     return "left";
   }
   function syncToolbarState() {
+    if (!selectionInDoc()) return;
     var marks = ["bold", "italic", "underline", "strike", "subscript", "superscript"];
     for (var i = 0; i < marks.length; i++) setPressed(marks[i], selectionHasMark(marks[i]));
     var block = selectionBlock();
@@ -2563,15 +2573,62 @@ export const EDITOR_SCRIPT = `(function () {
     formatBlock("h2");
     finishFormat();
   }
-  function applyFontFamily(value) {
+  function hasKey(obj, key) {
+    return Boolean(obj) && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+  function clearInlineProperty(prop) {
     restoreSavedSelection();
-    var label = value && FMT.fontLabels[value] ? FMT.fontLabels[value] : "inherit";
-    exec("fontName", label);
+    var r = selectionInDoc();
+    if (!r || r.collapsed) return false;
+    var touched = false;
+    var stops = [r.startContainer, r.endContainer];
+    for (var n = 0; n < stops.length; n++) {
+      var el = stops[n].nodeType === 1 ? stops[n] : stops[n].parentNode;
+      while (el && el !== docEl) {
+        if (el.style && el.style.getPropertyValue(prop)) {
+          el.style.removeProperty(prop);
+          touched = true;
+          if (!el.getAttribute("style")) el.removeAttribute("style");
+        }
+        el = el.parentNode;
+      }
+    }
+    var all = docEl ? docEl.querySelectorAll("*") : [];
+    for (var i = 0; i < all.length; i++) {
+      var e = all[i];
+      if (e.style && e.style.getPropertyValue(prop) && r.intersectsNode(e)) {
+        e.style.removeProperty(prop);
+        touched = true;
+        if (!e.getAttribute("style")) e.removeAttribute("style");
+      }
+    }
+    if (touched) {
+      notifyDocChanged();
+      rememberSelection();
+      syncToolbarState();
+    }
+    return touched;
+  }
+  function applyFontFamily(value) {
+    if (!value) {
+      clearInlineProperty("font-family");
+      announce("Default font restored.");
+      return;
+    }
+    if (!hasKey(FMT.fontLabels, value)) return;
+    restoreSavedSelection();
+    exec("fontName", FMT.fontLabels[value]);
     finishFormat();
   }
   function applyFontSize(value) {
+    if (!value) {
+      clearInlineProperty("font-size");
+      announce("Default size restored.");
+      return;
+    }
+    if (FMT.fontSizes.indexOf(String(value)) === -1) return;
     restoreSavedSelection();
-    exec("fontSize", value ? value : "inherit");
+    exec("fontSize", String(value));
     finishFormat();
   }
   function applyLineHeight(value) {
@@ -2643,25 +2700,35 @@ export const EDITOR_SCRIPT = `(function () {
     var dlg = dialogOf(el);
     var token = el.getAttribute("data-token") || "";
     closeDlg(dlg);
+    if (!token || !hasKey(FMT.colorHex, token)) {
+      clearInlineProperty("color");
+      announce("Text colour cleared.");
+      return;
+    }
     restoreSavedSelection();
-    var value = token && FMT.colorHex[token] ? FMT.colorHex[token] : "inherit";
-    exec("foreColor", value);
+    exec("foreColor", FMT.colorHex[token]);
     finishFormat();
-    announce(token ? "Text colour applied." : "Text colour cleared.");
+    announce("Text colour applied.");
   }
   function actHighlightApply(el) {
     var dlg = dialogOf(el);
     var token = el.getAttribute("data-token") || "";
     closeDlg(dlg);
+    if (!token || !hasKey(FMT.highlightHex, token)) {
+      clearInlineProperty("background-color");
+      announce("Highlight cleared.");
+      return;
+    }
     restoreSavedSelection();
-    var value = token && FMT.highlightHex[token] ? FMT.highlightHex[token] : "transparent";
-    exec("backColor", value);
+    exec("backColor", FMT.highlightHex[token]);
     finishFormat();
-    announce(token ? "Highlight applied." : "Highlight cleared.");
+    announce("Highlight applied.");
   }
   function selectionText() {
     var r = selectionInDoc();
     if (r && r.toString()) return r.toString();
+    var active = document.activeElement;
+    if (!r && active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return "";
     if (savedRange) {
       try { var saved = savedRange.toString(); if (saved) return saved; } catch (err) {}
     }
@@ -2729,9 +2796,17 @@ export const EDITOR_SCRIPT = `(function () {
     }
     return out;
   }
+  function indexOfFolded(text, q, from) {
+    var lower = q.toLowerCase();
+    var max = text.length - q.length;
+    for (var i = from; i <= max; i++) {
+      if (text.substr(i, q.length).toLowerCase() === lower) return i;
+    }
+    return -1;
+  }
   function findFrom(query) {
     var nodes = textNodesInDoc();
-    var q = String(query).toLowerCase();
+    var q = String(query);
     if (!q) return null;
     var r = selectionInDoc();
     var startNode = null; var startOff = 0; var startIdx = -1;
@@ -2746,14 +2821,14 @@ export const EDITOR_SCRIPT = `(function () {
     for (var i = begin; i < nodes.length; i++) {
       var text = nodes[i].nodeValue;
       var from = i === startIdx ? startOff : 0;
-      var idx = text.toLowerCase().indexOf(q, from);
+      var idx = indexOfFolded(text, q, from);
       if (idx >= 0) return { node: nodes[i], start: idx, end: idx + q.length };
     }
     for (var j = 0; j < nodes.length; j++) {
       if (startIdx >= 0 && j > startIdx) break;
       var text2 = nodes[j].nodeValue;
       var limit = j === startIdx ? startOff : text2.length;
-      var idx2 = text2.toLowerCase().indexOf(q, 0);
+      var idx2 = indexOfFolded(text2, q, 0);
       if (idx2 >= 0 && idx2 + q.length <= limit) return { node: nodes[j], start: idx2, end: idx2 + q.length };
     }
     return null;
@@ -2790,7 +2865,7 @@ export const EDITOR_SCRIPT = `(function () {
     return true;
   }
   function replaceAllText(query, replacement) {
-    var q = String(query).toLowerCase();
+    var q = String(query);
     var qlen = q.length;
     if (!qlen) return 0;
     var nodes = textNodesInDoc();
@@ -2798,15 +2873,14 @@ export const EDITOR_SCRIPT = `(function () {
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
       var text = node.nodeValue;
-      var lower = text.toLowerCase();
-      var idx = lower.indexOf(q);
+      var idx = indexOfFolded(text, q, 0);
       if (idx < 0) continue;
       var out = "";
       var pos = 0;
       while (idx >= 0) {
         out += text.slice(pos, idx) + replacement;
         pos = idx + qlen;
-        idx = lower.indexOf(q, pos);
+        idx = indexOfFolded(text, q, pos);
         count++;
       }
       out += text.slice(pos);
@@ -3321,6 +3395,7 @@ export const EDITOR_SCRIPT = `(function () {
         event.preventDefault();
         return;
       }
+      if (actEl.tagName === "SELECT") return;
       var act = actEl.getAttribute("data-act");
       var handler = ACTS[act];
       if (handler) {
@@ -3403,4 +3478,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "k5114tqBzcJMNkOpNr+DImgBPMiZEMa8pm3bLXqtEpg=";
+export const EDITOR_SCRIPT_HASH = "NwQViWX9IZ0nMwWCfIFr0q7+F9yD5JGA6bSl0AqcFTU=";

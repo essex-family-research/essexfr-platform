@@ -379,3 +379,40 @@ describe("Phase 4 safe formatting extensions", () => {
     expect(html).toBe("<p>&lt;script&gt;x&lt;/script&gt; &amp; text</p>");
   });
 });
+
+describe("Phase 4 renderer hardening", () => {
+  it("parses malformed markers linearly (no ReDoS backtracking)", () => {
+    const start = Date.now();
+    const hostile = "{{efr|x|" + "\\".repeat(40) + "a".repeat(2000);
+    const html = renderMarkdown(hostile);
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(html).toContain("{{efr|x|");
+    expect(html).not.toContain("<span");
+  });
+
+  it("rejects prototype-inherited attribute values", () => {
+    const html = renderMarkdown("{{efr|ff=constructor;c=toString;hl=__proto__|x}}");
+    expect(html).toBe("<p>x</p>");
+    expect(html).not.toContain("function");
+    expect(html).not.toContain("object Object");
+  });
+
+  it("never injects rendered formatting HTML into an image alt attribute", () => {
+    const html = renderMarkdown(
+      "![{{efr|ff=georgia|alt}}](/media/00000000-0000-4000-8000-000000000001)",
+    );
+    expect(html).toContain('alt="alt"');
+    expect(html).not.toContain('alt="<span');
+  });
+
+  it("keeps formatting when the run text contains backticks", () => {
+    const html = renderMarkdown("{{efr|m=u|use `x` code}}");
+    expect(html).toContain("<u>use `x` code</u>");
+    expect(html).not.toContain("{{efr");
+  });
+
+  it("keeps a literal marker inside a code span escaped as code", () => {
+    const html = renderMarkdown("`{{efr|m=u|x}}`");
+    expect(html).toContain("<code>{{efr|m=u|x}}</code>");
+  });
+});
