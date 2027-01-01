@@ -223,6 +223,60 @@ describe("Phase 3 workspace foundation (Editorial Layout Contract v1)", () => {
 });
 
 
+describe("EDITOR_CSS Phase 8 publishing presentation", () => {
+  it("styles the full Article Preview overlay and hides editor chrome while open", () => {
+    expect(EDITOR_CSS).toContain(".ed-root[data-preview-open=\"on\"] .titlebar");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview {");
+    expect(EDITOR_CSS).toContain("position: fixed; inset: 0; z-index: 60;");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-section-card");
+  });
+
+  it("maps Desktop/Tablet/Mobile frames and Reading/Wide/Full widths to Editorial Layout Contract v1", () => {
+    expect(EDITOR_CSS).toContain('max-width: 820px; --efr-preview-pad: 22px;');
+    expect(EDITOR_CSS).toContain("--efr-pv-reading: 752px; --efr-pv-wide: 776px; --efr-pv-full: 776px;");
+    expect(EDITOR_CSS).toContain("max-width: 390px; --efr-preview-pad: 16px;");
+    expect(EDITOR_CSS).toContain("--efr-pv-reading: 358px; --efr-pv-wide: 358px; --efr-pv-full: 358px;");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article[data-efr-width="wide"]');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article[data-efr-width="full"]');
+    // Simulated mobile frames stack figures, matching the reader's mobile rule.
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-frame[data-pv-device="mobile"] .blog-body .fig--left');
+  });
+
+  it("styles print layout mode, print actions, SEO items, share preview and export list", () => {
+    expect(EDITOR_CSS).toContain('.ed-root[data-pv-mode="print"] .ed-preview-frame');
+    expect(EDITOR_CSS).toContain(".ed-root .ed-print-actions {");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-seo-item[data-seo-status="warning"] i');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-seo-item[data-seo-status="fail"] i');
+    expect(EDITOR_CSS).toContain(".ed-root .ed-sp-card");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-sp-audience");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-export-list .panel-action");
+  });
+
+  it("mirrors Phase 5 reader styles in the preview (tables, picture tokens, theme/accent)", () => {
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table-scroll");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table th");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article .blog-body .efr-doc[data-efr-theme="modern"] p');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article .blog-body .efr-doc[data-efr-accent="ink"]');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article .blog-body .fig[data-efr-wrap="off"]');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article .blog-body .fig[data-efr-size="small"]');
+    // Same-viewport consistency: the stage adds no horizontal padding, and
+    // narrow viewports clamp simulated desktop/tablet frames to the contract.
+    expect(EDITOR_CSS).toContain("padding: 24px 0 48px;");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-frame[data-pv-device="desktop"] { --efr-pv-reading: 752px; --efr-pv-wide: 776px; --efr-pv-full: 776px; }');
+  });
+
+  it("mirrors Phase 6 reader styles in the preview (compact citations, notes, research blocks, templates)", () => {
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-citations--compact");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .note-ref a");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .research-notes");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .research-block .rb-facts");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .research-block .rb-events li");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table--evidence-matrix td:first-child");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table--evidence-comparison th");
+  });
+});
+
 describe("Phase 5 professional editorial layout styles", () => {
   it("styles persisted themes and accents with closed token selectors", () => {
     expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="ink"] { --burgundy: #1d1d1f;');

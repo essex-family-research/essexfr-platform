@@ -140,6 +140,35 @@ export type EditorBlock =
   | EditorTableBlock
   | ResearchBlock;
 
+/* ---- Phase 8 publishing metadata (optional, additive) ------------------- */
+
+export type SeoCheckStatus = "pass" | "warning" | "fail";
+
+export interface SeoCheckItem {
+  id: string;
+  label: string;
+  status: SeoCheckStatus;
+  blocking: boolean;
+  detail: string;
+}
+
+export interface SeoCheckSummary {
+  pass: number;
+  warning: number;
+  fail: number;
+}
+
+export interface SeoCheckReport {
+  checkedAt: string;
+  version: number;
+  summary: SeoCheckSummary;
+  items: SeoCheckItem[];
+}
+
+export interface EditorPublishingMeta {
+  seo?: SeoCheckReport;
+}
+
 export interface EditorDocument {
   schemaVersion: 1;
   /** Phase 5 article theme; omitted when the default "editorial". */
@@ -151,6 +180,8 @@ export interface EditorDocument {
   citationStyle?: CitationStyle;
   /** Phase 6 additive endnotes referenced by EditorRun.noteId. */
   notes?: EditorNote[];
+  /** Phase 8: last persisted SEO report (absent on older copies). */
+  publishing?: EditorPublishingMeta;
 }
 
 /* ---- sidecar shapes (design §Data, handoff §sidecars) ---- */
@@ -253,6 +284,8 @@ export type EditorSaveState =
 
 export interface EditorModel {
   articleId: string;
+  /** Immutable article slug (Phase 8: share preview + SEO analysis). */
+  slug?: string;
   version: number;
   savedAt: string;
   title: string;

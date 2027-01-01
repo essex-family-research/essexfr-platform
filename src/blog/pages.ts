@@ -651,7 +651,9 @@ function safeCitationUrl(raw: string | null): string | null {
   }
 }
 
-function renderCitations(citations: BlogCitation[], style: CitationStyle = DEFAULT_CITATION_STYLE): string {
+/** Exported (additive, Phase 8) so Article Preview / Export reuse the exact
+ * reader bibliography markup instead of drawing a second version. */
+export function renderCitations(citations: BlogCitation[], style: CitationStyle = DEFAULT_CITATION_STYLE): string {
   if (citations.length === 0) return "";
   const items = citations
     .map((c) => {

@@ -143,8 +143,8 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   b("view", "Workspace", "Fit width", "fit-width", false),
   b("view", "Workspace", "Side panel", "panel-toggle", false),
   b("view", "Views", "Reading", "reading", false),
-  b("view", "Views", "Print layout", "print-layout", true),
-  b("view", "Views", "Web layout", "web-layout", true),
+  b("view", "Views", "Print layout", "print-layout", false),
+  b("view", "Views", "Web layout", "web-layout", false),
   b("view", "Panels", "Outline", "outline", false),
   b("view", "Panels", "Sources", "sources-panel", false),
   b("view", "Panels", "Checklist", "checklist", false),
@@ -160,7 +160,7 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   b("research", "Trust", "Duplicate check", "duplicate-check", true),
   b("research", "Trust", "Image licence", "image-licence", false),
   b("research", "Publish", "Discover card", "discover-card", false),
-  b("research", "Publish", "Share preview", "share-preview", true),
+  b("research", "Publish", "Share preview", "share-preview", false),
   b("research", "Publish", "SEO check", "seo-check", false),
 ];
 

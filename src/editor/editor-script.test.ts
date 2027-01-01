@@ -393,7 +393,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("routes every not-yet-built ribbon control to the honest notice, never to a no-op", () => {
-    expect(SOON_RIBBON_ACTS.length).toBe(17);
+    expect(SOON_RIBBON_ACTS.length).toBe(14);
     for (const act of SOON_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must map to actSoon`).toContain(`"${act}": actSoon`);
     }
@@ -458,7 +458,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
-    expect(REAL_RIBBON_ACTS.length).toBe(84);
+    expect(REAL_RIBBON_ACTS.length).toBe(87);
     expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
     expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
     expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');
@@ -743,6 +743,123 @@ describe("EDITOR_SCRIPT conflict reload renders the canonical document (D1)", ()
 
   it("renders an empty document as a single empty paragraph, never as an empty list", () => {
     expect(reloadServerCopy([])).toBe("<p><br></p>");
+  });
+});
+
+
+describe("EDITOR_SCRIPT Phase 8 publishing (preview, SEO, share preview, export)", () => {
+  it("wires the promoted controls to real handlers (never actSoon)", () => {
+    for (const [act, handler] of [
+      ["web-layout", "actWebLayout"],
+      ["print-layout", "actPrintLayout"],
+      ["share-preview", "actSharePreview"],
+      ["seo-check", "actSeoCheck"],
+      ["seo-run", "actSeoRun"],
+      ["export", "actExport"],
+      ["export-html", "actExportHtml"],
+      ["export-md", "actExportMd"],
+      ["export-print-view", "actExportPrintView"],
+      ["share-settings", "actShareSettings"],
+      ["pv-desktop", "actPvDesktop"],
+      ["pv-tablet", "actPvTablet"],
+      ["pv-mobile", "actPvMobile"],
+      ["pv-width-reading", "actPvWidthReading"],
+      ["pv-width-wide", "actPvWidthWide"],
+      ["pv-width-full", "actPvWidthFull"],
+      ["pv-print", "actPvPrint"],
+      ["pv-export", "actPvExport"],
+      ["pv-refresh", "actPvRefresh"],
+      ["pv-close", "actPvClose"],
+      ["pv-do-print", "actPvDoPrint"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+  });
+
+  it("renders Article Preview from the server reader pipeline over the unsaved snapshot", () => {
+    expect(EDITOR_SCRIPT).toContain('"/preview"');
+    expect(EDITOR_SCRIPT).toContain("function refreshPreview(done)");
+    expect(EDITOR_SCRIPT).toContain("JSON.stringify(payload())");
+    expect(EDITOR_SCRIPT).toContain("function renderPreviewHtml(html)");
+    expect(EDITOR_SCRIPT).toContain("new DOMParser().parseFromString");
+    // Safe DOM rebuild: allowlisted tags/attrs only, created via DOM APIs.
+    expect(EDITOR_SCRIPT).toContain("var PV_TAGS = {");
+    expect(EDITOR_SCRIPT).toContain("function copyPvNode(node, parent)");
+    expect(EDITOR_SCRIPT).toContain("document.createElement(tag)");
+    expect(EDITOR_SCRIPT).toContain("document.createTextNode");
+    expect(EDITOR_SCRIPT).toContain('var isReaderButton = tag === "BUTTON";');
+    expect(EDITOR_SCRIPT).toContain('if (isReaderButton) tag = "SPAN";');
+    expect(EDITOR_SCRIPT).toContain('v.indexOf("https://") === 0 || v.indexOf("http://") === 0');
+    expect(EDITOR_SCRIPT).toContain('v.indexOf("/api/editor/media/") === 0');
+    // Phase 5 reader markup (tables, theme/accent, picture tokens) is copied
+    // through the same allowlist.
+    expect(EDITOR_SCRIPT).toContain("TABLE: 1, CAPTION: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1");
+    // Phase 6 notes + research-block markup is copied through the same allowlist.
+    expect(EDITOR_SCRIPT).toContain("B: 1, DL: 1, DT: 1, DD: 1, TIME: 1");
+    expect(EDITOR_SCRIPT).toContain('"data-efr-template"');
+    expect(EDITOR_SCRIPT).toContain('if (v.indexOf("#") === 0 && v.length > 1)');
+    expect(EDITOR_SCRIPT).toContain('"data-efr-theme", "data-efr-accent", "data-efr-align", "data-efr-wrap", "data-efr-size"');
+    expect(EDITOR_SCRIPT).toContain('"scope"');
+    // The preview never re-renders the editable document (selection/undo kept).
+    const start = EDITOR_SCRIPT.indexOf("function openArticlePreview(mode, device)");
+    const end = EDITOR_SCRIPT.indexOf("function actWebLayout()");
+    expect(start).toBeGreaterThan(0);
+    const body = EDITOR_SCRIPT.slice(start, end);
+    expect(body).toContain("savedRange = saveRange()");
+    expect(body).not.toContain("renderBlocks(");
+    expect(EDITOR_SCRIPT).toContain("function closeArticlePreview()");
+    expect(EDITOR_SCRIPT).toContain("if (savedRange) restoreRange();");
+    // Modes and devices drive attributes only.
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-preview-open", "on")');
+    expect(EDITOR_SCRIPT).toContain('frame.setAttribute("data-pv-device", device)');
+    expect(EDITOR_SCRIPT).toContain('article.setAttribute("data-efr-width", width)');
+    expect(EDITOR_SCRIPT).toContain('document.body.classList.add("ed-printing")');
+  });
+
+  it("uses the real browser print path (no fake PDF generation)", () => {
+    expect(EDITOR_SCRIPT).toContain("window.print()");
+    expect(EDITOR_SCRIPT).toContain("function actPvDoPrint()");
+    expect(EDITOR_SCRIPT).toContain("function actPrintLayout()");
+    expect(EDITOR_SCRIPT).not.toContain("jsPDF");
+    expect(EDITOR_SCRIPT).not.toContain("pdf-lib");
+  });
+
+  it("runs the real SEO check, persists the report in document.publishing.seo and serializes it", () => {
+    expect(EDITOR_SCRIPT).toContain('"/seo-check"');
+    expect(EDITOR_SCRIPT).toContain("function runSeoCheck(persist, done)");
+    expect(EDITOR_SCRIPT).toContain("state.publishing = { seo: data.seo };");
+    expect(EDITOR_SCRIPT).toContain("markDirty();");
+    expect(EDITOR_SCRIPT).toContain("doc.publishing = { seo: state.publishing.seo };");
+    expect(EDITOR_SCRIPT).toContain('q("ed-seo-data")');
+    expect(EDITOR_SCRIPT).toContain("function renderSeoReport(report, saved)");
+    expect(EDITOR_SCRIPT).toContain('row.setAttribute("data-seo-status"');
+    expect(EDITOR_SCRIPT).toContain("seoMarkText");
+  });
+
+  it("builds the share preview from the article's real visibility, shares and checklist", () => {
+    expect(EDITOR_SCRIPT).toContain("function openSharePreview()");
+    expect(EDITOR_SCRIPT).toContain("function shareAudienceText(visibility, live, count)");
+    expect(EDITOR_SCRIPT).toContain('visibility === "PUBLIC" && state.status === "PUBLISHED"');
+    expect(EDITOR_SCRIPT).toContain("state.requestedVisibility");
+    expect(EDITOR_SCRIPT).toContain("state.shareRecipients");
+    expect(EDITOR_SCRIPT).toContain("function failingBlockingItems()");
+    expect(EDITOR_SCRIPT).toContain("state.checklist");
+    expect(EDITOR_SCRIPT).toContain("Not public yet — preview URL");
+    expect(EDITOR_SCRIPT).toContain('"/community/"');
+  });
+
+  it("downloads real exports (HTML/Markdown) and inlines draft images client-side", () => {
+    expect(EDITOR_SCRIPT).toContain('"/export?format="');
+    expect(EDITOR_SCRIPT).toContain("function downloadExport(format)");
+    expect(EDITOR_SCRIPT).toContain("new Blob([content]");
+    expect(EDITOR_SCRIPT).toContain("URL.createObjectURL(blob)");
+    expect(EDITOR_SCRIPT).toContain('link.setAttribute("download", filename');
+    expect(EDITOR_SCRIPT).toContain("URL.revokeObjectURL(url)");
+    expect(EDITOR_SCRIPT).toContain("function inlineExportMedia(html, done)");
+    expect(EDITOR_SCRIPT).toContain("reader.readAsDataURL(blob)");
+    expect(EDITOR_SCRIPT).toContain("out.split(path).join(reader.result)");
+    expect(EDITOR_SCRIPT).toContain("function actExportPrintView()");
   });
 });
 

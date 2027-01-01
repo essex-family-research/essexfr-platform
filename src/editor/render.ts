@@ -22,7 +22,7 @@ import { escapeAttr, escapeHtml } from "../design/components";
 import { initialsOf } from "../dashboard/types";
 import { WALL_HREF } from "../shell/nav";
 
-/** Public content links (canonical /maps/ and /wills/ paths on essexfr.org). */
+/** Public content links (existing Collections Maps/Wills routes). */
 const MAPS_HREF = "https://essexfr.org/maps";
 const WILLS_HREF = "https://essexfr.org/wills";
 import {
@@ -85,6 +85,8 @@ import {
   type EditorStatus,
   type EditorTableBlock,
   type EditorVisibility,
+  type SeoCheckItem,
+  type SeoCheckReport,
 } from "./types";
 
 /* ------------------------------------------------------------------ icons */
@@ -550,8 +552,8 @@ function ribbonFor(
         group(
           "Views",
           big("reading", "eye", "Reading") +
-            big("print-layout", "doc", "Print layout", true) +
-            big("web-layout", "doc", "Web layout", true),
+            big("print-layout", "doc", "Print layout") +
+            big("web-layout", "doc", "Web layout"),
         ) +
         group(
           "Panels",
@@ -583,7 +585,7 @@ function ribbonFor(
         group(
           "Publish",
           big("discover-card", "eye", "Discover card") +
-            big("share-preview", "link", "Share preview", true) +
+            big("share-preview", "link", "Share preview") +
             big("seo-check", "check", "SEO check"),
         )
       );
@@ -609,11 +611,11 @@ function titleBar(model: EditorModel): string {
   )}</button>
  </nav>
  <div class="spacer"></div>
- <button type="button" class="share" data-act="share">Share</button><button type="button" class="publish" data-act="publish">Publish</button>
+ <button type="button" class="share" data-act="export">Export</button><button type="button" class="share" data-act="share">Share</button><button type="button" class="publish" data-act="publish">Publish</button>
  <button type="button" class="ed-overflow" data-act="overflow" aria-haspopup="menu" aria-expanded="false" aria-controls="ed-overflow-menu" aria-label="More actions">${iconSvg(
    "more",
  )}</button>
- <div class="ed-menu" id="ed-overflow-menu" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="share">Share</button><button type="button" role="menuitem" data-act="publish">Publish</button></div>
+ <div class="ed-menu" id="ed-overflow-menu" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="export">Export</button><button type="button" role="menuitem" data-act="share">Share</button><button type="button" role="menuitem" data-act="publish">Publish</button></div>
 </header>`;
 }
 
@@ -1022,7 +1024,7 @@ function sourceRowHtml(source: EditorSource, refs: RenderRefs): string {
     source.label,
   )}</b><span>${escapeHtml(detail)} · ${cited}</span>${archive}</div><div class="src-actions"><button type="button" class="src-btn src-btn--cite" data-act="cite-source" data-source-id="${escapeAttr(
     source.id,
-  )}" aria-label="Insert citation for ${escapeAttr(source.label)}" title="Insert citation">Cite</button><button type="button" class="src-btn" data-act="edit-source" data-source-id="${escapeAttr(
+  )}" aria-label="Cite source ${escapeAttr(source.label)}" title="Cite source">Cite</button><button type="button" class="src-btn" data-act="edit-source" data-source-id="${escapeAttr(
     source.id,
   )}" aria-label="Edit source ${escapeAttr(source.label)}" title="Edit source">${iconSvg(
     "edit",
@@ -1364,6 +1366,72 @@ function licenceOptions(selected?: string): string {
   ).join("");
 }
 
+/* ------------------------------------------------ Phase 8: preview/SEO/export markup */
+
+function seoMark(status: SeoCheckItem["status"]): string {
+  return status === "pass" ? "✓" : status === "warning" ? "!" : "×";
+}
+
+function seoItemHtml(item: SeoCheckItem): string {
+  const sr = item.status === "pass" ? "Passed: " : item.status === "warning" ? "Warning: " : "Failed: ";
+  return `<li class="ed-seo-item" data-seo-id="${escapeAttr(item.id)}" data-seo-status="${escapeAttr(item.status)}"${
+    item.blocking ? ' data-blocking="true"' : ""
+  }><i aria-hidden="true">${seoMark(item.status)}</i><span><span class="ed-visually-hidden">${sr}</span><b>${escapeHtml(
+    item.label,
+  )}</b><span class="check-detail">${escapeHtml(item.detail)}</span></span></li>`;
+}
+
+/** Deterministic SEO report markup (server-rendered initial + mirrors the client). */
+export function seoReportHtml(report: SeoCheckReport | null | undefined): string {
+  if (!report) {
+    return `<p class="panel-empty" id="ed-seo-empty">No SEO check saved yet — choose “Run check” to analyse the current draft.</p>`;
+  }
+  const summary = `${report.summary.pass} passed · ${report.summary.warning} warnings · ${report.summary.fail} failed`;
+  return `<div class="ed-seo-head"><p class="ed-seo-meta">Last check: <time datetime="${escapeAttr(
+    report.checkedAt,
+  )}">${escapeHtml(report.checkedAt)}</time> · based on version ${escapeHtml(String(report.version))}</p><p class="ed-seo-summary" id="ed-seo-summary">${escapeHtml(
+    summary,
+  )}</p></div><ul class="ed-seo-list" id="ed-seo-list">${report.items.map(seoItemHtml).join("")}</ul>`;
+}
+
+/** Full Article Preview overlay (web layout + print layout modes). */
+export function previewHtml(): string {
+  return `<section class="ed-preview" id="ed-preview" aria-labelledby="ed-preview-title" hidden>
+ <div class="ed-preview-bar">
+  <h2 class="ed-preview-heading" id="ed-preview-title" tabindex="-1">Article preview</h2>
+  <span class="ed-preview-tag" id="ed-preview-kind">Web layout</span>
+  <div class="seg ed-preview-device" role="group" aria-label="Preview viewport">
+   <button type="button" class="seg-btn" data-act="pv-desktop" aria-pressed="true">Desktop</button>
+   <button type="button" class="seg-btn" data-act="pv-tablet" aria-pressed="false">Tablet</button>
+   <button type="button" class="seg-btn" data-act="pv-mobile" aria-pressed="false">Mobile</button>
+  </div>
+  <div class="seg ed-preview-width" role="group" aria-label="Article width">
+   <button type="button" class="seg-btn" data-act="pv-width-reading" aria-pressed="true">Reading</button>
+   <button type="button" class="seg-btn" data-act="pv-width-wide" aria-pressed="false">Wide</button>
+   <button type="button" class="seg-btn" data-act="pv-width-full" aria-pressed="false">Full</button>
+  </div>
+  <div class="ed-preview-actions">
+   <button type="button" class="ed-preview-btn" data-act="pv-print" aria-pressed="false">Print layout</button>
+   <button type="button" class="ed-preview-btn" data-act="pv-export">Export</button>
+   <button type="button" class="ed-preview-btn" data-act="pv-refresh">Refresh</button>
+   <button type="button" class="ed-preview-btn" data-act="pv-close">Back to editor</button>
+  </div>
+ </div>
+ <p class="ed-preview-status" id="ed-preview-status" role="status" aria-live="polite">Preview</p>
+ <div class="ed-preview-stage" id="ed-preview-stage">
+  <div class="ed-preview-frame" id="ed-preview-frame" data-pv-device="desktop">
+   <article class="blog-article efr-article ed-preview-article" id="ed-preview-article" data-efr-width="reading">
+    <p class="ed-preview-empty" id="ed-preview-empty">Open the preview to render your current draft through the reader.</p>
+   </article>
+  </div>
+ </div>
+ <div class="ed-print-actions" id="ed-print-actions" hidden>
+  <button type="button" class="ed-preview-btn ed-preview-btn--go" data-act="pv-do-print">Print / Save as PDF</button>
+  <span class="ed-print-note">Uses your browser's print dialog — choose “Save as PDF” to create a PDF.</span>
+ </div>
+</section>`;
+}
+
 function dialogsHtml(model: EditorModel): string {
   const closeBtn = `<button type="button" data-act="dlg-close">Cancel</button>`;
   return (
@@ -1585,6 +1653,30 @@ function dialogsHtml(model: EditorModel): string {
           "Short plain-text caption shown with the picture or table",
         ),
       `<button type="button" data-act="caption-save">Save caption</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-share-preview",
+      "Share preview",
+      `<div class="ed-share-preview" id="ed-share-preview-body"><p class="panel-empty">Open to see what recipients will see.</p></div>`,
+      `<button type="button" data-act="share-settings">Share settings</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-seo",
+      "SEO check",
+      `<div class="ed-seo" id="ed-seo-report">${seoReportHtml(model.document.publishing?.seo)}</div>`,
+      `<button type="button" data-act="seo-run">Run check</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-export",
+      "Export article",
+      `<p class="ed-dlg-note">Exports use your current draft, including unsaved edits, in the same rendering as the reader.</p>` +
+        `<div class="ed-export-list">` +
+        `<button type="button" class="panel-action" data-act="export-html"><b>HTML document (.html)</b><span>Standalone, print-ready and script-free.</span></button>` +
+        `<button type="button" class="panel-action" data-act="export-md"><b>Markdown (.md)</b><span>Title, summary, byline, body markdown and sources.</span></button>` +
+        `<button type="button" class="panel-action" data-act="export-print-view"><b>Print layout / Save as PDF</b><span>Preview the print page, then print or save a PDF with your browser.</span></button>` +
+        `</div>` +
+        `<p class="ed-dlg-note" id="ed-export-status" role="status" aria-live="polite"></p>`,
+      closeBtn,
     )
   );
 }
@@ -1609,6 +1701,7 @@ export function renderEditorMain(model: EditorModel): string {
     theme,
     accent,
     articleId: model.articleId,
+    slug: model.slug ?? "",
     version: model.version,
     savedAt: model.savedAt,
     status: model.status,
@@ -1648,9 +1741,11 @@ ${ownerReviewHtml(model)}
 </div>
 <button type="button" class="ed-focus-exit" data-act="focus-mode" aria-pressed="false">Exit focus mode</button>
 ${statusBarHtml(model)}
+${previewHtml()}
 ${dialogsHtml(model)}
 ${toastHtml()}
 <div class="ed-live ed-visually-hidden" id="ed-live" role="status" aria-live="polite"></div>
+<div id="ed-seo-data" hidden>${escapeHtml(JSON.stringify(model.document.publishing?.seo ?? null))}</div>
 <input type="file" id="ed-file" class="ed-visually-hidden" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true">
 <div id="ed-state" hidden>${escapeHtml(JSON.stringify(state))}</div>
 </div>`;

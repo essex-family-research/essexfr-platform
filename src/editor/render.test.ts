@@ -17,6 +17,7 @@ import {
   humanChecklistDetail,
   renderEditorMain,
   savedText,
+  seoReportHtml,
   statusLabel,
 } from "./render";
 import { RIBBON_INVENTORY, SOON_RIBBON_ACTS } from "./ribbon-inventory";
@@ -105,6 +106,7 @@ const BLOCKS: EditorBlock[] = [
 function makeModel(overrides: Partial<EditorModel> = {}): EditorModel {
   return {
     articleId: "0b8f2a4e-1c3d-4f6a-9b21-7f0a2c5d9e11",
+    slug: "thornandon-the-manor-records-0b8f2a4e",
     version: 7,
     savedAt: "2026-12-28T11:40:00.000Z",
     title: "Thornandon the manor records",
@@ -611,6 +613,7 @@ describe("renderEditorMain status bar, dialogs and state", () => {
         "saveState",
         "savedAt",
         "seoDescription",
+        "slug",
         "shareRecipients",
         "sources",
         "status",
@@ -833,6 +836,120 @@ describe("renderEditorMain OWNER review strip and honest notice", () => {
         expect(tag).toContain(SOON_TEXT);
       }
     }
+  });
+});
+
+
+describe("renderEditorMain Phase 8 publishing controls and markup", () => {
+  const SEO_REPORT = {
+    checkedAt: "2027-01-01T10:00:00.000Z",
+    version: 7,
+    summary: { pass: 12, warning: 1, fail: 1 },
+    items: [
+      { id: "title", label: "Title length", status: "pass" as const, blocking: false, detail: "41 characters." },
+      { id: "links", label: "Links", status: "warning" as const, blocking: false, detail: "No links in the body." },
+      { id: "cover", label: "Cover image", status: "fail" as const, blocking: true, detail: "No cover image set." },
+    ],
+  };
+
+  it("promotes share-preview, print-layout and web-layout to real controls", () => {
+    const html = renderEditorMain(makeModel());
+    for (const act of ["share-preview", "print-layout", "web-layout"]) {
+      expect(SOON_RIBBON_ACTS, act).not.toContain(act);
+      expect(actTag(html, act), act).not.toContain('data-soon="true"');
+      expect(actTag(html, act), act).not.toContain("disabled");
+    }
+  });
+
+  it("renders an Export control in the title bar and the overflow menu", () => {
+    const html = renderEditorMain(makeModel());
+    expect(html).toContain('<button type="button" class="share" data-act="export">Export</button>');
+    expect(html).toContain('<button type="button" role="menuitem" data-act="export">Export</button>');
+  });
+
+  it("renders the full Article Preview overlay with viewport + width controls", () => {
+    const html = renderEditorMain(makeModel());
+    expect(html).toContain('<section class="ed-preview" id="ed-preview" aria-labelledby="ed-preview-title" hidden>');
+    for (const act of [
+      "pv-desktop",
+      "pv-tablet",
+      "pv-mobile",
+      "pv-width-reading",
+      "pv-width-wide",
+      "pv-width-full",
+      "pv-print",
+      "pv-export",
+      "pv-refresh",
+      "pv-close",
+      "pv-do-print",
+    ]) {
+      expect(html, act).toContain(`data-act="${act}"`);
+    }
+    expect(actTag(html, "pv-desktop")).toContain('aria-pressed="true"');
+    expect(actTag(html, "pv-width-reading")).toContain('aria-pressed="true"');
+    expect(html).toContain('id="ed-preview-frame" data-pv-device="desktop"');
+    expect(html).toContain('id="ed-preview-article" data-efr-width="reading"');
+    expect(html).toContain('id="ed-print-actions" hidden');
+    // Honest capability label for PDF: browser print dialog, no server PDF.
+    expect(html).toContain("Print / Save as PDF");
+    expect(html).toContain("Uses your browser's print dialog");
+  });
+
+  it("renders the share preview, SEO check and export dialogs with error slots", () => {
+    const html = renderEditorMain(makeModel());
+    for (const id of ["ed-dlg-share-preview", "ed-dlg-seo", "ed-dlg-export"]) {
+      expect(html, id).toContain(`class="ed-dlg" id="${id}"`);
+      expect(html, id).toContain(`id="${id}-error" role="alert" hidden`);
+    }
+    expect(html).toContain('data-act="share-settings"');
+    expect(html).toContain('data-act="seo-run"');
+    expect(html).toContain('data-act="export-html"');
+    expect(html).toContain('data-act="export-md"');
+    expect(html).toContain('data-act="export-print-view"');
+    expect(html).toContain("Print layout / Save as PDF");
+  });
+
+  it("renders the persisted SEO report when the document carries one, and an honest empty state otherwise", () => {
+    expect(renderEditorMain(makeModel())).toContain("No SEO check saved yet");
+    const withReport = renderEditorMain(
+      makeModel({
+        document: { schemaVersion: 1, blocks: [], publishing: { seo: SEO_REPORT } },
+      }),
+    );
+    expect(withReport).toContain("12 passed · 1 warnings · 1 failed");
+    expect(withReport).toContain("based on version 7");
+    expect(withReport).toContain('data-seo-id="title" data-seo-status="pass"');
+    expect(withReport).toContain('data-seo-id="links" data-seo-status="warning"');
+    expect(withReport).toContain('data-seo-id="cover" data-seo-status="fail" data-blocking="true"');
+    expect(withReport).toContain("No cover image set.");
+    // The client bootstrap reads the saved report from its own hidden JSON.
+    expect(withReport).toContain('<div id="ed-seo-data" hidden>');
+    expect(withReport).toContain("&quot;checkedAt&quot;:&quot;2027-01-01T10:00:00.000Z&quot;");
+    expect(renderEditorMain(makeModel())).toContain('<div id="ed-seo-data" hidden>null</div>');
+  });
+
+  it("escapes persisted SEO report fields and never trusts stored markup", () => {
+    const html = seoReportHtml({
+      ...SEO_REPORT,
+      items: [
+        {
+          id: "title",
+          label: "<b>Label</b>",
+          status: "pass",
+          blocking: false,
+          detail: "<img src=x onerror=alert(1)>",
+        },
+      ],
+      summary: { pass: 1, warning: 0, fail: 0 },
+    });
+    expect(html).not.toContain("<b>Label</b>");
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;b&gt;Label&lt;/b&gt;");
+  });
+
+  it("ships the immutable slug in the hidden client state for share preview and SEO", () => {
+    const html = renderEditorMain(makeModel());
+    expect(html).toContain('&quot;slug&quot;:&quot;thornandon-the-manor-records-0b8f2a4e&quot;');
   });
 });
 

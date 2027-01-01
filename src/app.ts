@@ -76,7 +76,10 @@ import { resolveCommunityRoute } from "./shell/nav";
 import { cspHeaderHashes, editorCsp, legacyCsp, v50Csp } from "./shell/script-hash";
 import { renderEditorMain } from "./editor/render";
 import { EDITOR_SCRIPT } from "./editor/editor-script";
+import { buildPreviewResponse, type PreviewPayload } from "./editor/preview";
+import { buildExportResult, isExportFormat, type ExportFormat } from "./editor/export";
 import { EDITOR_CSS } from "./editor/editor-css";
+import { EDITOR_PRINT_CSS } from "./editor/print-css";
 import type { EditorModel } from "./editor/types";
 import { shellEnabled, type ShellMode } from "./shell/shell";
 import {
@@ -3043,6 +3046,11 @@ async function handleEditorProxy(request: Request, env: Env, url: URL): Promise<
       }
     }
   }
+  // Phase 8: preview / SEO check / export share the proxy's same-origin and
+  // body-cap gates, then render through the platform reader pipeline before
+  // answering the browser (studio stays the validation + conversion authority).
+  const publishing = await handleEditorPublishingRoute(request, env, url, rawBody, contentType);
+  if (publishing) return publishing;
   let backend: Response;
   try {
     backend = await callBackend(env, {
@@ -3075,9 +3083,102 @@ async function handleEditorProxy(request: Request, env: Env, url: URL): Promise<
   return new Response(backend.body, { status, headers });
 }
 
+const EDITOR_PUBLISHING_RE =
+  /^\/api\/editor\/articles\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(preview|seo-check|export)$/i;
+
+/**
+ * Phase 8 — POST /api/editor/articles/:id/{preview,seo-check,export}?format=…
+ *
+ * Same-origin + method + body-cap checks have already run in
+ * handleEditorProxy before this point. The current working-copy snapshot is
+ * forwarded to studio (which validates it with validateEditable, checks
+ * author/OWNER access and returns the reader projection or SEO report). This
+ * Worker then renders the real reader output (`renderMarkdown` +
+ * `renderCitations`) or the export document. No state is written anywhere.
+ */
+async function handleEditorPublishingRoute(
+  request: Request,
+  env: Env,
+  url: URL,
+  rawBody: Uint8Array | undefined,
+  contentType: string,
+): Promise<Response | null> {
+  const match = EDITOR_PUBLISHING_RE.exec(url.pathname);
+  if (!match) return null;
+  const method = request.method.toUpperCase();
+  if (method !== "POST") {
+    return jsonResponse({ code: "method_not_allowed", message: "Method not allowed." }, 405, PRIVATE_HEADERS);
+  }
+  const articleId = match[1].toLowerCase();
+  const action = match[2].toLowerCase() as "preview" | "seo-check" | "export";
+  let format: ExportFormat = "html";
+  if (action === "export") {
+    const rawFormat = url.searchParams.get("format") ?? "html";
+    if (!isExportFormat(rawFormat)) {
+      return jsonResponse(
+        { code: "invalid_input", message: "format must be html, markdown or print." },
+        422,
+        PRIVATE_HEADERS,
+      );
+    }
+    format = rawFormat;
+  }
+  if (rawBody === undefined || rawBody.byteLength === 0) {
+    return jsonResponse({ code: "invalid_input", message: "A working-copy snapshot is required." }, 422, PRIVATE_HEADERS);
+  }
+  let backend: Response;
+  try {
+    backend = await callBackend(env, {
+      method: "POST",
+      path: `/api/editor/articles/${articleId}/${action}`,
+      request,
+      rawBody,
+      contentType,
+      origin: request.headers.get("origin"),
+    });
+  } catch {
+    return jsonResponse({ code: "unavailable", message: "Service temporarily unavailable." }, 503, PRIVATE_HEADERS);
+  }
+  if (backend.status !== 200) {
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(PRIVATE_HEADERS)) headers.set(key, value);
+    const retryAfter = backend.headers.get("retry-after");
+    if (retryAfter) headers.set("Retry-After", retryAfter);
+    headers.set("Content-Type", "application/json; charset=utf-8");
+    return new Response(unwrapEditorJson(await backend.text()), { status: backend.status, headers });
+  }
+  let payload: unknown;
+  try {
+    const parsed = (await backend.json()) as { data?: unknown };
+    payload = parsed.data;
+  } catch {
+    payload = undefined;
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return jsonResponse({ code: "unavailable", message: "Service temporarily unavailable." }, 503, PRIVATE_HEADERS);
+  }
+  if (action === "seo-check") {
+    const report = payload as { seo?: unknown; version?: unknown };
+    if (!report.seo) {
+      return jsonResponse({ code: "unavailable", message: "Service temporarily unavailable." }, 503, PRIVATE_HEADERS);
+    }
+    return jsonResponse(
+      { seo: report.seo, version: typeof report.version === "number" ? report.version : 0 },
+      200,
+      PRIVATE_HEADERS,
+    );
+  }
+  const projection = payload as PreviewPayload;
+  if (action === "preview") {
+    return jsonResponse(buildPreviewResponse(projection), 200, PRIVATE_HEADERS);
+  }
+  return jsonResponse(buildExportResult(projection, format), 200, PRIVATE_HEADERS);
+}
+
 /** Loose shape of the studio GET editor DTO (frozen in contract-handoff). */
 interface EditorDtoLike {
   articleId?: string;
+  slug?: string;
   version?: number;
   savedAt?: string;
   title?: string;
@@ -3224,6 +3325,7 @@ async function handleEditorPage(
 
   const model: EditorModel = {
     articleId: data.articleId,
+    slug: typeof data.slug === "string" ? data.slug : "",
     version: data.version,
     savedAt: typeof data.savedAt === "string" ? data.savedAt : "",
     title: typeof data.title === "string" ? data.title : "",
@@ -3260,7 +3362,7 @@ async function handleEditorPage(
     user: dashboard,
     activeNav: "write",
     main: renderEditorMain(model),
-    contentCss: EDITOR_CSS,
+    contentCss: EDITOR_CSS + "\n" + EDITOR_PRINT_CSS,
     // renderDashboardPage wraps extraScript in its own <script> tag — pass the
     // raw script body so the CSP hash matches EDITOR_SCRIPT_HASH.
     extraScript: EDITOR_SCRIPT,

@@ -131,10 +131,10 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
     expect(EDITOR_HIGHLIGHTS).toContain("yellow");
   });
 
-  it("promotes Phase 4 + Phase 5 + Phase 6 controls and disables the remaining unavailable controls with a reason", () => {
+  it("promotes Phase 4 + Phase 5 + Phase 6 + Phase 8 controls and disables the remaining unavailable controls with a reason", () => {
     expect(RIBBON_INVENTORY).toHaveLength(102);
-    expect(REAL_RIBBON_ACTS).toHaveLength(84);
-    expect(SOON_RIBBON_ACTS).toHaveLength(17);
+    expect(REAL_RIBBON_ACTS).toHaveLength(87);
+    expect(SOON_RIBBON_ACTS).toHaveLength(14);
     const promoted = [
       "paste",
       "cut",
