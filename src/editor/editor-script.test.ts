@@ -347,7 +347,8 @@ describe("EDITOR_SCRIPT panel features (media, sources, terms, topics, checklist
     expect(EDITOR_SCRIPT).toContain("Math.min(150, Math.max(75");
     expect(EDITOR_SCRIPT).toContain("page.style.zoom");
     expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-reader", "on")');
-    expect(EDITOR_SCRIPT).toContain("window.find(");
+    expect(EDITOR_SCRIPT).toContain("function findFrom(query)");
+    expect(EDITOR_SCRIPT).toContain("function replaceAllText(query, replacement)");
     expect(EDITOR_SCRIPT).toContain("docEl.spellcheck = spellOn");
     expect(EDITOR_SCRIPT).toContain('key === "S"');
     expect(EDITOR_SCRIPT).toContain("manualSave()");
@@ -386,11 +387,11 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("routes every not-yet-built ribbon control to the honest notice, never to a no-op", () => {
-    expect(SOON_RIBBON_ACTS.length).toBe(60);
+    expect(SOON_RIBBON_ACTS.length).toBe(44);
     for (const act of SOON_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must map to actSoon`).toContain(`"${act}": actSoon`);
     }
-    expect(EDITOR_SCRIPT).toContain('var SOON_TEXT = "This feature will be completed in the next step.";');
+    expect(EDITOR_SCRIPT).toContain('var SOON_TEXT = "Not available yet — planned for a later phase.";');
     expect(EDITOR_SCRIPT).toContain(SOON_TEXT);
     expect(EDITOR_SCRIPT).toContain("function actSoon()");
     expect(EDITOR_SCRIPT).toContain('function showToast(msg)');
@@ -401,8 +402,45 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     }
   });
 
+  it("wires the Phase 4 core commands to real handlers (never actSoon)", () => {
+    for (const [act, handler] of [
+      ["bold", "actBold"],
+      ["italic", "actItalic"],
+      ["underline", "actUnderline"],
+      ["strike", "actStrike"],
+      ["subscript", "actSubscript"],
+      ["superscript", "actSuperscript"],
+      ["paste", "actPaste"],
+      ["cut", "actCut"],
+      ["copy", "actCopy"],
+      ["font-family", "applyFontFamily"],
+      ["font-size", "applyFontSize"],
+      ["font-color", "actFontColor"],
+      ["highlight", "actHighlight"],
+      ["color-apply", "actColorApply"],
+      ["highlight-apply", "actHighlightApply"],
+      ["align-left", "actAlignLeft"],
+      ["align-center", "actAlignCenter"],
+      ["align-right", "actAlignRight"],
+      ["align-justify", "actAlignJustify"],
+      ["indent", "actIndent"],
+      ["outdent", "actOutdent"],
+      ["line-spacing", "applyLineHeight"],
+      ["find-replace", "actFindReplace"],
+      ["find-replace-all", "actFindReplaceAll"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+    expect(EDITOR_SCRIPT).toContain("function syncToolbarState()");
+    expect(EDITOR_SCRIPT).toContain("function cleanTempMarkers()");
+    expect(EDITOR_SCRIPT).toContain("function rememberSelection()");
+    expect(EDITOR_SCRIPT).toContain("function replaceAllText(query, replacement)");
+    expect(EDITOR_SCRIPT).not.toContain("window.find(");
+  });
+
   it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
-    expect(REAL_RIBBON_ACTS.length).toBe(47);
+    expect(REAL_RIBBON_ACTS.length).toBe(63);
     expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
     expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
     expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');

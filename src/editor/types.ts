@@ -10,7 +10,27 @@
 
 /* ---- canonical document (design §Data, handoff §document) ---- */
 
-export type EditorMark = "bold" | "italic" | "underline" | "strike";
+import type {
+  EditorAlign,
+  EditorFontFamily,
+  EditorFontSize,
+  EditorHighlight,
+  EditorIndent,
+  EditorLineHeight,
+  EditorMark,
+  EditorTextColor,
+} from "./format";
+
+export type {
+  EditorAlign,
+  EditorFontFamily,
+  EditorFontSize,
+  EditorHighlight,
+  EditorIndent,
+  EditorLineHeight,
+  EditorMark,
+  EditorTextColor,
+};
 
 export interface EditorRun {
   text: string;
@@ -19,7 +39,15 @@ export interface EditorRun {
   link?: string;
   citationId?: string;
   termId?: string;
+  /** Phase 4 formatting tokens (closed allowlists in format.ts). */
+  fontFamily?: EditorFontFamily;
+  fontSize?: EditorFontSize;
+  color?: EditorTextColor;
+  highlight?: EditorHighlight;
 }
+
+import type { EditorBlockFormat } from "./format";
+export type { EditorBlockFormat };
 
 /**
  * V50-04 fix round 2 (D1) — the canonical list shape is `{type, items: Run[][]}`
@@ -31,7 +59,7 @@ export interface EditorRun {
  */
 export type EditorTextBlockType = "paragraph" | "heading1" | "heading2" | "quote";
 
-export interface EditorTextBlock {
+export interface EditorTextBlock extends EditorBlockFormat {
   type: EditorTextBlockType;
   /** ≥1 run. */
   runs: EditorRun[];
@@ -40,7 +68,7 @@ export interface EditorTextBlock {
 export type EditorListBlockType = "bulletList" | "numberList";
 
 /** Lists are arrays of run arrays — 1..50 items (design: "1–50 run arrays"). */
-export interface EditorListBlock {
+export interface EditorListBlock extends EditorBlockFormat {
   type: EditorListBlockType;
   /** 1..50 list items, each a non-empty run array. */
   items: EditorRun[][];

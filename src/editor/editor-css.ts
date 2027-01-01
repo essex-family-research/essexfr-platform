@@ -119,6 +119,9 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   font-size: 11.5px; min-width: 52px; text-align: center;
 }
 .ed-root .big:hover, .ed-root .sm:hover { background: #e8e8ed; }
+.ed-root .big:disabled, .ed-root .sm:disabled, .ed-root .style:disabled,
+.ed-root .select:disabled, .ed-root .swatch:disabled { opacity: .42; cursor: not-allowed; }
+.ed-root .big:disabled:hover, .ed-root .sm:disabled:hover, .ed-root .select:disabled:hover { background: transparent; }
 .ed-root .big:focus-visible, .ed-root .sm:focus-visible, .ed-root .style:focus-visible,
 .ed-root .select:focus-visible, .ed-root .swatch:focus-visible, .ed-root .ed-review-btn:focus-visible {
   outline: 2px solid var(--burgundy); outline-offset: 1px;
@@ -141,6 +144,7 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   color: #1d1d1f; white-space: nowrap;
 }
 .ed-root .select:hover { border-color: var(--burgundy); }
+.ed-root select.ed-select { font: inherit; font-size: 12.5px; max-width: 132px; text-overflow: ellipsis; }
 .ed-root .styles { display: flex; gap: 6px; flex-wrap: wrap; }
 /* Style tile: sized by its content so "Heading 1" is never ellipsised to
    "Headi…", and the sub-label stays inside the card instead of colliding with
@@ -402,6 +406,9 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   box-shadow: 0 24px 60px rgba(0, 0, 0, .28); color: #1d1d1f; background: #fff;
 }
 .ed-root .ed-dlg::backdrop { background: rgba(20, 20, 23, .45); }
+/* Find and replace stays modeless so matches can be selected/replaced in the
+   document while the panel is open (inert modal content cannot hold a range). */
+.ed-root #ed-dlg-find[open] { position: fixed; right: 22px; bottom: 22px; margin: 0; z-index: 60; }
 .ed-root .ed-dlg h2 { font-size: 16px; margin-bottom: 12px; font-weight: 650; }
 .ed-root .ed-dlg-error { color: #b3261e; font-size: 12.5px; margin: 6px 0; }
 .ed-root .ed-dlg-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 14px; }
@@ -418,6 +425,14 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   cursor: pointer; line-height: 1.4;
 }
 .ed-root .ed-dlg-list label.pick:focus-within { outline: 2px solid var(--burgundy); outline-offset: 1px; border-radius: 6px; }
+.ed-root .palette { display: flex; flex-wrap: wrap; gap: 8px; }
+.ed-root .palette-opt, .ed-root .palette-clear {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d8d8de; background: #fff;
+  border-radius: 8px; padding: 6px 10px; font-size: 13px; color: #1d1d1f;
+}
+.ed-root .palette-opt:hover, .ed-root .palette-clear:hover { border-color: var(--burgundy); color: var(--burgundy); }
+.ed-root .palette-opt:focus-visible, .ed-root .palette-clear:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 1px; }
+.ed-root .palette-chip { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, .15); display: inline-block; }
 
 /* ---- reader view / focus mode / collapsible side panel ---- */
 .ed-root[data-reader="on"] .tabs,
@@ -499,6 +514,8 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   .ed-root .style { min-height: 56px; min-width: 98px; }
   .ed-root .select { min-height: 44px; }
   .ed-root .swatch { width: 44px; height: 44px; }
+  .ed-root .palette-opt, .ed-root .palette-clear { min-height: 44px; }
+  .ed-root #ed-dlg-find[open] { right: 16px; bottom: 16px; }
   .ed-root .ed-review-btn { min-height: 44px; }
   .ed-root .seg-btn { min-height: 44px; }
   .ed-root .src-btn { width: 44px; height: 44px; }

@@ -36,6 +36,16 @@
 // levels normalise so a document whose lowest heading is `##` starts at h2
 // (no h1→h3 hierarchy skips for axe heading-order).
 
+import {
+  EDITOR_ALIGNS,
+  EDITOR_FONT_SIZES,
+  EDITOR_FONT_STACKS,
+  EDITOR_HIGHLIGHT_HEX,
+  EDITOR_INDENT_PX,
+  EDITOR_LINE_HEIGHTS,
+  EDITOR_TEXT_COLOR_HEX,
+} from "../editor/format";
+
 export interface ArticleTerm {
   /** Stable id (used for popover DOM ids). */
   id: string;
@@ -333,6 +343,88 @@ function termHtml(term: ArticleTerm, matched: string, state: RenderState): strin
  * tag, an href, an anchor or a code span.
  * ---------------------------------------------------------------------- */
 
+/* -------------------------------------------------------------------------
+ * Phase 4 safe formatting extensions
+ *
+ * Studio conversion emits two ASCII-only markers (never raw HTML):
+ *   inline: {{efr|m=u,s;ff=georgia;fs=20;c=burgundy;hl=yellow|escaped text}}
+ *   block:  {{efr:b|a=center;i=1;lh=1.5}} at the start of a block
+ * Values are validated against the same closed token allowlists as the
+ * editor and studio. Unknown keys/values are ignored; text stays escaped.
+ * ---------------------------------------------------------------------- */
+
+const INLINE_FORMAT_RE = /\{\{efr\|([^|{}]*)\|((?:\\[\s\S]|[^{}])*)\}\}/g;
+const BLOCK_FORMAT_RE = /^\{\{efr:b\|([^|{}]*)\}\}/;
+const INLINE_MARK_TAGS: Record<string, string> = { u: "u", s: "s", sub: "sub", sup: "sup" };
+const INLINE_MARK_ORDER = ["u", "s", "sub", "sup"] as const;
+
+function unescapeFormatBody(body: string): string {
+  return body.replace(/\\([\\{}])/g, "$1");
+}
+
+function parseInlineFormat(attrs: string): { marks: string[]; style: string } {
+  const marks = new Set<string>();
+  const styles: string[] = [];
+  for (const part of attrs.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 1) continue;
+    const key = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    if (key === "m") {
+      for (const mark of value.split(",")) {
+        if (mark in INLINE_MARK_TAGS) marks.add(mark);
+      }
+    } else if (key === "ff" && value in EDITOR_FONT_STACKS) {
+      styles.push(`font-family:${EDITOR_FONT_STACKS[value as keyof typeof EDITOR_FONT_STACKS]}`);
+    } else if (key === "fs" && (EDITOR_FONT_SIZES as readonly string[]).includes(value)) {
+      styles.push(`font-size:${value}px`);
+    } else if (key === "c" && value in EDITOR_TEXT_COLOR_HEX) {
+      styles.push(`color:${EDITOR_TEXT_COLOR_HEX[value as keyof typeof EDITOR_TEXT_COLOR_HEX]}`);
+    } else if (key === "hl" && value in EDITOR_HIGHLIGHT_HEX) {
+      styles.push(`background-color:${EDITOR_HIGHLIGHT_HEX[value as keyof typeof EDITOR_HIGHLIGHT_HEX]}`);
+    }
+  }
+  return { marks: INLINE_MARK_ORDER.filter((mark) => marks.has(mark)), style: styles.join(";") };
+}
+
+function wrapInlineFormat(innerHtml: string, attrs: string): string {
+  const parsed = parseInlineFormat(attrs);
+  let out = innerHtml;
+  for (let i = parsed.marks.length - 1; i >= 0; i -= 1) {
+    const mark = parsed.marks[i];
+    const tag = INLINE_MARK_TAGS[mark];
+    out = `<${tag}>${out}</${tag}>`;
+  }
+  if (parsed.style.length > 0) {
+    out = `<span style="${escapeHtml(parsed.style)}">${out}</span>`;
+  }
+  return out;
+}
+
+function parseBlockFormat(attrs: string): string {
+  const styles: string[] = [];
+  for (const part of attrs.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 1) continue;
+    const key = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    if (key === "a" && (EDITOR_ALIGNS as readonly string[]).includes(value) && value !== "left") {
+      styles.push(`text-align:${value}`);
+    } else if (key === "i" && (value === "1" || value === "2" || value === "3")) {
+      styles.push(`margin-left:${Number(value) * EDITOR_INDENT_PX}px`);
+    } else if (key === "lh" && (EDITOR_LINE_HEIGHTS as readonly string[]).includes(value)) {
+      styles.push(`line-height:${value}`);
+    }
+  }
+  return styles.length > 0 ? ` style="${escapeHtml(styles.join(";"))}"` : "";
+}
+
+function extractBlockFormat(text: string): { style: string; rest: string } {
+  const match = BLOCK_FORMAT_RE.exec(text);
+  if (!match) return { style: "", rest: text };
+  return { style: parseBlockFormat(match[1]), rest: text.slice(match[0].length) };
+}
+
 function renderInline(input: string, state: RenderState, allowTerms: boolean): string {
   // Tokenise code spans first so their content is never interpreted.
   const parts = input.split(/(`[^`\n]+`)/g);
@@ -351,6 +443,13 @@ function renderInlineNoCode(input: string, state: RenderState, allowTerms: boole
   // the escaped text. Because markup characters are already entities, no
   // author-controlled tag can survive.
   let out = escapeHtml(input);
+  // Phase 4 inline formatting tokens are protected before markdown patterns
+  // so emphasis/links can wrap them without interpreting their text.
+  const protectedFormats: string[] = [];
+  out = out.replace(INLINE_FORMAT_RE, (_match, attrs: string, body: string) => {
+    const idx = protectedFormats.push(wrapInlineFormat(unescapeFormatBody(body), attrs)) - 1;
+    return "\uE000" + idx + "\uE001";
+  });
   // Images: ![alt](url)
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt: string, url: string) => {
     const safe = safeImageUrl(url.replace(/&amp;/g, "&"));
@@ -368,6 +467,7 @@ function renderInlineNoCode(input: string, state: RenderState, allowTerms: boole
   out = out.replace(/__([^_]+)__/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   out = out.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
+  out = out.replace(/\uE000([0-9]+)\uE001/g, (_match, index: string) => protectedFormats[Number(index)] ?? "");
   // Protected post-pass over text-between-tags only (skipped entirely when
   // neither autolinking nor term tagging is on — byte-identical legacy output).
   if (!state.autolink && state.options.terms === undefined) return out;
@@ -587,7 +687,8 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
     if (heading) {
       const rawLevel = heading[1].length;
       const level = Math.min(6, Math.max(2, rawLevel + 1 - headingOffset));
-      const text = heading[2].trim();
+      const headingFormat = extractBlockFormat(heading[2].trim());
+      const text = headingFormat.rest;
       const endMatter = END_MATTER_RE.test(text);
       if (endMatter) state.termsEnabled = false;
       // References headings (opt-in): burgundy letterspaced kicker above a
@@ -597,7 +698,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
           ? `<span class="ref-kicker" aria-hidden="true">References</span>\n`
           : "";
       const cls = endMatter && options.endMatterStyle === true ? ` class="ref-h"` : "";
-      out.push(`${kicker}<h${level}${cls}>${renderInline(text, state, false)}</h${level}>`);
+      out.push(`${kicker}<h${level}${cls}${headingFormat.style}>${renderInline(text, state, false)}</h${level}>`);
       i += 1;
       continue;
     }
@@ -615,29 +716,44 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
         quote.push(lines[i].replace(/^>\s?/, ""));
         i += 1;
       }
-      out.push(`<blockquote><p>${renderInline(quote.join(" "), state, true)}</p></blockquote>`);
+      const quoteFormat = extractBlockFormat(quote.join(" "));
+      out.push(`<blockquote${quoteFormat.style}><p>${renderInline(quoteFormat.rest, state, true)}</p></blockquote>`);
       continue;
     }
 
     // Unordered list
     if (/^\s*[-*+]\s+/.test(line)) {
       const items: string[] = [];
+      let listStyle = "";
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ""), state, true)}</li>`);
+        let itemText = lines[i].replace(/^\s*[-*+]\s+/, "");
+        if (items.length === 0) {
+          const listFormat = extractBlockFormat(itemText);
+          listStyle = listFormat.style;
+          itemText = listFormat.rest;
+        }
+        items.push(`<li>${renderInline(itemText, state, true)}</li>`);
         i += 1;
       }
-      out.push(`<ul>${items.join("")}</ul>`);
+      out.push(`<ul${listStyle}>${items.join("")}</ul>`);
       continue;
     }
 
     // Ordered list
     if (/^\s*\d+[.)]\s+/.test(line)) {
       const items: string[] = [];
+      let listStyle = "";
       while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+[.)]\s+/, ""), state, true)}</li>`);
+        let itemText = lines[i].replace(/^\s*\d+[.)]\s+/, "");
+        if (items.length === 0) {
+          const listFormat = extractBlockFormat(itemText);
+          listStyle = listFormat.style;
+          itemText = listFormat.rest;
+        }
+        items.push(`<li>${renderInline(itemText, state, true)}</li>`);
         i += 1;
       }
-      out.push(`<ol>${items.join("")}</ol>`);
+      out.push(`<ol${listStyle}>${items.join("")}</ol>`);
       continue;
     }
 
@@ -679,10 +795,11 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
     }
 
     const joined = para.join(" ");
+    const paraFormat = extractBlockFormat(joined);
     // A lone all-italic paragraph is a caption (fallback when not consumed by
     // a figure): still rendered, but never tagged with terms.
     const isCaption = para.length === 1 && CAPTION_LINE_RE.test(para[0]);
-    out.push(`<p>${renderInline(joined, state, !isCaption)}</p>`);
+    out.push(`<p${paraFormat.style}>${renderInline(paraFormat.rest, state, !isCaption)}</p>`);
   }
 
   return out.join("\n");

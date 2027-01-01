@@ -22,6 +22,23 @@ import { escapeAttr, escapeHtml } from "../design/components";
 import { initialsOf } from "../dashboard/types";
 import { WALL_HREF } from "../shell/nav";
 import {
+  EDITOR_FONT_FAMILIES,
+  EDITOR_FONT_LABELS,
+  EDITOR_FONT_SIZES,
+  EDITOR_HIGHLIGHT_HEX,
+  EDITOR_HIGHLIGHT_LABELS,
+  EDITOR_HIGHLIGHTS,
+  EDITOR_FONT_STACKS,
+  EDITOR_INDENT_PX,
+  EDITOR_LINE_HEIGHTS,
+  EDITOR_TEXT_COLOR_HEX,
+  EDITOR_TEXT_COLOR_LABELS,
+  EDITOR_TEXT_COLORS,
+  type EditorBlockFormat,
+  type EditorLineHeight,
+} from "./format";
+import { editorIconSvg } from "./icons";
+import {
   EDITOR_LICENCES,
   type EditorBlock,
   type EditorChecklistItem,
@@ -38,54 +55,11 @@ import {
 
 /* ------------------------------------------------------------------ icons */
 
-/** Feather-style paths, same vocabulary as the mockup icon set. */
-const ICONS: Record<string, string> = {
-  img: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/>',
-  link:
-    '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-  quote:
-    '<path d="M10 11H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v7a4 4 0 0 1-4 4M20 11h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v7a4 4 0 0 1-4 4"/>',
-  check:
-    '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
-  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
-  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"/>',
-  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
-  num: '<path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
-  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>',
-  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
-  back: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
-  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
-  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
-  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 3"/>',
-  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
-  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
-  users:
-    '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9"/>',
-  globe:
-    '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  trash:
-    '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>',
-  edit: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
-  // Icon vocabulary for the mockup controls restored in V50-04 fix round 1 —
-  // paths copied verbatim from write-editor-mockup-v3.html's icon table.
-  paste:
-    '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
-  cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
-  copy:
-    '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
-  table: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
-  tree: '<circle cx="12" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M12 7.5V12m0 0-6 4.5M12 12l6 4.5"/>',
-  ai: '<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
-  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>',
-  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  pin: '<path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
-};
-
+// Phase 4: every editor icon comes from the named registry rendered through
+// the shared design-system safe SVG renderer (src/editor/icons.ts). Unknown
+// ids throw at render time, so a typo cannot ship a blank or substitute icon.
 function iconSvg(name: string): string {
-  return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] ?? ""}</svg>`;
+  return editorIconSvg(name);
 }
 
 /* ------------------------------------------------------------------ tabs */
@@ -123,62 +97,138 @@ function group(label: string, inner: string): string {
  * whole editor surface ships in English (Michael's quoted wording:
  * "Tính năng này sẽ được hoàn thiện ở bước tiếp theo").
  */
-const SOON_TEXT = "This feature will be completed in the next step.";
-const soonAttr = (soon: boolean | undefined): string => (soon ? ' data-soon="true"' : "");
+/** Clear reason attached to every unsupported control (WE-3). */
+const UNAVAILABLE_REASON = "Not available yet — planned for a later phase.";
+/** Back-compat export used by older tests/docs; same honest reason. */
+const SOON_TEXT = UNAVAILABLE_REASON;
+const unavailableTitle = (label: string): string => `${label} — ${UNAVAILABLE_REASON}`;
 
 /** Large mockup tile. */
 function big(act: string, icon: string, label: string, soon?: boolean): string {
-  return `<button type="button" class="big" data-act="${escapeAttr(act)}"${soonAttr(soon)}>${iconSvg(
-    icon,
-  )}<span>${escapeHtml(label)}</span></button>`;
+  const extra = soon
+    ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(label))}"`
+    : "";
+  return `<button type="button" class="big${soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
+    act,
+  )}" data-act="${escapeAttr(act)}"${extra}>${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
 }
 
 /** Large two-state workspace control (width/preview/focus/panel). */
 function bigToggle(act: string, icon: string, label: string, pressed: boolean): string {
-  return `<button type="button" class="big" data-act="${escapeAttr(act)}" aria-pressed="${
-    pressed ? "true" : "false"
-  }">${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
+  return `<button type="button" class="big" data-button-id="${escapeAttr(act)}" data-act="${escapeAttr(
+    act,
+  )}" aria-pressed="${pressed ? "true" : "false"}">${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
 }
 
 /** Small icon/letter button (with an accessible name). */
 function sm(act: string, innerHtml: string, label: string, pressed?: boolean, soon?: boolean): string {
-  return `<button type="button" class="sm" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(
-    label,
-  )}" title="${escapeAttr(label)}"${pressed === undefined ? "" : ` aria-pressed="${pressed ? "true" : "false"}"`}${soonAttr(
-    soon,
-  )}>${innerHtml}</button>`;
+  const extra = soon
+    ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(label))}"`
+    : ` title="${escapeAttr(label)}"`;
+  return `<button type="button" class="sm${soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
+    act,
+  )}" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(label)}"${extra}${
+    pressed === undefined ? "" : ` aria-pressed="${pressed ? "true" : "false"}"`
+  }>${innerHtml}</button>`;
 }
 
 /** Small button that also shows its text (mockup's inline Find/Check rows). */
 function smWide(act: string, icon: string, label: string, soon?: boolean): string {
-  return `<button type="button" class="sm sm--wide" data-act="${escapeAttr(act)}"${soonAttr(soon)}>${iconSvg(
-    icon,
-  )}<span>${escapeHtml(label)}</span></button>`;
+  const extra = soon
+    ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(label))}"`
+    : "";
+  return `<button type="button" class="sm sm--wide${soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
+    act,
+  )}" data-act="${escapeAttr(act)}"${extra}>${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
 }
 
 /** Style tile (Styles group / Editorial theme). */
 function styleTile(act: string, title: string, sub: string, opts: { on?: boolean; sample?: string; soon?: boolean } = {}): string {
-  return `<button type="button" class="style${opts.on ? " on" : ""}" data-act="${escapeAttr(
+  const extra = opts.soon
+    ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(`${title} — ${sub}`))}"`
+    : "";
+  return `<button type="button" class="style${opts.on ? " on" : ""}${opts.soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
     act,
-  )}" aria-pressed="${opts.on ? "true" : "false"}"${soonAttr(opts.soon)}><b${
+  )}" data-act="${escapeAttr(act)}" aria-pressed="${opts.on ? "true" : "false"}"${extra}><b${
     opts.sample ? ` style="${opts.sample}"` : ""
   }>${escapeHtml(title)}</b><span>${escapeHtml(sub)}</span></button>`;
 }
 
-/** Mockup `.select` chip (font family/size, citation style) as a real button. */
+/** Unsupported mockup `.select` chip: visibly disabled with its reason. */
 function selectChip(act: string, label: string, soon = true): string {
-  return `<button type="button" class="select" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(
-    label,
-  )}" title="${escapeAttr(label)}"${soonAttr(soon)}><span>${escapeHtml(label)}</span></button>`;
+  if (!soon) {
+    return `<button type="button" class="select" data-button-id="${escapeAttr(act)}" data-act="${escapeAttr(
+      act,
+    )}" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}"><span>${escapeHtml(label)}</span></button>`;
+  }
+  return `<button type="button" class="select is-unavailable" data-button-id="${escapeAttr(
+    act,
+  )}" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(label)}" title="${escapeAttr(
+    unavailableTitle(label),
+  )}" disabled aria-disabled="true" data-soon="true"><span>${escapeHtml(label)}</span></button>`;
 }
 
-/** Mockup's round colour swatch (no visible text — needs its own name). */
+/** Real native selects for the Phase 4 Font/Paragraph controls. */
+function fontFamilySelect(): string {
+  const options = [
+    `<option value="">Default font</option>`,
+    ...EDITOR_FONT_FAMILIES.map(
+      (token) => `<option value="${token}">${escapeHtml(EDITOR_FONT_LABELS[token])}</option>`,
+    ),
+  ].join("");
+  return `<select class="select ed-select" id="ed-font-family" data-button-id="font-family" data-act="font-family" aria-label="Font family" title="Font family">${options}</select>`;
+}
+
+function fontSizeSelect(): string {
+  const options = [
+    `<option value="">Default size</option>`,
+    ...EDITOR_FONT_SIZES.map((size) => `<option value="${size}">${escapeHtml(size)} px</option>`),
+  ].join("");
+  return `<select class="select ed-select" id="ed-font-size" data-button-id="font-size" data-act="font-size" aria-label="Font size" title="Font size">${options}</select>`;
+}
+
+function lineHeightSelect(): string {
+  const labels: Record<EditorLineHeight, string> = { "1": "1.0", "1.15": "1.15", "1.5": "1.5", "2": "2.0" };
+  const options = [
+    `<option value="">Default spacing</option>`,
+    ...EDITOR_LINE_HEIGHTS.map(
+      (value) => `<option value="${value}">${escapeHtml(labels[value])}</option>`,
+    ),
+  ].join("");
+  return `<select class="select ed-select" id="ed-line-spacing" data-button-id="line-spacing" data-act="line-spacing" aria-label="Line spacing" title="Line spacing">${options}</select>`;
+}
+
+/** Mockup's round colour swatch (unsupported Accent colours stay disabled). */
 function swatch(act: string, hex: string, name: string, chosen: boolean): string {
-  return `<button type="button" class="swatch" data-act="${escapeAttr(act)}" data-soon="true" aria-label="${escapeAttr(
+  return `<button type="button" class="swatch is-unavailable" data-button-id="${escapeAttr(
+    act,
+  )}" data-act="${escapeAttr(act)}" data-soon="true" disabled aria-disabled="true" aria-label="${escapeAttr(
     `Accent colour ${name}`,
-  )}" title="${escapeAttr(name)}" aria-pressed="${chosen ? "true" : "false"}" style="background:${escapeAttr(
-    hex,
-  )}${chosen ? ";box-shadow:0 0 0 2px #fff,0 0 0 4px #7a1f2b" : ""}"></button>`;
+  )}" title="${escapeAttr(unavailableTitle(`Accent colour ${name}`))}" aria-pressed="${
+    chosen ? "true" : "false"
+  }" style="background:${escapeAttr(hex)}${chosen ? ";box-shadow:0 0 0 2px #fff,0 0 0 4px #7a1f2b" : ""}"></button>`;
+}
+
+/** Palette buttons inside the Phase 4 Text colour / Highlight dialogs. */
+function paletteButtons(
+  act: string,
+  tokens: readonly string[],
+  labels: Record<string, string>,
+  hex: Record<string, string>,
+): string {
+  return (
+    `<button type="button" class="palette-clear" data-act="${escapeAttr(act)}" data-token="">Default</button>` +
+    tokens
+      .map(
+        (token) =>
+          `<button type="button" class="palette-opt" data-act="${escapeAttr(act)}" data-token="${escapeAttr(
+            token,
+          )}" aria-label="${escapeAttr(labels[token])}" title="${escapeAttr(labels[token])}"><span class="palette-chip" style="background:${escapeAttr(
+            hex[token],
+          )}"></span><span>${escapeHtml(labels[token])}</span></button>`,
+      )
+      .join("")
+  );
 }
 
 /**
@@ -213,66 +263,54 @@ function ribbonFor(tabId: string): string {
       return (
         group(
           "Clipboard",
-          big("paste", "paste", "Paste", true) +
-            `<div class="rows"><div class="row-inline">${smWide("cut", "cut", "Cut", true)}${smWide(
+          big("paste", "paste", "Paste") +
+            `<div class="rows"><div class="row-inline">${smWide("cut", "cut", "Cut")}${smWide(
               "copy",
               "copy",
               "Copy",
-              true,
             )}</div></div>`,
         ) +
         group(
           "Font",
-          `<div class="rows"><div class="row-inline">${selectChip("font-family", "Georgia")}${selectChip(
-            "font-size",
-            "17.5",
-          )}</div><div class="row-inline">${sm("bold", "<b>B</b>", "Bold")}${sm("italic", "<i>I</i>", "Italic")}${sm(
-            "underline",
-            "<u>U</u>",
-            "Underline",
-          )}${sm("strike", "<s>S</s>", "Strikethrough")}${sm(
-            "subscript",
-            "x<sub>2</sub>",
-            "Subscript x2",
-            undefined,
-            true,
-          )}${sm("superscript", "x<sup>2</sup>", "Superscript x2", undefined, true)}${sm(
-            "font-color",
-            '<span class="sm-a sm-a--ink">A</span>',
-            "Text colour (A)",
-            undefined,
-            true,
-          )}${sm("highlight", '<span class="sm-a sm-a--mark">A</span>', "Highlight (A)", undefined, true)}</div></div>`,
+          `<div class="rows"><div class="row-inline">${fontFamilySelect()}${fontSizeSelect()}</div><div class="row-inline">${sm(
+            "bold",
+            "<b>B</b>",
+            "Bold",
+            false,
+          )}${sm("italic", "<i>I</i>", "Italic", false)}${sm("underline", "<u>U</u>", "Underline", false)}${sm(
+            "strike",
+            "<s>S</s>",
+            "Strikethrough",
+            false,
+          )}${sm("subscript", "x<sub>2</sub>", "Subscript x2", false)}${sm("superscript", "x<sup>2</sup>", "Superscript x2", false)}${sm("font-color", iconSvg("text-color"), "Text colour", false)}${sm(
+            "highlight",
+            iconSvg("highlight"),
+            "Highlight",
+            false,
+          )}</div></div>`,
         ) +
         group(
           "Paragraph",
-          `<div class="rows"><div class="row-inline">${sm("align-left", "☰", "Align left (☰)", undefined, true)}${sm(
+          `<div class="rows"><div class="row-inline">${sm("align-left", iconSvg("align-left"), "Align left", false)}${sm(
             "align-center",
-            "☰",
-            "Align centre (☰)",
-            undefined,
-            true,
-          )}${sm("align-right", "☰", "Align right (☰)", undefined, true)}${sm(
+            iconSvg("align-center"),
+            "Align centre",
+            false,
+          )}${sm("align-right", iconSvg("align-right"), "Align right", false)}${sm(
             "align-justify",
-            "☰",
-            "Justify (☰)",
-            undefined,
-            true,
-          )}${sm("list-bullet", iconSvg("list"), "Bulleted list")}${sm(
+            iconSvg("align-justify"),
+            "Justify",
+            false,
+          )}${sm("list-bullet", iconSvg("list"), "Bulleted list", false)}${sm(
             "list-number",
             iconSvg("num"),
             "Numbered list",
-          )}</div><div class="row-inline">${sm("outdent", "⇤", "Decrease indent (⇤)", undefined, true)}${sm(
+            false,
+          )}</div><div class="row-inline">${sm("outdent", iconSvg("outdent"), "Decrease indent")}${sm(
             "indent",
-            "⇥",
-            "Increase indent (⇥)",
-            undefined,
-            true,
-          )}${sm("line-spacing", "↕", "Line spacing (↕)", undefined, true)}${sm(
-            "block-quote",
-            iconSvg("quote"),
-            "Quote",
-          )}</div></div>`,
+            iconSvg("indent"),
+            "Increase indent",
+          )}${lineHeightSelect()}${sm("block-quote", iconSvg("quote"), "Quote", false)}</div></div>`,
         ) +
         group(
           "Styles",
@@ -707,6 +745,23 @@ function isHttps(url: string | undefined): url is string {
   return typeof url === "string" && /^https:\/\/\S+$/i.test(url.trim());
 }
 
+function runStyleAttr(run: EditorRun): string {
+  const parts: string[] = [];
+  if (run.fontFamily) parts.push(`font-family:${EDITOR_FONT_STACKS[run.fontFamily]}`);
+  if (run.fontSize) parts.push(`font-size:${run.fontSize}px`);
+  if (run.color) parts.push(`color:${EDITOR_TEXT_COLOR_HEX[run.color]}`);
+  if (run.highlight) parts.push(`background-color:${EDITOR_HIGHLIGHT_HEX[run.highlight]}`);
+  return parts.length > 0 ? ` style="${escapeAttr(parts.join(";"))}"` : "";
+}
+
+function blockStyleAttr(block: EditorBlockFormat): string {
+  const parts: string[] = [];
+  if (block.align && block.align !== "left") parts.push(`text-align:${block.align}`);
+  if (block.indent) parts.push(`margin-left:${block.indent * EDITOR_INDENT_PX}px`);
+  if (block.lineHeight) parts.push(`line-height:${block.lineHeight}`);
+  return parts.length > 0 ? ` style="${escapeAttr(parts.join(";"))}"` : "";
+}
+
 function inlineRuns(runs: readonly EditorRun[], order: Map<string, number>): string {
   return runs
     .map((run) => {
@@ -716,6 +771,10 @@ function inlineRuns(runs: readonly EditorRun[], order: Map<string, number>): str
       if (marks.includes("italic")) html = `<em>${html}</em>`;
       if (marks.includes("underline")) html = `<u>${html}</u>`;
       if (marks.includes("strike")) html = `<s>${html}</s>`;
+      if (marks.includes("subscript")) html = `<sub>${html}</sub>`;
+      if (marks.includes("superscript")) html = `<sup>${html}</sup>`;
+      const style = runStyleAttr(run);
+      if (style) html = `<span${style}>${html}</span>`;
       if (run.termId) {
         html = `<span class="term" data-ed-term="${escapeAttr(run.termId)}">${html}</span>`;
       }
@@ -740,24 +799,25 @@ function blockHtml(block: EditorBlock, order: Map<string, number>): string {
       block.caption,
     )}</figcaption></figure>`;
   }
+  const blockStyle = blockStyleAttr(block);
   // Lists carry `items: Run[][]` — one <li> per item (canonical schema, D1).
   if ("items" in block) {
     const tag = block.type === "bulletList" ? "ul" : "ol";
     const items = block.items.map((item) => `<li>${inlineRuns(item, order) || "<br>"}</li>`).join("");
-    return `<${tag}>${items || `<li><br></li>`}</${tag}>`;
+    return `<${tag}${blockStyle}>${items || `<li><br></li>`}</${tag}>`;
   }
   if (!("runs" in block)) return "<p><br></p>";
   const inner = inlineRuns(block.runs, order) || "<br>";
   switch (block.type) {
     case "heading1":
-      return `<h1>${inner}</h1>`;
+      return `<h1${blockStyle}>${inner}</h1>`;
     case "heading2":
-      return `<h2>${inner}</h2>`;
+      return `<h2${blockStyle}>${inner}</h2>`;
     case "quote":
-      return `<blockquote>${inner}</blockquote>`;
+      return `<blockquote${blockStyle}>${inner}</blockquote>`;
     case "paragraph":
     default:
-      return `<p>${inner}</p>`;
+      return `<p${blockStyle}>${inner}</p>`;
   }
 }
 
@@ -1066,9 +1126,32 @@ function dialogsHtml(model: EditorModel): string {
     ) +
     dlg(
       "ed-dlg-find",
-      "Find in article",
-      field("ed-find-q", "Find", `<input id="ed-find-q" type="search" autocomplete="off">`),
-      `<button type="button" data-act="find-next">Find next</button>${closeBtn}`,
+      "Find and replace",
+      field("ed-find-q", "Find", `<input id="ed-find-q" type="search" autocomplete="off">`) +
+        field("ed-find-r", "Replace with", `<input id="ed-find-r" type="text" autocomplete="off">`),
+      `<button type="button" data-act="find-next">Find next</button><button type="button" data-act="find-replace">Replace</button><button type="button" data-act="find-replace-all">Replace all</button>${closeBtn}`,
+    ) +
+    dlg(
+      "ed-dlg-color",
+      "Text colour",
+      `<div class="palette" id="ed-color-palette">${paletteButtons(
+        "color-apply",
+        EDITOR_TEXT_COLORS,
+        EDITOR_TEXT_COLOR_LABELS,
+        EDITOR_TEXT_COLOR_HEX,
+      )}</div>`,
+      closeBtn,
+    ) +
+    dlg(
+      "ed-dlg-highlight",
+      "Highlight",
+      `<div class="palette" id="ed-highlight-palette">${paletteButtons(
+        "highlight-apply",
+        EDITOR_HIGHLIGHTS,
+        EDITOR_HIGHLIGHT_LABELS,
+        EDITOR_HIGHLIGHT_HEX,
+      )}</div>`,
+      closeBtn,
     ) +
     dlg(
       "ed-dlg-source",

@@ -41,8 +41,14 @@
  *    share/visibility/submit lifecycle, word count + minutes, zoom 75-150,
  *    reader view, mobile checklist disclosure focus management.
  */
+import { EDITOR_FORMAT } from "./format";
+import { EDITOR_ICON_D } from "./icons";
+
 export const EDITOR_SCRIPT = `(function () {
   "use strict";
+
+  /* Phase 4 closed formatting vocabulary (injected from format.ts). */
+  var FMT = ${JSON.stringify(EDITOR_FORMAT)};
 
   /* ---- constants (named; the test pins them) ---- */
   var DEBOUNCE_MS = 1500;
@@ -75,7 +81,7 @@ export const EDITOR_SCRIPT = `(function () {
 
   /* V50-04 fix round 1 — the honest notice shown by every ribbon control whose
      behaviour is not built yet (render.ts marks them data-soon="true"). */
-  var SOON_TEXT = "This feature will be completed in the next step.";
+  var SOON_TEXT = "Not available yet — planned for a later phase.";
   var SOON_MS = 4000;
   var soonTimer = null;
   function showToast(msg) {
@@ -272,9 +278,9 @@ export const EDITOR_SCRIPT = `(function () {
     return null;
   }
   function announce(msg) { if (liveEl) liveEl.textContent = msg; }
-  var ICON_TRASH = "M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6";
-  var ICON_EDIT = "M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z";
-  var ICON_PLUS = "M12 5v14M5 12h14";
+  var ICON_TRASH = ${JSON.stringify(EDITOR_ICON_D.trash)};
+  var ICON_EDIT = ${JSON.stringify(EDITOR_ICON_D.edit)};
+  var ICON_PLUS = ${JSON.stringify(EDITOR_ICON_D.plus)};
   function svgIcon(d) {
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -414,6 +420,7 @@ export const EDITOR_SCRIPT = `(function () {
       }
       if (editor && editor.events) editor.events.on("change", onDocInput);
       updateWords();
+      syncToolbarState();
     } catch (err) {
       editor = null;
     }
@@ -464,19 +471,119 @@ export const EDITOR_SCRIPT = `(function () {
       exec(back ? "undo" : "redo");
     }
     onDocInput();
+    cleanTempMarkers();
+    rememberSelection();
+    syncToolbarState();
     announce(back ? "Undone." : "Redone.");
   }
 
   /* ---- document DOM -> canonical JSON (design §Data) ---- */
   function copyStyle(style) {
-    return { marks: style.marks.slice(0), link: style.link, termId: style.termId };
+    return {
+      marks: style.marks.slice(0),
+      link: style.link,
+      termId: style.termId,
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      color: style.color,
+      highlight: style.highlight
+    };
+  }
+  function addMark(style, mark) {
+    if (style.marks.indexOf(mark) === -1) style.marks.push(mark);
+  }
+  function firstFamily(value) {
+    if (!value) return "";
+    var first = String(value).split(",")[0];
+    first = first.split("'").join("").split('"').join("").trim().toLowerCase();
+    return first;
+  }
+  function fontFamilyFromCss(value) {
+    var first = firstFamily(value);
+    if (!first) return null;
+    for (var i = 0; i < FMT.fontFamilies.length; i++) {
+      var token = FMT.fontFamilies[i];
+      if (FMT.fontLabels[token].toLowerCase() === first) return token;
+    }
+    return null;
+  }
+  function fontSizeFromCss(value) {
+    if (!value) return null;
+    var v = String(value).trim().toLowerCase();
+    if (v.indexOf("px") < 0) return null;
+    var num = parseFloat(v);
+    if (isNaN(num)) return null;
+    var rounded = String(Math.round(num));
+    return FMT.fontSizes.indexOf(rounded) >= 0 ? rounded : null;
+  }
+  function hex2(n) { var h = n.toString(16); return h.length < 2 ? "0" + h : h; }
+  function normColor(value) {
+    if (!value) return null;
+    var v = String(value).split(" ").join("").toLowerCase();
+    if (v === "transparent" || v === "inherit" || v === "initial" || v === "currentcolor") return null;
+    if (v.indexOf("#") === 0) {
+      if (v.length === 4) v = "#" + v.charAt(1) + v.charAt(1) + v.charAt(2) + v.charAt(2) + v.charAt(3) + v.charAt(3);
+      return v.length >= 7 ? v.slice(0, 7) : null;
+    }
+    if (v.indexOf("rgb") === 0) {
+      var open = v.indexOf("("); var close = v.indexOf(")");
+      if (open < 0 || close < 0) return null;
+      var parts = v.slice(open + 1, close).split(",");
+      if (parts.length < 3) return null;
+      var r = parseInt(parts[0], 10); var g = parseInt(parts[1], 10); var b = parseInt(parts[2], 10);
+      if (isNaN(r) || isNaN(g) || isNaN(b)) return null;
+      return "#" + hex2(r) + hex2(g) + hex2(b);
+    }
+    return null;
+  }
+  function colorTokenFromCss(value) {
+    var hex = normColor(value); if (!hex) return null;
+    for (var i = 0; i < FMT.textColors.length; i++) {
+      var token = FMT.textColors[i];
+      if (FMT.colorHex[token].toLowerCase() === hex) return token;
+    }
+    return null;
+  }
+  function highlightTokenFromCss(value) {
+    var hex = normColor(value); if (!hex) return null;
+    for (var i = 0; i < FMT.highlights.length; i++) {
+      var token = FMT.highlights[i];
+      if (FMT.highlightHex[token].toLowerCase() === hex) return token;
+    }
+    return null;
+  }
+  function applyInlineStyle(style, el) {
+    if (!el || !el.style) return;
+    var fs = el.style.fontWeight || "";
+    if (fs === "bold" || fs === "bolder" || parseInt(fs, 10) >= 600) addMark(style, "bold");
+    var fst = el.style.fontStyle || "";
+    if (fst === "italic" || fst === "oblique") addMark(style, "italic");
+    var deco = (el.style.textDecoration || "") + " " + (el.style.textDecorationLine || "");
+    if (deco.indexOf("underline") >= 0) addMark(style, "underline");
+    if (deco.indexOf("line-through") >= 0) addMark(style, "strike");
+    var va = el.style.verticalAlign || "";
+    if (va === "sub") addMark(style, "subscript");
+    if (va === "super" || va === "sup") addMark(style, "superscript");
+    var ff = fontFamilyFromCss(el.style.fontFamily || el.getAttribute("face") || "");
+    if (ff) style.fontFamily = ff;
+    var fsz = fontSizeFromCss(el.style.fontSize || "");
+    if (fsz) style.fontSize = fsz;
+    var col = colorTokenFromCss(el.style.color || "");
+    if (col) style.color = col;
+    var hl = highlightTokenFromCss(el.style.backgroundColor || "");
+    if (hl) style.highlight = hl;
   }
   function collectInline(node, style, out) {
     var child = node.firstChild;
     while (child) {
       if (child.nodeType === 3) {
         var text = child.nodeValue;
-        if (text) out.push({ text: text, marks: style.marks.slice(0), link: style.link, termId: style.termId });
+        if (text) {
+          out.push({
+            text: text, marks: style.marks.slice(0), link: style.link, termId: style.termId,
+            fontFamily: style.fontFamily, fontSize: style.fontSize, color: style.color, highlight: style.highlight
+          });
+        }
       } else if (child.nodeType === 1) {
         var tag = child.tagName;
         if (tag === "SUP" && child.getAttribute("data-ed-cite")) {
@@ -485,35 +592,23 @@ export const EDITOR_SCRIPT = `(function () {
           else out.push({ text: "", marks: [], link: null, termId: null, citationId: citeId });
         } else if (tag === "BR") {
           /* an empty line carries no run */
-        } else if (tag === "STRONG" || tag === "B") {
-          var stB = copyStyle(style);
-          if (stB.marks.indexOf("bold") === -1) stB.marks.push("bold");
-          collectInline(child, stB, out);
-        } else if (tag === "EM" || tag === "I") {
-          var stI = copyStyle(style);
-          if (stI.marks.indexOf("italic") === -1) stI.marks.push("italic");
-          collectInline(child, stI, out);
-        } else if (tag === "U") {
-          var stU = copyStyle(style);
-          if (stU.marks.indexOf("underline") === -1) stU.marks.push("underline");
-          collectInline(child, stU, out);
-        } else if (tag === "S" || tag === "STRIKE" || tag === "DEL") {
-          var stS = copyStyle(style);
-          if (stS.marks.indexOf("strike") === -1) stS.marks.push("strike");
-          collectInline(child, stS, out);
-        } else if (tag === "A") {
-          var href = child.getAttribute("href") || "";
-          var stA = copyStyle(style);
-          if (href.indexOf("https://") === 0) stA.link = href;
-          collectInline(child, stA, out);
-        } else if (tag === "SPAN" && child.getAttribute("data-ed-term")) {
-          var stT = copyStyle(style);
-          stT.termId = child.getAttribute("data-ed-term");
-          collectInline(child, stT, out);
-        } else if (child.getAttribute("data-jodit-placeholder")) {
-          /* engine placeholder, never content */
+        } else if (child.getAttribute && (child.getAttribute("data-jodit-placeholder") || child.getAttribute("data-jodit-temp") === "true" || child.getAttribute("data-jodit-selection_marker") || (child.id && child.id.indexOf("jodit-selection_marker") === 0))) {
+          /* engine placeholder / temporary selection marker, never content */
         } else {
-          collectInline(child, style, out);
+          var next = copyStyle(style);
+          if (tag === "STRONG" || tag === "B") addMark(next, "bold");
+          else if (tag === "EM" || tag === "I") addMark(next, "italic");
+          else if (tag === "U" || tag === "INS") addMark(next, "underline");
+          else if (tag === "S" || tag === "STRIKE" || tag === "DEL") addMark(next, "strike");
+          else if (tag === "SUB") addMark(next, "subscript");
+          else if (tag === "SUP") addMark(next, "superscript");
+          if (tag === "SPAN" && child.getAttribute("data-ed-term")) next.termId = child.getAttribute("data-ed-term");
+          if (tag === "A") {
+            var href = child.getAttribute("href") || "";
+            if (href.indexOf("https://") === 0) next.link = href;
+          }
+          applyInlineStyle(next, child);
+          collectInline(child, next, out);
         }
       }
       child = child.nextSibling;
@@ -521,7 +616,7 @@ export const EDITOR_SCRIPT = `(function () {
   }
   function runsOf(el) {
     var raw = [];
-    collectInline(el, { marks: [], link: null, termId: null }, raw);
+    collectInline(el, { marks: [], link: null, termId: null, fontFamily: null, fontSize: null, color: null, highlight: null }, raw);
     var runs = [];
     for (var i = 0; i < raw.length; i++) {
       var r = raw[i];
@@ -531,10 +626,44 @@ export const EDITOR_SCRIPT = `(function () {
       if (r.link) run.link = r.link;
       if (r.termId) run.termId = r.termId;
       if (r.citationId) run.citationId = r.citationId;
+      if (r.fontFamily) run.fontFamily = r.fontFamily;
+      if (r.fontSize) run.fontSize = r.fontSize;
+      if (r.color) run.color = r.color;
+      if (r.highlight) run.highlight = r.highlight;
       runs.push(run);
     }
     if (!runs.length) runs.push({ text: "" });
     return runs;
+  }
+  function blockFormatOf(el) {
+    var f = {};
+    if (!el) return f;
+    var ta = (el.style && el.style.textAlign ? el.style.textAlign : el.getAttribute("align")) || "";
+    ta = String(ta).toLowerCase();
+    if (ta === "center" || ta === "right" || ta === "justify") f.align = ta;
+    var ind = el.getAttribute("data-ed-indent");
+    var level = ind ? parseInt(ind, 10) : 0;
+    if ((!level || isNaN(level)) && el.style && el.style.marginLeft && el.style.marginLeft.indexOf("px") > 0) {
+      var px = parseFloat(el.style.marginLeft);
+      if (!isNaN(px) && px > 0) level = Math.max(1, Math.min(3, Math.round(px / FMT.indentPx)));
+    }
+    if (level >= 1 && level <= 3) f.indent = level;
+    var lh = el.style ? el.style.lineHeight : "";
+    if (lh) {
+      var num = parseFloat(lh);
+      if (!isNaN(num)) {
+        for (var i = 0; i < FMT.lineHeights.length; i++) {
+          if (Math.abs(parseFloat(FMT.lineHeights[i]) - num) < 0.02) { f.lineHeight = FMT.lineHeights[i]; break; }
+        }
+      }
+    }
+    return f;
+  }
+  function addBlockFormat(target, el) {
+    var f = blockFormatOf(el);
+    if (f.align) target.align = f.align;
+    if (f.indent) target.indent = f.indent;
+    if (f.lineHeight) target.lineHeight = f.lineHeight;
   }
   function eachBlock(parent, visit) {
     var el = parent.firstChild;
@@ -557,6 +686,7 @@ export const EDITOR_SCRIPT = `(function () {
     }
   }
   function serializeDocument() {
+    cleanTempMarkers();
     var blocks = [];
     if (docEl) {
       eachBlock(docEl, function (el) {
@@ -581,7 +711,9 @@ export const EDITOR_SCRIPT = `(function () {
             li = li.nextElementSibling;
           }
           if (itemRuns.length) {
-            blocks.push({ type: tag === "UL" ? "bulletList" : "numberList", items: itemRuns });
+            var listBlock = { type: tag === "UL" ? "bulletList" : "numberList", items: itemRuns };
+            addBlockFormat(listBlock, el);
+            blocks.push(listBlock);
           }
           return;
         }
@@ -589,7 +721,9 @@ export const EDITOR_SCRIPT = `(function () {
         if (tag === "H1") type = "heading1";
         else if (tag === "H2") type = "heading2";
         else if (tag === "BLOCKQUOTE") type = "quote";
-        blocks.push({ type: type, runs: runsOf(el) });
+        var textBlock = { type: type, runs: runsOf(el) };
+        addBlockFormat(textBlock, el);
+        blocks.push(textBlock);
       });
     }
     if (!blocks.length) blocks.push({ type: "paragraph", runs: [{ text: "" }] });
@@ -608,6 +742,15 @@ export const EDITOR_SCRIPT = `(function () {
       if (marks.indexOf("italic") !== -1) { var em = document.createElement("em"); em.appendChild(node); node = em; }
       if (marks.indexOf("underline") !== -1) { var u = document.createElement("u"); u.appendChild(node); node = u; }
       if (marks.indexOf("strike") !== -1) { var s = document.createElement("s"); s.appendChild(node); node = s; }
+      if (marks.indexOf("subscript") !== -1) { var subM = document.createElement("sub"); subM.appendChild(node); node = subM; }
+      if (marks.indexOf("superscript") !== -1) { var supM = document.createElement("sup"); supM.appendChild(node); node = supM; }
+      var css = runStyleCss(run);
+      if (css) {
+        var styleEl = document.createElement("span");
+        styleEl.setAttribute("style", css);
+        styleEl.appendChild(node);
+        node = styleEl;
+      }
       if (run.termId) {
         var span = document.createElement("span");
         span.className = "term";
@@ -653,6 +796,28 @@ export const EDITOR_SCRIPT = `(function () {
     fig.appendChild(cap);
     return fig;
   }
+  function runStyleCss(run) {
+    var parts = [];
+    if (run.fontFamily && FMT.fontStacks[run.fontFamily]) parts.push("font-family:" + FMT.fontStacks[run.fontFamily]);
+    if (run.fontSize && FMT.fontSizes.indexOf(String(run.fontSize)) >= 0) parts.push("font-size:" + run.fontSize + "px");
+    if (run.color && FMT.colorHex[run.color]) parts.push("color:" + FMT.colorHex[run.color]);
+    if (run.highlight && FMT.highlightHex[run.highlight]) parts.push("background-color:" + FMT.highlightHex[run.highlight]);
+    return parts.join(";");
+  }
+  function applyBlockFormat(el, block) {
+    if (!el || !block) return;
+    if (block.align === "center" || block.align === "right" || block.align === "justify") el.style.textAlign = block.align;
+    var lvl = parseInt(block.indent, 10);
+    if (lvl >= 1 && lvl <= 3) {
+      el.style.marginLeft = (lvl * FMT.indentPx) + "px";
+      el.setAttribute("data-ed-indent", String(lvl));
+    }
+    if (block.lineHeight) {
+      for (var i = 0; i < FMT.lineHeights.length; i++) {
+        if (FMT.lineHeights[i] === String(block.lineHeight)) { el.style.lineHeight = String(block.lineHeight); break; }
+      }
+    }
+  }
   function renderBlocks(documentJson) {
     if (!docEl) return;
     clearEl(docEl);
@@ -676,6 +841,7 @@ export const EDITOR_SCRIPT = `(function () {
       else if (block.type === "bulletList") el = document.createElement("ul");
       else if (block.type === "numberList") el = document.createElement("ol");
       else el = document.createElement("p");
+      applyBlockFormat(el, block);
       if (el.tagName === "UL" || el.tagName === "OL") {
         /* canonical list shape is items: Run[][] (D1) — one LI per item */
         var items = block.items || [];
@@ -1466,7 +1632,12 @@ export const EDITOR_SCRIPT = `(function () {
     if (!dlg) return;
     clearDlgError(dlg);
     if (!keepRange) savedRange = saveRange();
-    if (dlg.showModal) dlg.showModal();
+    if (dlg.id === "ed-dlg-find") {
+      if (!dlg.open) {
+        if (dlg.show) dlg.show();
+        else dlg.setAttribute("open", "");
+      }
+    } else if (dlg.showModal) dlg.showModal();
     else dlg.setAttribute("open", "");
     var first = dlg.querySelector("input:not([type=hidden]):not([type=radio]):not([type=checkbox]), textarea, select");
     if (first && first.focus) first.focus();
@@ -2164,16 +2335,174 @@ export const EDITOR_SCRIPT = `(function () {
         toggleDisclosure();
       });
     }
+    var famSel = q("ed-font-family");
+    if (famSel) famSel.addEventListener("change", function () { applyFontFamily(famSel.value); });
+    var sizeSel = q("ed-font-size");
+    if (sizeSel) sizeSel.addEventListener("change", function () { applyFontSize(sizeSel.value); });
+    var lhSel = q("ed-line-spacing");
+    if (lhSel) lhSel.addEventListener("change", function () { applyLineHeight(lhSel.value); });
+  }
+  function restoreSavedSelection() {
+    var current = selectionInDoc();
+    var savedText = "";
+    try { savedText = savedRange ? savedRange.toString() : ""; } catch (err) { savedText = ""; }
+    if (savedRange && (!current || (current.collapsed && savedText.length > 0))) {
+      if (docEl && docEl.focus) { try { docEl.focus(); } catch (err) {} }
+      restoreRange();
+    }
+    return Boolean(selectionInDoc());
+  }
+  function cleanTempMarkers() {
+    if (!docEl) return;
+    var nodes = docEl.querySelectorAll('[data-jodit-temp="true"], [data-jodit-selection_marker], [id^="jodit-selection_marker"]');
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      var n = nodes[i];
+      if (n.parentNode) {
+        var parent = n.parentNode;
+        parent.removeChild(n);
+        if (parent.normalize) { try { parent.normalize(); } catch (err) {} }
+      }
+    }
+    var zw = String.fromCharCode(65279);
+    var walker = document.createTreeWalker(docEl, NodeFilter.SHOW_TEXT, null, false);
+    var t;
+    while ((t = walker.nextNode())) {
+      if (t.nodeValue && t.nodeValue.indexOf(zw) >= 0) {
+        t.nodeValue = t.nodeValue.split(zw).join("");
+        if (t.parentNode && t.parentNode.normalize) { try { t.parentNode.normalize(); } catch (err) {} }
+      }
+    }
+  }
+  function notifyDocChanged() {
+    if (!docEl) return;
+    try { docEl.dispatchEvent(new Event("input", { bubbles: true })); }
+    catch (err) { onDocInput(); }
+    cleanTempMarkers();
+  }
+  function selectedBlocks() {
+    var r = selectionInDoc();
+    if (!r || !docEl) return [];
+    var all = docEl.querySelectorAll("p,h1,h2,blockquote,ul,ol");
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      var b = all[i];
+      if (!r.intersectsNode(b)) continue;
+      var nested = false;
+      var par = b.parentNode;
+      while (par && par !== docEl) {
+        if (par.nodeType === 1 && (par.tagName === "BLOCKQUOTE" || par.tagName === "UL" || par.tagName === "OL" || par.tagName === "P" || par.tagName === "H1" || par.tagName === "H2")) { nested = true; break; }
+        par = par.parentNode;
+      }
+      if (!nested) out.push(b);
+    }
+    return out;
+  }
+  function selectionAncestors() {
+    var r = selectionInDoc(); var out = [];
+    if (!r) return out;
+    var n = r.startContainer;
+    if (n.nodeType !== 1) n = n.parentNode;
+    while (n && n !== docEl) { out.push(n); n = n.parentNode; }
+    return out;
+  }
+  function selectionHasMark(mark) {
+    var chain = selectionAncestors();
+    for (var i = 0; i < chain.length; i++) {
+      var n = chain[i]; var tag = n.tagName; var st = n.style || {};
+      if (mark === "bold" && (tag === "B" || tag === "STRONG" || st.fontWeight === "bold" || st.fontWeight === "600" || st.fontWeight === "700" || st.fontWeight === "800" || st.fontWeight === "900")) return true;
+      if (mark === "italic" && (tag === "I" || tag === "EM" || st.fontStyle === "italic" || st.fontStyle === "oblique")) return true;
+      if (mark === "underline" && (tag === "U" || tag === "INS" || ((st.textDecoration || "") + " " + (st.textDecorationLine || "")).indexOf("underline") >= 0)) return true;
+      if (mark === "strike" && (tag === "S" || tag === "STRIKE" || tag === "DEL" || ((st.textDecoration || "") + " " + (st.textDecorationLine || "")).indexOf("line-through") >= 0)) return true;
+      if (mark === "subscript" && (tag === "SUB" || st.verticalAlign === "sub")) return true;
+      if (mark === "superscript" && (tag === "SUP" || st.verticalAlign === "super")) return true;
+    }
+    return false;
+  }
+  function selectionStyleValue(prop) {
+    var chain = selectionAncestors();
+    for (var i = 0; i < chain.length; i++) { var st = chain[i].style; if (st && st[prop]) return st[prop]; }
+    return "";
+  }
+  function selectionBlock() {
+    var r = selectionInDoc(); if (!r) return null;
+    var n = r.startContainer;
+    if (n.nodeType !== 1) n = n.parentNode;
+    while (n && n !== docEl) {
+      if (n.nodeType === 1) {
+        if (n.tagName === "LI") {
+          var p = n.parentNode;
+          while (p && p !== docEl && p.tagName !== "UL" && p.tagName !== "OL") p = p.parentNode;
+          if (p && p !== docEl) return p;
+        }
+        if (n.tagName === "P" || n.tagName === "H1" || n.tagName === "H2" || n.tagName === "BLOCKQUOTE" || n.tagName === "UL" || n.tagName === "OL") return n;
+      }
+      n = n.parentNode;
+    }
+    return null;
+  }
+  function blockAlignOf(block) {
+    if (!block) return "left";
+    var ta = (block.style && block.style.textAlign ? block.style.textAlign : block.getAttribute("align")) || "";
+    ta = String(ta).toLowerCase();
+    if (ta === "center" || ta === "right" || ta === "justify") return ta;
+    return "left";
+  }
+  function syncToolbarState() {
+    var marks = ["bold", "italic", "underline", "strike", "subscript", "superscript"];
+    for (var i = 0; i < marks.length; i++) setPressed(marks[i], selectionHasMark(marks[i]));
+    var block = selectionBlock();
+    var align = blockAlignOf(block);
+    setPressed("align-left", align === "left");
+    setPressed("align-center", align === "center");
+    setPressed("align-right", align === "right");
+    setPressed("align-justify", align === "justify");
+    var inUl = false, inOl = false, inQuote = false, inH1 = false, inH2 = false, inP = false;
+    var chain = selectionAncestors();
+    for (var c = 0; c < chain.length; c++) {
+      var t = chain[c].tagName;
+      if (t === "UL") inUl = true;
+      else if (t === "OL") inOl = true;
+      else if (t === "BLOCKQUOTE") inQuote = true;
+      else if (t === "H1") inH1 = true;
+      else if (t === "H2") inH2 = true;
+      else if (t === "P") inP = true;
+    }
+    setPressed("list-bullet", inUl);
+    setPressed("list-number", inOl);
+    setPressed("block-quote", inQuote);
+    setPressed("block-h1", inH1);
+    setPressed("block-h2", inH2);
+    setPressed("block-normal", !inH1 && !inH2 && !inQuote && (inP || block !== null));
+    var fam = fontFamilyFromCss(selectionStyleValue("fontFamily"));
+    var famSel = q("ed-font-family");
+    if (famSel) famSel.value = fam || "";
+    var size = fontSizeFromCss(selectionStyleValue("fontSize"));
+    var sizeSel = q("ed-font-size");
+    if (sizeSel) sizeSel.value = size || "";
+    var lh = "";
+    if (block && block.style && block.style.lineHeight) {
+      var num = parseFloat(block.style.lineHeight);
+      if (!isNaN(num)) {
+        for (var li = 0; li < FMT.lineHeights.length; li++) {
+          if (Math.abs(parseFloat(FMT.lineHeights[li]) - num) < 0.02) { lh = FMT.lineHeights[li]; break; }
+        }
+      }
+    }
+    var lhSel = q("ed-line-spacing");
+    if (lhSel) lhSel.value = lh;
+  }
+  function rememberSelection() {
+    var r = selectionInDoc();
+    if (!r) return;
+    var active = document.activeElement;
+    var activeInDoc = Boolean(active && docEl && (active === docEl || docEl.contains(active)));
+    if (r.collapsed && !activeInDoc) return;
+    try { savedRange = r.cloneRange(); } catch (err) { savedRange = r; }
   }
   function onSelectionChange() {
     if (!selectionInDoc()) return;
-    var pairs = [["bold", "bold"], ["italic", "italic"], ["underline", "underline"], ["strike", "strike"]];
-    for (var i = 0; i < pairs.length; i++) {
-      var on = false;
-      try { on = document.queryCommandState(pairs[i][1]); } catch (err) { on = false; }
-      var btns = root.querySelectorAll('[data-act="' + pairs[i][0] + '"]');
-      for (var b = 0; b < btns.length; b++) btns[b].setAttribute("aria-pressed", on ? "true" : "false");
-    }
+    rememberSelection();
+    syncToolbarState();
   }
 
   /* ---- action handlers (K controls; version-history is D — no handler) ---- */
@@ -2187,22 +2516,309 @@ export const EDITOR_SCRIPT = `(function () {
   }
   function actUndo() { historyStep(true); }
   function actRedo() { historyStep(false); }
-  function actBold() { exec("bold"); onDocInput(); }
-  function actItalic() { exec("italic"); onDocInput(); }
-  function actUnderline() { exec("underline"); onDocInput(); }
-  function actStrike() { exec("strikeThrough"); onDocInput(); }
-  function actListBullet() { exec("insertUnorderedList"); onDocInput(); }
-  function actListNumber() { exec("insertOrderedList"); onDocInput(); }
-  function actQuoteToggle() {
-    formatBlock(inTag("BLOCKQUOTE") ? "p" : "blockquote");
+  function finishFormat() {
     onDocInput();
+    cleanTempMarkers();
+    rememberSelection();
+    syncToolbarState();
   }
-  function actBlockNormal() { formatBlock("p"); onDocInput(); }
-  function actBlockH1() { formatBlock("h1"); onDocInput(); }
-  function actBlockH2() { formatBlock("h2"); onDocInput(); }
+  function actMark(cmd) {
+    restoreSavedSelection();
+    exec(cmd);
+    finishFormat();
+  }
+  function actBold() { actMark("bold"); }
+  function actItalic() { actMark("italic"); }
+  function actUnderline() { actMark("underline"); }
+  function actStrike() { actMark("strikeThrough"); }
+  function actSubscript() { actMark("subscript"); }
+  function actSuperscript() { actMark("superscript"); }
+  function actListBullet() {
+    restoreSavedSelection();
+    exec("insertUnorderedList");
+    finishFormat();
+  }
+  function actListNumber() {
+    restoreSavedSelection();
+    exec("insertOrderedList");
+    finishFormat();
+  }
+  function actQuoteToggle() {
+    restoreSavedSelection();
+    formatBlock(inTag("BLOCKQUOTE") ? "p" : "blockquote");
+    finishFormat();
+  }
+  function actBlockNormal() {
+    restoreSavedSelection();
+    formatBlock("p");
+    finishFormat();
+  }
+  function actBlockH1() {
+    restoreSavedSelection();
+    formatBlock("h1");
+    finishFormat();
+  }
+  function actBlockH2() {
+    restoreSavedSelection();
+    formatBlock("h2");
+    finishFormat();
+  }
+  function applyFontFamily(value) {
+    restoreSavedSelection();
+    var label = value && FMT.fontLabels[value] ? FMT.fontLabels[value] : "inherit";
+    exec("fontName", label);
+    finishFormat();
+  }
+  function applyFontSize(value) {
+    restoreSavedSelection();
+    exec("fontSize", value ? value : "inherit");
+    finishFormat();
+  }
+  function applyLineHeight(value) {
+    restoreSavedSelection();
+    var blocks = selectedBlocks();
+    if (!blocks.length) { announce("Place the caret in a paragraph first."); return; }
+    for (var i = 0; i < blocks.length; i++) {
+      if (value) blocks[i].style.lineHeight = value;
+      else blocks[i].style.removeProperty("line-height");
+    }
+    notifyDocChanged();
+    rememberSelection();
+    syncToolbarState();
+    announce(value ? "Line spacing applied." : "Default line spacing.");
+  }
+  function applyAlign(align) {
+    restoreSavedSelection();
+    var blocks = selectedBlocks();
+    if (!blocks.length) { announce("Place the caret in a paragraph first."); return; }
+    for (var i = 0; i < blocks.length; i++) {
+      if (align === "left") {
+        blocks[i].style.removeProperty("text-align");
+        blocks[i].removeAttribute("align");
+      } else {
+        blocks[i].style.textAlign = align;
+      }
+    }
+    notifyDocChanged();
+    rememberSelection();
+    syncToolbarState();
+    announce(align === "center" ? "Centred." : align === "right" ? "Aligned right." : align === "justify" ? "Justified." : "Aligned left.");
+  }
+  function actAlignLeft() { applyAlign("left"); }
+  function actAlignCenter() { applyAlign("center"); }
+  function actAlignRight() { applyAlign("right"); }
+  function actAlignJustify() { applyAlign("justify"); }
+  function changeIndent(delta) {
+    restoreSavedSelection();
+    var blocks = selectedBlocks();
+    if (!blocks.length) { announce("Place the caret in a paragraph first."); return; }
+    for (var i = 0; i < blocks.length; i++) {
+      var cur = parseInt(blocks[i].getAttribute("data-ed-indent") || "0", 10);
+      if (!cur || isNaN(cur)) {
+        var ml = blocks[i].style.marginLeft || "";
+        if (ml.indexOf("px") > 0) cur = Math.round(parseFloat(ml) / FMT.indentPx);
+        if (isNaN(cur)) cur = 0;
+      }
+      var next = cur + delta;
+      if (next < 0) next = 0;
+      if (next > 3) next = 3;
+      if (next === 0) {
+        blocks[i].style.removeProperty("margin-left");
+        blocks[i].removeAttribute("data-ed-indent");
+      } else {
+        blocks[i].style.marginLeft = (next * FMT.indentPx) + "px";
+        blocks[i].setAttribute("data-ed-indent", String(next));
+      }
+    }
+    notifyDocChanged();
+    rememberSelection();
+    syncToolbarState();
+    announce(delta > 0 ? "Indented." : "Outdented.");
+  }
+  function actIndent() { changeIndent(1); }
+  function actOutdent() { changeIndent(-1); }
+  function actFontColor() { openDlg(q("ed-dlg-color"), true); }
+  function actHighlight() { openDlg(q("ed-dlg-highlight"), true); }
+  function actColorApply(el) {
+    var dlg = dialogOf(el);
+    var token = el.getAttribute("data-token") || "";
+    closeDlg(dlg);
+    restoreSavedSelection();
+    var value = token && FMT.colorHex[token] ? FMT.colorHex[token] : "inherit";
+    exec("foreColor", value);
+    finishFormat();
+    announce(token ? "Text colour applied." : "Text colour cleared.");
+  }
+  function actHighlightApply(el) {
+    var dlg = dialogOf(el);
+    var token = el.getAttribute("data-token") || "";
+    closeDlg(dlg);
+    restoreSavedSelection();
+    var value = token && FMT.highlightHex[token] ? FMT.highlightHex[token] : "transparent";
+    exec("backColor", value);
+    finishFormat();
+    announce(token ? "Highlight applied." : "Highlight cleared.");
+  }
+  function selectionText() {
+    var r = selectionInDoc();
+    if (r && r.toString()) return r.toString();
+    if (savedRange) {
+      try { var saved = savedRange.toString(); if (saved) return saved; } catch (err) {}
+    }
+    return r ? r.toString() : "";
+  }
+  function writeClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return Promise.reject(new Error("clipboard unavailable"));
+  }
+  function actCopy() {
+    var text = selectionText();
+    if (!text) { announce("Select the text you want to copy."); return; }
+    writeClipboard(text).then(function () { announce("Copied."); }, function () { announce("Clipboard blocked — press Ctrl+C instead."); });
+  }
+  function actCut() {
+    var text = selectionText();
+    if (!text) { announce("Select the text you want to cut."); return; }
+    writeClipboard(text).then(function () {
+      restoreSavedSelection();
+      var live = selectionInDoc();
+      if (live && !live.collapsed) {
+        live.deleteContents();
+        notifyDocChanged();
+        syncToolbarState();
+      }
+      announce("Cut.");
+    }, function () { announce("Clipboard blocked — press Ctrl+X instead."); });
+  }
+  function actPaste() {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { announce("Press Ctrl+V to paste into the editor."); return; }
+    navigator.clipboard.readText().then(function (text) {
+      if (!text) return;
+      restoreSavedSelection();
+      var ok = false;
+      try { ok = document.execCommand("insertText", false, text); } catch (err) { ok = false; }
+      if (!ok) {
+        var live = selectionInDoc();
+        if (live) {
+          live.deleteContents();
+          live.insertNode(document.createTextNode(text));
+          live.collapse(false);
+        }
+      }
+      notifyDocChanged();
+      syncToolbarState();
+      announce("Pasted.");
+    }, function () { announce("Allow clipboard access or press Ctrl+V to paste."); });
+  }
+  function textNodesInDoc() {
+    var out = [];
+    if (!docEl) return out;
+    var walker = document.createTreeWalker(docEl, NodeFilter.SHOW_TEXT, null, false);
+    var n;
+    while ((n = walker.nextNode())) {
+      var skip = false;
+      var p = n.parentNode;
+      while (p && p !== docEl) {
+        if (p.nodeType === 1) {
+          if (p.getAttribute && p.getAttribute("contenteditable") === "false") { skip = true; break; }
+          if (p.tagName === "FIGURE" || p.tagName === "SCRIPT" || p.tagName === "STYLE") { skip = true; break; }
+        }
+        p = p.parentNode;
+      }
+      if (!skip && n.nodeValue && n.nodeValue.length) out.push(n);
+    }
+    return out;
+  }
+  function findFrom(query) {
+    var nodes = textNodesInDoc();
+    var q = String(query).toLowerCase();
+    if (!q) return null;
+    var r = selectionInDoc();
+    var startNode = null; var startOff = 0; var startIdx = -1;
+    if (r) {
+      var ec = r.endContainer;
+      if (ec && ec.nodeType === 3) { startNode = ec; startOff = r.endOffset; }
+    }
+    if (startNode) {
+      for (var si = 0; si < nodes.length; si++) { if (nodes[si] === startNode) { startIdx = si; break; } }
+    }
+    var begin = startIdx >= 0 ? startIdx : 0;
+    for (var i = begin; i < nodes.length; i++) {
+      var text = nodes[i].nodeValue;
+      var from = i === startIdx ? startOff : 0;
+      var idx = text.toLowerCase().indexOf(q, from);
+      if (idx >= 0) return { node: nodes[i], start: idx, end: idx + q.length };
+    }
+    for (var j = 0; j < nodes.length; j++) {
+      if (startIdx >= 0 && j > startIdx) break;
+      var text2 = nodes[j].nodeValue;
+      var limit = j === startIdx ? startOff : text2.length;
+      var idx2 = text2.toLowerCase().indexOf(q, 0);
+      if (idx2 >= 0 && idx2 + q.length <= limit) return { node: nodes[j], start: idx2, end: idx2 + q.length };
+    }
+    return null;
+  }
+  function selectMatch(m) {
+    var range = document.createRange();
+    range.setStart(m.node, m.start);
+    range.setEnd(m.node, m.end);
+    var sel = getSel();
+    if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+    try { savedRange = range.cloneRange(); } catch (err) { savedRange = range; }
+    var el = m.node.parentNode;
+    if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: "nearest" }); } catch (err) {} }
+  }
+  function replaceCurrent(query, replacement) {
+    var q = String(query).toLowerCase();
+    var r = selectionInDoc();
+    if (!r || r.collapsed || r.toString().toLowerCase() !== q) {
+      var m = findFrom(query);
+      if (!m) return false;
+      selectMatch(m);
+      r = selectionInDoc();
+    }
+    if (!r) return false;
+    r.deleteContents();
+    var node = document.createTextNode(replacement);
+    r.insertNode(node);
+    var after = document.createRange();
+    after.setStart(node, replacement.length);
+    after.collapse(true);
+    var sel = getSel();
+    if (sel) { sel.removeAllRanges(); sel.addRange(after); }
+    try { savedRange = after.cloneRange(); } catch (err) { savedRange = after; }
+    return true;
+  }
+  function replaceAllText(query, replacement) {
+    var q = String(query).toLowerCase();
+    var qlen = q.length;
+    if (!qlen) return 0;
+    var nodes = textNodesInDoc();
+    var count = 0;
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      var text = node.nodeValue;
+      var lower = text.toLowerCase();
+      var idx = lower.indexOf(q);
+      if (idx < 0) continue;
+      var out = "";
+      var pos = 0;
+      while (idx >= 0) {
+        out += text.slice(pos, idx) + replacement;
+        pos = idx + qlen;
+        idx = lower.indexOf(q, pos);
+        count++;
+      }
+      out += text.slice(pos);
+      node.nodeValue = out;
+    }
+    return count;
+  }
   function actFind() {
     var input = q("ed-find-q");
     if (input) input.value = "";
+    var repl = q("ed-find-r");
+    if (repl) repl.value = "";
     openDlg(q("ed-dlg-find"), false);
   }
   function actFindNext() {
@@ -2210,13 +2826,37 @@ export const EDITOR_SCRIPT = `(function () {
     var input = q("ed-find-q");
     var query = input ? input.value : "";
     if (!query) { dlgError(dlg, "Type something to find."); return; }
-    if (typeof window.find !== "function") {
-      dlgError(dlg, "This browser has no built-in find — use the browser find bar.");
-      return;
-    }
-    var found = window.find(query, false, false, true, false, true, false);
-    if (!found) dlgError(dlg, "Not found in this article.");
-    else clearDlgError(dlg);
+    var match = findFrom(query);
+    if (!match) { dlgError(dlg, "Not found in this article."); return; }
+    selectMatch(match);
+    clearDlgError(dlg);
+  }
+  function actFindReplace() {
+    var dlg = q("ed-dlg-find");
+    var input = q("ed-find-q");
+    var repl = q("ed-find-r");
+    var query = input ? input.value : "";
+    var replacement = repl ? repl.value : "";
+    if (!query) { dlgError(dlg, "Type something to find."); return; }
+    if (!replaceCurrent(query, replacement)) { dlgError(dlg, "Not found in this article."); return; }
+    notifyDocChanged();
+    syncToolbarState();
+    clearDlgError(dlg);
+    announce("Replaced 1 occurrence.");
+  }
+  function actFindReplaceAll() {
+    var dlg = q("ed-dlg-find");
+    var input = q("ed-find-q");
+    var repl = q("ed-find-r");
+    var query = input ? input.value : "";
+    var replacement = repl ? repl.value : "";
+    if (!query) { dlgError(dlg, "Type something to find."); return; }
+    var count = replaceAllText(query, replacement);
+    if (count === 0) { dlgError(dlg, "Not found in this article."); return; }
+    notifyDocChanged();
+    syncToolbarState();
+    clearDlgError(dlg);
+    announce("Replaced " + count + " occurrences.");
   }
   function actCheck() { openChecklistPanel(null); }
   function actCheckQuality() { openChecklistPanel("ed-card-quality"); }
@@ -2243,25 +2883,21 @@ export const EDITOR_SCRIPT = `(function () {
       dlgError(dlg, "Links must start with https://.");
       return;
     }
-    if (!restoreRange()) {
-      dlgError(dlg, "Select the text you want to link.");
-      return;
-    }
-    if (!selectionInDoc() || selectionInDoc().collapsed) {
-      dlgError(dlg, "Select the text you want to link.");
+    closeDlg(dlg);
+    if (!restoreSavedSelection() || !selectionInDoc() || selectionInDoc().collapsed) {
+      announce("Select the text you want to link.");
       return;
     }
     exec("createLink", url);
-    onDocInput();
-    closeDlg(dlg);
+    finishFormat();
   }
   function actLinkRemove() {
     var dlg = q("ed-dlg-link");
-    if (restoreRange()) {
-      exec("unlink");
-      onDocInput();
-    }
     closeDlg(dlg);
+    if (restoreSavedSelection()) {
+      exec("unlink");
+      finishFormat();
+    }
   }
   function actThemeEditorial() {
     announce("The Editorial theme is fixed in this release.");
@@ -2535,6 +3171,24 @@ export const EDITOR_SCRIPT = `(function () {
     "italic": actItalic,
     "underline": actUnderline,
     "strike": actStrike,
+    "subscript": actSubscript,
+    "superscript": actSuperscript,
+    "paste": actPaste,
+    "cut": actCut,
+    "copy": actCopy,
+    "font-family": applyFontFamily,
+    "font-size": applyFontSize,
+    "font-color": actFontColor,
+    "highlight": actHighlight,
+    "color-apply": actColorApply,
+    "highlight-apply": actHighlightApply,
+    "align-left": actAlignLeft,
+    "align-center": actAlignCenter,
+    "align-right": actAlignRight,
+    "align-justify": actAlignJustify,
+    "indent": actIndent,
+    "outdent": actOutdent,
+    "line-spacing": applyLineHeight,
     "list-bullet": actListBullet,
     "list-number": actListNumber,
     "block-quote": actQuoteToggle,
@@ -2543,6 +3197,8 @@ export const EDITOR_SCRIPT = `(function () {
     "block-h2": actBlockH2,
     "find": actFind,
     "find-next": actFindNext,
+    "find-replace": actFindReplace,
+    "find-replace-all": actFindReplaceAll,
     "check": actCheck,
     "checklist": actCheck,
     "accessibility": actCheck,
@@ -2603,22 +3259,6 @@ export const EDITOR_SCRIPT = `(function () {
        yet (data-soon="true"): visible, focusable, and honest about it — they
        answer SOON_TEXT instead of sitting dead or faking a result. The full
        per-button list is evidence/button-inventory.md. */
-    "paste": actSoon,
-    "cut": actSoon,
-    "copy": actSoon,
-    "font-family": actSoon,
-    "font-size": actSoon,
-    "subscript": actSoon,
-    "superscript": actSoon,
-    "font-color": actSoon,
-    "highlight": actSoon,
-    "align-left": actSoon,
-    "align-center": actSoon,
-    "align-right": actSoon,
-    "align-justify": actSoon,
-    "outdent": actSoon,
-    "indent": actSoon,
-    "line-spacing": actSoon,
     "documents": actSoon,
     "map": actSoon,
     "family-tree": actSoon,
@@ -2697,9 +3337,21 @@ export const EDITOR_SCRIPT = `(function () {
   }
 
   /* ---- boot ---- */
+  function onRootMouseDown(event) {
+    var actEl = findAttr(event.target, "data-act", root);
+    if (!actEl) return;
+    var p = actEl;
+    while (p && p !== root) {
+      if (p.nodeType === 1 && p.tagName === "DIALOG") return;
+      p = p.parentNode;
+    }
+    if (actEl.tagName === "SELECT") { rememberSelection(); return; }
+    if (event.preventDefault) event.preventDefault();
+  }
   function init() {
     collectTabs();
     root.addEventListener("click", onClick);
+    root.addEventListener("mousedown", onRootMouseDown);
     var tabsBar = q("ed-tabs");
     if (tabsBar) tabsBar.addEventListener("keydown", onTabKey);
     if (docEl) {
@@ -2751,4 +3403,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "k1iggouhiEZzVB3xw4HRXMS4EP/tran6rc2ucC6BKFQ=";
+export const EDITOR_SCRIPT_HASH = "k5114tqBzcJMNkOpNr+DImgBPMiZEMa8pm3bLXqtEpg=";

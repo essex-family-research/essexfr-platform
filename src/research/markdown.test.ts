@@ -322,3 +322,60 @@ ${caption}`;
     expect(hostile).not.toContain("<code><button");
   });
 });
+
+describe("Phase 4 safe formatting extensions", () => {
+  it("renders inline style tokens with closed token allowlists and escaped text", () => {
+    const md =
+      "A {{efr|m=u,s;ff=georgia;fs=20;c=burgundy;hl=yellow|styled & <b>safe</b>}} run.";
+    const html = renderMarkdown(md);
+    expect(html).toContain(
+      '<span style="font-family:Georgia, &#39;Times New Roman&#39;, serif;font-size:20px;color:#7a1f2b;background-color:#fff3a3"><u><s>styled &amp; &lt;b&gt;safe&lt;/b&gt;</s></u></span>',
+    );
+    expect(html).not.toContain("<b>");
+  });
+
+  it("supports subscript/superscript tokens and emphasis/link wrappers outside them", () => {
+    const md = "**{{efr|m=sub|H}}**~2~ and [{{efr|m=sup|note}}](https://example.org/x)";
+    const html = renderMarkdown(md);
+    expect(html).toContain("<strong><sub>H</sub></strong>");
+    expect(html).toContain('<a href="https://example.org/x" rel="noopener noreferrer"><sup>note</sup></a>');
+  });
+
+  it("unescapes marker delimiters and ignores unknown attrs/values without raw HTML", () => {
+    const md = "{{efr|m=u;c=evil;ff=comic;fs=999;hl=url(x)|a \\{brace\\} \\\\ b}}";
+    const html = renderMarkdown(md);
+    expect(html).toContain("<u>a {brace} \\ b</u>");
+    expect(html).not.toContain("evil");
+    expect(html).not.toContain("comic");
+    expect(html).not.toContain("999");
+    expect(html).not.toContain("<script");
+  });
+
+  it("renders paragraph, heading, quote and list block markers as inline styles", () => {
+    const md = [
+      "{{efr:b|a=center;i=2;lh=1.5}}Centred paragraph",
+      "",
+      "## {{efr:b|a=right}}Right heading",
+      "",
+      "> {{efr:b|a=justify;lh=2}}Quoted line",
+      "",
+      "- {{efr:b|i=1}}First item",
+      "- Second item",
+      "",
+      "1. {{efr:b|a=center}}One",
+      "2. Two",
+    ].join("\n");
+    const html = renderMarkdown(md);
+    expect(html).toContain('<p style="text-align:center;margin-left:48px;line-height:1.5">Centred paragraph</p>');
+    expect(html).toContain('<h3 style="text-align:right">Right heading</h3>');
+    expect(html).toContain('<blockquote style="text-align:justify;line-height:2"><p>Quoted line</p></blockquote>');
+    expect(html).toContain('<ul style="margin-left:24px"><li>First item</li><li>Second item</li></ul>');
+    expect(html).toContain('<ol style="text-align:center"><li>One</li><li>Two</li></ol>');
+  });
+
+  it("ignores invalid block attrs, strips the marker, and keeps raw HTML escaped", () => {
+    const md = "{{efr:b|a=evil;i=9;lh=9}}<script>x</script> & text";
+    const html = renderMarkdown(md);
+    expect(html).toBe("<p>&lt;script&gt;x&lt;/script&gt; &amp; text</p>");
+  });
+});
