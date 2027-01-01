@@ -133,6 +133,13 @@ function big(act: string, icon: string, label: string, soon?: boolean): string {
   )}<span>${escapeHtml(label)}</span></button>`;
 }
 
+/** Large two-state workspace control (width/preview/focus/panel). */
+function bigToggle(act: string, icon: string, label: string, pressed: boolean): string {
+  return `<button type="button" class="big" data-act="${escapeAttr(act)}" aria-pressed="${
+    pressed ? "true" : "false"
+  }">${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
+}
+
 /** Small icon/letter button (with an accessible name). */
 function sm(act: string, innerHtml: string, label: string, pressed?: boolean, soon?: boolean): string {
   return `<button type="button" class="sm" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(
@@ -394,6 +401,25 @@ function ribbonFor(tabId: string): string {
       );
     case "view":
       return (
+        group(
+          "Width",
+          bigToggle("width-reading", "doc", "Reading width", true) +
+            bigToggle("width-wide", "doc", "Wide width", false) +
+            bigToggle("width-full", "doc", "Full width", false),
+        ) +
+        group(
+          "Preview",
+          bigToggle("preview-desktop", "doc", "Desktop preview", false) +
+            bigToggle("preview-tablet", "doc", "Tablet preview", false) +
+            bigToggle("preview-mobile", "doc", "Mobile preview", false),
+        ) +
+        group(
+          "Workspace",
+          bigToggle("focus-mode", "eye", "Focus mode", false) +
+            big("actual-size", "search", "Actual size") +
+            big("fit-width", "eye", "Fit width") +
+            bigToggle("panel-toggle", "list", "Side panel", true),
+        ) +
         group(
           "Views",
           big("reading", "eye", "Reading") +
@@ -947,6 +973,7 @@ function statusBarHtml(model: EditorModel): string {
  <span class="ed-autosave" id="ed-autosave" data-state="${escapeAttr(model.saveState)}">${escapeHtml(
    autosaveText(model.saveState),
  )}</span>
+ <span class="ed-workspace" id="ed-workspace-label">Reading width</span>
  <div class="spacer"></div>
  <button type="button" class="ed-reading" data-act="reader-view" aria-pressed="false">Reading view</button>
  <div class="zoom">
@@ -1190,7 +1217,7 @@ export function renderEditorMain(model: EditorModel): string {
     String(model.version),
   )}" data-status="${escapeAttr(model.status)}" data-requested-visibility="${escapeAttr(
     model.requestedVisibility,
-  )}" data-visibility="${escapeAttr(model.visibility)}" data-viewer-role="${escapeAttr(model.viewerRole)}">
+  )}" data-visibility="${escapeAttr(model.visibility)}" data-viewer-role="${escapeAttr(model.viewerRole)}" data-width="reading">
 ${titleBar(model)}
 ${tabsHtml()}
 ${conflictHtml()}
@@ -1199,6 +1226,7 @@ ${ownerReviewHtml(model)}
  ${canvasHtml(model, order)}
  ${panelHtml(model, order)}
 </div>
+<button type="button" class="ed-focus-exit" data-act="focus-mode" aria-pressed="false">Exit focus mode</button>
 ${statusBarHtml(model)}
 ${dialogsHtml(model)}
 ${toastHtml()}
