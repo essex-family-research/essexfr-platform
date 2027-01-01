@@ -234,6 +234,10 @@ export const EDITOR_SCRIPT = `(function () {
   var pendingAction = null;
   var manualAck = false;
   var readerOn = false;
+  var widthMode = "reading";
+  var previewMode = "off";
+  var focusOn = false;
+  var panelOpen = true;
   var spellOn = true;
   var zoomPct = 100;
   var tabButtons = [];
@@ -1865,7 +1869,99 @@ export const EDITOR_SCRIPT = `(function () {
     markDirty();
   }
 
-  /* ---- reader view, zoom, checklist disclosure, overflow menu ---- */
+  /* ---- reader view, workspace modes, zoom, checklist disclosure, overflow menu ---- */
+  function setPressed(act, on) {
+    var btns = root.querySelectorAll('[data-act="' + act + '"]');
+    for (var i = 0; i < btns.length; i++) btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function keepSelection(fn) {
+    var had = selectionInDoc();
+    if (had) savedRange = saveRange();
+    fn();
+    if (had && savedRange) restoreRange();
+  }
+  function updateWorkspaceLabel() {
+    var el = q("ed-workspace-label");
+    if (!el) return;
+    var width = widthMode === "wide" ? "Wide width" : widthMode === "full" ? "Full width" : "Reading width";
+    var preview = previewMode === "desktop" ? "Desktop preview" : previewMode === "tablet" ? "Tablet preview" : previewMode === "mobile" ? "Mobile preview" : "";
+    el.textContent = focusOn ? "Focus mode" : (width + (preview ? " · " + preview : ""));
+  }
+  function setWidthMode(mode) {
+    if (mode !== "reading" && mode !== "wide" && mode !== "full") return;
+    keepSelection(function () {
+      widthMode = mode;
+      root.setAttribute("data-width", mode);
+    });
+    setPressed("width-reading", mode === "reading");
+    setPressed("width-wide", mode === "wide");
+    setPressed("width-full", mode === "full");
+    updateWorkspaceLabel();
+    announce(mode === "wide" ? "Wide width." : mode === "full" ? "Full width." : "Reading width.");
+  }
+  function setPreviewMode(mode) {
+    if (mode !== "desktop" && mode !== "tablet" && mode !== "mobile") return;
+    keepSelection(function () {
+      previewMode = mode;
+      root.setAttribute("data-preview", mode);
+    });
+    setPressed("preview-desktop", mode === "desktop");
+    setPressed("preview-tablet", mode === "tablet");
+    setPressed("preview-mobile", mode === "mobile");
+    updateWorkspaceLabel();
+    announce(mode === "tablet" ? "Tablet preview." : mode === "mobile" ? "Mobile preview." : "Desktop preview.");
+  }
+  function toggleFocusMode() {
+    focusOn = !focusOn;
+    if (focusOn) root.setAttribute("data-focus", "on");
+    else root.removeAttribute("data-focus");
+    setPressed("focus-mode", focusOn);
+    updateWorkspaceLabel();
+    if (focusOn) {
+      var exitBtn = root.querySelector(".ed-focus-exit");
+      if (exitBtn && exitBtn.focus) exitBtn.focus();
+      announce("Focus mode on. Press Escape to exit.");
+    } else {
+      var btn = root.querySelector('[data-act="focus-mode"]');
+      if (btn && btn.focus) btn.focus();
+      announce("Focus mode off.");
+    }
+  }
+  function togglePanel() {
+    panelOpen = !panelOpen;
+    var panel = q("ed-panel");
+    var toggle = q("ed-check-toggle");
+    if (panelOpen) {
+      root.removeAttribute("data-panel");
+      if (panel) panel.classList.add("is-open");
+      if (toggle) toggle.setAttribute("aria-expanded", "true");
+      announce("Side panel shown.");
+    } else {
+      root.setAttribute("data-panel", "collapsed");
+      if (panel) panel.classList.remove("is-open");
+      if (toggle) toggle.setAttribute("aria-expanded", "false");
+      announce("Side panel collapsed.");
+    }
+    setPressed("panel-toggle", panelOpen);
+  }
+  function fitWidth() {
+    var page = q("ed-page");
+    var canvas = q("ed-canvas");
+    if (!page || !canvas) return;
+    var prev = page.style.zoom;
+    page.style.zoom = "1";
+    var base = page.offsetWidth || page.getBoundingClientRect().width;
+    page.style.zoom = prev;
+    if (!base) return;
+    var cs = window.getComputedStyle(canvas);
+    var avail = canvas.clientWidth - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
+    setZoom(Math.floor(avail / base * 100));
+    announce("Fit width at " + zoomPct + "%.");
+  }
+  function actualSize() {
+    setZoom(100);
+    announce("Actual size at 100%.");
+  }
   function toggleReader() {
     readerOn = !readerOn;
     if (readerOn) root.setAttribute("data-reader", "on");
@@ -2178,6 +2274,16 @@ export const EDITOR_SCRIPT = `(function () {
     announce("Image aligned " + align + ".");
   }
   function actReaderView() { toggleReader(); }
+  function actWidthReading() { setWidthMode("reading"); }
+  function actWidthWide() { setWidthMode("wide"); }
+  function actWidthFull() { setWidthMode("full"); }
+  function actPreviewDesktop() { setPreviewMode("desktop"); }
+  function actPreviewTablet() { setPreviewMode("tablet"); }
+  function actPreviewMobile() { setPreviewMode("mobile"); }
+  function actFocusMode() { toggleFocusMode(); }
+  function actActualSize() { actualSize(); }
+  function actFitWidth() { fitWidth(); }
+  function actPanelToggle() { togglePanel(); }
   function actInsertCitation() { openCiteDialog(); }
   function actCiteInsert() {
     var dlg = q("ed-dlg-cite");
@@ -2437,6 +2543,16 @@ export const EDITOR_SCRIPT = `(function () {
     "figure-full": actFigureFull,
     "reader-view": actReaderView,
     "reading": actReaderView,
+    "width-reading": actWidthReading,
+    "width-wide": actWidthWide,
+    "width-full": actWidthFull,
+    "preview-desktop": actPreviewDesktop,
+    "preview-tablet": actPreviewTablet,
+    "preview-mobile": actPreviewMobile,
+    "focus-mode": actFocusMode,
+    "actual-size": actActualSize,
+    "fit-width": actFitWidth,
+    "panel-toggle": actPanelToggle,
     "insert-citation": actInsertCitation,
     "cite-insert": actCiteInsert,
     "find-source": actFindSource,
@@ -2585,6 +2701,7 @@ export const EDITOR_SCRIPT = `(function () {
         manualSave();
         return;
       }
+      if (key === "Escape" && focusOn) { toggleFocusMode(); return; }
       if (key === "Escape") closeOverflow();
     });
     document.addEventListener("click", function (event) {
@@ -2603,6 +2720,7 @@ export const EDITOR_SCRIPT = `(function () {
     updateWords();
     updateCounters();
     updateDek();
+    updateWorkspaceLabel();
     refreshShareList();
     loadEngine();
   }
@@ -2615,4 +2733,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "+fo3a2uf8tS4RzsGw1BGMrPRnRf9whmb8gUauW0RgkA=";
+export const EDITOR_SCRIPT_HASH = "PSjrnc0phwUk/oz/4DTBSCeNCutkZLqknQ2cwxZJ0BQ=";

@@ -320,6 +320,20 @@ describe("EDITOR_SCRIPT panel features (media, sources, terms, topics, checklist
     expect(EDITOR_SCRIPT).toContain("showModal");
   });
 
+  it("switches workspace width, preview, focus and panel presentation without re-rendering content", () => {
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-width", mode)');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-preview", mode)');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-focus", "on")');
+    expect(EDITOR_SCRIPT).toContain('root.removeAttribute("data-panel")');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-panel", "collapsed")');
+    expect(EDITOR_SCRIPT).toContain("keepSelection(function");
+    expect(EDITOR_SCRIPT).toContain('"width-reading": actWidthReading');
+    expect(EDITOR_SCRIPT).toContain('"preview-mobile": actPreviewMobile');
+    expect(EDITOR_SCRIPT).toContain('"fit-width": actFitWidth');
+    expect(EDITOR_SCRIPT).toContain("function fitWidth()");
+    expect(EDITOR_SCRIPT).toContain('key === "Escape" && focusOn');
+  });
+
   it("wires zoom 75–150, reader view, find, spelling and Ctrl/Cmd+S", () => {
     expect(EDITOR_SCRIPT).toContain("Math.min(150, Math.max(75");
     expect(EDITOR_SCRIPT).toContain("page.style.zoom");
@@ -379,7 +393,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
-    expect(REAL_RIBBON_ACTS.length).toBe(37);
+    expect(REAL_RIBBON_ACTS.length).toBe(47);
     expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
     expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
     expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');

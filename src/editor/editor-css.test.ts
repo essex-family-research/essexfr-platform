@@ -5,6 +5,7 @@
 // horizontally without page overflow; and the mobile checklist disclosure,
 // reader view and figure selection styles are all present.
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EDITOR_CSS } from "./editor-css";
 
@@ -81,8 +82,7 @@ describe("EDITOR_CSS responsive contract (1440 / 834 / 390)", () => {
   });
 
   it("collapses the layout for a 390px phone without page overflow", () => {
-    expect(EDITOR_CSS).toContain(".ed-root .page { padding: 34px 22px 50px; }");
-    expect(EDITOR_CSS).toContain(".ed-root .canvas { padding: 20px 14px 40px; }");
+    expect(EDITOR_CSS).toContain(".ed-root .canvas { padding: 20px var(--efr-editorial-padding) 40px; }");
     expect(EDITOR_CSS).toContain(".ed-root .docname { width: auto; flex: 1 1 auto; min-width: 0; }");
     // figures drop their float so nothing forces horizontal scroll
     expect(EDITOR_CSS).toMatch(/@media \(max-width: 1100px\) \{[\s\S]*?\.ed-root \.ed-doc figure\[data-ed-align="left"\] \{ float: none; width: 100%/);
@@ -158,5 +158,60 @@ describe("EDITOR_CSS V50-04 fix round 1 (visual QA)", () => {
     expect(block).toMatch(/\.ed-root \.swatch \{ width: 44px; height: 44px;/);
     expect(block).toMatch(/\.ed-root \.ed-review-btn \{ min-height: 44px;/);
     expect(block).toMatch(/\.ed-root \.style \{ min-height: 56px;/);
+  });
+});
+
+
+describe("Phase 3 workspace foundation (Editorial Layout Contract v1)", () => {
+  const generated = readFileSync("src/generated/design-system/editorial.css", "utf8");
+  const pageRule = /\.ed-root \.page \{([^}]*)\}/.exec(EDITOR_CSS)?.[1] ?? "";
+
+  it("uses the canonical contract tokens and responsive limits from the generated pin", () => {
+    for (const token of [
+      "--efr-editorial-container: 1280px",
+      "--efr-editorial-padding: 22px",
+      "--efr-article-reading: 800px",
+      "--efr-article-wide: 1000px",
+      "--efr-article-full: 1236px",
+      "--efr-editorial-padding: 16px",
+      "--efr-article-reading: 358px",
+      "--efr-article-wide: 358px",
+      "--efr-article-full: 358px",
+    ]) {
+      expect(EDITOR_CSS, `editor token ${token}`).toContain(token);
+    }
+    for (const value of ["800px", "1000px", "1236px", "752px", "776px", "358px"]) {
+      expect(generated, `canonical editorial.css ${value}`).toContain(value);
+      expect(EDITOR_CSS, `editor mirrors ${value}`).toContain(value);
+    }
+    expect(EDITOR_CSS).toContain("width: min(var(--efr-workspace-width), var(--efr-preview-limit), 100%)");
+    expect(EDITOR_CSS).toContain('@media (min-width: 761px) and (max-width: 999px)');
+    expect(EDITOR_CSS).toContain("@media (max-width: 760px)");
+  });
+
+  it("removes the simulated A4 sheet: continuous canvas, no paper shadow or page min-height", () => {
+    expect(pageRule).toContain("width: min(var(--efr-workspace-width), var(--efr-preview-limit), 100%)");
+    expect(pageRule).toContain("max-width: none");
+    expect(pageRule).toContain("background: transparent");
+    expect(pageRule).toContain("border-radius: 0");
+    expect(pageRule).toContain("box-shadow: none");
+    expect(pageRule).toContain("min-height: 0");
+    expect(pageRule).not.toContain("820px");
+    expect(pageRule).not.toContain("box-shadow: 0 2px 18px");
+    expect(EDITOR_CSS).not.toContain(".ed-root .page { padding: 34px 22px 50px; }");
+    expect(EDITOR_CSS).toContain(".ed-root .canvas {\n  flex: 1 1 auto; overflow: auto; padding: 30px var(--efr-editorial-padding) 60px;");
+  });
+
+  it("styles width, preview, focus mode and collapsible side panel states", () => {
+    expect(EDITOR_CSS).toContain('.ed-root[data-width="wide"]');
+    expect(EDITOR_CSS).toContain('.ed-root[data-width="full"]');
+    expect(EDITOR_CSS).toContain('.ed-root[data-preview="desktop"]');
+    expect(EDITOR_CSS).toContain('.ed-root[data-preview="tablet"]');
+    expect(EDITOR_CSS).toContain('.ed-root[data-preview="mobile"]');
+    expect(EDITOR_CSS).toContain('.ed-root[data-focus="on"] .tabs');
+    expect(EDITOR_CSS).toContain('.ed-root[data-focus="on"] .panel');
+    expect(EDITOR_CSS).toContain('.ed-root[data-focus="on"] .ed-focus-exit');
+    expect(EDITOR_CSS).toContain('.ed-root[data-panel="collapsed"] .panel');
+    expect(EDITOR_CSS).toContain(".ed-root .ed-focus-exit {");
   });
 });
