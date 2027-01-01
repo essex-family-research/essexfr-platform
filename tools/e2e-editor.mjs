@@ -92,6 +92,13 @@ const SOON_ACTS = [...new Set(RIBBON_INVENTORY.filter((entry) => entry.soon).map
 const SOON_COUNT = SOON_ACTS.length;
 const ENGINE_COUNT = 2;
 const UNAVAILABLE_REASON = "Not available yet — planned for a later phase.";
+// Phase 5: paper-layout controls stay disabled with their own specific reason
+// (continuous Editorial Layout canvas — no fixed A4 page sheet).
+const PAGE_LAYOUT_REASONS = {
+  margins: "Margins — The continuous Editorial Layout canvas",
+  columns: "Columns — Articles use one reading column",
+  "page-size": "Page size — There is no fixed A4 page sheet",
+};
 // Eliminated Phase 9 AI controls that must never render again.
 const REMOVED_AI_ACTS = ["ai-assist", "dictate", "ai-review", "transcribe", "summarise", "fact-check"];
 
@@ -514,7 +521,12 @@ async function verifyUnavailableControls(page, engine) {
       if (!info.disabled || info.ariaDisabled !== "true" || !info.unavailable) {
         fail(`${engine}: unavailable ${tab}[${i}] "${info.name}" is not disabled/aria-disabled`);
       }
-      if (!info.title.includes(UNAVAILABLE_REASON)) {
+      const expectedReason = PAGE_LAYOUT_REASONS[info.act];
+      if (expectedReason) {
+        if (!info.title.startsWith(expectedReason)) {
+          fail(`${engine}: unavailable ${tab}[${i}] "${info.name}" lacks its page-layout reason title`);
+        }
+      } else if (!info.title.includes(UNAVAILABLE_REASON)) {
         fail(`${engine}: unavailable ${tab}[${i}] "${info.name}" lacks the honest reason title`);
       }
       seen.add(info.act);

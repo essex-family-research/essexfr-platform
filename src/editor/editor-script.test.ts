@@ -393,7 +393,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("routes every not-yet-built ribbon control to the honest notice, never to a no-op", () => {
-    expect(SOON_RIBBON_ACTS.length).toBe(38);
+    expect(SOON_RIBBON_ACTS.length).toBe(29);
     for (const act of SOON_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must map to actSoon`).toContain(`"${act}": actSoon`);
     }
@@ -458,7 +458,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
-    expect(REAL_RIBBON_ACTS.length).toBe(63);
+    expect(REAL_RIBBON_ACTS.length).toBe(72);
     expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
     expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
     expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');
@@ -743,5 +743,114 @@ describe("EDITOR_SCRIPT conflict reload renders the canonical document (D1)", ()
 
   it("renders an empty document as a single empty paragraph, never as an empty list", () => {
     expect(reloadServerCopy([])).toBe("<p><br></p>");
+  });
+});
+
+describe("Phase 5 editorial layout controls", () => {
+  it("wires table, themes, accents, wrap text, captions and contextual tools to real handlers", () => {
+    const pairs: Array<[string, string]> = [
+      ["table", "actTable"],
+      ["theme-editorial", "actThemeEditorial"],
+      ["theme-modern", "actThemeModern"],
+      ["theme-archive", "actThemeArchive"],
+      ["colour-burgundy", "actColourBurgundy"],
+      ["colour-ink", "actColourInk"],
+      ["colour-green", "actColourGreen"],
+      ["colour-blue", "actColourBlue"],
+      ["colour-ochre", "actColourOchre"],
+      ["wrap-text", "toggleFigureWrap"],
+      ["caption-save", "actCaptionSave"],
+      ["ctx-figure-left", "actFigureLeftExplicit"],
+      ["ctx-figure-right", "actFigureRightExplicit"],
+      ["ctx-figure-full", "actFigureFullExplicit"],
+      ["ctx-figure-wrap", "toggleFigureWrap"],
+      ["ctx-figure-small", "actFigureSmall"],
+      ["ctx-figure-medium", "actFigureMedium"],
+      ["ctx-figure-large", "actFigureLarge"],
+      ["ctx-figure-caption", "actFigureCaption"],
+      ["ctx-table-row-add", "actTableAddRow"],
+      ["ctx-table-row-delete", "actTableDeleteRow"],
+      ["ctx-table-col-add", "actTableAddCol"],
+      ["ctx-table-col-delete", "actTableDeleteCol"],
+      ["ctx-table-header", "actTableToggleHeader"],
+      ["ctx-table-caption", "actTableCaption"],
+      ["ctx-table-align-left", "actTableAlignLeft"],
+      ["ctx-table-align-center", "actTableAlignCenter"],
+      ["ctx-table-align-full", "actTableAlignFull"],
+      ["ctx-table-delete", "actTableDelete"],
+    ];
+    for (const [act, handler] of pairs) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+    for (const fn of [
+      "function serializeTable",
+      "function buildTable",
+      "function applyDocChrome",
+      "function updateContextToolbar",
+      "function selectTable",
+      "function selectFigure",
+      "function actTableAddRow",
+      "function actTableAddCol",
+      "function actTableDeleteRow",
+      "function actTableDeleteCol",
+      "function actTableToggleHeader",
+      "function setTableAlign",
+      "function actCaptionSave",
+      "function toggleFigureWrap",
+      "function setFigureSize",
+    ]) {
+      expect(EDITOR_SCRIPT).toContain(fn);
+    }
+    // Paper-layout controls remain outside scope and honestly disabled.
+    for (const act of ["margins", "columns", "page-size"]) {
+      expect(EDITOR_SCRIPT).toContain(`"${act}": actSoon`);
+    }
+  });
+
+  it("serialises Phase 5 document theme/accent, figure layout and table blocks canonically", () => {
+    expect(EDITOR_SCRIPT).toContain('if (theme !== "editorial") doc.theme = theme;');
+    expect(EDITOR_SCRIPT).toContain('if (accent !== "burgundy") doc.accent = accent;');
+    expect(EDITOR_SCRIPT).toContain('if (el.getAttribute("data-ed-wrap") === "off") figBlock.wrap = false;');
+    expect(EDITOR_SCRIPT).toContain('if (figSize === "small" || figSize === "large") figBlock.size = figSize;');
+    expect(EDITOR_SCRIPT).toContain('var block = { type: "table", rows: rows };');
+    expect(EDITOR_SCRIPT).toContain("if (!table.tHead) block.headerRow = false;");
+    expect(EDITOR_SCRIPT).toContain("if (capText) block.caption = capText;");
+    expect(EDITOR_SCRIPT).toContain('if (align !== "left") block.align = align;');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-ed-theme", theme);');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-ed-accent", accent);');
+    expect(EDITOR_SCRIPT).toContain('docEl.appendChild(buildTable(block));');
+    expect(EDITOR_SCRIPT).toContain("buildFigure(block.mediaId, block.caption, block.alignment, block.wrap, block.size)");
+  });
+});
+
+describe("Phase 5 QA F1 — raw HTML is blocked client-side without data loss", () => {
+  it("ships the raw-HTML guard in caption save, image dialog and the save pre-flight", () => {
+    for (const fn of [
+      "function looksLikeRawHtml(value)",
+      "function documentRawHtmlIssue(doc)",
+      "function payloadRawHtmlIssue(p)",
+      "function rawHtmlBlockMessage(where)",
+    ]) {
+      expect(EDITOR_SCRIPT).toContain(fn);
+    }
+    expect(EDITOR_SCRIPT).toContain("Captions cannot contain raw HTML tags such as <script> or <b>.");
+    expect(EDITOR_SCRIPT).toContain("Image details cannot contain raw HTML tags such as <script> or <b>.");
+    expect(EDITOR_SCRIPT).toContain("var rawIssue = payloadRawHtmlIssue(body);");
+    expect(EDITOR_SCRIPT).toContain('if (b.type === "table")');
+    expect(EDITOR_SCRIPT).toContain('if (b.caption && looksLikeRawHtml(b.caption)) return "the table caption";');
+    expect(EDITOR_SCRIPT).toContain('if (looksLikeRawHtml(b.rows[r][c])) return "a table cell";');
+    expect(EDITOR_SCRIPT).toContain('if (b.caption && looksLikeRawHtml(b.caption)) return "a picture caption";');
+    expect(EDITOR_SCRIPT).toContain('setSaveState("error");');
+    expect(EDITOR_SCRIPT).toContain("showToast(rawMessage);");
+    // The guard runs BEFORE any network request (nothing invalid is sent, the
+    // author's local DOM/content is never cleared).
+    const doSaveAt = EDITOR_SCRIPT.indexOf("function doSave(keepalive, manual)");
+    const guardAt = EDITOR_SCRIPT.indexOf("var rawIssue = payloadRawHtmlIssue(body);", doSaveAt);
+    const fetchAt = EDITOR_SCRIPT.indexOf('fetch(API + state.articleId + "/working-copy"', doSaveAt);
+    expect(doSaveAt).toBeGreaterThan(0);
+    expect(guardAt).toBeGreaterThan(doSaveAt);
+    expect(guardAt).toBeLessThan(fetchAt);
+    expect(EDITOR_SCRIPT).toContain("dirty = true;");
   });
 });

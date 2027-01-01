@@ -416,3 +416,143 @@ describe("Phase 4 renderer hardening", () => {
     expect(html).toContain("<code>{{efr|m=u|x}}</code>");
   });
 });
+
+describe("Phase 5 professional editorial layout markers", () => {
+  const MEDIA = "6f5f0000-0000-4000-8000-000000000000";
+
+  it("wraps a themed document in one escaped .efr-doc container and leaves default documents byte-identical", () => {
+    expect(renderMarkdown("Plain paragraph.")).toBe("<p>Plain paragraph.</p>");
+    expect(renderMarkdown("{{efr:doc|t=modern;a=ink}}\n\nHello **world**.")).toBe(
+      '<div class="efr-doc" data-efr-theme="modern" data-efr-accent="ink"><p>Hello <strong>world</strong>.</p></div>',
+    );
+    // Unknown marker tokens are ignored, the marker line is consumed and no
+    // wrapper or injected attribute is emitted.
+    expect(renderMarkdown("{{efr:doc|t=evil;a=javascript:alert(1)}}\n\nText.")).toBe("<p>Text.</p>");
+    // Raw HTML stays escaped inside a themed document too.
+    const xss = renderMarkdown("{{efr:doc|t=archive}}\n\n<script>alert(1)</script>");
+    expect(xss).not.toMatch(/<script/i);
+    expect(xss).toContain("&lt;script&gt;");
+  });
+
+  it("renders a figure marker with explicit alignment, wrap and size attributes", () => {
+    const md =
+      "{{efr:fig|a=left;s=small;w=off}}\n" +
+      `![Church](/media/${MEDIA})\n` +
+      "*St Mary — The nave. Photo: J Smith, CC_BY_4_0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:st_mary.jpg)*";
+    const html = renderMarkdown(md, { figures: true });
+    expect(html).toContain(
+      '<figure class="fig fig--left" data-efr-align="left" data-efr-wrap="off" data-efr-size="small">',
+    );
+    expect(html).toContain(`src="/media/${MEDIA}"`);
+    expect(html).toContain("IMAGE DETAILS");
+    expect(html).toContain("J Smith, CC_BY_4_0, via Wikimedia Commons");
+
+    const full = renderMarkdown(
+      "{{efr:fig|a=full}}\n" +
+        `![Church](/media/${MEDIA})\n` +
+        "*St Mary — The nave. Photo: J Smith, CC_BY_4_0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:st_mary.jpg)*",
+    );
+    expect(full).toContain('<figure class="fig fig--full" data-efr-align="full">');
+  });
+
+  it("drops a dangling figure marker without losing the following content", () => {
+    const html = renderMarkdown("{{efr:fig|a=left}}\n\nAfter the marker.");
+    expect(html).toBe("<p>After the marker.</p>");
+    expect(html).not.toContain("efr:fig");
+  });
+
+  it("renders escaped table markers with header, caption, alignment and designed scroll region", () => {
+    const html = renderMarkdown(
+      "{{efr:table|a=center;cap=Parish%20register|Name~Born#Alice~1801}}",
+    );
+    expect(html).toBe(
+      '<div class="efr-table-scroll" data-efr-align="center"><table class="efr-table"><caption>Parish register</caption><thead><tr><th scope="col">Name</th><th scope="col">Born</th></tr></thead><tbody><tr><td>Alice</td><td>1801</td></tr></tbody></table></div>',
+    );
+
+    const bodyOnly = renderMarkdown("{{efr:table|h=0|Only~row#Second~row}}");
+    expect(bodyOnly).not.toContain("<thead>");
+    expect(bodyOnly).not.toContain("<th");
+    expect(bodyOnly).toContain("<tbody><tr><td>Only</td><td>row</td></tr><tr><td>Second</td><td>row</td></tr></tbody>");
+  });
+
+  it("escapes every table cell/caption and never renders raw HTML from a crafted marker", () => {
+    const html = renderMarkdown(
+      "{{efr:table|cap=%3Cscript%3Ealert(1)%3C%2Fscript%3E|<script>alert(1)</script>~<img src=x onerror=1>#a & b~\"quote\"}}",
+    );
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toMatch(/<img/i);
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).toContain("&lt;img src=x onerror=1&gt;");
+    expect(html).toContain("a &amp; b");
+    expect(html).toContain("&quot;quote&quot;");
+    expect(html).toContain("<caption>&lt;script&gt;alert(1)&lt;/script&gt;</caption>");
+  });
+
+  it("falls back to escaped plain text for malformed table markers", () => {
+    const html = renderMarkdown("{{efr:table||A~B#C}}");
+    expect(html).not.toContain("<table");
+    expect(html).toContain("{{efr:table||A~B#C}}");
+  });
+
+  it("keeps XSS corpus payloads inert inside themed figures, tables and headings", () => {
+    const payload = "{{efr:doc|t=modern;a=blue}}\n\n## Heading\n\n{{efr:table||<svg onload=alert(1)>~ok}}\n\n{{efr:fig|a=right}}\n![x](/media/" + MEDIA + ")\n*T — d. Photo: A, CC0, via Wikimedia Commons (https://example.org/x)*";
+    const html = renderMarkdown(payload, { figures: true });
+    expect(html).not.toMatch(/<script|<svg/i);
+    expect(html).not.toMatch(/<[^>]*(onload|onerror)=/i);
+    expect(html).toContain("&lt;svg onload=alert(1)&gt;");
+  });
+});
+
+describe("Phase 5 QA F2 — literal marker text renders as visible text", () => {
+  const MEDIA = "6f5f0000-0000-4000-8000-000000000000";
+  const S = "{{\uE000efr";
+
+  it("renders sentinel-escaped paragraph lines literally instead of as table/figure/doc markers", () => {
+    expect(renderMarkdown(`${S}:table|a=center|A~B}}`)).toBe("<p>{{efr:table|a=center|A~B}}</p>");
+    expect(renderMarkdown(`${S}:table|a=center|A~B}}`)).not.toContain("<table");
+    expect(renderMarkdown(`${S}:doc|t=modern}}\n\nText.`)).toBe(
+      "<p>{{efr:doc|t=modern}}</p>\n<p>Text.</p>",
+    );
+    expect(renderMarkdown(`${S}:doc|t=modern}}\n\nText.`)).not.toContain("efr-doc");
+    const figLine = renderMarkdown(
+      `${S}:fig|a=left}}\n![Church](/media/${MEDIA})\n*T — d. Photo: A, CC0, via Wikimedia Commons (https://example.org/x)*`,
+      { figures: true },
+    );
+    expect(figLine).toContain("{{efr:fig|a=left}}");
+    expect(figLine).not.toContain('data-efr-align="left"');
+    expect(figLine).not.toContain("fig--left");
+  });
+
+  it("renders sentinel-escaped inline formatting markers as visible text without formatting", () => {
+    expect(renderMarkdown(`Use ${S}|m=u|x}} here`)).toBe("<p>Use {{efr|m=u|x}} here</p>");
+    expect(renderMarkdown(`Use ${S}|m=u|x}} here`)).not.toContain("<u>");
+    // A literal marker inside a genuine extended-format run keeps both.
+    expect(renderMarkdown("{{efr|m=u|\\{\\{\uE000efr|x\\}\\}}}")).toBe(
+      "<p><u>{{efr|x}}</u></p>",
+    );
+  });
+
+  it("restores literal markers in figure captions, image alt text and code spans", () => {
+    const caption = renderMarkdown(
+      `{{efr:fig|a=left}}\n![Church](/media/${MEDIA})\n*T — caption ${S}:table|x}}. Photo: A, CC0, via Wikimedia Commons (https://example.org/x)*`,
+      { figures: true },
+    );
+    expect(caption).toContain("caption {{efr:table|x}}");
+    expect(caption).not.toContain("\uE000");
+    expect(caption).not.toContain("<table");
+    expect(caption).toContain('<figure class="fig fig--left" data-efr-align="left">');
+
+    const alt = renderMarkdown(`![pic ${S}|m=u|x}}](/media/${MEDIA})`);
+    expect(alt).toContain('alt="pic {{efr|m=u|x}}"');
+    expect(alt).not.toContain("<u>");
+    expect(renderMarkdown("`code " + S + ":table|x}}`")).toBe("<p><code>code {{efr:table|x}}</code></p>");
+  });
+
+  it("keeps literal marker text inside table cells as escaped text", () => {
+    const html = renderMarkdown("{{efr:table|h=0|{{efr:table\\|a=left\\|X\\~Y\\}\\}~ok}}");
+    expect(html.match(/<table/g)).toHaveLength(1);
+    expect(html).toContain("<td>{{efr:table|a=left|X~Y}}</td>");
+    expect(html).toContain("<td>ok</td>");
+    expect(html).not.toMatch(/<script|onerror=/i);
+  });
+});

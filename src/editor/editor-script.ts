@@ -57,6 +57,16 @@ export const EDITOR_SCRIPT = `(function () {
   var SAVED_TICK_MS = 60000;
   var FLASH_MS = 1200;
   var MAX_MEDIA_BYTES = 10485760;
+  /* Phase 5 closed editorial vocabulary (mirrors editorial.ts). */
+  var THEMES = ["editorial", "modern", "archive"];
+  var ACCENTS = ["burgundy", "ink", "green", "blue", "ochre"];
+  var FIGURE_SIZES = ["small", "medium", "large"];
+  var TABLE_ALIGNS = ["left", "center", "full"];
+  var TABLE_MAX_ROWS = 20;
+  var TABLE_MAX_COLS = 6;
+  var TABLE_CELL_CHARS = 300;
+  var TABLE_CAPTION_CHARS = 240;
+  var FIGURE_CAPTION_CHARS = 1000;
   var API = "/api/editor/articles/";
   var MEDIA_API = "/api/editor/media";
   var RESEARCH_HREF = "/wall";
@@ -229,6 +239,11 @@ export const EDITOR_SCRIPT = `(function () {
   var editor = null;
   var savedRange = null;
   var currentFigure = null;
+  var currentTable = null;
+  var currentCell = null;
+  var captionKind = "";
+  var theme = THEMES.indexOf(state.theme) >= 0 ? state.theme : "editorial";
+  var accent = ACCENTS.indexOf(state.accent) >= 0 ? state.accent : "burgundy";
   var conflict = false;
   var saving = false;
   var dirty = false;
@@ -678,11 +693,12 @@ export const EDITOR_SCRIPT = `(function () {
       if (el.nodeType === 1) {
         var tag = el.tagName;
         if (tag === "P" || tag === "H1" || tag === "H2" || tag === "BLOCKQUOTE" ||
-            tag === "UL" || tag === "OL" || tag === "FIGURE") {
+            tag === "UL" || tag === "OL" || tag === "FIGURE" || tag === "TABLE" ||
+            (tag === "DIV" && el.getAttribute && el.getAttribute("data-ed-table") !== null)) {
           visit(el);
         } else if (el.getAttribute("data-jodit-placeholder") || tag === "BR") {
           /* skip engine chrome */
-        } else if (el.querySelector && el.querySelector("p,h1,h2,blockquote,ul,ol,figure")) {
+        } else if (el.querySelector && el.querySelector("p,h1,h2,blockquote,ul,ol,figure,table")) {
           eachBlock(el, visit);
         } else {
           visit(el);
@@ -690,6 +706,143 @@ export const EDITOR_SCRIPT = `(function () {
       }
       el = next;
     }
+  }
+  function cleanCaptionText(value) {
+    var raw = String(value || "");
+    var out = "";
+    var prevSpace = true;
+    for (var i = 0; i < raw.length; i++) {
+      var code = raw.charCodeAt(i);
+      if (code === 32 || code === 9 || code === 10 || code === 13 || code === 160) {
+        if (!prevSpace) out += " ";
+        prevSpace = true;
+      } else { out += raw.charAt(i); prevSpace = false; }
+    }
+    if (out.length && out.charAt(out.length - 1) === " ") out = out.slice(0, -1);
+    return out;
+  }
+  function cleanCellText(value) {
+    var text = cleanCaptionText(value);
+    if (text.length > TABLE_CELL_CHARS) text = text.slice(0, TABLE_CELL_CHARS);
+    return text;
+  }
+  /* QA F1: the studio rejects raw-HTML-looking text (a "<" followed by a
+     letter, "!", "/" or "?") in every field. Mirror that check client-side so
+     an invalid payload is never sent silently: the editor keeps the author
+     text untouched and reports an honest "Not saved" message until the tag
+     is removed. */
+  function looksLikeRawHtml(value) {
+    var text = String(value || "");
+    for (var i = 0; i < text.length; i++) {
+      if (text.charAt(i) !== "<") continue;
+      var j = i + 1;
+      while (j < text.length) {
+        var code = text.charCodeAt(j);
+        if (code === 32 || code === 9 || code === 10 || code === 13) { j += 1; continue; }
+        break;
+      }
+      if (j >= text.length) continue;
+      var ch = text.charAt(j);
+      var c = ch.charCodeAt(0);
+      if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || ch === "!" || ch === "/" || ch === "?") return true;
+    }
+    return false;
+  }
+  function documentRawHtmlIssue(doc) {
+    if (!doc || !doc.blocks) return null;
+    for (var i = 0; i < doc.blocks.length; i++) {
+      var b = doc.blocks[i];
+      if (!b) continue;
+      if (b.type === "table") {
+        if (b.caption && looksLikeRawHtml(b.caption)) return "the table caption";
+        for (var r = 0; r < b.rows.length; r++) {
+          for (var c = 0; c < b.rows[r].length; c++) {
+            if (looksLikeRawHtml(b.rows[r][c])) return "a table cell";
+          }
+        }
+      } else if (b.type === "figure") {
+        if (b.caption && looksLikeRawHtml(b.caption)) return "a picture caption";
+      } else if (b.items) {
+        for (var li = 0; li < b.items.length; li++) {
+          for (var ri = 0; ri < b.items[li].length; ri++) {
+            if (looksLikeRawHtml(b.items[li][ri].text)) return "article text";
+          }
+        }
+      } else if (b.runs) {
+        for (var k = 0; k < b.runs.length; k++) {
+          if (looksLikeRawHtml(b.runs[k].text)) return "article text";
+        }
+      }
+    }
+    return null;
+  }
+  function payloadRawHtmlIssue(p) {
+    if (!p) return null;
+    var docIssue = documentRawHtmlIssue(p.document);
+    if (docIssue) return docIssue;
+    if (looksLikeRawHtml(p.title)) return "the title";
+    if (looksLikeRawHtml(p.summary)) return "the summary";
+    if (looksLikeRawHtml(p.seoDescription)) return "the search description";
+    var i;
+    for (i = 0; i < p.sources.length; i++) {
+      var src = p.sources[i];
+      if (looksLikeRawHtml(src.label) || looksLikeRawHtml(src.citationText) || looksLikeRawHtml(src.archiveRef)) return "a source";
+    }
+    for (i = 0; i < p.terms.length; i++) {
+      var term = p.terms[i];
+      if (looksLikeRawHtml(term.label) || looksLikeRawHtml(term.definition)) return "a term";
+    }
+    for (i = 0; i < p.images.length; i++) {
+      var img = p.images[i];
+      if (looksLikeRawHtml(img.alt) || looksLikeRawHtml(img.title) || looksLikeRawHtml(img.creator) || looksLikeRawHtml(img.credit)) return "image details";
+    }
+    return null;
+  }
+  function rawHtmlBlockMessage(where) {
+    return "Not saved — " + where + " contains raw HTML tags such as <script> or <b>. Remove the tag from the text and save again.";
+  }
+  function tableOfElement(el) {
+    if (!el) return null;
+    if (el.tagName === "TABLE") return el;
+    if (el.querySelector) return el.querySelector("table");
+    return null;
+  }
+  function tableAlignOf(table) {
+    if (!table) return "left";
+    var a = table.getAttribute("data-ed-align");
+    if (!a && table.parentNode && table.parentNode.getAttribute) a = table.parentNode.getAttribute("data-ed-align");
+    if (a === "center" || a === "full") return a;
+    return "left";
+  }
+  function serializeTable(el) {
+    var table = tableOfElement(el);
+    if (!table) return null;
+    var colCount = 0;
+    var i;
+    for (i = 0; i < table.rows.length; i++) {
+      if (table.rows[i].cells.length > colCount) colCount = table.rows[i].cells.length;
+    }
+    if (colCount < 1) return null;
+    if (colCount > TABLE_MAX_COLS) colCount = TABLE_MAX_COLS;
+    var rows = [];
+    var rowLimit = table.rows.length > TABLE_MAX_ROWS ? TABLE_MAX_ROWS : table.rows.length;
+    for (i = 0; i < rowLimit; i++) {
+      var row = [];
+      var tr = table.rows[i];
+      for (var c = 0; c < colCount; c++) {
+        row.push(tr.cells[c] ? cleanCellText(tr.cells[c].textContent) : "");
+      }
+      rows.push(row);
+    }
+    if (!rows.length) return null;
+    var block = { type: "table", rows: rows };
+    if (!table.tHead) block.headerRow = false;
+    var cap = table.querySelector("caption");
+    var capText = cap ? cleanCaptionText(cap.textContent).slice(0, TABLE_CAPTION_CHARS) : "";
+    if (capText) block.caption = capText;
+    var align = tableAlignOf(table);
+    if (align !== "left") block.align = align;
+    return block;
   }
   function serializeDocument() {
     cleanTempMarkers();
@@ -701,12 +854,21 @@ export const EDITOR_SCRIPT = `(function () {
           var mediaId = el.getAttribute("data-ed-media");
           if (!mediaId) return;
           var capEl = el.querySelector("figcaption");
-          blocks.push({
+          var figBlock = {
             type: "figure",
             mediaId: mediaId,
-            caption: capEl ? capEl.textContent : "",
+            caption: capEl ? cleanCaptionText(capEl.textContent).slice(0, FIGURE_CAPTION_CHARS) : "",
             alignment: el.getAttribute("data-ed-align") || "right"
-          });
+          };
+          if (el.getAttribute("data-ed-wrap") === "off") figBlock.wrap = false;
+          var figSize = el.getAttribute("data-ed-size");
+          if (figSize === "small" || figSize === "large") figBlock.size = figSize;
+          blocks.push(figBlock);
+          return;
+        }
+        if (tag === "TABLE" || (el.getAttribute && el.getAttribute("data-ed-table") !== null)) {
+          var tblBlock = serializeTable(el);
+          if (tblBlock) blocks.push(tblBlock);
           return;
         }
         if (tag === "UL" || tag === "OL") {
@@ -733,7 +895,10 @@ export const EDITOR_SCRIPT = `(function () {
       });
     }
     if (!blocks.length) blocks.push({ type: "paragraph", runs: [{ text: "" }] });
-    return { schemaVersion: 1, blocks: blocks };
+    var doc = { schemaVersion: 1, blocks: blocks };
+    if (theme !== "editorial") doc.theme = theme;
+    if (accent !== "burgundy") doc.accent = accent;
+    return doc;
   }
 
   /* ---- canonical JSON -> DOM (conflict reload re-renders server copy) ---- */
@@ -787,11 +952,13 @@ export const EDITOR_SCRIPT = `(function () {
     if (!frag.firstChild) frag.appendChild(document.createElement("br"));
     return frag;
   }
-  function buildFigure(mediaId, caption, align) {
+  function buildFigure(mediaId, caption, align, wrap, size) {
     var fig = document.createElement("figure");
     fig.className = "ed-figure";
     fig.setAttribute("data-ed-media", mediaId);
     fig.setAttribute("data-ed-align", align || "right");
+    if (wrap === false) fig.setAttribute("data-ed-wrap", "off");
+    if (size === "small" || size === "large") fig.setAttribute("data-ed-size", size);
     fig.setAttribute("contenteditable", "false");
     var img = document.createElement("img");
     img.setAttribute("src", MEDIA_API + "/" + encodeURIComponent(mediaId));
@@ -801,6 +968,50 @@ export const EDITOR_SCRIPT = `(function () {
     fig.appendChild(img);
     fig.appendChild(cap);
     return fig;
+  }
+  function buildTable(block) {
+    var rows = block && block.rows && block.rows.length ? block.rows : [[""]];
+    var cols = rows[0] ? rows[0].length : 1;
+    if (cols < 1) cols = 1;
+    if (cols > TABLE_MAX_COLS) cols = TABLE_MAX_COLS;
+    var headerRow = !block || block.headerRow !== false;
+    var align = block && (block.align === "center" || block.align === "full") ? block.align : "left";
+    var wrap = document.createElement("div");
+    wrap.className = "ed-table-block";
+    wrap.setAttribute("data-ed-table", "");
+    wrap.setAttribute("data-ed-align", align);
+    if (!headerRow) wrap.setAttribute("data-ed-header", "off");
+    var table = document.createElement("table");
+    table.className = "ed-table";
+    table.setAttribute("data-ed-align", align);
+    if (block && block.caption) {
+      var caption = document.createElement("caption");
+      caption.setAttribute("contenteditable", "true");
+      caption.setAttribute("data-ed-table-caption", "");
+      caption.textContent = block.caption;
+      table.appendChild(caption);
+    }
+    function addRow(parent, index, tag) {
+      var tr = document.createElement("tr");
+      for (var c = 0; c < cols; c++) {
+        var cell = makeCell(tag);
+        cell.textContent = rows[index] && rows[index][c] ? rows[index][c] : "";
+        tr.appendChild(cell);
+      }
+      parent.appendChild(tr);
+    }
+    if (headerRow) {
+      var thead = document.createElement("thead");
+      addRow(thead, 0, "th");
+      table.appendChild(thead);
+    }
+    var tbody = document.createElement("tbody");
+    var start = headerRow ? 1 : 0;
+    for (var r = start; r < rows.length; r++) addRow(tbody, r, "td");
+    if (!headerRow && !tbody.firstChild) addRow(tbody, 0, "td");
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    return wrap;
   }
   function runStyleCss(run) {
     var parts = [];
@@ -837,7 +1048,11 @@ export const EDITOR_SCRIPT = `(function () {
     for (var i = 0; i < blocks.length; i++) {
       var block = blocks[i];
       if (block.type === "figure") {
-        docEl.appendChild(buildFigure(block.mediaId, block.caption, block.alignment));
+        docEl.appendChild(buildFigure(block.mediaId, block.caption, block.alignment, block.wrap, block.size));
+        continue;
+      }
+      if (block.type === "table") {
+        docEl.appendChild(buildTable(block));
         continue;
       }
       var el = null;
@@ -1274,6 +1489,19 @@ export const EDITOR_SCRIPT = `(function () {
       if (keepalive) flushQueued = true;
       return;
     }
+    // QA F1: never PUT a payload the studio validator rejects. Keep the
+    // author's local content untouched and report an honest Not saved state.
+    var body = payload();
+    var rawIssue = payloadRawHtmlIssue(body);
+    if (rawIssue) {
+      if (saveTimer) { window.clearTimeout(saveTimer); saveTimer = null; }
+      dirty = true;
+      setSaveState("error");
+      var rawMessage = rawHtmlBlockMessage(rawIssue);
+      showToast(rawMessage);
+      announce(rawMessage);
+      return;
+    }
     saving = true;
     manualAck = manual === true;
     lastSaveAt = Date.now();
@@ -1287,7 +1515,7 @@ export const EDITOR_SCRIPT = `(function () {
       method: "PUT",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "If-Match": etag() },
-      body: JSON.stringify(payload()),
+      body: JSON.stringify(body),
       keepalive: keepalive === true
     }).then(function (res) {
       res.text().then(
@@ -1422,7 +1650,16 @@ export const EDITOR_SCRIPT = `(function () {
     if (summaryEl) summaryEl.value = state.summary;
     var seoEl = q("ed-seo");
     if (seoEl) seoEl.value = state.seoDescription;
+    if (data.document) {
+      theme = THEMES.indexOf(data.document.theme) >= 0 ? data.document.theme : "editorial";
+      accent = ACCENTS.indexOf(data.document.accent) >= 0 ? data.document.accent : "burgundy";
+      applyDocChrome();
+    }
     renderBlocks(data.document);
+    currentFigure = null;
+    currentTable = null;
+    currentCell = null;
+    updateContextToolbar();
     refreshCitations();
     refreshSourcesPanel();
     refreshTopics();
@@ -1891,6 +2128,10 @@ export const EDITOR_SCRIPT = `(function () {
     var licence = q("ed-image-licence") ? q("ed-image-licence").value : "OWN_WORK";
     var sourceUrl = q("ed-image-source") ? q("ed-image-source").value.trim() : "";
     if (!alt) { dlgError(dlg, "Alt text is required for every image."); return null; }
+    if (looksLikeRawHtml(alt) || looksLikeRawHtml(title) || looksLikeRawHtml(creator) || looksLikeRawHtml(credit)) {
+      dlgError(dlg, "Image details cannot contain raw HTML tags such as <script> or <b>. Remove the tag and try again.");
+      return null;
+    }
     if (!title) { dlgError(dlg, "A title is required for every image."); return null; }
     if (!creator) { dlgError(dlg, "A creator is required for every image."); return null; }
     if (!credit) { dlgError(dlg, "A credit line is required for every image."); return null; }
@@ -2270,23 +2511,27 @@ export const EDITOR_SCRIPT = `(function () {
     while (walk && walk !== docEl) {
       if (walk.nodeType === 1) {
         if (walk.tagName === "SPAN" && walk.getAttribute("data-ed-term")) {
-          currentFigure = null;
+          selectFigure(null);
           openTermDialog(walk.getAttribute("data-ed-term"));
           return;
         }
         if (walk.tagName === "FIGURE") {
-          var figs = docEl.querySelectorAll("figure");
-          for (var i = 0; i < figs.length; i++) removeClass(figs[i], "is-sel");
-          addClass(walk, "is-sel");
-          currentFigure = walk;
+          selectFigure(walk);
+          return;
+        }
+        if (walk.tagName === "TD" || walk.tagName === "TH") {
+          var tbl = tableOfNode(walk);
+          if (tbl) { selectTable(tbl, walk); return; }
+        }
+        if (walk.tagName === "TABLE") {
+          selectTable(walk, cellNodeOf(node) || walk.querySelector("th, td"));
           return;
         }
       }
       walk = walk.parentNode;
     }
-    currentFigure = null;
-    var all = docEl.querySelectorAll("figure");
-    for (var j = 0; j < all.length; j++) removeClass(all[j], "is-sel");
+    selectFigure(null);
+    selectTable(null, null);
   }
   function wireInputs() {
     var titleInput = q("ed-title");
@@ -2500,6 +2745,9 @@ export const EDITOR_SCRIPT = `(function () {
     }
     var lhSel = q("ed-line-spacing");
     if (lhSel) lhSel.value = lh;
+    if (currentFigure && docEl && docEl.contains(currentFigure)) {
+      setPressed("wrap-text", currentFigure.getAttribute("data-ed-wrap") !== "off");
+    }
   }
   function rememberSelection() {
     var r = selectionInDoc();
@@ -2509,10 +2757,26 @@ export const EDITOR_SCRIPT = `(function () {
     if (r.collapsed && !activeInDoc) return;
     try { savedRange = r.cloneRange(); } catch (err) { savedRange = r; }
   }
+  function selectionAnchorNode() {
+    var s = getSel();
+    if (!s || !s.anchorNode) return null;
+    return s.anchorNode;
+  }
+  function updateTableSelectionFromCaret() {
+    if (!docEl) return;
+    var node = selectionAnchorNode();
+    if (!node || !docEl.contains(node)) return;
+    var tbl = tableOfNode(node);
+    if (!tbl) return;
+    var cell = cellNodeOf(node) || (tbl === currentTable ? currentCell : tbl.querySelector("th, td"));
+    if (tbl !== currentTable) selectTable(tbl, cell);
+    else { currentCell = cell || currentCell; updateContextToolbar(); }
+  }
   function onSelectionChange() {
     if (!selectionInDoc()) return;
     rememberSelection();
     syncToolbarState();
+    updateTableSelectionFromCaret();
   }
 
   /* ---- action handlers (K controls; version-history is D — no handler) ---- */
@@ -2973,8 +3237,432 @@ export const EDITOR_SCRIPT = `(function () {
       finishFormat();
     }
   }
-  function actThemeEditorial() {
-    announce("The Editorial theme is fixed in this release.");
+  function applyDocChrome() {
+    root.setAttribute("data-ed-theme", theme);
+    root.setAttribute("data-ed-accent", accent);
+    var i;
+    for (i = 0; i < THEMES.length; i++) setPressed("theme-" + THEMES[i], theme === THEMES[i]);
+    for (i = 0; i < ACCENTS.length; i++) setPressed("colour-" + ACCENTS[i], accent === ACCENTS[i]);
+  }
+  function actTheme(next) {
+    if (THEMES.indexOf(next) === -1) return;
+    theme = next;
+    applyDocChrome();
+    markDirty();
+    announce("Article theme: " + next + ".");
+  }
+  function actThemeEditorial() { actTheme("editorial"); }
+  function actThemeModern() { actTheme("modern"); }
+  function actThemeArchive() { actTheme("archive"); }
+  function actAccent(next) {
+    if (ACCENTS.indexOf(next) === -1) return;
+    accent = next;
+    applyDocChrome();
+    markDirty();
+    announce("Accent colour: " + next + ".");
+  }
+  function actColourBurgundy() { actAccent("burgundy"); }
+  function actColourInk() { actAccent("ink"); }
+  function actColourGreen() { actAccent("green"); }
+  function actColourBlue() { actAccent("blue"); }
+  function actColourOchre() { actAccent("ochre"); }
+
+  /* ---- Phase 5: contextual picture + table toolbars and editing ---- */
+  function tableOfNode(node) {
+    if (!docEl) return null;
+    var t = findTag(node, "TABLE", docEl);
+    if (t) return t;
+    var w = findAttr(node, "data-ed-table", docEl);
+    return w ? w.querySelector("table") : null;
+  }
+  function cellNodeOf(node) {
+    if (!docEl) return null;
+    var td = findTag(node, "TD", docEl);
+    if (td) return td;
+    return findTag(node, "TH", docEl);
+  }
+  function updateContextToolbar() {
+    var figBar = q("ed-ctx-figure");
+    var tblBar = q("ed-ctx-table");
+    var hasFig = Boolean(currentFigure && docEl && docEl.contains(currentFigure));
+    var hasTbl = Boolean(currentTable && docEl && docEl.contains(currentTable));
+    if (figBar) { if (hasFig) figBar.removeAttribute("hidden"); else figBar.setAttribute("hidden", ""); }
+    if (tblBar) { if (hasTbl) tblBar.removeAttribute("hidden"); else tblBar.setAttribute("hidden", ""); }
+    if (hasFig) {
+      var align = currentFigure.getAttribute("data-ed-align") || "right";
+      setPressed("ctx-figure-left", align === "left");
+      setPressed("ctx-figure-right", align === "right");
+      setPressed("ctx-figure-full", align === "full");
+      setPressed("ctx-figure-wrap", currentFigure.getAttribute("data-ed-wrap") !== "off");
+      var size = currentFigure.getAttribute("data-ed-size") || "medium";
+      setPressed("ctx-figure-small", size === "small");
+      setPressed("ctx-figure-medium", size === "medium");
+      setPressed("ctx-figure-large", size === "large");
+    }
+    if (hasTbl) {
+      var talign = tableAlignOf(currentTable);
+      setPressed("ctx-table-align-left", talign === "left");
+      setPressed("ctx-table-align-center", talign === "center");
+      setPressed("ctx-table-align-full", talign === "full");
+      setPressed("ctx-table-header", Boolean(currentTable.tHead));
+    }
+  }
+  function selectFigure(fig) {
+    if (docEl) {
+      var figs = docEl.querySelectorAll("figure");
+      for (var i = 0; i < figs.length; i++) removeClass(figs[i], "is-sel");
+    }
+    currentFigure = fig || null;
+    if (fig) addClass(fig, "is-sel");
+    if (fig) { currentTable = null; currentCell = null; }
+    updateContextToolbar();
+  }
+  function selectTable(table, cell) {
+    if (docEl) {
+      var figs = docEl.querySelectorAll("figure");
+      for (var i = 0; i < figs.length; i++) removeClass(figs[i], "is-sel");
+      var hosts = docEl.querySelectorAll("[data-ed-table], table");
+      for (var j = 0; j < hosts.length; j++) removeClass(hosts[j], "is-sel");
+    }
+    currentFigure = null;
+    currentTable = table || null;
+    currentCell = cell || (table ? table.querySelector("th, td") : null);
+    if (table) {
+      addClass(table, "is-sel");
+      if (table.parentNode && table.parentNode.getAttribute && table.parentNode.getAttribute("data-ed-table") !== null) addClass(table.parentNode, "is-sel");
+    }
+    updateContextToolbar();
+  }
+  function activeFigure() {
+    if (currentFigure && docEl && docEl.contains(currentFigure)) return currentFigure;
+    announce("Select an image in the article first.");
+    return null;
+  }
+  function activeTable() {
+    if (currentTable && docEl && docEl.contains(currentTable)) return currentTable;
+    announce("Select a table first.");
+    return null;
+  }
+  function setFigureAlignment(align) {
+    var fig = activeFigure();
+    if (!fig) return;
+    if (align !== "left" && align !== "right" && align !== "full") return;
+    fig.setAttribute("data-ed-align", align);
+    markDirty();
+    updateContextToolbar();
+    announce("Image aligned " + align + ".");
+  }
+  function actFigureAlign(mode) {
+    var fig = activeFigure();
+    if (!fig) return;
+    var align = mode;
+    if (mode === "left" || mode === "right") {
+      align = fig.getAttribute("data-ed-align") === "left" ? "right" : "left";
+    }
+    fig.setAttribute("data-ed-align", align);
+    markDirty();
+    updateContextToolbar();
+    announce("Image aligned " + align + ".");
+  }
+  function actFigureLeft() { actFigureAlign("left"); }
+  function actFigureFull() { actFigureAlign("full"); }
+  function actFigureLeftExplicit() { setFigureAlignment("left"); }
+  function actFigureRightExplicit() { setFigureAlignment("right"); }
+  function actFigureFullExplicit() { setFigureAlignment("full"); }
+  function toggleFigureWrap() {
+    var fig = activeFigure();
+    if (!fig) return;
+    var off = fig.getAttribute("data-ed-wrap") === "off";
+    if (off) fig.removeAttribute("data-ed-wrap");
+    else fig.setAttribute("data-ed-wrap", "off");
+    markDirty();
+    updateContextToolbar();
+    announce(off ? "Text wraps around the image." : "Image shown without text wrap.");
+  }
+  function setFigureSize(size) {
+    var fig = activeFigure();
+    if (!fig) return;
+    if (FIGURE_SIZES.indexOf(size) === -1) return;
+    if (size === "medium") fig.removeAttribute("data-ed-size");
+    else fig.setAttribute("data-ed-size", size);
+    markDirty();
+    updateContextToolbar();
+    announce("Image size: " + size + ".");
+  }
+  function actFigureSmall() { setFigureSize("small"); }
+  function actFigureMedium() { setFigureSize("medium"); }
+  function actFigureLarge() { setFigureSize("large"); }
+  function actTable() {
+    if (!docEl) return;
+    var block = { type: "table", rows: [["", "", ""], ["", "", ""], ["", "", ""]] };
+    var wrap = buildTable(block);
+    var anchor = null;
+    if (restoreRange()) {
+      var s = getSel();
+      var n = s ? s.anchorNode : null;
+      if (n && n.nodeType !== 1) n = n.parentNode;
+      while (n && n.parentNode && n.parentNode !== docEl) n = n.parentNode;
+      if (n && n.parentNode === docEl) anchor = n;
+    }
+    if (anchor) docEl.insertBefore(wrap, anchor.nextSibling);
+    else docEl.appendChild(wrap);
+    var table = wrap.querySelector("table");
+    var firstCell = wrap.querySelector("th, td");
+    selectTable(table, firstCell);
+    markDirty();
+    if (firstCell && firstCell.focus) firstCell.focus();
+    announce("Table inserted. Edit cells, or use the Table toolbar to add rows and columns.");
+  }
+  function tableRowsArray(table) {
+    var out = [];
+    if (!table || !table.rows) return out;
+    for (var i = 0; i < table.rows.length; i++) out.push(table.rows[i]);
+    return out;
+  }
+  function tableColCount(table) {
+    var rows = tableRowsArray(table);
+    var max = 0;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].cells.length > max) max = rows[i].cells.length;
+    }
+    return max;
+  }
+  function tableBody(table) {
+    var tb = table.tBodies && table.tBodies[0];
+    if (!tb) { tb = document.createElement("tbody"); table.appendChild(tb); }
+    return tb;
+  }
+  function cellIndexInRow(cell) {
+    if (!cell || !cell.parentNode) return -1;
+    var kids = cell.parentNode.children;
+    for (var i = 0; i < kids.length; i++) if (kids[i] === cell) return i;
+    return -1;
+  }
+  function actTableAddRow() {
+    var table = activeTable();
+    if (!table) return;
+    if (tableRowsArray(table).length >= TABLE_MAX_ROWS) {
+      announce("Tables support up to " + TABLE_MAX_ROWS + " rows.");
+      return;
+    }
+    var cols = tableColCount(table);
+    var tbody = tableBody(table);
+    var tr = document.createElement("tr");
+    for (var c = 0; c < cols; c++) tr.appendChild(makeCell("td"));
+    var row = currentCell && table.contains(currentCell) ? currentCell.parentNode : null;
+    if (row && row.parentNode === tbody) tbody.insertBefore(tr, row.nextSibling);
+    else if (row && table.tHead && table.tHead.contains(row)) {
+      if (tbody.firstChild) tbody.insertBefore(tr, tbody.firstChild);
+      else tbody.appendChild(tr);
+    } else tbody.appendChild(tr);
+    var first = tr.cells[0] || null;
+    currentTable = table;
+    currentCell = first;
+    markDirty();
+    if (first && first.focus) first.focus();
+    updateContextToolbar();
+    announce("Row added.");
+  }
+  function actTableDeleteRow() {
+    var table = activeTable();
+    if (!table) return;
+    var rows = tableRowsArray(table);
+    if (rows.length <= 1) { announce("A table needs at least one row."); return; }
+    var row = currentCell && table.contains(currentCell) ? currentCell.parentNode : rows[rows.length - 1];
+    if (!row || row.tagName !== "TR") return;
+    var parent = row.parentNode;
+    parent.removeChild(row);
+    if (parent && parent.tagName === "THEAD" && parent.rows.length === 0) table.removeChild(parent);
+    currentTable = table;
+    currentCell = table.querySelector("th, td");
+    markDirty();
+    updateContextToolbar();
+    announce("Row deleted.");
+  }
+  function actTableAddCol() {
+    var table = activeTable();
+    if (!table) return;
+    var cols = tableColCount(table);
+    if (cols >= TABLE_MAX_COLS) {
+      announce("Tables support up to " + TABLE_MAX_COLS + " columns.");
+      return;
+    }
+    var index = currentCell && table.contains(currentCell) ? cellIndexInRow(currentCell) : cols - 1;
+    if (index < 0) index = cols - 1;
+    var rows = tableRowsArray(table);
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var inHead = Boolean(table.tHead && table.tHead.contains(row));
+      var cell = makeCell(inHead ? "th" : "td");
+      row.insertBefore(cell, row.cells[index + 1] || null);
+    }
+    var currentRow = currentCell && currentCell.parentNode ? currentCell.parentNode : null;
+    if (currentRow && currentRow.cells[index + 1]) currentCell = currentRow.cells[index + 1];
+    markDirty();
+    updateContextToolbar();
+    announce("Column added.");
+  }
+  function actTableDeleteCol() {
+    var table = activeTable();
+    if (!table) return;
+    var cols = tableColCount(table);
+    if (cols <= 1) { announce("A table needs at least one column."); return; }
+    var index = currentCell && table.contains(currentCell) ? cellIndexInRow(currentCell) : cols - 1;
+    if (index < 0) index = cols - 1;
+    var rows = tableRowsArray(table);
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].cells[index]) rows[i].removeChild(rows[i].cells[index]);
+    }
+    if (!currentCell || !table.contains(currentCell)) currentCell = table.querySelector("th, td");
+    markDirty();
+    updateContextToolbar();
+    announce("Column deleted.");
+  }
+  function actTableToggleHeader() {
+    var table = activeTable();
+    if (!table) return;
+    if (table.tHead) {
+      if (!table.tBodies.length || !table.tBodies[0].rows.length) {
+        announce("Add a body row before removing the header row.");
+        return;
+      }
+      var headRow = table.tHead.rows[0];
+      if (!headRow) return;
+      var tbody = table.tBodies[0];
+      var newRow = document.createElement("tr");
+      for (var c = 0; c < headRow.cells.length; c++) {
+        var td = makeCell("td");
+        td.textContent = headRow.cells[c].textContent;
+        newRow.appendChild(td);
+      }
+      tbody.insertBefore(newRow, tbody.firstChild);
+      table.removeChild(table.tHead);
+      currentCell = newRow.cells[0] || null;
+    } else {
+      var bodyRows = table.tBodies.length ? table.tBodies[0].rows : table.rows;
+      if (!bodyRows.length) return;
+      var firstRow = bodyRows[0];
+      var thead = document.createElement("thead");
+      var headerRow = document.createElement("tr");
+      for (var j = 0; j < firstRow.cells.length; j++) {
+        var th = makeCell("th");
+        th.textContent = firstRow.cells[j].textContent;
+        headerRow.appendChild(th);
+      }
+      thead.appendChild(headerRow);
+      table.insertBefore(thead, table.tBodies[0] || null);
+      firstRow.parentNode.removeChild(firstRow);
+      currentCell = headerRow.cells[0] || null;
+    }
+    markDirty();
+    updateContextToolbar();
+    announce(table.tHead ? "Header row on." : "Header row off.");
+  }
+  function setTableAlign(align) {
+    var table = activeTable();
+    if (!table) return;
+    if (TABLE_ALIGNS.indexOf(align) === -1) return;
+    var wrap = table.parentNode && table.parentNode.getAttribute && table.parentNode.getAttribute("data-ed-table") !== null ? table.parentNode : table;
+    if (align === "left") {
+      table.removeAttribute("data-ed-align");
+      if (wrap !== table) wrap.removeAttribute("data-ed-align");
+    } else {
+      table.setAttribute("data-ed-align", align);
+      if (wrap !== table) wrap.setAttribute("data-ed-align", align);
+    }
+    markDirty();
+    updateContextToolbar();
+    announce("Table aligned " + align + ".");
+  }
+  function actTableAlignLeft() { setTableAlign("left"); }
+  function actTableAlignCenter() { setTableAlign("center"); }
+  function actTableAlignFull() { setTableAlign("full"); }
+  function actTableDelete() {
+    var table = activeTable();
+    if (!table) return;
+    var wrap = table.parentNode && table.parentNode.getAttribute && table.parentNode.getAttribute("data-ed-table") !== null ? table.parentNode : table;
+    var host = wrap.parentNode;
+    if (!host) return;
+    var next = wrap.nextSibling;
+    host.removeChild(wrap);
+    var p = document.createElement("p");
+    p.appendChild(document.createElement("br"));
+    if (next) host.insertBefore(p, next);
+    else host.appendChild(p);
+    currentTable = null;
+    currentCell = null;
+    markDirty();
+    updateContextToolbar();
+    announce("Table deleted.");
+  }
+  function openCaptionDialog(kind, value) {
+    captionKind = kind;
+    if (q("ed-caption-kind")) q("ed-caption-kind").value = kind;
+    if (q("ed-caption-text")) q("ed-caption-text").value = value || "";
+    openDlg(q("ed-dlg-caption"), false);
+  }
+  function actFigureCaption() {
+    var fig = activeFigure();
+    if (!fig) return;
+    var cap = fig.querySelector("figcaption");
+    openCaptionDialog("figure", cap ? cap.textContent : "");
+  }
+  function actTableCaption() {
+    var table = activeTable();
+    if (!table) return;
+    var cap = table.querySelector("caption");
+    openCaptionDialog("table", cap ? cap.textContent : "");
+  }
+  function actCaptionSave() {
+    var dlg = q("ed-dlg-caption");
+    var kind = q("ed-caption-kind") ? q("ed-caption-kind").value : captionKind;
+    var input = q("ed-caption-text");
+    var text = cleanCaptionText(input ? input.value : "");
+    if (looksLikeRawHtml(text)) {
+      dlgError(dlg, "Captions cannot contain raw HTML tags such as <script> or <b>. Remove the tag and try again.");
+      return;
+    }
+    if (kind === "table") {
+      var table = activeTable();
+      if (!table) { closeDlg(dlg); return; }
+      if (text.length > TABLE_CAPTION_CHARS) {
+        dlgError(dlg, "Table captions are limited to " + TABLE_CAPTION_CHARS + " characters.");
+        return;
+      }
+      var cap = table.querySelector("caption");
+      if (!text) {
+        if (cap && cap.parentNode) cap.parentNode.removeChild(cap);
+      } else {
+        if (!cap) {
+          cap = document.createElement("caption");
+          cap.setAttribute("contenteditable", "true");
+          cap.setAttribute("data-ed-table-caption", "");
+          table.insertBefore(cap, table.firstChild);
+        }
+        cap.textContent = text;
+      }
+    } else {
+      var fig = activeFigure();
+      if (!fig) { closeDlg(dlg); return; }
+      if (text.length > FIGURE_CAPTION_CHARS) {
+        dlgError(dlg, "Picture captions are limited to " + FIGURE_CAPTION_CHARS + " characters.");
+        return;
+      }
+      var fcap = fig.querySelector("figcaption");
+      if (!fcap) { fcap = document.createElement("figcaption"); fig.appendChild(fcap); }
+      fcap.textContent = text;
+      var img = fig.querySelector("img");
+      if (img) img.setAttribute("alt", text || "");
+    }
+    closeDlg(dlg);
+    markDirty();
+    updateContextToolbar();
+    announce("Caption saved.");
+  }
+  function makeCell(tag) {
+    var cell = document.createElement(tag);
+    cell.setAttribute("contenteditable", "true");
+    return cell;
   }
   function actCoverImage() { openCoverDialog(); }
   function actCoverSet() {
@@ -2988,19 +3676,6 @@ export const EDITOR_SCRIPT = `(function () {
     announce("Cover image set.");
   }
   function actCardPreview() { openCardPreviewDialog(); }
-  function actFigureAlign(mode) {
-    if (!currentFigure || !docEl.contains(currentFigure)) {
-      announce("Select an image in the article first.");
-      return;
-    }
-    var align = mode;
-    if (mode === "left" || mode === "right") {
-      align = currentFigure.getAttribute("data-ed-align") === "left" ? "right" : "left";
-    }
-    currentFigure.setAttribute("data-ed-align", align);
-    markDirty();
-    announce("Image aligned " + align + ".");
-  }
   function actReaderView() { toggleReader(); }
   function actWidthReading() { setWidthMode("reading"); }
   function actWidthWide() { setWidthMode("wide"); }
@@ -3283,6 +3958,34 @@ export const EDITOR_SCRIPT = `(function () {
     "link-apply": actLinkApply,
     "link-remove": actLinkRemove,
     "theme-editorial": actThemeEditorial,
+    "theme-modern": actThemeModern,
+    "theme-archive": actThemeArchive,
+    "colour-burgundy": actColourBurgundy,
+    "colour-ink": actColourInk,
+    "colour-green": actColourGreen,
+    "colour-blue": actColourBlue,
+    "colour-ochre": actColourOchre,
+    "table": actTable,
+    "wrap-text": toggleFigureWrap,
+    "caption-save": actCaptionSave,
+    "ctx-figure-left": actFigureLeftExplicit,
+    "ctx-figure-right": actFigureRightExplicit,
+    "ctx-figure-full": actFigureFullExplicit,
+    "ctx-figure-wrap": toggleFigureWrap,
+    "ctx-figure-small": actFigureSmall,
+    "ctx-figure-medium": actFigureMedium,
+    "ctx-figure-large": actFigureLarge,
+    "ctx-figure-caption": actFigureCaption,
+    "ctx-table-row-add": actTableAddRow,
+    "ctx-table-row-delete": actTableDeleteRow,
+    "ctx-table-col-add": actTableAddCol,
+    "ctx-table-col-delete": actTableDeleteCol,
+    "ctx-table-header": actTableToggleHeader,
+    "ctx-table-caption": actTableCaption,
+    "ctx-table-align-left": actTableAlignLeft,
+    "ctx-table-align-center": actTableAlignCenter,
+    "ctx-table-align-full": actTableAlignFull,
+    "ctx-table-delete": actTableDelete,
     "cover-image": actCoverImage,
     "cover-set": actCoverSet,
     "card-preview": actCardPreview,
@@ -3338,19 +4041,10 @@ export const EDITOR_SCRIPT = `(function () {
     "family-tree": actSoon,
     "timeline": actSoon,
     "place": actSoon,
-    "table": actSoon,
     "footnote": actSoon,
-    "theme-modern": actSoon,
-    "theme-archive": actSoon,
-    "colour-burgundy": actSoon,
-    "colour-ink": actSoon,
-    "colour-green": actSoon,
-    "colour-blue": actSoon,
-    "colour-ochre": actSoon,
     "margins": actSoon,
     "columns": actSoon,
     "page-size": actSoon,
-    "wrap-text": actSoon,
     "citation-style": actSoon,
     "citation-numbering": actSoon,
     "record-image": actSoon,
@@ -3372,9 +4066,6 @@ export const EDITOR_SCRIPT = `(function () {
     "duplicate-check": actSoon,
     "share-preview": actSoon
   };
-
-  function actFigureLeft() { actFigureAlign("left"); }
-  function actFigureFull() { actFigureAlign("full"); }
 
   /* ---- one delegated click router (tabs, data-act, visibility, disabled D) ---- */
   function onClick(event) {
@@ -3452,6 +4143,8 @@ export const EDITOR_SCRIPT = `(function () {
     });
     window.setInterval(updateSavedText, SAVED_TICK_MS);
     setSaveState(state.saveState || "saved");
+    applyDocChrome();
+    updateContextToolbar();
     ownerReviewOpen = state.viewerRole === "OWNER" &&
       (state.status === "PENDING_REVIEW" || state.hasPendingRevision === true) &&
       state.status !== "ARCHIVED";
@@ -3472,4 +4165,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "h5hGxuBz4+16TDVpAVsWme1Q76W+gnHVqeKP38qbAuM=";
+export const EDITOR_SCRIPT_HASH = "vhP2a2WQMorutO7MhdjxeSt7r7R/z4yYtSBG8q8tbTI=";

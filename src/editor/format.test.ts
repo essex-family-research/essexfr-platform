@@ -131,10 +131,10 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
     expect(EDITOR_HIGHLIGHTS).toContain("yellow");
   });
 
-  it("promotes the 16 Phase 4 controls and disables 38 unavailable controls with a reason", () => {
+  it("promotes Phase 4 + Phase 5 controls and disables the remaining unavailable controls with a reason", () => {
     expect(RIBBON_INVENTORY).toHaveLength(102);
-    expect(REAL_RIBBON_ACTS).toHaveLength(63);
-    expect(SOON_RIBBON_ACTS).toHaveLength(38);
+    expect(REAL_RIBBON_ACTS).toHaveLength(72);
+    expect(SOON_RIBBON_ACTS).toHaveLength(29);
     const promoted = [
       "paste",
       "cut",
@@ -157,8 +157,27 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
       expect(REAL_RIBBON_ACTS, act).toContain(act);
       expect(SOON_RIBBON_ACTS, act).not.toContain(act);
     }
+    const phase5 = [
+      "table",
+      "wrap-text",
+      "theme-modern",
+      "theme-archive",
+      "colour-burgundy",
+      "colour-ink",
+      "colour-green",
+      "colour-blue",
+      "colour-ochre",
+    ];
+    for (const act of phase5) {
+      expect(REAL_RIBBON_ACTS, act).toContain(act);
+      expect(SOON_RIBBON_ACTS, act).not.toContain(act);
+    }
+    // Out-of-scope paper-layout controls stay honestly disabled.
+    for (const act of ["margins", "columns", "page-size"]) {
+      expect(SOON_RIBBON_ACTS, act).toContain(act);
+    }
     const html = renderEditorMain(MODEL);
-    for (const act of promoted) {
+    for (const act of [...promoted, ...phase5]) {
       const tag = html.match(new RegExp(`<[^>]+data-act="${act}"[^>]*>`))?.[0] ?? "";
       expect(tag, act).not.toBe("");
       expect(tag, act).not.toContain('data-soon="true"');

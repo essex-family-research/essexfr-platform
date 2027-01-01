@@ -596,6 +596,7 @@ describe("renderEditorMain status bar, dialogs and state", () => {
     const state = JSON.parse(json) as Record<string, unknown>;
     expect(Object.keys(state).sort()).toEqual(
       [
+        "accent",
         "articleId",
         "byline",
         "categoryIds",
@@ -614,6 +615,7 @@ describe("renderEditorMain status bar, dialogs and state", () => {
         "summary",
         "tags",
         "terms",
+        "theme",
         "title",
         "version",
         "viewerRole",
@@ -816,10 +818,164 @@ describe("renderEditorMain OWNER review strip and honest notice", () => {
     // baked-in enabled placeholder; every data-soon tag is disabled + titled.
     const soonTags = html.match(/<[^>]+data-soon="true"[^>]*>/g) ?? [];
     expect(soonTags.length).toBeGreaterThan(0);
+    for (const act of ["margins", "columns", "page-size"]) {
+      expect(html).toMatch(new RegExp(`data-act="${act}"[^>]*data-soon="true"`));
+    }
     for (const tag of soonTags) {
       expect(tag).toContain("disabled");
       expect(tag).toContain('aria-disabled="true"');
-      expect(tag).toContain(SOON_TEXT);
+      if (/data-act="(margins|columns|page-size)"/.test(tag)) {
+        // Phase 5: paper-layout controls stay disabled with their own honest reason.
+        expect(tag).toMatch(/Margins — The continuous Editorial Layout canvas|Columns — Articles use one reading column|Page size — There is no fixed A4 page sheet/);
+      } else {
+        expect(tag).toContain(SOON_TEXT);
+      }
     }
+  });
+});
+
+describe("Phase 5 professional editorial layout", () => {
+  it("applies the persisted theme and accent to the root and marks the chosen controls", () => {
+    const plain = renderEditorMain(makeModel());
+    expect(plain).toContain('data-ed-theme="editorial"');
+    expect(plain).toContain('data-ed-accent="burgundy"');
+    const themed = renderEditorMain(
+      makeModel({ document: { schemaVersion: 1, theme: "modern", accent: "ink", blocks: BLOCKS } }),
+    );
+    expect(themed).toContain('data-ed-theme="modern"');
+    expect(themed).toContain('data-ed-accent="ink"');
+    expect(actTag(themed, "theme-modern")).toContain('aria-pressed="true"');
+    expect(actTag(themed, "theme-editorial")).toContain('aria-pressed="false"');
+    expect(actTag(themed, "theme-archive")).toContain('aria-pressed="false"');
+    expect(actTag(themed, "colour-ink")).toContain('aria-pressed="true"');
+    expect(actTag(themed, "colour-burgundy")).toContain('aria-pressed="false"');
+    expect(themed).toContain('&quot;theme&quot;:&quot;modern&quot;');
+    expect(themed).toContain('&quot;accent&quot;:&quot;ink&quot;');
+  });
+
+  it("renders promoted Phase 5 controls enabled and keeps paper-layout controls honestly disabled", () => {
+    const html = renderEditorMain(makeModel());
+    for (const act of [
+      "table",
+      "wrap-text",
+      "theme-modern",
+      "theme-archive",
+      "colour-burgundy",
+      "colour-ink",
+      "colour-green",
+      "colour-blue",
+      "colour-ochre",
+    ]) {
+      const tag = actTag(html, act);
+      expect(tag, act).not.toBe("");
+      expect(tag, act).not.toContain('data-soon="true"');
+      expect(tag, act).not.toContain("disabled");
+      expect(actName(html, act), act).not.toBe("");
+    }
+    for (const act of ["margins", "columns", "page-size"]) {
+      const tag = actTag(html, act);
+      expect(tag, act).toContain('data-soon="true"');
+      expect(tag, act).toContain("disabled");
+      expect(tag, act).toContain('aria-disabled="true"');
+    }
+    expect(html).toContain("Page size — There is no fixed A4 page sheet");
+    expect(html).toContain("Columns — Articles use one reading column");
+    expect(html).toContain("Margins — The continuous Editorial Layout canvas");
+  });
+
+  it("renders escaped editorial tables with header row, caption, alignment and editable cells", () => {
+    const html = renderEditorMain(
+      makeModel({
+        document: {
+          schemaVersion: 1,
+          blocks: [
+            {
+              type: "table",
+              rows: [
+                ["Name", "Born"],
+                ["Alice <b>bold</b>", "1801 & after"],
+                ["Bob", "1799"],
+              ],
+              caption: "Parish register <script>alert(1)</script>",
+              align: "full",
+            },
+            { type: "table", rows: [["Only", "body"]], headerRow: false, align: "center" },
+          ],
+        },
+      }),
+    );
+    expect(html).toContain('class="ed-table-block" data-ed-table data-ed-align="full"');
+    expect(html).toContain('<table class="ed-table" data-ed-align="full">');
+    expect(html).toContain(
+      '<caption contenteditable="true" data-ed-table-caption>Parish register &lt;script&gt;alert(1)&lt;/script&gt;</caption>',
+    );
+    expect(html).toContain(
+      '<thead><tr><th contenteditable="true">Name</th><th contenteditable="true">Born</th></tr></thead>',
+    );
+    expect(html).toContain('<td contenteditable="true">Alice &lt;b&gt;bold&lt;/b&gt;</td>');
+    expect(html).toContain('<td contenteditable="true">1801 &amp; after</td>');
+    expect(html).not.toContain("Alice <b>bold</b>");
+    expect(html).toContain('data-ed-header="off"');
+    expect(html).toContain('data-ed-align="center"');
+    expect(html.match(/<thead>/g)).toHaveLength(1);
+  });
+
+  it("renders picture wrap/size attributes and keeps defaults omitted", () => {
+    const media = "6f5f0000-0000-4000-8000-000000000000";
+    const html = renderEditorMain(
+      makeModel({
+        document: {
+          schemaVersion: 1,
+          blocks: [
+            {
+              type: "figure",
+              mediaId: media,
+              caption: "Wrapped off, small",
+              alignment: "left",
+              wrap: false,
+              size: "small",
+            },
+            { type: "figure", mediaId: media, caption: "Default", alignment: "right" },
+          ],
+        },
+      }),
+    );
+    expect(html).toContain('data-ed-align="left" data-ed-wrap="off" data-ed-size="small" contenteditable="false"');
+    expect(html).toContain(
+      `<figure class="ed-figure" data-ed-media="${media}" data-ed-align="right" contenteditable="false">`,
+    );
+  });
+
+  it("renders hidden contextual picture/table toolbars outside the editable body and the caption dialog", () => {
+    const html = renderEditorMain(makeModel());
+    expect(html).toContain('id="ed-ctx-figure" role="toolbar" aria-label="Picture layout" hidden');
+    expect(html).toContain('id="ed-ctx-table" role="toolbar" aria-label="Table tools" hidden');
+    for (const act of [
+      "ctx-figure-left",
+      "ctx-figure-right",
+      "ctx-figure-full",
+      "ctx-figure-wrap",
+      "ctx-figure-small",
+      "ctx-figure-medium",
+      "ctx-figure-large",
+      "ctx-figure-caption",
+      "ctx-table-row-add",
+      "ctx-table-row-delete",
+      "ctx-table-col-add",
+      "ctx-table-col-delete",
+      "ctx-table-header",
+      "ctx-table-caption",
+      "ctx-table-align-left",
+      "ctx-table-align-center",
+      "ctx-table-align-full",
+      "ctx-table-delete",
+    ]) {
+      expect(html, act).toContain(`data-act="${act}"`);
+      expect(actTag(html, act), act).not.toContain('data-soon="true"');
+      expect(actName(html, act), act).not.toBe("");
+    }
+    expect(html).toContain('id="ed-dlg-caption"');
+    expect(html).toContain('data-act="caption-save"');
+    expect(html.indexOf('id="ed-ctx-figure"')).toBeLessThan(html.indexOf('id="ed-doc"'));
   });
 });

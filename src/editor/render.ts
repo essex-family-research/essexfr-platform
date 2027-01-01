@@ -40,6 +40,21 @@ import {
 } from "./format";
 import { editorIconSvg } from "./icons";
 import {
+  DEFAULT_ACCENT,
+  DEFAULT_THEME,
+  EDITOR_ACCENTS,
+  EDITOR_ACCENT_HEX,
+  EDITOR_ACCENT_LABELS,
+  EDITOR_FIGURE_SIZES,
+  EDITOR_FIGURE_SIZE_LABELS,
+  EDITOR_THEMES,
+  EDITOR_THEME_LABELS,
+  EDITOR_TABLE_ALIGN_LABELS,
+  EDITOR_TABLE_ALIGNS,
+  type EditorAccent,
+  type EditorTheme,
+} from "./editorial";
+import {
   EDITOR_LICENCES,
   type EditorBlock,
   type EditorChecklistItem,
@@ -51,6 +66,7 @@ import {
   type EditorShareRecipient,
   type EditorSource,
   type EditorStatus,
+  type EditorTableBlock,
   type EditorVisibility,
 } from "./types";
 
@@ -102,12 +118,26 @@ function group(label: string, inner: string): string {
 const UNAVAILABLE_REASON = "Not available yet — planned for a later phase.";
 /** Back-compat export used by older tests/docs; same honest reason. */
 const SOON_TEXT = UNAVAILABLE_REASON;
-const unavailableTitle = (label: string): string => `${label} — ${UNAVAILABLE_REASON}`;
+const unavailableTitle = (label: string, reason: string = UNAVAILABLE_REASON): string =>
+  `${label} — ${reason}`;
+
+/**
+ * Phase 5 honest reasons for controls that stay disabled because they are
+ * outside the approved Editorial Layout contract (no fixed paper sheet).
+ */
+const PAGE_LAYOUT_REASONS: Record<string, string> = {
+  margins:
+    "The continuous Editorial Layout canvas uses the contract reading width (Reading, Wide, Full), not adjustable page margins.",
+  columns:
+    "Articles use one reading column on the Editorial Layout canvas; multi-column page layout is not part of this release.",
+  "page-size":
+    "There is no fixed A4 page sheet — the editor uses the continuous Editorial Layout canvas.",
+};
 
 /** Large mockup tile. */
-function big(act: string, icon: string, label: string, soon?: boolean): string {
+function big(act: string, icon: string, label: string, soon?: boolean, reason?: string): string {
   const extra = soon
-    ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(label))}"`
+    ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(label, reason))}"`
     : "";
   return `<button type="button" class="big${soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
     act,
@@ -199,15 +229,15 @@ function lineHeightSelect(): string {
   return `<select class="select ed-select" id="ed-line-spacing" data-button-id="line-spacing" data-act="line-spacing" aria-label="Line spacing" title="Line spacing">${options}</select>`;
 }
 
-/** Mockup's round colour swatch (unsupported Accent colours stay disabled). */
+/** Phase 5: real accent colour swatch (editor-local accent persisted on the document). */
 function swatch(act: string, hex: string, name: string, chosen: boolean): string {
-  return `<button type="button" class="swatch is-unavailable" data-button-id="${escapeAttr(
+  return `<button type="button" class="swatch" data-button-id="${escapeAttr(
     act,
-  )}" data-act="${escapeAttr(act)}" data-soon="true" disabled aria-disabled="true" aria-label="${escapeAttr(
+  )}" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(`Accent colour ${name}`)}" title="${escapeAttr(
     `Accent colour ${name}`,
-  )}" title="${escapeAttr(unavailableTitle(`Accent colour ${name}`))}" aria-pressed="${
-    chosen ? "true" : "false"
-  }" style="background:${escapeAttr(hex)}${chosen ? ";box-shadow:0 0 0 2px #fff,0 0 0 4px #7a1f2b" : ""}"></button>`;
+  )}" aria-pressed="${chosen ? "true" : "false"}" style="background:${escapeAttr(hex)}${
+    chosen ? ";box-shadow:0 0 0 2px #fff,0 0 0 4px #1d1d1f" : ""
+  }"></button>`;
 }
 
 /** Palette buttons inside the Phase 4 Text colour / Highlight dialogs. */
@@ -250,7 +280,12 @@ function paletteButtons(
  * The mockup's File tab carries no ribbon (its tab button is inert), so the
  * platform keeps its own two real File actions.
  */
-function ribbonFor(tabId: string): string {
+function ribbonFor(
+  tabId: string,
+  chrome: { theme: EditorTheme; accent: EditorAccent } = { theme: DEFAULT_THEME, accent: DEFAULT_ACCENT },
+): string {
+  const theme = chrome.theme;
+  const accent = chrome.accent;
   switch (tabId) {
     case "file":
       return (
@@ -347,7 +382,7 @@ function ribbonFor(tabId: string): string {
           big("family-tree", "tree", "Family tree", true) +
             big("timeline", "cal", "Timeline", true) +
             big("place", "pin", "Place", true) +
-            big("table", "table", "Table", true),
+            big("table", "table", "Table"),
         ) +
         group(
           "Text",
@@ -360,42 +395,39 @@ function ribbonFor(tabId: string): string {
       return (
         group(
           "Article theme",
-          `<div class="styles">${styleTile("theme-editorial", "Editorial", "Serif · burgundy", {
-            on: true,
-          })}${styleTile("theme-modern", "Modern", "Sans · black", { soon: true })}${styleTile(
-            "theme-archive",
-            "Archive",
-            "Classic record",
-            { soon: true },
-          )}</div>`,
+          `<div class="styles">${EDITOR_THEMES.map((token) =>
+            styleTile(
+              `theme-${token}`,
+              EDITOR_THEME_LABELS[token],
+              token === "editorial" ? "Serif · burgundy" : token === "modern" ? "Sans · black" : "Classic record",
+              { on: theme === token },
+            ),
+          ).join("")}</div>`,
         ) +
         group("Cover", big("cover-image", "img", "Cover image") + big("card-preview", "eye", "Card preview")) +
         group(
           "Colours",
-          `<div class="swatches">${swatch("colour-burgundy", "#7a1f2b", "Burgundy", true)}${swatch(
-            "colour-ink",
-            "#1d1d1f",
-            "Ink",
-            false,
-          )}${swatch("colour-green", "#31572c", "Green", false)}${swatch(
-            "colour-blue",
-            "#1d4e89",
-            "Blue",
-            false,
-          )}${swatch("colour-ochre", "#8a5a19", "Ochre", false)}</div>`,
+          `<div class="swatches">${EDITOR_ACCENTS.map((token) =>
+            swatch(
+              `colour-${token}`,
+              EDITOR_ACCENT_HEX[token],
+              EDITOR_ACCENT_LABELS[token],
+              accent === token,
+            ),
+          ).join("")}</div>`,
         )
       );
     case "layout":
       return (
         group(
           "Page",
-          big("margins", "doc", "Margins", true) +
-            big("columns", "doc", "Columns", true) +
-            big("page-size", "doc", "Page size", true),
+          big("margins", "doc", "Margins", true, PAGE_LAYOUT_REASONS.margins) +
+            big("columns", "doc", "Columns", true, PAGE_LAYOUT_REASONS.columns) +
+            big("page-size", "doc", "Page size", true, PAGE_LAYOUT_REASONS["page-size"]),
         ) +
         group(
           "Images",
-          big("wrap-text", "img", "Wrap text", true) +
+          bigToggle("wrap-text", "img", "Wrap text", true) +
             big("figure-left", "img", "Left / right") +
             big("figure-full", "img", "Full width"),
         ) +
@@ -522,7 +554,11 @@ function titleBar(model: EditorModel): string {
 </header>`;
 }
 
-function tabsHtml(): string {
+function tabsHtml(model: EditorModel): string {
+  const chrome = {
+    theme: (model.document.theme ?? DEFAULT_THEME) as EditorTheme,
+    accent: (model.document.accent ?? DEFAULT_ACCENT) as EditorAccent,
+  };
   const buttons = RIBBON_TABS.map((tab, index) => {
     const on = index === 1; // Home active on load, exactly like the mockup
     return `<button type="button" role="tab" id="ed-tab-${escapeAttr(tab.id)}" data-tab="${escapeAttr(
@@ -535,7 +571,7 @@ function tabsHtml(): string {
     const hidden = index === 1 ? "" : " hidden";
     return `<div class="ribbon" role="tabpanel" id="ed-ribbon-${escapeAttr(tab.id)}" aria-labelledby="ed-tab-${escapeAttr(
       tab.id,
-    )}" tabindex="0"${hidden}>${ribbonFor(tab.id)}</div>`;
+    )}" tabindex="0"${hidden}>${ribbonFor(tab.id, chrome)}</div>`;
   }).join("");
   return `<nav class="tabs" id="ed-tabs" role="tablist" aria-label="Editor ribbon tabs">${buttons}</nav>
 <div class="ribbons" id="ribbons">${panels}</div>`;
@@ -790,14 +826,39 @@ function inlineRuns(runs: readonly EditorRun[], order: Map<string, number>): str
     .join("");
 }
 
+/** Phase 5: escaped editorial table block with editable cells/caption. */
+function tableHtml(block: EditorTableBlock): string {
+  const rows = block.rows;
+  const headerRow = block.headerRow !== false;
+  const align = block.align ?? "left";
+  const cellHtml = (tag: "th" | "td", text: string): string =>
+    `<${tag} contenteditable="true">${escapeHtml(text)}</${tag}>`;
+  const rowHtml = (row: string[], tag: "th" | "td"): string =>
+    `<tr>${row.map((cell) => cellHtml(tag, cell)).join("")}</tr>`;
+  const caption = block.caption
+    ? `<caption contenteditable="true" data-ed-table-caption>${escapeHtml(block.caption)}</caption>`
+    : "";
+  const head = headerRow && rows.length > 0 ? `<thead>${rowHtml(rows[0], "th")}</thead>` : "";
+  const bodyRows = headerRow ? rows.slice(1) : rows;
+  const body = `<tbody>${bodyRows.map((row) => rowHtml(row, "td")).join("")}</tbody>`;
+  return `<div class="ed-table-block" data-ed-table data-ed-align="${escapeAttr(align)}"${
+    headerRow ? "" : ' data-ed-header="off"'
+  }><table class="ed-table" data-ed-align="${escapeAttr(align)}">${caption}${head}${body}</table></div>`;
+}
+
 function blockHtml(block: EditorBlock, order: Map<string, number>): string {
   if (block.type === "figure") {
     const src = `/api/editor/media/${encodeURIComponent(block.mediaId)}`;
+    const wrapAttr = block.wrap === false ? ' data-ed-wrap="off"' : "";
+    const sizeAttr = block.size && block.size !== "medium" ? ` data-ed-size="${escapeAttr(block.size)}"` : "";
     return `<figure class="ed-figure" data-ed-media="${escapeAttr(block.mediaId)}" data-ed-align="${escapeAttr(
       block.alignment,
-    )}" contenteditable="false"><img src="${escapeAttr(src)}" alt="${escapeAttr(block.caption)}"><figcaption>${escapeHtml(
+    )}"${wrapAttr}${sizeAttr} contenteditable="false"><img src="${escapeAttr(src)}" alt="${escapeAttr(
       block.caption,
-    )}</figcaption></figure>`;
+    )}"><figcaption>${escapeHtml(block.caption)}</figcaption></figure>`;
+  }
+  if (block.type === "table") {
+    return tableHtml(block);
   }
   const blockStyle = blockStyleAttr(block);
   // Lists carry `items: Run[][]` — one <li> per item (canonical schema, D1).
@@ -951,6 +1012,50 @@ function statusLabel(status: EditorStatus): string {
   }
 }
 
+/**
+ * Phase 5 contextual toolbars: rendered hidden and revealed by the client
+ * script only while a picture or table is selected (WE-4). They live outside
+ * the editable `.ed-doc` so using them never edits article text.
+ */
+function contextToolbarsHtml(): string {
+  const figSizes = EDITOR_FIGURE_SIZES.map(
+    (size) =>
+      `<button type="button" data-act="ctx-figure-${size}" aria-pressed="${
+        size === "medium" ? "true" : "false"
+      }" aria-label="Picture size ${escapeAttr(EDITOR_FIGURE_SIZE_LABELS[size])}">${escapeHtml(
+        EDITOR_FIGURE_SIZE_LABELS[size],
+      )}</button>`,
+  ).join("");
+  const tableAligns = EDITOR_TABLE_ALIGNS.map(
+    (align) =>
+      `<button type="button" data-act="ctx-table-align-${align}" aria-pressed="${
+        align === "left" ? "true" : "false"
+      }" aria-label="Table aligned ${escapeAttr(EDITOR_TABLE_ALIGN_LABELS[align])}">${escapeHtml(
+        EDITOR_TABLE_ALIGN_LABELS[align],
+      )}</button>`,
+  ).join("");
+  return `<div class="ed-ctx" id="ed-ctx-figure" role="toolbar" aria-label="Picture layout" hidden>
+ <span class="ed-ctx-label">Picture</span>
+ <button type="button" data-act="ctx-figure-left" aria-pressed="false">Left</button>
+ <button type="button" data-act="ctx-figure-right" aria-pressed="false">Right</button>
+ <button type="button" data-act="ctx-figure-full" aria-pressed="false">Full width</button>
+ <button type="button" data-act="ctx-figure-wrap" aria-pressed="true">Wrap text</button>
+ ${figSizes}
+ <button type="button" data-act="ctx-figure-caption">Caption</button>
+</div>
+<div class="ed-ctx" id="ed-ctx-table" role="toolbar" aria-label="Table tools" hidden>
+ <span class="ed-ctx-label">Table</span>
+ <button type="button" data-act="ctx-table-row-add">Add row</button>
+ <button type="button" data-act="ctx-table-row-delete">Delete row</button>
+ <button type="button" data-act="ctx-table-col-add">Add column</button>
+ <button type="button" data-act="ctx-table-col-delete">Delete column</button>
+ <button type="button" data-act="ctx-table-header" aria-pressed="true">Header row</button>
+ <button type="button" data-act="ctx-table-caption">Caption</button>
+ ${tableAligns}
+ <button type="button" data-act="ctx-table-delete">Delete table</button>
+</div>`;
+}
+
 function canvasHtml(model: EditorModel, order: Map<string, number>): string {
   const kicker = model.tags.length
     ? `<div class="kicker">${escapeHtml(model.tags.slice(0, 2).join(" · "))}</div>`
@@ -964,6 +1069,7 @@ function canvasHtml(model: EditorModel, order: Map<string, number>): string {
   // -unique) on every editor page. The shell owns the one page landmark; the
   // canvas is a plain container.
   return `<div class="canvas" id="ed-canvas">
+   ${contextToolbarsHtml()}
    <article class="page" id="ed-page">
     ${kicker}
     <h1 id="ed-h1">${escapeHtml(model.title || "Untitled article")}</h1>
@@ -1254,6 +1360,18 @@ function dialogsHtml(model: EditorModel): string {
       "Outline",
       `<div class="ed-dlg-list" id="ed-outline-list"><p class="panel-empty">Add headings to build the outline.</p></div>`,
       closeBtn,
+    ) +
+    dlg(
+      "ed-dlg-caption",
+      "Caption",
+      `<input type="hidden" id="ed-caption-kind" value="">` +
+        field(
+          "ed-caption-text",
+          "Caption",
+          `<input id="ed-caption-text" type="text" maxlength="1000" autocomplete="off">`,
+          "Short plain-text caption shown with the picture or table",
+        ),
+      `<button type="button" data-act="caption-save">Save caption</button>${closeBtn}`,
     )
   );
 }
@@ -1272,7 +1390,11 @@ function shareRowHtml(share: EditorShareRecipient): string {
 
 export function renderEditorMain(model: EditorModel): string {
   const order = citationOrder(model.document.blocks);
+  const theme = (model.document.theme ?? DEFAULT_THEME) as EditorTheme;
+  const accent = (model.document.accent ?? DEFAULT_ACCENT) as EditorAccent;
   const state = {
+    theme,
+    accent,
     articleId: model.articleId,
     version: model.version,
     savedAt: model.savedAt,
@@ -1300,9 +1422,9 @@ export function renderEditorMain(model: EditorModel): string {
     String(model.version),
   )}" data-status="${escapeAttr(model.status)}" data-requested-visibility="${escapeAttr(
     model.requestedVisibility,
-  )}" data-visibility="${escapeAttr(model.visibility)}" data-viewer-role="${escapeAttr(model.viewerRole)}" data-width="reading">
+  )}" data-visibility="${escapeAttr(model.visibility)}" data-viewer-role="${escapeAttr(model.viewerRole)}" data-width="reading" data-ed-theme="${escapeAttr(theme)}" data-ed-accent="${escapeAttr(accent)}">
 ${titleBar(model)}
-${tabsHtml()}
+${tabsHtml(model)}
 ${conflictHtml()}
 ${ownerReviewHtml(model)}
 <div class="work">

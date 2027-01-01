@@ -49,6 +49,19 @@ export interface EditorRun {
 import type { EditorBlockFormat } from "./format";
 export type { EditorBlockFormat };
 
+import type {
+  EditorAccent,
+  EditorFigureSize,
+  EditorTableAlign,
+  EditorTheme,
+} from "./editorial";
+export type {
+  EditorAccent,
+  EditorFigureSize,
+  EditorTableAlign,
+  EditorTheme,
+} from "./editorial";
+
 /**
  * V50-04 fix round 2 (D1) — the canonical list shape is `{type, items: Run[][]}`
  * everywhere (design §Data; `studio/src/editor/document.ts` is the authority
@@ -81,12 +94,35 @@ export interface EditorFigureBlock {
   mediaId: string;
   caption: string;
   alignment: EditorFigureAlignment;
+  /** Phase 5: false = block picture without text wrap (omitted when true). */
+  wrap?: boolean;
+  /** Phase 5: picture size token (omitted when "medium"). */
+  size?: EditorFigureSize;
 }
 
-export type EditorBlock = EditorTextBlock | EditorListBlock | EditorFigureBlock;
+/** Phase 5: editorial table block (plain-text cells, escaped rendering). */
+export interface EditorTableBlock {
+  type: "table";
+  rows: string[][];
+  /** Default true; omitted when true, explicit false for a body-only table. */
+  headerRow?: boolean;
+  caption?: string;
+  /** Omitted when "left". */
+  align?: EditorTableAlign;
+}
+
+export type EditorBlock =
+  | EditorTextBlock
+  | EditorListBlock
+  | EditorFigureBlock
+  | EditorTableBlock;
 
 export interface EditorDocument {
   schemaVersion: 1;
+  /** Phase 5 article theme; omitted when the default "editorial". */
+  theme?: EditorTheme;
+  /** Phase 5 accent colour; omitted when the default "burgundy". */
+  accent?: EditorAccent;
   blocks: EditorBlock[];
 }
 

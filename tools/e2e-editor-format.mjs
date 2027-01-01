@@ -274,10 +274,17 @@ try {
     removedAi,
   );
   assert.deepEqual(aiControls, [], "no Phase 9 AI control may render");
+  const pageLayoutReasons = {
+    margins: "Margins — The continuous Editorial Layout canvas",
+    columns: "Columns — Articles use one reading column",
+    "page-size": "Page size — There is no fixed A4 page sheet",
+  };
   for (const s of soon) {
     assert.equal(s.disabled, true, `${s.act} must be disabled`);
     assert.equal(s.aria, "true", `${s.act} aria-disabled`);
-    assert.ok(s.title.includes("Not available yet"), `${s.act} reason title`);
+    const expected = pageLayoutReasons[s.act];
+    if (expected) assert.ok(s.title.startsWith(expected), `${s.act} reason title`);
+    else assert.ok(s.title.includes("Not available yet"), `${s.act} reason title`);
   }
   const beforeDisabled = await html();
   await page.locator('[data-soon="true"][data-act="documents"]').click({ force: true }).catch(() => {});

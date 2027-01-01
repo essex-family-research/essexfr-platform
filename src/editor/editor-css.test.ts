@@ -221,3 +221,31 @@ describe("Phase 3 workspace foundation (Editorial Layout Contract v1)", () => {
     expect(EDITOR_CSS).not.toContain("border: 1px solid #e3e3e8; padding: 22px var(--efr-editorial-padding);");
   });
 });
+
+
+describe("Phase 5 professional editorial layout styles", () => {
+  it("styles persisted themes and accents with closed token selectors", () => {
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="ink"] { --burgundy: #1d1d1f;');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="green"] { --burgundy: #31572c;');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="blue"] { --burgundy: #1d4e89;');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="ochre"] { --burgundy: #8a5a19;');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-theme="modern"] .page p');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-theme="archive"] .ed-doc p');
+    expect(EDITOR_CSS).not.toMatch(/data-ed-theme="[^"]+"\s*\{[^}]*url\(/);
+  });
+
+  it("styles picture wrap/size/full layout, table blocks and contextual toolbars", () => {
+    expect(EDITOR_CSS).toContain('.ed-root .ed-doc figure[data-ed-size="small"] { width: 33%; }');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-doc figure[data-ed-size="large"] { width: 62%; }');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-doc figure[data-ed-wrap="off"] { float: none;');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-doc figure[data-ed-align="full"], .ed-root .ed-doc figure[data-ed-align="full"][data-ed-size]');
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table-block { margin: 0 0 20px; max-width: 100%; overflow-x: auto; }");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table-block[data-ed-align=\"center\"]");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table th, .ed-root .ed-table td");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table caption");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-ctx {");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-ctx button { min-height: 44px; }");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-ctx button[aria-pressed="true"]');
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table-block.is-sel { outline: 2px solid var(--burgundy);");
+  });
+});
