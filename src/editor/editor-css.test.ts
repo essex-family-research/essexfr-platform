@@ -213,5 +213,11 @@ describe("Phase 3 workspace foundation (Editorial Layout Contract v1)", () => {
     expect(EDITOR_CSS).toContain('.ed-root[data-focus="on"] .ed-focus-exit');
     expect(EDITOR_CSS).toContain('.ed-root[data-panel="collapsed"] .panel');
     expect(EDITOR_CSS).toContain(".ed-root .ed-focus-exit {");
+    // Preview modes reproduce the contract measures without inner frame padding.
+    expect(EDITOR_CSS).toContain('--efr-preview-limit: 1236px');
+    expect(EDITOR_CSS).toContain('--efr-preview-limit: 776px');
+    expect(EDITOR_CSS).toContain('--efr-preview-limit: 358px');
+    expect(EDITOR_CSS).toContain("outline: 1px solid #e3e3e8; outline-offset: 12px; background: transparent;");
+    expect(EDITOR_CSS).not.toContain("border: 1px solid #e3e3e8; padding: 22px var(--efr-editorial-padding);");
   });
 });

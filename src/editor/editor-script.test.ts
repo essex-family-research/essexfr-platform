@@ -332,6 +332,15 @@ describe("EDITOR_SCRIPT panel features (media, sources, terms, topics, checklist
     expect(EDITOR_SCRIPT).toContain('"fit-width": actFitWidth');
     expect(EDITOR_SCRIPT).toContain("function fitWidth()");
     expect(EDITOR_SCRIPT).toContain('key === "Escape" && focusOn');
+    expect(EDITOR_SCRIPT).toContain('previewMode = "off"');
+    expect(EDITOR_SCRIPT).toContain('root.removeAttribute("data-preview")');
+    // Fit Width / Actual Size / focus / panel / reader all preserve selection
+    // under the real Jodit engine (keepSelection wraps every presentation change).
+    for (const fn of ["toggleReader", "toggleFocusMode", "togglePanel", "fitWidth", "actualSize"]) {
+      const start = EDITOR_SCRIPT.indexOf(`function ${fn}()`);
+      expect(start, fn).toBeGreaterThan(0);
+      expect(EDITOR_SCRIPT.slice(start, start + 1400), fn).toContain("keepSelection(function");
+    }
   });
 
   it("wires zoom 75–150, reader view, find, spelling and Ctrl/Cmd+S", () => {

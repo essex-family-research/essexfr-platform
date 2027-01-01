@@ -1901,6 +1901,18 @@ export const EDITOR_SCRIPT = `(function () {
   }
   function setPreviewMode(mode) {
     if (mode !== "desktop" && mode !== "tablet" && mode !== "mobile") return;
+    if (previewMode === mode) {
+      keepSelection(function () {
+        previewMode = "off";
+        root.removeAttribute("data-preview");
+      });
+      setPressed("preview-desktop", false);
+      setPressed("preview-tablet", false);
+      setPressed("preview-mobile", false);
+      updateWorkspaceLabel();
+      announce("Continuous canvas.");
+      return;
+    }
     keepSelection(function () {
       previewMode = mode;
       root.setAttribute("data-preview", mode);
@@ -1912,60 +1924,66 @@ export const EDITOR_SCRIPT = `(function () {
     announce(mode === "tablet" ? "Tablet preview." : mode === "mobile" ? "Mobile preview." : "Desktop preview.");
   }
   function toggleFocusMode() {
-    focusOn = !focusOn;
-    if (focusOn) root.setAttribute("data-focus", "on");
-    else root.removeAttribute("data-focus");
+    keepSelection(function () {
+      focusOn = !focusOn;
+      if (focusOn) root.setAttribute("data-focus", "on");
+      else root.removeAttribute("data-focus");
+      if (focusOn) {
+        var exitBtn = root.querySelector(".ed-focus-exit");
+        if (exitBtn && exitBtn.focus) exitBtn.focus();
+      } else {
+        var btn = root.querySelector('[data-act="focus-mode"]');
+        if (btn && btn.focus) btn.focus();
+      }
+    });
     setPressed("focus-mode", focusOn);
     updateWorkspaceLabel();
-    if (focusOn) {
-      var exitBtn = root.querySelector(".ed-focus-exit");
-      if (exitBtn && exitBtn.focus) exitBtn.focus();
-      announce("Focus mode on. Press Escape to exit.");
-    } else {
-      var btn = root.querySelector('[data-act="focus-mode"]');
-      if (btn && btn.focus) btn.focus();
-      announce("Focus mode off.");
-    }
+    announce(focusOn ? "Focus mode on. Press Escape to exit." : "Focus mode off.");
   }
   function togglePanel() {
-    panelOpen = !panelOpen;
-    var panel = q("ed-panel");
-    var toggle = q("ed-check-toggle");
-    if (panelOpen) {
-      root.removeAttribute("data-panel");
-      if (panel) panel.classList.add("is-open");
-      if (toggle) toggle.setAttribute("aria-expanded", "true");
-      announce("Side panel shown.");
-    } else {
-      root.setAttribute("data-panel", "collapsed");
-      if (panel) panel.classList.remove("is-open");
-      if (toggle) toggle.setAttribute("aria-expanded", "false");
-      announce("Side panel collapsed.");
-    }
+    keepSelection(function () {
+      panelOpen = !panelOpen;
+      var panel = q("ed-panel");
+      var toggle = q("ed-check-toggle");
+      if (panelOpen) {
+        root.removeAttribute("data-panel");
+        if (panel) panel.classList.add("is-open");
+        if (toggle) toggle.setAttribute("aria-expanded", "true");
+      } else {
+        root.setAttribute("data-panel", "collapsed");
+        if (panel) panel.classList.remove("is-open");
+        if (toggle) toggle.setAttribute("aria-expanded", "false");
+      }
+    });
     setPressed("panel-toggle", panelOpen);
+    announce(panelOpen ? "Side panel shown." : "Side panel collapsed.");
   }
   function fitWidth() {
-    var page = q("ed-page");
-    var canvas = q("ed-canvas");
-    if (!page || !canvas) return;
-    var prev = page.style.zoom;
-    page.style.zoom = "1";
-    var base = page.offsetWidth || page.getBoundingClientRect().width;
-    page.style.zoom = prev;
-    if (!base) return;
-    var cs = window.getComputedStyle(canvas);
-    var avail = canvas.clientWidth - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
-    setZoom(Math.floor(avail / base * 100));
+    keepSelection(function () {
+      var page = q("ed-page");
+      var canvas = q("ed-canvas");
+      if (!page || !canvas) return;
+      var prev = page.style.zoom;
+      page.style.zoom = "1";
+      var base = page.offsetWidth || page.getBoundingClientRect().width;
+      page.style.zoom = prev;
+      if (!base) return;
+      var cs = window.getComputedStyle(canvas);
+      var avail = canvas.clientWidth - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
+      setZoom(Math.floor(avail / base * 100));
+    });
     announce("Fit width at " + zoomPct + "%.");
   }
   function actualSize() {
-    setZoom(100);
+    keepSelection(function () { setZoom(100); });
     announce("Actual size at 100%.");
   }
   function toggleReader() {
-    readerOn = !readerOn;
-    if (readerOn) root.setAttribute("data-reader", "on");
-    else root.removeAttribute("data-reader");
+    keepSelection(function () {
+      readerOn = !readerOn;
+      if (readerOn) root.setAttribute("data-reader", "on");
+      else root.removeAttribute("data-reader");
+    });
     var btn = root.querySelector(".ed-reading");
     if (btn) btn.setAttribute("aria-pressed", readerOn ? "true" : "false");
     announce(readerOn ? "Reading view on." : "Reading view off.");
@@ -2733,4 +2751,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "PSjrnc0phwUk/oz/4DTBSCeNCutkZLqknQ2cwxZJ0BQ=";
+export const EDITOR_SCRIPT_HASH = "k1iggouhiEZzVB3xw4HRXMS4EP/tran6rc2ucC6BKFQ=";

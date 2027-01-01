@@ -12,7 +12,8 @@
  * Run: node tools/e2e-editor-workspace.mjs
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { chromium } from "playwright";
 import { build } from "../node_modules/.pnpm/node_modules/esbuild/lib/main.js";
 
@@ -73,7 +74,7 @@ const model = {
 };
 
 const axeSource = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
-const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Editor workspace</title><meta name="viewport" content="width=device-width, initial-scale=1">
+const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Editor workspace</title><base href="https://editor.test/"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>${EDITOR_CSS}</style></head><body><main id="main">${renderEditorMain(model)}</main>
 <script>${EDITOR_SCRIPT}</script></body></html>`;
 
@@ -82,13 +83,27 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on("pageerror", (err) => errors.push(String(err)));
-  await page.route("**/editor/vendor/**", (route) =>
-    route.fulfill({ status: 200, contentType: "text/css", body: "" }),
-  );
+  const vendorDir = "public/editor/vendor";
+  await page.route("https://editor.test/editor/vendor/**", (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").pop() || "";
+    const file = join(vendorDir, name);
+    if (!existsSync(file)) return route.fulfill({ status: 404, body: "" });
+    const type = name.endsWith(".js")
+      ? "application/javascript"
+      : name.endsWith(".css")
+        ? "text/css"
+        : name.endsWith(".svg")
+          ? "image/svg+xml"
+          : "application/octet-stream";
+    return route.fulfill({ status: 200, contentType: type, body: readFileSync(file) });
+  });
   await page.setContent(html, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-ed-root]");
+  await page.waitForSelector(".jodit-wysiwyg", { timeout: 10000 });
+  assert.equal(await page.evaluate(() => Boolean(window.Jodit)), true, "Jodit engine must load");
 
   const root = page.locator("[data-ed-root]");
+  const editor = page.locator(".jodit-wysiwyg");
   const pageBox = page.locator("#ed-page");
   const width = async () => Math.round((await pageBox.boundingBox()).width);
 
@@ -108,9 +123,9 @@ try {
   );
   assert.ok(overflow <= 1, `horizontal overflow ${overflow}`);
 
-  // Make a real selection inside the body; mode switches must preserve it.
+  // Make a real selection inside the Jodit editor; mode switches must preserve it.
   await page.evaluate(() => {
-    const doc = document.getElementById("ed-doc");
+    const doc = document.querySelector(".jodit-wysiwyg");
     const range = document.createRange();
     range.setStart(doc.querySelector("p").firstChild, 4);
     range.setEnd(doc.querySelector("p").firstChild, 14);
@@ -118,8 +133,9 @@ try {
     sel.removeAllRanges();
     sel.addRange(range);
   });
-  const beforeHtml = await page.locator("#ed-doc").innerHTML();
+  const beforeHtml = await editor.innerHTML();
   const beforeSelection = await page.evaluate(() => String(getSelection()));
+  assert.ok(beforeSelection.length > 0, "selection setup");
 
   await page.locator('[data-tab="view"]').click();
   await page.locator('[data-act="width-wide"]').click();
@@ -135,43 +151,57 @@ try {
   await page.locator('[data-act="preview-mobile"]').click();
   assert.equal(await root.getAttribute("data-preview"), "mobile");
   const mobileWidth = await width();
-  assert.ok(mobileWidth <= 390 + 2, `mobile preview width ${mobileWidth}`);
+  assert.ok(Math.abs(mobileWidth - 358) <= 2, `mobile preview width ${mobileWidth}`);
   await page.locator('[data-act="preview-tablet"]').click();
   const tabletWidth = await width();
-  assert.ok(tabletWidth <= 820 + 2 && tabletWidth > mobileWidth, `tablet preview width ${tabletWidth}`);
+  assert.ok(Math.abs(tabletWidth - 776) <= 2, `tablet preview width ${tabletWidth}`);
   await page.locator('[data-act="preview-desktop"]').click();
   assert.equal(await root.getAttribute("data-preview"), "desktop");
+  // Clicking the active preview again returns to the continuous canvas.
+  await page.locator('[data-act="preview-desktop"]').click();
+  assert.equal(await root.getAttribute("data-preview"), null);
+  assert.equal(await page.locator('[data-act="preview-desktop"]').getAttribute("aria-pressed"), "false");
 
-  assert.equal(await page.locator("#ed-doc").innerHTML(), beforeHtml);
+  assert.equal(await editor.innerHTML(), beforeHtml);
   assert.equal(await page.evaluate(() => String(getSelection())), beforeSelection);
 
   // Fit width / actual size (Reading is narrower than the canvas, so Fit
-  // Width scales up; Actual Size returns to 100%).
+  // Width scales up; Actual Size returns to 100%). Both must keep selection.
   await page.locator('[data-act="width-reading"]').click();
   await page.locator('[data-act="fit-width"]').click();
   const fitZoom = await page.locator("#ed-zoom-value").textContent();
   assert.notEqual(fitZoom, "100%");
+  assert.equal(await editor.innerHTML(), beforeHtml);
+  assert.equal(await page.evaluate(() => String(getSelection())), beforeSelection);
   await page.locator('[data-act="actual-size"]').click();
   assert.equal(await page.locator("#ed-zoom-value").textContent(), "100%");
+  assert.equal(await editor.innerHTML(), beforeHtml);
+  assert.equal(await page.evaluate(() => String(getSelection())), beforeSelection);
 
-  // Focus mode: hides chrome, shows exit control, Escape restores.
+  // Focus mode: hides chrome, shows exit control, Escape restores; selection kept.
   await page.locator('[data-act="focus-mode"]').first().click();
   assert.equal(await root.getAttribute("data-focus"), "on");
   assert.equal(await page.locator(".tabs").isVisible(), false);
   assert.equal(await page.locator(".ed-focus-exit").isVisible(), true);
-  assert.equal(await page.locator("#ed-doc").innerHTML(), beforeHtml);
+  assert.equal(await editor.innerHTML(), beforeHtml);
+  assert.equal(await page.evaluate(() => String(getSelection())), beforeSelection);
   await page.keyboard.press("Escape");
   assert.equal(await root.getAttribute("data-focus"), null);
   assert.equal(await page.locator(".tabs").isVisible(), true);
+  assert.equal(await editor.innerHTML(), beforeHtml);
+  assert.equal(await page.evaluate(() => String(getSelection())), beforeSelection);
 
-  // Collapsible side panel.
+  // Collapsible side panel; selection kept.
   await page.locator('[data-tab="view"]').click();
   await page.locator('[data-act="panel-toggle"]').click();
   assert.equal(await root.getAttribute("data-panel"), "collapsed");
   assert.equal(await page.locator("#ed-panel").isVisible(), false);
+  assert.equal(await editor.innerHTML(), beforeHtml);
+  assert.equal(await page.evaluate(() => String(getSelection())), beforeSelection);
   await page.locator('[data-act="panel-toggle"]').click();
   assert.equal(await root.getAttribute("data-panel"), null);
   assert.equal(await page.locator("#ed-panel").isVisible(), true);
+  assert.equal(await page.evaluate(() => String(getSelection())), beforeSelection);
 
   // Responsive contract limits at 820 (tablet 752/776/776) and 390 (all 358).
   await page.setViewportSize({ width: 820, height: 1180 });

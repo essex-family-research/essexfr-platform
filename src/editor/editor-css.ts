@@ -225,13 +225,33 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 }
 .ed-root[data-width="wide"] { --efr-workspace-width: var(--efr-article-wide); }
 .ed-root[data-width="full"] { --efr-workspace-width: var(--efr-article-full); }
-.ed-root[data-preview="desktop"] { --efr-preview-limit: 1280px; }
-.ed-root[data-preview="tablet"] { --efr-preview-limit: 820px; }
-.ed-root[data-preview="mobile"] { --efr-preview-limit: 390px; }
+.ed-root[data-preview="desktop"] {
+  --efr-preview-limit: 1236px;
+  --efr-article-reading: 800px;
+  --efr-article-wide: 1000px;
+  --efr-article-full: 1236px;
+  --efr-editorial-padding: 22px;
+}
+.ed-root[data-preview="tablet"] {
+  --efr-preview-limit: 776px;
+  --efr-article-reading: 752px;
+  --efr-article-wide: 776px;
+  --efr-article-full: 776px;
+  --efr-editorial-padding: 22px;
+}
+.ed-root[data-preview="mobile"] {
+  --efr-preview-limit: 358px;
+  --efr-article-reading: 358px;
+  --efr-article-wide: 358px;
+  --efr-article-full: 358px;
+  --efr-editorial-padding: 16px;
+}
+/* Preview frame is an outline (no inner padding/border), so the previewed
+   article keeps the contract measure (mobile 358, tablet 752/776). */
 .ed-root[data-preview="desktop"] .page,
 .ed-root[data-preview="tablet"] .page,
 .ed-root[data-preview="mobile"] .page {
-  background: #fff; border: 1px solid #e3e3e8; padding: 22px var(--efr-editorial-padding);
+  outline: 1px solid #e3e3e8; outline-offset: 12px; background: transparent;
 }
 .ed-root .kicker { color: var(--burgundy); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .ed-root .page h1, .ed-root .ed-doc h1 {
