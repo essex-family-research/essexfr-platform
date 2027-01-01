@@ -11,9 +11,10 @@
  *   revision SEO description.
  *
  * V50-04 fix round 1 additions:
- *   - every mockup ribbon control restored this round is clicked and must show
- *     the honest "This feature will be completed in the next step." notice
- *     (60 of them, across all nine tabs);
+ *   - every mockup ribbon control restored this round is accounted for across
+ *     all nine tabs. Phase 4 made the still-unsupported ones visibly disabled
+ *     with the honest reason "Not available yet — planned for a later phase."
+ *     (44 controls; asserted disabled + aria-disabled + titled, never clicked);
  *   - the MEMBER never sees the OWNER review strip;
  *   - the OWNER approves + publishes THROUGH the editor's Approve / Publish
  *     buttons (If-Match CAS), not through raw API calls, and the strip then
@@ -45,7 +46,8 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 
 // Local HTTPS: secure session cookies must be acceptable to WebKit too.
-const ORIGIN = "https://127.0.0.1:8788";
+// RIG_ORIGIN lets a rig run on another local port when 8788 is occupied.
+const ORIGIN = process.env.RIG_ORIGIN || "https://127.0.0.1:8788";
 const SHOTS = path.resolve(fileURLToPath(import.meta.url), "../../../evidence/shots");
 const PNG = path.resolve(fileURLToPath(import.meta.url), "../../../evidence/shots/synthetic-test-image.png");
 const AXE_SOURCE = fs.readFileSync(
@@ -65,10 +67,10 @@ const OUTSIDER = { email: "rig_three@example.test", password: "SyntheticRig!2026
 // much more confusingly (QA D9).
 const RECIPIENT_ID = process.env.RIG_RECIPIENT_ID || "";
 // Controls restored from the mockup whose behaviour is not built yet — the
-// count PER ENGINE; every engine must click all of them.
-const SOON_COUNT = 60;
+// count PER ENGINE; every engine must see all of them disabled with reason.
+const SOON_COUNT = 44;
 const ENGINE_COUNT = 2;
-const SOON_NOTICE = "This feature will be completed in the next step.";
+const SOON_TEXT = "Not available yet — planned for a later phase.";
 
 const VIEWPORTS = {
   390: { width: 390, height: 844 },
@@ -78,7 +80,7 @@ const VIEWPORTS = {
 const TABS = ["file", "home", "insert", "design", "layout", "refs", "review", "view", "research"];
 
 const issues = [];
-let placeholderTotal = 0;
+let unavailableTotal = 0;
 const shots = [];
 const consoleErrors = [];
 const axeResults = [];
@@ -463,52 +465,37 @@ async function shareWithRecipient(page) {
   await page.waitForSelector(`#ed-share-list [data-recipient-id="${RECIPIENT_ID}"]`, { timeout: 30000 });
 }
 
-/** Clear the visible notice so the next placeholder click proves its own copy. */
-async function clearNotice(page) {
-  await page.evaluate(() => {
-    const toast = document.getElementById("ed-toast");
-    if (toast) {
-      toast.setAttribute("hidden", "");
-      toast.textContent = "";
-    }
-  });
-}
-
 /**
- * Every ribbon control marked data-soon="true" must answer with the honest
- * notice — no silent button, no fake result. Walks ALL nine tabs so the whole
- * restored inventory is exercised, and returns how many were clicked.
+ * Every ribbon control marked data-soon="true" must be visibly disabled with
+ * its honest reason — no silent button, no fake result, no baked-in enabled
+ * placeholder. Walks ALL nine tabs so the whole restored inventory is
+ * exercised, and returns how many unavailable controls were checked.
  */
-async function clickEveryPlaceholder(page, engine) {
-  let clicked = 0;
+async function verifyUnavailableControls(page, engine) {
+  let checked = 0;
   for (const tab of TABS) {
     await selectTab(page, tab);
     const soon = page.locator('.ribbons > .ribbon:not([hidden]) button[data-soon="true"]');
     const count = await soon.count();
     for (let i = 0; i < count; i += 1) {
-      await clearNotice(page);
       const target = soon.nth(i);
-      await target.click();
-      const shown = await page
-        .waitForFunction(
-          (notice) => {
-            const toast = document.getElementById("ed-toast");
-            return !!toast && !toast.hasAttribute("hidden") && (toast.textContent || "") === notice;
-          },
-          SOON_NOTICE,
-          { timeout: 5000 },
-        )
-        .then(() => true)
-        .catch(() => false);
-      if (!shown) {
-        const name = ((await target.getAttribute("aria-label")) || (await target.innerText()) || "").trim();
-        fail(`${engine}: placeholder ${tab}[${i}] "${name}" did not show the notice`);
+      const info = await target.evaluate((el) => ({
+        disabled: el.disabled === true,
+        ariaDisabled: el.getAttribute("aria-disabled"),
+        title: el.getAttribute("title") || "",
+        name: (el.getAttribute("aria-label") || el.innerText || "").trim(),
+        unavailable: el.classList.contains("is-unavailable"),
+      }));
+      if (!info.disabled || info.ariaDisabled !== "true" || !info.unavailable) {
+        fail(`${engine}: unavailable ${tab}[${i}] "${info.name}" is not disabled/aria-disabled`);
       }
-      clicked += 1;
+      if (!info.title.includes(SOON_TEXT)) {
+        fail(`${engine}: unavailable ${tab}[${i}] "${info.name}" lacks the honest reason title`);
+      }
+      checked += 1;
     }
   }
-  await clearNotice(page);
-  return clicked;
+  return checked;
 }
 
 /**
@@ -744,28 +731,17 @@ async function runEngine(browser, engine) {
   await saveShot(page, engine, "editor-publish-panel-1440");
   await axeAndOverflow(page, `${engine} editor ribbon 1440`);
 
-  /* ---- 5b. every restored mockup control answers honestly (fix round 1) ---- */
-  const placeholders = await clickEveryPlaceholder(page, engine);
-  placeholderTotal += placeholders;
-  console.log("placeholder controls answered:", placeholders);
-  if (placeholders !== SOON_COUNT) {
-    fail(`${engine}: clicked ${placeholders} placeholder controls, expected ${SOON_COUNT}`);
+  /* ---- 5b. every still-unsupported mockup control is disabled honestly ---- */
+  const unavailable = await verifyUnavailableControls(page, engine);
+  unavailableTotal += unavailable;
+  console.log("unavailable controls verified disabled:", unavailable);
+  if (unavailable !== SOON_COUNT) {
+    fail(`${engine}: saw ${unavailable} unavailable controls, expected ${SOON_COUNT}`);
   }
-  // one of them on camera, notice visible, and axe/overflow over that state
+  // the disabled state on camera, and axe/overflow over that tab
   await selectTab(page, "review");
-  await clearNotice(page);
-  await page.locator('.ribbons > .ribbon:not([hidden]) button[data-soon="true"]').first().click();
-  await page.waitForFunction(
-    (notice) => {
-      const toast = document.getElementById("ed-toast");
-      return !!toast && !toast.hasAttribute("hidden") && (toast.textContent || "") === notice;
-    },
-    SOON_NOTICE,
-    { timeout: 5000 },
-  );
-  await saveShot(page, engine, "editor-placeholder-notice-1440");
-  await axeAndOverflow(page, `${engine} editor placeholder notice 1440`);
-  await clearNotice(page);
+  await saveShot(page, engine, "editor-unavailable-controls-1440");
+  await axeAndOverflow(page, `${engine} editor unavailable controls 1440`);
   await selectTab(page, "home");
 
   /* ---- 6. sidebar wrap open/co + profile menu ----
@@ -1043,10 +1019,10 @@ async function main() {
     })),
     consoleErrors,
     httpFails,
-    placeholders: placeholderTotal,
-    placeholdersPerEngine: SOON_COUNT,
-    expectedPlaceholders: SOON_COUNT * ENGINE_COUNT,
-    soonNotice: SOON_NOTICE,
+    unavailable: unavailableTotal,
+    unavailablePerEngine: SOON_COUNT,
+    expectedUnavailable: SOON_COUNT * ENGINE_COUNT,
+    unavailableReason: SOON_TEXT,
     gate,
     overflow: overflowResults,
     issues,
@@ -1065,8 +1041,8 @@ async function main() {
     httpFails.length - gate.unexpected.length);
   console.log("overflow checks:", overflowResults.length, "failed:", overflowResults.filter((o) => !o.ok).length);
   console.log(
-    "placeholder notices shown:",
-    placeholderTotal,
+    "unavailable controls verified disabled:",
+    unavailableTotal,
     "of",
     SOON_COUNT * ENGINE_COUNT,
     `(${SOON_COUNT} per engine x ${ENGINE_COUNT} engines)`,
@@ -1077,7 +1053,7 @@ async function main() {
     issues.length > 0 ||
     gate.jsErrors.length > 0 ||
     gate.unexpected.length > 0 ||
-    placeholderTotal !== SOON_COUNT * ENGINE_COUNT
+    unavailableTotal !== SOON_COUNT * ENGINE_COUNT
   ) {
     process.exitCode = 1;
   }
