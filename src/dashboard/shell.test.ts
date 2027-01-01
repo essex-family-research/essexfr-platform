@@ -652,6 +652,56 @@ describe("single 52px chrome on menubar pages (D2 fix: no duplicate bar)", () =>
   });
 });
 
+describe("community brand chrome (hideBrandLogo)", () => {
+  const html = page({ hideBrandLogo: true, activeNav: "discover" });
+
+  it("drops the logo from the sidebar row, the drawer and the mobile top bar", () => {
+    const body = bodyOf(html);
+    expect(body).not.toContain('class="dash-logo');
+    expect(body).not.toContain("/logo-wood.svg");
+    expect(body).not.toContain('aria-label="Essex Family Research home"');
+    expect(body.match(/class="dash-brand"/g) ?? []).toHaveLength(2);
+    expect(
+      body.match(/class="dash-side-inner dash-side-inner--nologo"/g) ?? [],
+    ).toHaveLength(2);
+  });
+
+  it("keeps the collapse/close buttons and all three nav items in both columns", () => {
+    const body = bodyOf(html);
+    for (const button of ["data-collapse", "data-drawer-close"]) {
+      expect(body, button).toContain(button);
+    }
+    for (const title of ["Discover", "My research", "Write / Editor"]) {
+      expect(body, title).toContain(`data-nav-title="${title}"`);
+    }
+    expect(body).toContain('<header class="dash-mobilebar">');
+  });
+
+  it("pins the nav onto the logo line so Discover sits level with the button", () => {
+    // Nav loses its 32px top margin; the brand row is pinned at
+    // inner-top 20 + (56px nav row - 36px button) / 2 = 30px, centre 48px = the
+    // centre of the first nav row (20 + 56/2).
+    expect(DASHBOARD_CSS).toContain(".dash-side-inner--nologo .dash-brand");
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side-inner--nologo \.dash-brand \{[\s\S]*?top: 30px;/,
+    );
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-drawer \.dash-side-inner--nologo \.dash-brand \{[\s\S]*?30px \+ var\(--safe-top\)/,
+    );
+    expect(DASHBOARD_CSS).toMatch(
+      /\.dash-side-inner--nologo \.dash-nav \{\s*margin-top: 0;/,
+    );
+  });
+
+  it("other dashboard pages keep the mockup's 44px logo in all three places", () => {
+    const body = bodyOf(page());
+    expect(body.match(/class="dash-logo/g) ?? []).toHaveLength(3);
+    expect(body).not.toContain("dash-side-inner--nologo");
+    expect(body).toContain('width="44" height="44"');
+    expect(body).toContain('class="dash-logo dash-logo--sm"');
+  });
+});
+
 describe("escaping", () => {
   const nastyName = '<script>alert("x")</script> "Bo" & Co';
   const nastyUser = '"><img src=x onerror=alert(1)>';
