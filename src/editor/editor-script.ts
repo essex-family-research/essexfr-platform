@@ -42,6 +42,7 @@
  *    reader view, mobile checklist disclosure focus management.
  */
 import { EDITOR_FORMAT } from "./format";
+import { COLLABORATION_SCRIPT } from "./collaboration";
 import { EDITOR_ICON_D } from "./icons";
 
 export const EDITOR_SCRIPT = `(function () {
@@ -57,9 +58,32 @@ export const EDITOR_SCRIPT = `(function () {
   var SAVED_TICK_MS = 60000;
   var FLASH_MS = 1200;
   var MAX_MEDIA_BYTES = 10485760;
+  /* Phase 5 closed editorial vocabulary (mirrors editorial.ts). */
+  var THEMES = ["editorial", "modern", "archive"];
+  var ACCENTS = ["burgundy", "ink", "green", "blue", "ochre"];
+  var FIGURE_SIZES = ["small", "medium", "large"];
+  var TABLE_ALIGNS = ["left", "center", "full"];
+  var TABLE_MAX_ROWS = 20;
+  var TABLE_MAX_COLS = 6;
+  var TABLE_CELL_CHARS = 300;
+  var TABLE_CAPTION_CHARS = 240;
+  var FIGURE_CAPTION_CHARS = 1000;
+  var TABLE_TEMPLATES = ["standard", "evidence-matrix", "evidence-comparison"];
+  var TABLE_TEMPLATE_PRESETS = {
+    "evidence-matrix": {
+      caption: "Evidence matrix",
+      rows: [["Claim", "Source", "Evidence", "Assessment"], ["", "", "", ""], ["", "", "", ""]]
+    },
+    "evidence-comparison": {
+      caption: "Evidence comparison",
+      rows: [["Item", "Record A", "Record B", "Assessment"], ["", "", "", ""], ["", "", "", ""]]
+    }
+  };
   var API = "/api/editor/articles/";
   var MEDIA_API = "/api/editor/media";
   var RESEARCH_HREF = "/wall";
+  var COLLECTIONS_MAPS_URL = "https://essexfr.org/maps";
+  var COLLECTIONS_WILLS_URL = "https://essexfr.org/wills";
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var WS_CODES = [9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288];
   var WS = "";
@@ -214,6 +238,9 @@ export const EDITOR_SCRIPT = `(function () {
   if (!stateEl) return;
   var state;
   try { state = JSON.parse(stateEl.textContent || "{}"); } catch (err) { return; }
+  /* Phase 6 references state (rendered into #ed-state by render.ts). */
+  state.citationStyle = state.citationStyle || "";
+  state.notes = state.notes || [];
 
   var docEl = q("ed-doc");
   var savedEl = q("ed-saved");
@@ -229,6 +256,11 @@ export const EDITOR_SCRIPT = `(function () {
   var editor = null;
   var savedRange = null;
   var currentFigure = null;
+  var currentTable = null;
+  var currentCell = null;
+  var captionKind = "";
+  var theme = THEMES.indexOf(state.theme) >= 0 ? state.theme : "editorial";
+  var accent = ACCENTS.indexOf(state.accent) >= 0 ? state.accent : "burgundy";
   var conflict = false;
   var saving = false;
   var dirty = false;
@@ -248,6 +280,8 @@ export const EDITOR_SCRIPT = `(function () {
   var zoomPct = 100;
   var tabButtons = [];
   var ribbonPanels = [];
+  var sourceQuery = "";
+  var noteAttachRange = false;
 
   /* ---- tiny helpers ---- */
   function sliceOf(list) { return Array.prototype.slice.call(list); }
@@ -314,6 +348,136 @@ export const EDITOR_SCRIPT = `(function () {
     var v = (value || "").trim();
     return v.indexOf("https://") === 0 ? v : "";
   }
+  function citationStyleValue() {
+    return state.citationStyle === "essexfr-compact" ? "essexfr-compact" : "numbered";
+  }
+  function citationMarker(n) {
+    return citationStyleValue() === "essexfr-compact" ? String(n) : "[" + n + "]";
+  }
+  function sourceById(id) {
+    for (var i = 0; i < state.sources.length; i++) {
+      if (state.sources[i].id === id) return state.sources[i];
+    }
+    return null;
+  }
+  function noteById(id) {
+    for (var i = 0; i < state.notes.length; i++) {
+      if (state.notes[i].id === id) return state.notes[i];
+    }
+    return null;
+  }
+  function noteNumber(id) {
+    for (var i = 0; i < state.notes.length; i++) {
+      if (state.notes[i].id === id) return i + 1;
+    }
+    return 0;
+  }
+  function hasNewline(text) {
+    return text.indexOf(String.fromCharCode(10)) >= 0 || text.indexOf(String.fromCharCode(13)) >= 0;
+  }
+  function hasRawHtml(text) {
+    if (!text) return false;
+    for (var i = 0; i < text.length; i++) {
+      if (text.charAt(i) === "<") {
+        var j = i + 1;
+        while (j < text.length && WS.indexOf(text.charAt(j)) !== -1) j++;
+        if (j < text.length) {
+          var c = text.charAt(j);
+          var code = text.charCodeAt(j);
+          if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122) || c === "!" || c === "/" || c === "?") return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /* source-check:start */
+  function sourceHasControl(text) {
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i);
+      if (c < 9 || c === 11 || c === 12 || (c >= 14 && c <= 31) || (c >= 127 && c <= 159) ||
+          c === 1564 || c === 8206 || c === 8207 || (c >= 8234 && c <= 8238) || (c >= 8294 && c <= 8297)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function sourceHasAlnum(text) {
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i);
+      if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) return true;
+    }
+    return false;
+  }
+  function sourceLooksLikeHtml(text) {
+    if (!text) return false;
+    for (var i = 0; i < text.length; i++) {
+      if (text.charAt(i) === "<") {
+        var j = i + 1;
+        while (j < text.length && WS.indexOf(text.charAt(j)) !== -1) j++;
+        if (j < text.length) {
+          var c = text.charAt(j);
+          var code = text.charCodeAt(j);
+          if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122) || c === "!" || c === "/" || c === "?") return true;
+        }
+      }
+    }
+    return false;
+  }
+  function sourceCheckLocal(sources) {
+    var results = [];
+    for (var index = 0; index < sources.length; index++) {
+      var source = sources[index] || {};
+      var issues = [];
+      var label = String(source.label || "").trim();
+      var citationText = String(source.citationText || "").trim();
+      var url = String(source.url || "").trim();
+      var archive = String(source.archiveRef || "").trim();
+      if (label === "") issues.push("The source label is missing.");
+      if (citationText === "") issues.push("The citation text is missing.");
+      if (sourceLooksLikeHtml(label) || sourceLooksLikeHtml(citationText)) issues.push("Text fields must not contain raw HTML.");
+      if (url !== "") {
+        if (url.indexOf("https://") !== 0) {
+          issues.push("The URL must start with https://.");
+        } else {
+          if (url.length > 2048) issues.push("The URL is longer than 2048 characters.");
+          var urlSpace = false;
+          for (var u = 0; u < url.length; u++) if (WS.indexOf(url.charAt(u)) !== -1) urlSpace = true;
+          if (urlSpace || sourceHasControl(url)) issues.push("The URL contains spaces or control characters.");
+          try {
+            var parsed = new URL(url);
+            if (parsed.protocol !== "https:") issues.push("The URL must use https.");
+            if (parsed.username || parsed.password) issues.push("The URL contains credentials.");
+          } catch (err) {
+            issues.push("The URL is not a valid absolute URL.");
+          }
+        }
+      }
+      if (archive !== "") {
+        if (archive.length > 500) issues.push("The archive reference is longer than 500 characters.");
+        if (hasNewline(archive)) issues.push("The archive reference must be a single line.");
+        if (sourceHasControl(archive) || sourceLooksLikeHtml(archive)) issues.push("The archive reference contains unsafe characters.");
+        if (!sourceHasAlnum(archive)) issues.push("The archive reference needs at least one letter or digit.");
+      }
+      if (url === "" && archive === "") issues.push("Add an HTTPS URL or an archive reference.");
+      for (var i = 0; i < index; i++) {
+        var other = sources[i] || {};
+        var otherUrl = String(other.url || "").trim();
+        var otherArchive = String(other.archiveRef || "").trim();
+        var otherCitation = String(other.citationText || "").trim().toLowerCase();
+        var sameUrl = url !== "" && url === otherUrl;
+        var sameArchive = archive !== "" && archive.toLowerCase() === otherArchive.toLowerCase();
+        var sameCitation = citationText.toLowerCase() !== "" && citationText.toLowerCase() === otherCitation;
+        if (sameUrl || sameArchive || sameCitation) {
+          issues.push("Looks like a duplicate of " + (String(other.label || "").trim() || "source " + (i + 1)) + ".");
+          break;
+        }
+      }
+      results.push({ label: label || "Source " + (index + 1), ok: issues.length === 0, issues: issues });
+    }
+    return results;
+  }
+  /* source-check:end */
 
   /* ---- status text (mirrors render.ts savedText/autosaveText) ---- */
   function savedText() {
@@ -590,6 +754,10 @@ export const EDITOR_SCRIPT = `(function () {
           var citeId = child.getAttribute("data-ed-cite");
           if (out.length) out[out.length - 1].citationId = citeId;
           else out.push({ text: "", marks: [], link: null, termId: null, citationId: citeId });
+        } else if (tag === "SUP" && child.getAttribute("data-ed-note")) {
+          var noteRefId = child.getAttribute("data-ed-note");
+          if (out.length) out[out.length - 1].noteId = noteRefId;
+          else out.push({ text: "", marks: [], link: null, termId: null, noteId: noteRefId });
         } else if (tag === "BR") {
           /* an empty line carries no run */
         } else if (child.getAttribute && (child.getAttribute("data-jodit-placeholder") || child.getAttribute("data-jodit-temp") || child.getAttribute("data-jodit-selection_marker") || (child.id && child.id.indexOf("jodit-selection_marker") === 0))) {
@@ -620,7 +788,7 @@ export const EDITOR_SCRIPT = `(function () {
     var runs = [];
     for (var i = 0; i < raw.length; i++) {
       var r = raw[i];
-      if (!r.text && !r.citationId) continue;
+      if (!r.text && !r.citationId && !r.noteId) continue;
       var run = { text: r.text };
       if (r.marks && r.marks.length) {
         var ordered = [];
@@ -632,6 +800,7 @@ export const EDITOR_SCRIPT = `(function () {
       if (r.link) run.link = r.link;
       if (r.termId) run.termId = r.termId;
       if (r.citationId) run.citationId = r.citationId;
+      if (r.noteId) run.noteId = r.noteId;
       if (r.fontFamily) run.fontFamily = r.fontFamily;
       if (r.fontSize) run.fontSize = r.fontSize;
       if (r.color) run.color = r.color;
@@ -678,11 +847,13 @@ export const EDITOR_SCRIPT = `(function () {
       if (el.nodeType === 1) {
         var tag = el.tagName;
         if (tag === "P" || tag === "H1" || tag === "H2" || tag === "BLOCKQUOTE" ||
-            tag === "UL" || tag === "OL" || tag === "FIGURE") {
+            tag === "UL" || tag === "OL" || tag === "FIGURE" || tag === "TABLE" ||
+            (tag === "DIV" && el.getAttribute && el.getAttribute("data-ed-table") !== null) ||
+            (el.getAttribute && el.getAttribute("data-ed-research"))) {
           visit(el);
         } else if (el.getAttribute("data-jodit-placeholder") || tag === "BR") {
           /* skip engine chrome */
-        } else if (el.querySelector && el.querySelector("p,h1,h2,blockquote,ul,ol,figure")) {
+        } else if (el.querySelector && el.querySelector("p,h1,h2,blockquote,ul,ol,figure,table")) {
           eachBlock(el, visit);
         } else {
           visit(el);
@@ -691,22 +862,183 @@ export const EDITOR_SCRIPT = `(function () {
       el = next;
     }
   }
+  function cleanCaptionText(value) {
+    var raw = String(value || "");
+    var out = "";
+    var prevSpace = true;
+    for (var i = 0; i < raw.length; i++) {
+      var code = raw.charCodeAt(i);
+      if (code === 32 || code === 9 || code === 10 || code === 13 || code === 160) {
+        if (!prevSpace) out += " ";
+        prevSpace = true;
+      } else { out += raw.charAt(i); prevSpace = false; }
+    }
+    if (out.length && out.charAt(out.length - 1) === " ") out = out.slice(0, -1);
+    return out;
+  }
+  function cleanCellText(value) {
+    var text = cleanCaptionText(value);
+    if (text.length > TABLE_CELL_CHARS) text = text.slice(0, TABLE_CELL_CHARS);
+    return text;
+  }
+  /* QA F1: the studio rejects raw-HTML-looking text (a "<" followed by a
+     letter, "!", "/" or "?") in every field. Mirror that check client-side so
+     an invalid payload is never sent silently: the editor keeps the author
+     text untouched and reports an honest "Not saved" message until the tag
+     is removed. */
+  function looksLikeRawHtml(value) {
+    var text = String(value || "");
+    for (var i = 0; i < text.length; i++) {
+      if (text.charAt(i) !== "<") continue;
+      var j = i + 1;
+      while (j < text.length) {
+        var code = text.charCodeAt(j);
+        if (code === 32 || code === 9 || code === 10 || code === 13) { j += 1; continue; }
+        break;
+      }
+      if (j >= text.length) continue;
+      var ch = text.charAt(j);
+      var c = ch.charCodeAt(0);
+      if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || ch === "!" || ch === "/" || ch === "?") return true;
+    }
+    return false;
+  }
+  function documentRawHtmlIssue(doc) {
+    if (!doc || !doc.blocks) return null;
+    for (var i = 0; i < doc.blocks.length; i++) {
+      var b = doc.blocks[i];
+      if (!b) continue;
+      if (b.type === "table") {
+        if (b.caption && looksLikeRawHtml(b.caption)) return "the table caption";
+        for (var r = 0; r < b.rows.length; r++) {
+          for (var c = 0; c < b.rows[r].length; c++) {
+            if (looksLikeRawHtml(b.rows[r][c])) return "a table cell";
+          }
+        }
+      } else if (b.type === "figure") {
+        if (b.caption && looksLikeRawHtml(b.caption)) return "a picture caption";
+      } else if (b.items) {
+        for (var li = 0; li < b.items.length; li++) {
+          for (var ri = 0; ri < b.items[li].length; ri++) {
+            if (looksLikeRawHtml(b.items[li][ri].text)) return "article text";
+          }
+        }
+      } else if (b.runs) {
+        for (var k = 0; k < b.runs.length; k++) {
+          if (looksLikeRawHtml(b.runs[k].text)) return "article text";
+        }
+      }
+    }
+    return null;
+  }
+  function payloadRawHtmlIssue(p) {
+    if (!p) return null;
+    var docIssue = documentRawHtmlIssue(p.document);
+    if (docIssue) return docIssue;
+    if (looksLikeRawHtml(p.title)) return "the title";
+    if (looksLikeRawHtml(p.summary)) return "the summary";
+    if (looksLikeRawHtml(p.seoDescription)) return "the search description";
+    var i;
+    for (i = 0; i < p.sources.length; i++) {
+      var src = p.sources[i];
+      if (looksLikeRawHtml(src.label) || looksLikeRawHtml(src.citationText) || looksLikeRawHtml(src.archiveRef)) return "a source";
+    }
+    for (i = 0; i < p.terms.length; i++) {
+      var term = p.terms[i];
+      if (looksLikeRawHtml(term.label) || looksLikeRawHtml(term.definition)) return "a term";
+    }
+    for (i = 0; i < p.images.length; i++) {
+      var img = p.images[i];
+      if (looksLikeRawHtml(img.alt) || looksLikeRawHtml(img.title) || looksLikeRawHtml(img.creator) || looksLikeRawHtml(img.credit)) return "image details";
+    }
+    return null;
+  }
+  function rawHtmlBlockMessage(where) {
+    return "Not saved — " + where + " contains raw HTML tags such as <script> or <b>. Remove the tag from the text and save again.";
+  }
+  function tableOfElement(el) {
+    if (!el) return null;
+    if (el.tagName === "TABLE") return el;
+    if (el.querySelector) return el.querySelector("table");
+    return null;
+  }
+  function tableAlignOf(table) {
+    if (!table) return "left";
+    var a = table.getAttribute("data-ed-align");
+    if (!a && table.parentNode && table.parentNode.getAttribute) a = table.parentNode.getAttribute("data-ed-align");
+    if (a === "center" || a === "full") return a;
+    return "left";
+  }
+  function serializeTable(el) {
+    var table = tableOfElement(el);
+    if (!table) return null;
+    var colCount = 0;
+    var i;
+    for (i = 0; i < table.rows.length; i++) {
+      if (table.rows[i].cells.length > colCount) colCount = table.rows[i].cells.length;
+    }
+    if (colCount < 1) return null;
+    if (colCount > TABLE_MAX_COLS) colCount = TABLE_MAX_COLS;
+    var rows = [];
+    var rowLimit = table.rows.length > TABLE_MAX_ROWS ? TABLE_MAX_ROWS : table.rows.length;
+    for (i = 0; i < rowLimit; i++) {
+      var row = [];
+      var tr = table.rows[i];
+      for (var c = 0; c < colCount; c++) {
+        row.push(tr.cells[c] ? cleanCellText(tr.cells[c].textContent) : "");
+      }
+      rows.push(row);
+    }
+    if (!rows.length) return null;
+    var block = { type: "table", rows: rows };
+    if (!table.tHead) block.headerRow = false;
+    var cap = table.querySelector("caption");
+    var capText = cap ? cleanCaptionText(cap.textContent).slice(0, TABLE_CAPTION_CHARS) : "";
+    if (capText) block.caption = capText;
+    var align = tableAlignOf(table);
+    if (align !== "left") block.align = align;
+    var tpl = table.getAttribute("data-ed-template");
+    if (!tpl && table.parentNode && table.parentNode.getAttribute) tpl = table.parentNode.getAttribute("data-ed-template");
+    if (tpl === "evidence-matrix" || tpl === "evidence-comparison") block.template = tpl;
+    return block;
+  }
   function serializeDocument() {
     cleanTempMarkers();
     var blocks = [];
     if (docEl) {
       eachBlock(docEl, function (el) {
         var tag = el.tagName;
+        if (el.getAttribute && el.getAttribute("data-ed-research")) {
+          var rawPayload = el.getAttribute("data-ed-payload");
+          var payloadObj = parseJson(rawPayload || "{}");
+          if (payloadObj && typeof payloadObj === "object") {
+            var rb = { type: el.getAttribute("data-ed-research") };
+            for (var rk in payloadObj) {
+              if (Object.prototype.hasOwnProperty.call(payloadObj, rk)) rb[rk] = payloadObj[rk];
+            }
+            blocks.push(rb);
+          }
+          return;
+        }
         if (tag === "FIGURE") {
           var mediaId = el.getAttribute("data-ed-media");
           if (!mediaId) return;
           var capEl = el.querySelector("figcaption");
-          blocks.push({
+          var figBlock = {
             type: "figure",
             mediaId: mediaId,
-            caption: capEl ? capEl.textContent : "",
+            caption: capEl ? cleanCaptionText(capEl.textContent).slice(0, FIGURE_CAPTION_CHARS) : "",
             alignment: el.getAttribute("data-ed-align") || "right"
-          });
+          };
+          if (el.getAttribute("data-ed-wrap") === "off") figBlock.wrap = false;
+          var figSize = el.getAttribute("data-ed-size");
+          if (figSize === "small" || figSize === "large") figBlock.size = figSize;
+          blocks.push(figBlock);
+          return;
+        }
+        if (tag === "TABLE" || (el.getAttribute && el.getAttribute("data-ed-table") !== null)) {
+          var tblBlock = serializeTable(el);
+          if (tblBlock) blocks.push(tblBlock);
           return;
         }
         if (tag === "UL" || tag === "OL") {
@@ -733,7 +1065,13 @@ export const EDITOR_SCRIPT = `(function () {
       });
     }
     if (!blocks.length) blocks.push({ type: "paragraph", runs: [{ text: "" }] });
-    return { schemaVersion: 1, blocks: blocks };
+    var doc = { schemaVersion: 1, blocks: blocks };
+    if (theme !== "editorial") doc.theme = theme;
+    if (accent !== "burgundy") doc.accent = accent;
+    if (state.publishing && state.publishing.seo) {
+      doc.publishing = { seo: state.publishing.seo };
+    }
+    return doc;
   }
 
   /* ---- canonical JSON -> DOM (conflict reload re-renders server copy) ---- */
@@ -779,19 +1117,32 @@ export const EDITOR_SCRIPT = `(function () {
         sup.className = "ed-cite";
         sup.setAttribute("data-ed-cite", run.citationId);
         sup.setAttribute("contenteditable", "false");
-        sup.textContent = "[" + (order[run.citationId] || 0) + "]";
+        sup.textContent = citationMarker(order[run.citationId] || 0);
         holder.appendChild(sup);
+      }
+      if (run.noteId) {
+        var noteNo = noteNumber(run.noteId);
+        if (noteNo) {
+          var nsup = document.createElement("sup");
+          nsup.className = "ed-note";
+          nsup.setAttribute("data-ed-note", run.noteId);
+          nsup.setAttribute("contenteditable", "false");
+          nsup.textContent = String(noteNo);
+          holder.appendChild(nsup);
+        }
       }
       frag.appendChild(holder);
     }
     if (!frag.firstChild) frag.appendChild(document.createElement("br"));
     return frag;
   }
-  function buildFigure(mediaId, caption, align) {
+  function buildFigure(mediaId, caption, align, wrap, size) {
     var fig = document.createElement("figure");
     fig.className = "ed-figure";
     fig.setAttribute("data-ed-media", mediaId);
     fig.setAttribute("data-ed-align", align || "right");
+    if (wrap === false) fig.setAttribute("data-ed-wrap", "off");
+    if (size === "small" || size === "large") fig.setAttribute("data-ed-size", size);
     fig.setAttribute("contenteditable", "false");
     var img = document.createElement("img");
     img.setAttribute("src", MEDIA_API + "/" + encodeURIComponent(mediaId));
@@ -801,6 +1152,189 @@ export const EDITOR_SCRIPT = `(function () {
     fig.appendChild(img);
     fig.appendChild(cap);
     return fig;
+  }
+  /* ---- Phase 6 simple research blocks (Family Tree, Person Profile, Timeline) ---- */
+  function researchPayloadOf(block) {
+    var payload = {};
+    for (var key in block) {
+      if (Object.prototype.hasOwnProperty.call(block, key) && key !== "type" && key !== "__rbId") payload[key] = block[key];
+    }
+    return payload;
+  }
+  function rbButton(act, text, label) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rb-btn" + (act === "remove-research" ? " rb-btn--danger" : "");
+    btn.setAttribute("data-act", act);
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+    btn.textContent = text;
+    return btn;
+  }
+  function rbMetaSpan(text) {
+    var span = document.createElement("span");
+    span.className = "rb-meta";
+    span.textContent = text;
+    return span;
+  }
+  function fillResearchElement(el, type, payload) {
+    el.className = "research-block research-" + type;
+    el.setAttribute("data-rb", type);
+    clearEl(el);
+    var kickerText = type === "familyTree" ? "Family tree" : type === "personProfile" ? "Person profile" : "Timeline";
+    var heading = type === "familyTree" ? (payload.title || "Family tree") : type === "personProfile" ? (payload.name || "Person profile") : (payload.title || "Timeline");
+    var head = document.createElement("div");
+    head.className = "rb-head";
+    var headingWrap = document.createElement("div");
+    headingWrap.className = "rb-heading";
+    var kicker = document.createElement("div");
+    kicker.className = "rb-kicker";
+    kicker.textContent = kickerText;
+    var h3 = document.createElement("h3");
+    h3.className = "rb-title";
+    h3.textContent = heading;
+    headingWrap.appendChild(kicker);
+    headingWrap.appendChild(h3);
+    var actions = document.createElement("div");
+    actions.className = "rb-actions";
+    var label = kickerText.toLowerCase();
+    actions.appendChild(rbButton("edit-research", "Edit", "Edit " + label));
+    actions.appendChild(rbButton("remove-research", "Remove", "Remove " + label));
+    head.appendChild(headingWrap);
+    head.appendChild(actions);
+    el.appendChild(head);
+    if (type === "familyTree") {
+      var ul = document.createElement("ul");
+      ul.className = "rb-people";
+      var people = payload.people || [];
+      for (var i = 0; i < people.length; i++) {
+        var person = people[i] || {};
+        var li = document.createElement("li");
+        var nameEl = document.createElement("b");
+        nameEl.className = "rb-name";
+        nameEl.textContent = person.name || "";
+        li.appendChild(nameEl);
+        var parts = [];
+        if (person.relation) parts.push(person.relation);
+        if (person.born) parts.push("b. " + person.born);
+        if (person.died) parts.push("d. " + person.died);
+        if (parts.length) li.appendChild(rbMetaSpan(parts.join(" · ")));
+        ul.appendChild(li);
+      }
+      el.appendChild(ul);
+    } else if (type === "personProfile") {
+      var facts = [["Relation", payload.relation], ["Born", payload.born], ["Died", payload.died], ["Residence", payload.residence]];
+      var dl = document.createElement("dl");
+      dl.className = "rb-facts";
+      var factCount = 0;
+      for (var f = 0; f < facts.length; f++) {
+        if (!facts[f][1]) continue;
+        factCount++;
+        var row = document.createElement("div");
+        row.className = "rb-fact";
+        var dt = document.createElement("dt");
+        dt.textContent = facts[f][0];
+        var dd = document.createElement("dd");
+        dd.textContent = facts[f][1];
+        row.appendChild(dt);
+        row.appendChild(dd);
+        dl.appendChild(row);
+      }
+      if (factCount) el.appendChild(dl);
+      if (payload.note) {
+        var noteEl = document.createElement("p");
+        noteEl.className = "rb-note";
+        noteEl.textContent = payload.note;
+        el.appendChild(noteEl);
+      }
+      if (payload.sourceId) {
+        var src = sourceById(payload.sourceId);
+        if (src) {
+          var srcLine = document.createElement("p");
+          srcLine.className = "rb-source";
+          srcLine.textContent = "Linked source: " + src.label;
+          el.appendChild(srcLine);
+        }
+      }
+    } else {
+      var ol = document.createElement("ol");
+      ol.className = "rb-events";
+      var events = payload.events || [];
+      for (var e = 0; e < events.length; e++) {
+        var ev = events[e] || {};
+        var evLi = document.createElement("li");
+        var timeEl = document.createElement("time");
+        timeEl.className = "rb-date";
+        timeEl.textContent = ev.date || "";
+        var textSpan = document.createElement("span");
+        textSpan.className = "rb-text";
+        textSpan.textContent = ev.text || "";
+        evLi.appendChild(timeEl);
+        evLi.appendChild(textSpan);
+        ol.appendChild(evLi);
+      }
+      el.appendChild(ol);
+    }
+  }
+  function buildResearchElement(block, rbId) {
+    var el = document.createElement("div");
+    var type = block.type;
+    var payload = researchPayloadOf(block);
+    el.setAttribute("data-ed-research", type);
+    el.setAttribute("data-ed-payload", JSON.stringify(payload));
+    el.setAttribute("data-ed-rb-id", rbId || uuid());
+    el.setAttribute("contenteditable", "false");
+    fillResearchElement(el, type, payload);
+    return el;
+  }
+  function buildTable(block) {
+    var rows = block && block.rows && block.rows.length ? block.rows : [[""]];
+    var cols = rows[0] ? rows[0].length : 1;
+    if (cols < 1) cols = 1;
+    if (cols > TABLE_MAX_COLS) cols = TABLE_MAX_COLS;
+    var headerRow = !block || block.headerRow !== false;
+    var align = block && (block.align === "center" || block.align === "full") ? block.align : "left";
+    var wrap = document.createElement("div");
+    wrap.className = "ed-table-block";
+    wrap.setAttribute("data-ed-table", "");
+    wrap.setAttribute("data-ed-align", align);
+    if (!headerRow) wrap.setAttribute("data-ed-header", "off");
+    var table = document.createElement("table");
+    table.className = "ed-table";
+    table.setAttribute("data-ed-align", align);
+    var template = block && (block.template === "evidence-matrix" || block.template === "evidence-comparison") ? block.template : "";
+    if (template) {
+      wrap.setAttribute("data-ed-template", template);
+      table.setAttribute("data-ed-template", template);
+    }
+    if (block && block.caption) {
+      var caption = document.createElement("caption");
+      caption.setAttribute("contenteditable", "true");
+      caption.setAttribute("data-ed-table-caption", "");
+      caption.textContent = block.caption;
+      table.appendChild(caption);
+    }
+    function addRow(parent, index, tag) {
+      var tr = document.createElement("tr");
+      for (var c = 0; c < cols; c++) {
+        var cell = makeCell(tag);
+        cell.textContent = rows[index] && rows[index][c] ? rows[index][c] : "";
+        tr.appendChild(cell);
+      }
+      parent.appendChild(tr);
+    }
+    if (headerRow) {
+      var thead = document.createElement("thead");
+      addRow(thead, 0, "th");
+      table.appendChild(thead);
+    }
+    var tbody = document.createElement("tbody");
+    var start = headerRow ? 1 : 0;
+    for (var r = start; r < rows.length; r++) addRow(tbody, r, "td");
+    if (!headerRow && !tbody.firstChild) addRow(tbody, 0, "td");
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    return wrap;
   }
   function runStyleCss(run) {
     var parts = [];
@@ -836,8 +1370,16 @@ export const EDITOR_SCRIPT = `(function () {
     }
     for (var i = 0; i < blocks.length; i++) {
       var block = blocks[i];
+      if (block.type === "familyTree" || block.type === "personProfile" || block.type === "timeline") {
+        docEl.appendChild(buildResearchElement(block, "rb-" + i));
+        continue;
+      }
       if (block.type === "figure") {
-        docEl.appendChild(buildFigure(block.mediaId, block.caption, block.alignment));
+        docEl.appendChild(buildFigure(block.mediaId, block.caption, block.alignment, block.wrap, block.size));
+        continue;
+      }
+      if (block.type === "table") {
+        docEl.appendChild(buildTable(block));
         continue;
       }
       var el = null;
@@ -876,13 +1418,23 @@ export const EDITOR_SCRIPT = `(function () {
     }
     return order;
   }
+  function refreshCitationStyleUi() {
+    var compact = citationStyleValue() === "essexfr-compact";
+    setPressed("citation-style", compact);
+    setPressed("citation-numbering", !compact);
+    var chips = root.querySelectorAll(".select[data-act]");
+    for (var i = 0; i < chips.length; i++) {
+      if (chips[i].getAttribute("aria-pressed") === "true") addClass(chips[i], "on");
+      else removeClass(chips[i], "on");
+    }
+  }
   function refreshCitations() {
     if (!docEl) return;
     var order = citationOrderMap();
     var sups = docEl.querySelectorAll("sup[data-ed-cite]");
     for (var i = 0; i < sups.length; i++) {
       var id = sups[i].getAttribute("data-ed-cite");
-      sups[i].textContent = "[" + (order[id] || 0) + "]";
+      sups[i].textContent = citationMarker(order[id] || 0);
     }
     var ids = [];
     for (var key in order) {
@@ -892,6 +1444,7 @@ export const EDITOR_SCRIPT = `(function () {
     var bib = q("ed-bibliography");
     if (!ids.length) {
       if (bib && bib.parentNode) bib.parentNode.removeChild(bib);
+      refreshCitationStyleUi();
       return;
     }
     if (!bib) {
@@ -908,74 +1461,195 @@ export const EDITOR_SCRIPT = `(function () {
       bib.appendChild(head);
       bib.appendChild(ol);
       var page = q("ed-page");
-      if (page) page.appendChild(bib);
+      var notesSection = q("ed-notes");
+      if (page) {
+        if (notesSection && notesSection.parentNode === page) page.insertBefore(bib, notesSection);
+        else page.appendChild(bib);
+      }
     }
+    var compact = citationStyleValue() === "essexfr-compact";
+    bib.setAttribute("data-bib-style", compact ? "compact" : "numbered");
     var list = q("ed-bibliography-list");
-    if (!list) return;
+    if (!list) { refreshCitationStyleUi(); return; }
+    if (compact) list.className = "refs-compact";
+    else list.removeAttribute("class");
     clearEl(list);
     for (var n = 0; n < ids.length; n++) {
-      var source = null;
-      for (var s = 0; s < state.sources.length; s++) {
-        if (state.sources[s].id === ids[n]) { source = state.sources[s]; break; }
-      }
+      var source = sourceById(ids[n]);
       if (!source) continue;
       var li = document.createElement("li");
       li.setAttribute("data-ed-bib", source.id);
       li.textContent = (source.citationText || "").trim() || source.label;
       list.appendChild(li);
     }
+    refreshCitationStyleUi();
   }
 
   /* ---- right panel refreshers (built with DOM APIs, escaped by textContent) ---- */
+  function sourceMatchesQuery(source, query) {
+    if (!query) return true;
+    var hay = [source.label, source.citationText, source.url, source.archiveRef].join(" ").toLowerCase();
+    return hay.indexOf(query) !== -1;
+  }
+  function sourceActionButton(act, source, label, text, iconD) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "src-btn" + (text ? " src-btn--cite" : "");
+    btn.setAttribute("data-act", act);
+    btn.setAttribute("data-source-id", source.id);
+    btn.setAttribute("aria-label", label + " " + source.label);
+    btn.setAttribute("title", label);
+    if (text) btn.textContent = text;
+    else btn.appendChild(svgIcon(iconD));
+    return btn;
+  }
   function refreshSourcesPanel() {
     var list = q("ed-source-list");
     if (!list) return;
     clearEl(list);
+    var query = sourceQuery.trim().toLowerCase();
+    var order = citationOrderMap();
     if (!state.sources.length) {
       var empty = document.createElement("p");
       empty.className = "panel-empty";
       empty.id = "ed-source-empty";
       empty.textContent = "No sources yet — add one to cite it in the text.";
       list.appendChild(empty);
+    } else {
+      var shown = 0;
+      for (var i = 0; i < state.sources.length; i++) {
+        var source = state.sources[i];
+        if (!sourceMatchesQuery(source, query)) continue;
+        shown++;
+        var row = document.createElement("div");
+        row.className = "src";
+        row.setAttribute("data-source-id", source.id);
+        var main = document.createElement("div");
+        var label = document.createElement("b");
+        label.textContent = source.label;
+        var detail = document.createElement("span");
+        var text = (source.citationText || "").trim() || source.url || source.archiveRef || "";
+        detail.textContent = text + " · " + (order[source.id] ? "cited " + citationMarker(order[source.id]) : "not cited yet");
+        main.appendChild(label);
+        main.appendChild(detail);
+        if (source.archiveRef) {
+          var arch = document.createElement("span");
+          arch.className = "src-archive";
+          arch.textContent = "Archive: " + source.archiveRef;
+          main.appendChild(arch);
+        }
+        var actions = document.createElement("div");
+        actions.className = "src-actions";
+        actions.appendChild(sourceActionButton("cite-source", source, "Cite source", "Cite", null));
+        actions.appendChild(sourceActionButton("edit-source", source, "Edit source", "", ICON_EDIT));
+        actions.appendChild(sourceActionButton("remove-source", source, "Remove source", "", ICON_TRASH));
+        row.appendChild(main);
+        row.appendChild(actions);
+        list.appendChild(row);
+      }
+      if (!shown) {
+        var none = document.createElement("p");
+        none.className = "panel-empty";
+        none.textContent = "No sources match this search.";
+        list.appendChild(none);
+      }
+    }
+    var count = q("ed-source-count");
+    if (count) {
+      var citedCount = 0;
+      for (var c = 0; c < state.sources.length; c++) if (order[state.sources[c].id]) citedCount++;
+      count.textContent = state.sources.length + (state.sources.length === 1 ? " source" : " sources") + " · " + citedCount + " cited";
+    }
+  }
+  function noteRowEl(note, index) {
+    var row = document.createElement("div");
+    row.className = "src note-row";
+    row.setAttribute("data-note-id", note.id);
+    var main = document.createElement("div");
+    var b = document.createElement("b");
+    b.textContent = "Note " + (index + 1);
+    var span = document.createElement("span");
+    span.textContent = note.text;
+    main.appendChild(b);
+    main.appendChild(span);
+    var actions = document.createElement("div");
+    actions.className = "src-actions";
+    var edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "src-btn";
+    edit.setAttribute("data-act", "edit-note");
+    edit.setAttribute("data-note-id", note.id);
+    edit.setAttribute("aria-label", "Edit note " + (index + 1));
+    edit.setAttribute("title", "Edit note");
+    edit.appendChild(svgIcon(ICON_EDIT));
+    var remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "src-btn";
+    remove.setAttribute("data-act", "remove-note");
+    remove.setAttribute("data-note-id", note.id);
+    remove.setAttribute("aria-label", "Remove note " + (index + 1));
+    remove.setAttribute("title", "Remove note");
+    remove.appendChild(svgIcon(ICON_TRASH));
+    actions.appendChild(edit);
+    actions.appendChild(remove);
+    row.appendChild(main);
+    row.appendChild(actions);
+    return row;
+  }
+  function refreshNotes() {
+    if (docEl) {
+      var sups = docEl.querySelectorAll("sup[data-ed-note]");
+      for (var i = 0; i < sups.length; i++) {
+        var nid = sups[i].getAttribute("data-ed-note");
+        var num = noteNumber(nid);
+        sups[i].textContent = num ? String(num) : "";
+      }
+    }
+    var list = q("ed-note-list");
+    if (list) {
+      clearEl(list);
+      if (!state.notes.length) {
+        var empty = document.createElement("p");
+        empty.className = "panel-empty";
+        empty.id = "ed-note-empty";
+        empty.textContent = "No notes yet — add a footnote or a note.";
+        list.appendChild(empty);
+      } else {
+        for (var n = 0; n < state.notes.length; n++) {
+          list.appendChild(noteRowEl(state.notes[n], n));
+        }
+      }
+    }
+    var page = q("ed-page");
+    var section = q("ed-notes");
+    if (!state.notes.length) {
+      if (section && section.parentNode) section.parentNode.removeChild(section);
       return;
     }
-    var order = citationOrderMap();
-    for (var i = 0; i < state.sources.length; i++) {
-      var source = state.sources[i];
-      var row = document.createElement("div");
-      row.className = "src";
-      row.setAttribute("data-source-id", source.id);
-      var main = document.createElement("div");
-      var label = document.createElement("b");
-      label.textContent = source.label;
-      var detail = document.createElement("span");
-      var text = (source.citationText || "").trim() || source.url || source.archiveRef || "";
-      detail.textContent = text + " · " + (order[source.id] ? "cited [" + order[source.id] + "]" : "not cited yet");
-      main.appendChild(label);
-      main.appendChild(detail);
-      var actions = document.createElement("div");
-      actions.className = "src-actions";
-      var edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "src-btn";
-      edit.setAttribute("data-act", "edit-source");
-      edit.setAttribute("data-source-id", source.id);
-      edit.setAttribute("aria-label", "Edit source " + source.label);
-      edit.setAttribute("title", "Edit source");
-      edit.appendChild(svgIcon(ICON_EDIT));
-      var remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "src-btn";
-      remove.setAttribute("data-act", "remove-source");
-      remove.setAttribute("data-source-id", source.id);
-      remove.setAttribute("aria-label", "Remove source " + source.label);
-      remove.setAttribute("title", "Remove source");
-      remove.appendChild(svgIcon(ICON_TRASH));
-      actions.appendChild(edit);
-      actions.appendChild(remove);
-      row.appendChild(main);
-      row.appendChild(actions);
-      list.appendChild(row);
+    if (!page) return;
+    if (!section) {
+      section = document.createElement("div");
+      section.className = "refs ed-notes";
+      section.id = "ed-notes";
+      section.setAttribute("data-ed-synthetic", "notes");
+      section.setAttribute("contenteditable", "false");
+      var head = document.createElement("div");
+      head.className = "refs-h";
+      head.textContent = "Notes";
+      var ol = document.createElement("ol");
+      ol.id = "ed-notes-list";
+      section.appendChild(head);
+      section.appendChild(ol);
+      page.appendChild(section);
+    }
+    var olEl = q("ed-notes-list");
+    if (!olEl) return;
+    clearEl(olEl);
+    for (var m = 0; m < state.notes.length; m++) {
+      var li = document.createElement("li");
+      li.setAttribute("data-ed-note-item", state.notes[m].id);
+      li.textContent = state.notes[m].text;
+      olEl.appendChild(li);
     }
   }
   function refreshTopics() {
@@ -1217,12 +1891,18 @@ export const EDITOR_SCRIPT = `(function () {
   function actOwnerPublish() { ownerAction("publish", "Published — the article is live."); }
 
   /* ---- autosave: debounce 1.5 s, >=2 s gap, If-Match CAS, 409/429/keepalive ---- */
+  function currentDocument() {
+    var doc = serializeDocument();
+    if (state.citationStyle) doc.citationStyle = state.citationStyle;
+    if (state.notes && state.notes.length) doc.notes = state.notes;
+    return doc;
+  }
   function payload() {
     return {
       title: state.title,
       summary: state.summary,
       seoDescription: state.seoDescription,
-      document: serializeDocument(),
+      document: currentDocument(),
       sources: state.sources,
       images: state.images,
       terms: state.terms,
@@ -1274,6 +1954,19 @@ export const EDITOR_SCRIPT = `(function () {
       if (keepalive) flushQueued = true;
       return;
     }
+    // QA F1: never PUT a payload the studio validator rejects. Keep the
+    // author's local content untouched and report an honest Not saved state.
+    var body = payload();
+    var rawIssue = payloadRawHtmlIssue(body);
+    if (rawIssue) {
+      if (saveTimer) { window.clearTimeout(saveTimer); saveTimer = null; }
+      dirty = true;
+      setSaveState("error");
+      var rawMessage = rawHtmlBlockMessage(rawIssue);
+      showToast(rawMessage);
+      announce(rawMessage);
+      return;
+    }
     saving = true;
     manualAck = manual === true;
     lastSaveAt = Date.now();
@@ -1287,7 +1980,7 @@ export const EDITOR_SCRIPT = `(function () {
       method: "PUT",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "If-Match": etag() },
-      body: JSON.stringify(payload()),
+      body: JSON.stringify(body),
       keepalive: keepalive === true
     }).then(function (res) {
       res.text().then(
@@ -1399,6 +2092,9 @@ export const EDITOR_SCRIPT = `(function () {
     if (!data) return;
     state.version = data.version;
     state.savedAt = data.savedAt;
+    if (typeof data.slug === "string") state.slug = data.slug;
+    state.publishing = data.document && data.document.publishing ? data.document.publishing : null;
+    renderSeoReport(state.publishing && state.publishing.seo ? state.publishing.seo : null, true);
     state.title = data.title;
     state.summary = data.summary;
     state.seoDescription = data.seoDescription;
@@ -1409,6 +2105,8 @@ export const EDITOR_SCRIPT = `(function () {
     state.categoryIds = data.categoryIds || [];
     state.tags = data.tags || [];
     state.coverMediaId = data.coverMediaId || null;
+    state.citationStyle = (data.document && data.document.citationStyle) || "";
+    state.notes = (data.document && data.document.notes) || [];
     state.requestedVisibility = data.requestedVisibility;
     state.visibility = data.visibility;
     state.status = data.status;
@@ -1422,9 +2120,20 @@ export const EDITOR_SCRIPT = `(function () {
     if (summaryEl) summaryEl.value = state.summary;
     var seoEl = q("ed-seo");
     if (seoEl) seoEl.value = state.seoDescription;
+    if (data.document) {
+      theme = THEMES.indexOf(data.document.theme) >= 0 ? data.document.theme : "editorial";
+      accent = ACCENTS.indexOf(data.document.accent) >= 0 ? data.document.accent : "burgundy";
+      applyDocChrome();
+    }
     renderBlocks(data.document);
+    currentFigure = null;
+    currentTable = null;
+    currentCell = null;
+    updateContextToolbar();
     refreshCitations();
     refreshSourcesPanel();
+    refreshNotes();
+    refreshCitationStyleUi();
     refreshTopics();
     if (data.checklist) renderChecklist(data.checklist);
     updateSegs();
@@ -1788,11 +2497,11 @@ export const EDITOR_SCRIPT = `(function () {
       list.appendChild(row);
     }
   }
-  function openShareDialog() {
+  function openShareDialog(keepRange) {
     refreshShareList();
     var input = q("ed-share-recipient");
     if (input) input.value = "";
-    openDlg(q("ed-dlg-share"), false);
+    openDlg(q("ed-dlg-share"), keepRange === true);
   }
   function openSourceDialog(source) {
     var idEl = q("ed-source-id");
@@ -1891,6 +2600,10 @@ export const EDITOR_SCRIPT = `(function () {
     var licence = q("ed-image-licence") ? q("ed-image-licence").value : "OWN_WORK";
     var sourceUrl = q("ed-image-source") ? q("ed-image-source").value.trim() : "";
     if (!alt) { dlgError(dlg, "Alt text is required for every image."); return null; }
+    if (looksLikeRawHtml(alt) || looksLikeRawHtml(title) || looksLikeRawHtml(creator) || looksLikeRawHtml(credit)) {
+      dlgError(dlg, "Image details cannot contain raw HTML tags such as <script> or <b>. Remove the tag and try again.");
+      return null;
+    }
     if (!title) { dlgError(dlg, "A title is required for every image."); return null; }
     if (!creator) { dlgError(dlg, "A creator is required for every image."); return null; }
     if (!credit) { dlgError(dlg, "A credit line is required for every image."); return null; }
@@ -2270,23 +2983,27 @@ export const EDITOR_SCRIPT = `(function () {
     while (walk && walk !== docEl) {
       if (walk.nodeType === 1) {
         if (walk.tagName === "SPAN" && walk.getAttribute("data-ed-term")) {
-          currentFigure = null;
+          selectFigure(null);
           openTermDialog(walk.getAttribute("data-ed-term"));
           return;
         }
         if (walk.tagName === "FIGURE") {
-          var figs = docEl.querySelectorAll("figure");
-          for (var i = 0; i < figs.length; i++) removeClass(figs[i], "is-sel");
-          addClass(walk, "is-sel");
-          currentFigure = walk;
+          selectFigure(walk);
+          return;
+        }
+        if (walk.tagName === "TD" || walk.tagName === "TH") {
+          var tbl = tableOfNode(walk);
+          if (tbl) { selectTable(tbl, walk); return; }
+        }
+        if (walk.tagName === "TABLE") {
+          selectTable(walk, cellNodeOf(node) || walk.querySelector("th, td"));
           return;
         }
       }
       walk = walk.parentNode;
     }
-    currentFigure = null;
-    var all = docEl.querySelectorAll("figure");
-    for (var j = 0; j < all.length; j++) removeClass(all[j], "is-sel");
+    selectFigure(null);
+    selectTable(null, null);
   }
   function wireInputs() {
     var titleInput = q("ed-title");
@@ -2342,6 +3059,13 @@ export const EDITOR_SCRIPT = `(function () {
       toggle.addEventListener("click", function (event) {
         event.preventDefault();
         toggleDisclosure();
+      });
+    }
+    var srcSearch = q("ed-source-search");
+    if (srcSearch) {
+      srcSearch.addEventListener("input", function () {
+        sourceQuery = srcSearch.value || "";
+        refreshSourcesPanel();
       });
     }
     var famSel = q("ed-font-family");
@@ -2500,6 +3224,9 @@ export const EDITOR_SCRIPT = `(function () {
     }
     var lhSel = q("ed-line-spacing");
     if (lhSel) lhSel.value = lh;
+    if (currentFigure && docEl && docEl.contains(currentFigure)) {
+      setPressed("wrap-text", currentFigure.getAttribute("data-ed-wrap") !== "off");
+    }
   }
   function rememberSelection() {
     var r = selectionInDoc();
@@ -2509,10 +3236,26 @@ export const EDITOR_SCRIPT = `(function () {
     if (r.collapsed && !activeInDoc) return;
     try { savedRange = r.cloneRange(); } catch (err) { savedRange = r; }
   }
+  function selectionAnchorNode() {
+    var s = getSel();
+    if (!s || !s.anchorNode) return null;
+    return s.anchorNode;
+  }
+  function updateTableSelectionFromCaret() {
+    if (!docEl) return;
+    var node = selectionAnchorNode();
+    if (!node || !docEl.contains(node)) return;
+    var tbl = tableOfNode(node);
+    if (!tbl) return;
+    var cell = cellNodeOf(node) || (tbl === currentTable ? currentCell : tbl.querySelector("th, td"));
+    if (tbl !== currentTable) selectTable(tbl, cell);
+    else { currentCell = cell || currentCell; updateContextToolbar(); }
+  }
   function onSelectionChange() {
     if (!selectionInDoc()) return;
     rememberSelection();
     syncToolbarState();
+    updateTableSelectionFromCaret();
   }
 
   /* ---- action handlers (K controls; version-history is D — no handler) ---- */
@@ -2933,7 +3676,6 @@ export const EDITOR_SCRIPT = `(function () {
     announce("Replaced " + count + " occurrences.");
   }
   function actCheck() { openChecklistPanel(null); }
-  function actCheckQuality() { openChecklistPanel("ed-card-quality"); }
   function actPictures() { pickPicture(); }
   function actInsertQuote() { formatBlock("blockquote"); onDocInput(); }
   function actInsertLink() {
@@ -2973,8 +3715,506 @@ export const EDITOR_SCRIPT = `(function () {
       finishFormat();
     }
   }
-  function actThemeEditorial() {
-    announce("The Editorial theme is fixed in this release.");
+  function applyDocChrome() {
+    root.setAttribute("data-ed-theme", theme);
+    root.setAttribute("data-ed-accent", accent);
+    var i;
+    for (i = 0; i < THEMES.length; i++) setPressed("theme-" + THEMES[i], theme === THEMES[i]);
+    for (i = 0; i < ACCENTS.length; i++) setPressed("colour-" + ACCENTS[i], accent === ACCENTS[i]);
+  }
+  function actTheme(next) {
+    if (THEMES.indexOf(next) === -1) return;
+    theme = next;
+    applyDocChrome();
+    markDirty();
+    announce("Article theme: " + next + ".");
+  }
+  function actThemeEditorial() { actTheme("editorial"); }
+  function actThemeModern() { actTheme("modern"); }
+  function actThemeArchive() { actTheme("archive"); }
+  function actAccent(next) {
+    if (ACCENTS.indexOf(next) === -1) return;
+    accent = next;
+    applyDocChrome();
+    markDirty();
+    announce("Accent colour: " + next + ".");
+  }
+  function actColourBurgundy() { actAccent("burgundy"); }
+  function actColourInk() { actAccent("ink"); }
+  function actColourGreen() { actAccent("green"); }
+  function actColourBlue() { actAccent("blue"); }
+  function actColourOchre() { actAccent("ochre"); }
+
+  /* ---- Phase 5: contextual picture + table toolbars and editing ---- */
+  function tableOfNode(node) {
+    if (!docEl) return null;
+    var t = findTag(node, "TABLE", docEl);
+    if (t) return t;
+    var w = findAttr(node, "data-ed-table", docEl);
+    return w ? w.querySelector("table") : null;
+  }
+  function cellNodeOf(node) {
+    if (!docEl) return null;
+    var td = findTag(node, "TD", docEl);
+    if (td) return td;
+    return findTag(node, "TH", docEl);
+  }
+  function updateContextToolbar() {
+    var figBar = q("ed-ctx-figure");
+    var tblBar = q("ed-ctx-table");
+    var hasFig = Boolean(currentFigure && docEl && docEl.contains(currentFigure));
+    var hasTbl = Boolean(currentTable && docEl && docEl.contains(currentTable));
+    if (figBar) { if (hasFig) figBar.removeAttribute("hidden"); else figBar.setAttribute("hidden", ""); }
+    if (tblBar) { if (hasTbl) tblBar.removeAttribute("hidden"); else tblBar.setAttribute("hidden", ""); }
+    if (hasFig) {
+      var align = currentFigure.getAttribute("data-ed-align") || "right";
+      setPressed("ctx-figure-left", align === "left");
+      setPressed("ctx-figure-right", align === "right");
+      setPressed("ctx-figure-full", align === "full");
+      setPressed("ctx-figure-wrap", currentFigure.getAttribute("data-ed-wrap") !== "off");
+      var size = currentFigure.getAttribute("data-ed-size") || "medium";
+      setPressed("ctx-figure-small", size === "small");
+      setPressed("ctx-figure-medium", size === "medium");
+      setPressed("ctx-figure-large", size === "large");
+    }
+    if (hasTbl) {
+      var talign = tableAlignOf(currentTable);
+      setPressed("ctx-table-align-left", talign === "left");
+      setPressed("ctx-table-align-center", talign === "center");
+      setPressed("ctx-table-align-full", talign === "full");
+      setPressed("ctx-table-header", Boolean(currentTable.tHead));
+      var ttpl = tableTemplateOf(currentTable);
+      setPressed("ctx-table-template-standard", ttpl === "standard");
+      setPressed("ctx-table-template-matrix", ttpl === "evidence-matrix");
+      setPressed("ctx-table-template-comparison", ttpl === "evidence-comparison");
+    }
+  }
+  function selectFigure(fig) {
+    if (docEl) {
+      var figs = docEl.querySelectorAll("figure");
+      for (var i = 0; i < figs.length; i++) removeClass(figs[i], "is-sel");
+    }
+    currentFigure = fig || null;
+    if (fig) addClass(fig, "is-sel");
+    if (fig) { currentTable = null; currentCell = null; }
+    updateContextToolbar();
+  }
+  function selectTable(table, cell) {
+    if (docEl) {
+      var figs = docEl.querySelectorAll("figure");
+      for (var i = 0; i < figs.length; i++) removeClass(figs[i], "is-sel");
+      var hosts = docEl.querySelectorAll("[data-ed-table], table");
+      for (var j = 0; j < hosts.length; j++) removeClass(hosts[j], "is-sel");
+    }
+    currentFigure = null;
+    currentTable = table || null;
+    currentCell = cell || (table ? table.querySelector("th, td") : null);
+    if (table) {
+      addClass(table, "is-sel");
+      if (table.parentNode && table.parentNode.getAttribute && table.parentNode.getAttribute("data-ed-table") !== null) addClass(table.parentNode, "is-sel");
+    }
+    updateContextToolbar();
+  }
+  function activeFigure() {
+    if (currentFigure && docEl && docEl.contains(currentFigure)) return currentFigure;
+    announce("Select an image in the article first.");
+    return null;
+  }
+  function activeTable() {
+    if (currentTable && docEl && docEl.contains(currentTable)) return currentTable;
+    announce("Select a table first.");
+    return null;
+  }
+  function setFigureAlignment(align) {
+    var fig = activeFigure();
+    if (!fig) return;
+    if (align !== "left" && align !== "right" && align !== "full") return;
+    fig.setAttribute("data-ed-align", align);
+    markDirty();
+    updateContextToolbar();
+    announce("Image aligned " + align + ".");
+  }
+  function actFigureAlign(mode) {
+    var fig = activeFigure();
+    if (!fig) return;
+    var align = mode;
+    if (mode === "left" || mode === "right") {
+      align = fig.getAttribute("data-ed-align") === "left" ? "right" : "left";
+    }
+    fig.setAttribute("data-ed-align", align);
+    markDirty();
+    updateContextToolbar();
+    announce("Image aligned " + align + ".");
+  }
+  function actFigureLeft() { actFigureAlign("left"); }
+  function actFigureFull() { actFigureAlign("full"); }
+  function actFigureLeftExplicit() { setFigureAlignment("left"); }
+  function actFigureRightExplicit() { setFigureAlignment("right"); }
+  function actFigureFullExplicit() { setFigureAlignment("full"); }
+  function toggleFigureWrap() {
+    var fig = activeFigure();
+    if (!fig) return;
+    var off = fig.getAttribute("data-ed-wrap") === "off";
+    if (off) fig.removeAttribute("data-ed-wrap");
+    else fig.setAttribute("data-ed-wrap", "off");
+    markDirty();
+    updateContextToolbar();
+    announce(off ? "Text wraps around the image." : "Image shown without text wrap.");
+  }
+  function setFigureSize(size) {
+    var fig = activeFigure();
+    if (!fig) return;
+    if (FIGURE_SIZES.indexOf(size) === -1) return;
+    if (size === "medium") fig.removeAttribute("data-ed-size");
+    else fig.setAttribute("data-ed-size", size);
+    markDirty();
+    updateContextToolbar();
+    announce("Image size: " + size + ".");
+  }
+  function actFigureSmall() { setFigureSize("small"); }
+  function actFigureMedium() { setFigureSize("medium"); }
+  function actFigureLarge() { setFigureSize("large"); }
+  function actTable() {
+    if (!docEl) return;
+    var block = { type: "table", rows: [["", "", ""], ["", "", ""], ["", "", ""]] };
+    var wrap = buildTable(block);
+    var anchor = null;
+    if (restoreRange()) {
+      var s = getSel();
+      var n = s ? s.anchorNode : null;
+      if (n && n.nodeType !== 1) n = n.parentNode;
+      while (n && n.parentNode && n.parentNode !== docEl) n = n.parentNode;
+      if (n && n.parentNode === docEl) anchor = n;
+    }
+    if (anchor) docEl.insertBefore(wrap, anchor.nextSibling);
+    else docEl.appendChild(wrap);
+    var table = wrap.querySelector("table");
+    var firstCell = wrap.querySelector("th, td");
+    selectTable(table, firstCell);
+    markDirty();
+    if (firstCell && firstCell.focus) firstCell.focus();
+    announce("Table inserted. Edit cells, or use the Table toolbar to add rows and columns.");
+  }
+  function tableRowsArray(table) {
+    var out = [];
+    if (!table || !table.rows) return out;
+    for (var i = 0; i < table.rows.length; i++) out.push(table.rows[i]);
+    return out;
+  }
+  function tableColCount(table) {
+    var rows = tableRowsArray(table);
+    var max = 0;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].cells.length > max) max = rows[i].cells.length;
+    }
+    return max;
+  }
+  function tableBody(table) {
+    var tb = table.tBodies && table.tBodies[0];
+    if (!tb) { tb = document.createElement("tbody"); table.appendChild(tb); }
+    return tb;
+  }
+  function cellIndexInRow(cell) {
+    if (!cell || !cell.parentNode) return -1;
+    var kids = cell.parentNode.children;
+    for (var i = 0; i < kids.length; i++) if (kids[i] === cell) return i;
+    return -1;
+  }
+  function actTableAddRow() {
+    var table = activeTable();
+    if (!table) return;
+    if (tableRowsArray(table).length >= TABLE_MAX_ROWS) {
+      announce("Tables support up to " + TABLE_MAX_ROWS + " rows.");
+      return;
+    }
+    var cols = tableColCount(table);
+    var tbody = tableBody(table);
+    var tr = document.createElement("tr");
+    for (var c = 0; c < cols; c++) tr.appendChild(makeCell("td"));
+    var row = currentCell && table.contains(currentCell) ? currentCell.parentNode : null;
+    if (row && row.parentNode === tbody) tbody.insertBefore(tr, row.nextSibling);
+    else if (row && table.tHead && table.tHead.contains(row)) {
+      if (tbody.firstChild) tbody.insertBefore(tr, tbody.firstChild);
+      else tbody.appendChild(tr);
+    } else tbody.appendChild(tr);
+    var first = tr.cells[0] || null;
+    currentTable = table;
+    currentCell = first;
+    markDirty();
+    if (first && first.focus) first.focus();
+    updateContextToolbar();
+    announce("Row added.");
+  }
+  function actTableDeleteRow() {
+    var table = activeTable();
+    if (!table) return;
+    var rows = tableRowsArray(table);
+    if (rows.length <= 1) { announce("A table needs at least one row."); return; }
+    var row = currentCell && table.contains(currentCell) ? currentCell.parentNode : rows[rows.length - 1];
+    if (!row || row.tagName !== "TR") return;
+    var parent = row.parentNode;
+    parent.removeChild(row);
+    if (parent && parent.tagName === "THEAD" && parent.rows.length === 0) table.removeChild(parent);
+    currentTable = table;
+    currentCell = table.querySelector("th, td");
+    markDirty();
+    updateContextToolbar();
+    announce("Row deleted.");
+  }
+  function actTableAddCol() {
+    var table = activeTable();
+    if (!table) return;
+    var cols = tableColCount(table);
+    if (cols >= TABLE_MAX_COLS) {
+      announce("Tables support up to " + TABLE_MAX_COLS + " columns.");
+      return;
+    }
+    var index = currentCell && table.contains(currentCell) ? cellIndexInRow(currentCell) : cols - 1;
+    if (index < 0) index = cols - 1;
+    var rows = tableRowsArray(table);
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var inHead = Boolean(table.tHead && table.tHead.contains(row));
+      var cell = makeCell(inHead ? "th" : "td");
+      row.insertBefore(cell, row.cells[index + 1] || null);
+    }
+    var currentRow = currentCell && currentCell.parentNode ? currentCell.parentNode : null;
+    if (currentRow && currentRow.cells[index + 1]) currentCell = currentRow.cells[index + 1];
+    markDirty();
+    updateContextToolbar();
+    announce("Column added.");
+  }
+  function actTableDeleteCol() {
+    var table = activeTable();
+    if (!table) return;
+    var cols = tableColCount(table);
+    if (cols <= 1) { announce("A table needs at least one column."); return; }
+    var index = currentCell && table.contains(currentCell) ? cellIndexInRow(currentCell) : cols - 1;
+    if (index < 0) index = cols - 1;
+    var rows = tableRowsArray(table);
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].cells[index]) rows[i].removeChild(rows[i].cells[index]);
+    }
+    if (!currentCell || !table.contains(currentCell)) currentCell = table.querySelector("th, td");
+    markDirty();
+    updateContextToolbar();
+    announce("Column deleted.");
+  }
+  function actTableToggleHeader() {
+    var table = activeTable();
+    if (!table) return;
+    if (table.tHead) {
+      if (!table.tBodies.length || !table.tBodies[0].rows.length) {
+        announce("Add a body row before removing the header row.");
+        return;
+      }
+      var headRow = table.tHead.rows[0];
+      if (!headRow) return;
+      var tbody = table.tBodies[0];
+      var newRow = document.createElement("tr");
+      for (var c = 0; c < headRow.cells.length; c++) {
+        var td = makeCell("td");
+        td.textContent = headRow.cells[c].textContent;
+        newRow.appendChild(td);
+      }
+      tbody.insertBefore(newRow, tbody.firstChild);
+      table.removeChild(table.tHead);
+      currentCell = newRow.cells[0] || null;
+    } else {
+      var bodyRows = table.tBodies.length ? table.tBodies[0].rows : table.rows;
+      if (!bodyRows.length) return;
+      var firstRow = bodyRows[0];
+      var thead = document.createElement("thead");
+      var headerRow = document.createElement("tr");
+      for (var j = 0; j < firstRow.cells.length; j++) {
+        var th = makeCell("th");
+        th.textContent = firstRow.cells[j].textContent;
+        headerRow.appendChild(th);
+      }
+      thead.appendChild(headerRow);
+      table.insertBefore(thead, table.tBodies[0] || null);
+      firstRow.parentNode.removeChild(firstRow);
+      currentCell = headerRow.cells[0] || null;
+    }
+    markDirty();
+    updateContextToolbar();
+    announce(table.tHead ? "Header row on." : "Header row off.");
+  }
+  function setTableAlign(align) {
+    var table = activeTable();
+    if (!table) return;
+    if (TABLE_ALIGNS.indexOf(align) === -1) return;
+    var wrap = table.parentNode && table.parentNode.getAttribute && table.parentNode.getAttribute("data-ed-table") !== null ? table.parentNode : table;
+    if (align === "left") {
+      table.removeAttribute("data-ed-align");
+      if (wrap !== table) wrap.removeAttribute("data-ed-align");
+    } else {
+      table.setAttribute("data-ed-align", align);
+      if (wrap !== table) wrap.setAttribute("data-ed-align", align);
+    }
+    markDirty();
+    updateContextToolbar();
+    announce("Table aligned " + align + ".");
+  }
+  function actTableAlignLeft() { setTableAlign("left"); }
+  function actTableAlignCenter() { setTableAlign("center"); }
+  function actTableAlignFull() { setTableAlign("full"); }
+  /* ---- Phase 6: table templates (Evidence Matrix / Evidence Comparison) ---- */
+  function tableTemplateOf(table) {
+    if (!table) return "standard";
+    var t = table.getAttribute("data-ed-template");
+    if (!t && table.parentNode && table.parentNode.getAttribute) t = table.parentNode.getAttribute("data-ed-template");
+    if (t === "evidence-matrix" || t === "evidence-comparison") return t;
+    return "standard";
+  }
+  function tableIsEmpty(table) {
+    var cells = table.querySelectorAll("th, td");
+    for (var i = 0; i < cells.length; i++) {
+      if (cleanCellText(cells[i].textContent) !== "") return false;
+    }
+    return true;
+  }
+  function rebuildTablePreset(table, template) {
+    var preset = TABLE_TEMPLATE_PRESETS[template];
+    if (!preset) return;
+    var cap = table.querySelector("caption");
+    clearEl(table);
+    if (cap) table.appendChild(cap);
+    else {
+      var newCap = document.createElement("caption");
+      newCap.setAttribute("contenteditable", "true");
+      newCap.setAttribute("data-ed-table-caption", "");
+      newCap.textContent = preset.caption;
+      table.appendChild(newCap);
+    }
+    var thead = document.createElement("thead");
+    var headTr = document.createElement("tr");
+    for (var c = 0; c < preset.rows[0].length; c++) {
+      var th = makeCell("th");
+      th.textContent = preset.rows[0][c];
+      headTr.appendChild(th);
+    }
+    thead.appendChild(headTr);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    for (var r = 1; r < preset.rows.length; r++) {
+      var tr = document.createElement("tr");
+      for (var k = 0; k < preset.rows[r].length; k++) {
+        var td = makeCell("td");
+        td.textContent = preset.rows[r][k];
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+  }
+  function setTableTemplate(template) {
+    if (TABLE_TEMPLATES.indexOf(template) === -1) return;
+    var table = activeTable();
+    if (!table) { announce("Select a table first."); return; }
+    var wrap = table.parentNode && table.parentNode.getAttribute && table.parentNode.getAttribute("data-ed-table") !== null ? table.parentNode : table;
+    if (template === "standard") {
+      table.removeAttribute("data-ed-template");
+      if (wrap !== table) wrap.removeAttribute("data-ed-template");
+    } else {
+      if (tableTemplateOf(table) !== template && tableIsEmpty(table)) rebuildTablePreset(table, template);
+      table.setAttribute("data-ed-template", template);
+      if (wrap !== table) wrap.setAttribute("data-ed-template", template);
+    }
+    markDirty();
+    updateContextToolbar();
+    var label = template === "evidence-matrix" ? "Evidence matrix" : template === "evidence-comparison" ? "Evidence comparison" : "Standard";
+    announce("Table template: " + label + ".");
+  }
+  function actTableTemplateStandard() { setTableTemplate("standard"); }
+  function actTableTemplateMatrix() { setTableTemplate("evidence-matrix"); }
+  function actTableTemplateComparison() { setTableTemplate("evidence-comparison"); }
+  function actTableDelete() {
+    var table = activeTable();
+    if (!table) return;
+    var wrap = table.parentNode && table.parentNode.getAttribute && table.parentNode.getAttribute("data-ed-table") !== null ? table.parentNode : table;
+    var host = wrap.parentNode;
+    if (!host) return;
+    var next = wrap.nextSibling;
+    host.removeChild(wrap);
+    var p = document.createElement("p");
+    p.appendChild(document.createElement("br"));
+    if (next) host.insertBefore(p, next);
+    else host.appendChild(p);
+    currentTable = null;
+    currentCell = null;
+    markDirty();
+    updateContextToolbar();
+    announce("Table deleted.");
+  }
+  function openCaptionDialog(kind, value) {
+    captionKind = kind;
+    if (q("ed-caption-kind")) q("ed-caption-kind").value = kind;
+    if (q("ed-caption-text")) q("ed-caption-text").value = value || "";
+    openDlg(q("ed-dlg-caption"), false);
+  }
+  function actFigureCaption() {
+    var fig = activeFigure();
+    if (!fig) return;
+    var cap = fig.querySelector("figcaption");
+    openCaptionDialog("figure", cap ? cap.textContent : "");
+  }
+  function actTableCaption() {
+    var table = activeTable();
+    if (!table) return;
+    var cap = table.querySelector("caption");
+    openCaptionDialog("table", cap ? cap.textContent : "");
+  }
+  function actCaptionSave() {
+    var dlg = q("ed-dlg-caption");
+    var kind = q("ed-caption-kind") ? q("ed-caption-kind").value : captionKind;
+    var input = q("ed-caption-text");
+    var text = cleanCaptionText(input ? input.value : "");
+    if (looksLikeRawHtml(text)) {
+      dlgError(dlg, "Captions cannot contain raw HTML tags such as <script> or <b>. Remove the tag and try again.");
+      return;
+    }
+    if (kind === "table") {
+      var table = activeTable();
+      if (!table) { closeDlg(dlg); return; }
+      if (text.length > TABLE_CAPTION_CHARS) {
+        dlgError(dlg, "Table captions are limited to " + TABLE_CAPTION_CHARS + " characters.");
+        return;
+      }
+      var cap = table.querySelector("caption");
+      if (!text) {
+        if (cap && cap.parentNode) cap.parentNode.removeChild(cap);
+      } else {
+        if (!cap) {
+          cap = document.createElement("caption");
+          cap.setAttribute("contenteditable", "true");
+          cap.setAttribute("data-ed-table-caption", "");
+          table.insertBefore(cap, table.firstChild);
+        }
+        cap.textContent = text;
+      }
+    } else {
+      var fig = activeFigure();
+      if (!fig) { closeDlg(dlg); return; }
+      if (text.length > FIGURE_CAPTION_CHARS) {
+        dlgError(dlg, "Picture captions are limited to " + FIGURE_CAPTION_CHARS + " characters.");
+        return;
+      }
+      var fcap = fig.querySelector("figcaption");
+      if (!fcap) { fcap = document.createElement("figcaption"); fig.appendChild(fcap); }
+      fcap.textContent = text;
+      var img = fig.querySelector("img");
+      if (img) img.setAttribute("alt", text || "");
+    }
+    closeDlg(dlg);
+    markDirty();
+    updateContextToolbar();
+    announce("Caption saved.");
+  }
+  function makeCell(tag) {
+    var cell = document.createElement(tag);
+    cell.setAttribute("contenteditable", "true");
+    return cell;
   }
   function actCoverImage() { openCoverDialog(); }
   function actCoverSet() {
@@ -2988,19 +4228,6 @@ export const EDITOR_SCRIPT = `(function () {
     announce("Cover image set.");
   }
   function actCardPreview() { openCardPreviewDialog(); }
-  function actFigureAlign(mode) {
-    if (!currentFigure || !docEl.contains(currentFigure)) {
-      announce("Select an image in the article first.");
-      return;
-    }
-    var align = mode;
-    if (mode === "left" || mode === "right") {
-      align = currentFigure.getAttribute("data-ed-align") === "left" ? "right" : "left";
-    }
-    currentFigure.setAttribute("data-ed-align", align);
-    markDirty();
-    announce("Image aligned " + align + ".");
-  }
   function actReaderView() { toggleReader(); }
   function actWidthReading() { setWidthMode("reading"); }
   function actWidthWide() { setWidthMode("wide"); }
@@ -3030,15 +4257,41 @@ export const EDITOR_SCRIPT = `(function () {
     sup.className = "ed-cite";
     sup.setAttribute("data-ed-cite", picked.value);
     sup.setAttribute("contenteditable", "false");
-    sup.textContent = "[0]";
+    sup.textContent = citationMarker(0);
     range.collapse(false);
     range.insertNode(sup);
     refreshCitations();
+    refreshSourcesPanel();
     onDocInput();
     closeDlg(dlg);
     announce("Citation inserted.");
   }
-  function actFindSource() { openSourceDialog(null); }
+  function insertCitationFor(id) {
+    if (!sourceById(id)) { announce("That source no longer exists."); return; }
+    if (!restoreRange()) { announce("Click in the article text where the citation belongs."); return; }
+    var range = selectionInDoc();
+    if (!range) { announce("Click in the article text where the citation belongs."); return; }
+    var sup = document.createElement("sup");
+    sup.className = "ed-cite";
+    sup.setAttribute("data-ed-cite", id);
+    sup.setAttribute("contenteditable", "false");
+    sup.textContent = citationMarker(0);
+    range.collapse(false);
+    range.insertNode(sup);
+    refreshCitations();
+    refreshSourcesPanel();
+    onDocInput();
+    announce("Citation inserted.");
+  }
+  function actCiteSource(el) { insertCitationFor(el.getAttribute("data-source-id")); }
+  function actFindSource() {
+    openChecklistPanel(null);
+    var card = q("ed-card-sources");
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
+    var input = q("ed-source-search");
+    if (input && input.focus) input.focus();
+    announce("Search the Source library to find a source.");
+  }
   function actBibliography() {
     var bib = q("ed-bibliography");
     if (!bib) {
@@ -3061,6 +4314,187 @@ export const EDITOR_SCRIPT = `(function () {
     if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
     var add = card ? card.querySelector("[data-act=add-source]") : null;
     if (add && add.focus) add.focus();
+  }
+  function setCitationStyle(style) {
+    state.citationStyle = style;
+    refreshCitations();
+    refreshNotes();
+    markDirty();
+    announce(style === "essexfr-compact" ? "Citation style: EssexFR compact." : "Citation style: Numbered [1] [2] [3].");
+  }
+  function actCitationStyle() { setCitationStyle("essexfr-compact"); }
+  function actCitationNumbering() { setCitationStyle("numbered"); }
+
+  /* ---- Phase 6 notes (footnotes / endnotes) ---- */
+  function openNoteDialog(note, attach) {
+    noteAttachRange = attach === true;
+    if (noteAttachRange) {
+      var r = saveRange();
+      if (r) savedRange = r;
+    }
+    if (q("ed-note-id")) q("ed-note-id").value = note ? note.id : "";
+    if (q("ed-note-text")) q("ed-note-text").value = note ? note.text : "";
+    openDlg(q("ed-dlg-note"), noteAttachRange);
+  }
+  function actFootnote() { openNoteDialog(null, true); }
+  function actAddNote() { openNoteDialog(null, false); }
+  function actEditNote(el) {
+    var note = noteById(el.getAttribute("data-note-id"));
+    if (note) openNoteDialog(note, false);
+  }
+  function actRemoveNote(el) {
+    var id = el.getAttribute("data-note-id");
+    var kept = [];
+    for (var i = 0; i < state.notes.length; i++) {
+      if (state.notes[i].id !== id) kept.push(state.notes[i]);
+    }
+    state.notes = kept;
+    if (docEl) {
+      var sups = docEl.querySelectorAll("sup[data-ed-note]");
+      for (var s = sups.length - 1; s >= 0; s--) {
+        if (sups[s].getAttribute("data-ed-note") === id && sups[s].parentNode) sups[s].parentNode.removeChild(sups[s]);
+      }
+    }
+    refreshNotes();
+    markDirty();
+    announce("Note removed.");
+  }
+  function actNoteSave() {
+    var dlg = q("ed-dlg-note");
+    var id = q("ed-note-id") ? q("ed-note-id").value : "";
+    var text = q("ed-note-text") ? q("ed-note-text").value.trim() : "";
+    if (!text) { dlgError(dlg, "Write the note text."); return; }
+    if (text.length > 500) { dlgError(dlg, "The note is too long (max 500 characters)."); return; }
+    if (hasNewline(text)) { dlgError(dlg, "The note must be a single line."); return; }
+    if (hasRawHtml(text) || sourceHasControl(text)) { dlgError(dlg, "The note must be plain text (no HTML or control characters)."); return; }
+    var existing = id ? noteById(id) : null;
+    if (existing) {
+      existing.text = text;
+      refreshNotes();
+      markDirty();
+      closeDlg(dlg);
+      announce("Note saved.");
+      return;
+    }
+    if (state.notes.length >= 50) { dlgError(dlg, "This article already has 50 notes."); return; }
+    var note = { id: uuid(), text: text };
+    state.notes.push(note);
+    var inserted = false;
+    if (noteAttachRange && restoreRange()) {
+      var range = selectionInDoc();
+      if (range) {
+        var sup = document.createElement("sup");
+        sup.className = "ed-note";
+        sup.setAttribute("data-ed-note", note.id);
+        sup.setAttribute("contenteditable", "false");
+        sup.textContent = String(noteNumber(note.id));
+        range.collapse(false);
+        range.insertNode(sup);
+        inserted = true;
+      }
+    }
+    noteAttachRange = false;
+    refreshNotes();
+    markDirty();
+    closeDlg(dlg);
+    announce(inserted ? "Footnote inserted." : "Note saved.");
+  }
+
+  /* ---- Phase 6 archive references + local link check ---- */
+  function refreshArchiveList() {
+    var list = q("ed-archive-list");
+    if (!list) return;
+    clearEl(list);
+    if (!state.sources.length) {
+      var empty = document.createElement("p");
+      empty.className = "panel-empty";
+      empty.textContent = "No sources yet — add a source first.";
+      list.appendChild(empty);
+      return;
+    }
+    for (var i = 0; i < state.sources.length; i++) {
+      var source = state.sources[i];
+      var row = document.createElement("div");
+      row.className = "src archive-row";
+      row.setAttribute("data-archive-source", source.id);
+      var main = document.createElement("div");
+      var b = document.createElement("b");
+      b.textContent = source.label;
+      var span = document.createElement("span");
+      span.textContent = source.archiveRef ? "Archive: " + source.archiveRef : "No archive reference yet.";
+      main.appendChild(b);
+      main.appendChild(span);
+      var actions = document.createElement("div");
+      actions.className = "src-actions";
+      var edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "src-btn";
+      edit.setAttribute("data-act", "edit-source");
+      edit.setAttribute("data-source-id", source.id);
+      edit.setAttribute("aria-label", "Edit archive reference for " + source.label);
+      edit.setAttribute("title", "Edit source and archive reference");
+      edit.appendChild(svgIcon(ICON_EDIT));
+      actions.appendChild(edit);
+      row.appendChild(main);
+      row.appendChild(actions);
+      list.appendChild(row);
+    }
+  }
+  function actArchiveRef() {
+    refreshArchiveList();
+    openDlg(q("ed-dlg-archive"), false);
+  }
+  function actArchiveAdd() {
+    closeDlg(q("ed-dlg-archive"));
+    openSourceDialog(null);
+  }
+  function refreshVerifyList() {
+    var list = q("ed-verify-list");
+    var summary = q("ed-verify-summary");
+    if (!list) return;
+    clearEl(list);
+    var results = sourceCheckLocal(state.sources);
+    var okCount = 0;
+    for (var i = 0; i < results.length; i++) if (results[i].ok) okCount++;
+    if (summary) {
+      summary.textContent = results.length
+        ? results.length + " " + (results.length === 1 ? "source" : "sources") + " checked — " + okCount + " OK, " + (results.length - okCount) + " with issues. Local checks only; links were not fetched."
+        : "No sources yet — add a source first.";
+    }
+    if (!results.length) {
+      var empty = document.createElement("p");
+      empty.className = "panel-empty";
+      empty.textContent = "No sources to check yet.";
+      list.appendChild(empty);
+      return;
+    }
+    for (var n = 0; n < results.length; n++) {
+      var result = results[n];
+      var row = document.createElement("div");
+      row.className = "src verify-row" + (result.ok ? " is-ok" : " has-issue");
+      var main = document.createElement("div");
+      var b = document.createElement("b");
+      b.textContent = (result.ok ? "OK · " : "Issue · ") + result.label;
+      main.appendChild(b);
+      if (!result.ok) {
+        for (var k = 0; k < result.issues.length; k++) {
+          var issue = document.createElement("span");
+          issue.className = "verify-issue";
+          issue.textContent = result.issues[k];
+          main.appendChild(issue);
+        }
+      }
+      row.appendChild(main);
+      list.appendChild(row);
+    }
+  }
+  function actVerifyLinks() {
+    refreshVerifyList();
+    openDlg(q("ed-dlg-verify"), false);
+  }
+  function actVerifyRun() {
+    refreshVerifyList();
+    announce("Link check refreshed.");
   }
   function actZoom100() { setZoom(100); }
   function actZoomIn() { setZoom(zoomPct + 5); }
@@ -3136,6 +4570,16 @@ export const EDITOR_SCRIPT = `(function () {
     }
     if (source) openSourceDialog(source);
   }
+  function refreshResearchSourceLabels() {
+    if (!docEl) return;
+    var els = docEl.querySelectorAll("[data-ed-research]");
+    for (var i = 0; i < els.length; i++) {
+      var type = els[i].getAttribute("data-ed-research");
+      if (type !== "personProfile") continue;
+      var payload = parseJson(els[i].getAttribute("data-ed-payload") || "{}");
+      if (payload && payload.sourceId) fillResearchElement(els[i], type, payload);
+    }
+  }
   function actRemoveSource(el) {
     var id = el.getAttribute("data-source-id");
     var kept = [];
@@ -3145,14 +4589,25 @@ export const EDITOR_SCRIPT = `(function () {
     state.sources = kept;
     if (docEl) {
       var sups = docEl.querySelectorAll("sup[data-ed-cite]");
-      for (var s = 0; s < sups.length; s++) {
+      for (var s = sups.length - 1; s >= 0; s--) {
         if (sups[s].getAttribute("data-ed-cite") === id && sups[s].parentNode) {
           sups[s].parentNode.removeChild(sups[s]);
+        }
+      }
+      var rbEls = docEl.querySelectorAll("[data-ed-research]");
+      for (var r = 0; r < rbEls.length; r++) {
+        var rbPayload = parseJson(rbEls[r].getAttribute("data-ed-payload") || "{}");
+        if (rbPayload && rbPayload.sourceId === id) {
+          delete rbPayload.sourceId;
+          rbEls[r].setAttribute("data-ed-payload", JSON.stringify(rbPayload));
+          fillResearchElement(rbEls[r], rbEls[r].getAttribute("data-ed-research"), rbPayload);
         }
       }
     }
     refreshCitations();
     refreshSourcesPanel();
+    refreshArchiveList();
+    refreshNotes();
     markDirty();
     announce("Source removed.");
   }
@@ -3170,6 +4625,16 @@ export const EDITOR_SCRIPT = `(function () {
     }
     if (!url && !archive) {
       dlgError(dlg, "Add an HTTPS URL or an archive reference.");
+      return;
+    }
+    if (archive && !sourceHasAlnum(archive)) {
+      dlgError(dlg, "The archive reference needs at least one letter or digit.");
+      return;
+    }
+    if (hasNewline(label) || hasNewline(citation) || hasNewline(archive) || hasNewline(url) ||
+        hasRawHtml(label) || hasRawHtml(citation) || hasRawHtml(archive) ||
+        sourceHasControl(label) || sourceHasControl(citation) || sourceHasControl(archive)) {
+      dlgError(dlg, "Use plain single-line text (no HTML or control characters).");
       return;
     }
     var existing = null;
@@ -3192,6 +4657,9 @@ export const EDITOR_SCRIPT = `(function () {
     else delete existing.archiveRef;
     refreshSourcesPanel();
     refreshCitations();
+    refreshArchiveList();
+    refreshResearchSourceLabels();
+    refreshNotes();
     markDirty();
     closeDlg(dlg);
     announce("Source saved.");
@@ -3231,6 +4699,946 @@ export const EDITOR_SCRIPT = `(function () {
   function actDlgClose(el) { closeDlg(dialogOf(el)); }
   function actConflictReload() { reloadServerCopy(); }
   function actConflictCopy() { copyLocalChanges(); }
+
+${COLLABORATION_SCRIPT}
+  /* ---- Phase 8: Article preview (reader pipeline), print layout, SEO check, share preview, export ---- */
+  var previewOpen = false;
+  var articlePreviewMode = "web";
+  var previewDevice = "desktop";
+  var previewWidth = "reading";
+  var previewSeq = 0;
+  var PV_TAGS = {
+    H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, P: 1, BR: 1, UL: 1, OL: 1, LI: 1,
+    BLOCKQUOTE: 1, PRE: 1, CODE: 1, STRONG: 1, EM: 1, U: 1, S: 1, SUB: 1, SUP: 1,
+    A: 1, IMG: 1, SECTION: 1, FIGURE: 1, FIGCAPTION: 1, SPAN: 1, DIV: 1, BUTTON: 1,
+    TABLE: 1, CAPTION: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1,
+    B: 1, DL: 1, DT: 1, DD: 1, TIME: 1
+  };
+  var PV_ATTRS = ["id", "class", "href", "src", "alt", "title", "rel", "width", "height", "loading", "referrerpolicy", "aria-label", "aria-labelledby", "role", "hidden", "scope", "data-efr-theme", "data-efr-accent", "data-efr-align", "data-efr-wrap", "data-efr-size", "data-efr-template"];
+
+  function pvHref(value) {
+    var v = String(value || "").trim();
+    if (v.indexOf("https://") === 0 || v.indexOf("http://") === 0) return v;
+    // Phase 6 endnote references are same-document anchors (#research-note-N).
+    if (v.indexOf("#") === 0 && v.length > 1) {
+      for (var i = 1; i < v.length; i++) {
+        var c = v.charCodeAt(i);
+        var ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 45 || c === 95;
+        if (!ok) return "";
+      }
+      return v;
+    }
+    return "";
+  }
+  function pvSrc(value) {
+    var v = String(value || "").trim();
+    if (v.indexOf("/api/editor/media/") === 0 || v.indexOf("/media/") === 0) return v;
+    return "";
+  }
+  function copyPvNode(node, parent) {
+    if (!node) return;
+    if (node.nodeType === 3) {
+      parent.appendChild(document.createTextNode(node.nodeValue || ""));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    var tag = node.tagName;
+    if (!PV_TAGS[tag]) return;
+    var isReaderButton = tag === "BUTTON";
+    if (isReaderButton) tag = "SPAN";
+    var el = document.createElement(tag);
+    for (var i = 0; i < PV_ATTRS.length; i++) {
+      var name = PV_ATTRS[i];
+      if (!node.hasAttribute || !node.hasAttribute(name)) continue;
+      var value = node.getAttribute(name);
+      if (name === "href") {
+        if (tag !== "A") continue;
+        value = pvHref(value);
+        if (!value) continue;
+      } else if (name === "src") {
+        if (tag !== "IMG") continue;
+        value = pvSrc(value);
+        if (!value) continue;
+      } else if (name === "hidden") {
+        el.setAttribute("hidden", "");
+        continue;
+      }
+      el.setAttribute(name, value);
+    }
+    if (isReaderButton) el.setAttribute("aria-hidden", "true");
+    var child = node.firstChild;
+    while (child) {
+      copyPvNode(child, el);
+      child = child.nextSibling;
+    }
+    parent.appendChild(el);
+  }
+  function renderPreviewHtml(html) {
+    var article = q("ed-preview-article");
+    if (!article) return;
+    clearEl(article);
+    var doc = null;
+    try { doc = new DOMParser().parseFromString("<div>" + html + "</div>", "text/html"); } catch (err) { doc = null; }
+    var holder = doc && doc.body ? doc.body.firstChild : null;
+    if (!holder) {
+      var empty = document.createElement("p");
+      empty.className = "ed-preview-empty";
+      empty.textContent = "The preview could not be rendered.";
+      article.appendChild(empty);
+      return;
+    }
+    var child = holder.firstChild;
+    while (child) {
+      copyPvNode(child, article);
+      child = child.nextSibling;
+    }
+  }
+  function previewStatusText(msg) {
+    var el = q("ed-preview-status");
+    if (el) el.textContent = msg;
+  }
+  function previewErrorMessage(status, data) {
+    if (data && typeof data.message === "string" && data.message !== "" && (status === 422 || status === 400)) return data.message;
+    if (status === 401) return "Your session has expired — sign in again.";
+    if (status === 403) return "You cannot preview this article.";
+    if (status === 404) return "This article is no longer available.";
+    if (status === 413) return "The draft is too large to preview.";
+    if (status === 422) return "The draft could not be rendered — save it and try again.";
+    if (status === 429) return "Too many preview requests — wait a moment and try again.";
+    return "Could not render the preview — check your connection.";
+  }
+  function refreshPreview(done) {
+    var seq = previewSeq + 1;
+    previewSeq = seq;
+    previewStatusText("Rendering preview from your current draft…");
+    fetch(API + state.articleId + "/preview", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload())
+    }).then(function (res) {
+      res.text().then(function (text) {
+        if (seq !== previewSeq) return;
+        var data = parseJson(text);
+        if (res.status !== 200 || !data || typeof data.html !== "string") {
+          previewStatusText(previewErrorMessage(res.status, data));
+          if (done) done(false);
+          return;
+        }
+        renderPreviewHtml(data.html);
+        if (data.seo) renderSeoReport(data.seo, false);
+        var modeLabel = articlePreviewMode === "print" ? "Print layout" : "Web layout";
+        previewStatusText(modeLabel + " · " + (data.authorName || "") + " · " + (data.minutesRead || 1) + " min read · " + (data.wordCount || 0) + " words · includes unsaved edits");
+        if (done) done(true);
+      }, function () {
+        if (seq !== previewSeq) return;
+        previewStatusText(previewErrorMessage(0, null));
+        if (done) done(false);
+      });
+    }, function () {
+      if (seq !== previewSeq) return;
+      previewStatusText(previewErrorMessage(0, null));
+      if (done) done(false);
+    });
+  }
+  function setPreviewDevice(device) {
+    if (device !== "desktop" && device !== "tablet" && device !== "mobile") return;
+    previewDevice = device;
+    var frame = q("ed-preview-frame");
+    if (frame) frame.setAttribute("data-pv-device", device);
+    setPressed("pv-desktop", device === "desktop");
+    setPressed("pv-tablet", device === "tablet");
+    setPressed("pv-mobile", device === "mobile");
+    announce(device === "tablet" ? "Tablet preview width." : device === "mobile" ? "Mobile preview width." : "Desktop preview width.");
+  }
+  function setPreviewWidth(width) {
+    if (width !== "reading" && width !== "wide" && width !== "full") return;
+    previewWidth = width;
+    var article = q("ed-preview-article");
+    if (article) article.setAttribute("data-efr-width", width);
+    setPressed("pv-width-reading", width === "reading");
+    setPressed("pv-width-wide", width === "wide");
+    setPressed("pv-width-full", width === "full");
+    announce(width === "wide" ? "Wide article width." : width === "full" ? "Full article width." : "Reading article width.");
+  }
+  function setArticlePreviewMode(mode) {
+    articlePreviewMode = mode === "print" ? "print" : "web";
+    root.setAttribute("data-pv-mode", articlePreviewMode);
+    var kind = q("ed-preview-kind");
+    if (kind) kind.textContent = articlePreviewMode === "print" ? "Print layout" : "Web layout";
+    var actions = q("ed-print-actions");
+    if (actions) {
+      if (articlePreviewMode === "print") actions.removeAttribute("hidden");
+      else actions.setAttribute("hidden", "");
+    }
+    if (articlePreviewMode === "print") document.body.classList.add("ed-printing");
+    else document.body.classList.remove("ed-printing");
+    setPressed("pv-print", articlePreviewMode === "print");
+    var status = q("ed-preview-status");
+    if (status && status.textContent && status.textContent.indexOf("Rendering") !== 0) {
+      if (articlePreviewMode === "print") previewStatusText("Print layout · choose Print / Save as PDF to print or save a PDF");
+    }
+  }
+  function openArticlePreview(mode, device) {
+    savedRange = saveRange();
+    previewOpen = true;
+    root.setAttribute("data-preview-open", "on");
+    var overlay = q("ed-preview");
+    if (overlay) overlay.removeAttribute("hidden");
+    if (device === "desktop" || device === "tablet" || device === "mobile") previewDevice = device;
+    setPreviewDevice(previewDevice);
+    setPreviewWidth(previewWidth);
+    setArticlePreviewMode(mode === "print" ? "print" : "web");
+    var heading = q("ed-preview-title");
+    if (heading && heading.focus) heading.focus();
+    announce(articlePreviewMode === "print" ? "Print layout opened." : "Article preview opened.");
+    refreshPreview();
+  }
+  function closeArticlePreview() {
+    if (!previewOpen) return;
+    previewOpen = false;
+    document.body.classList.remove("ed-printing");
+    var overlay = q("ed-preview");
+    if (overlay) overlay.setAttribute("hidden", "");
+    root.removeAttribute("data-preview-open");
+    root.removeAttribute("data-pv-mode");
+    setPressed("pv-print", false);
+    if (savedRange) restoreRange();
+    var btn = root.querySelector('[data-act="web-layout"]');
+    if (btn && btn.focus) btn.focus();
+    announce("Back to the editor.");
+  }
+  function actWebLayout() { openArticlePreview("web", previewDevice); }
+  function actPrintLayout() { openArticlePreview("print", previewDevice); }
+  function actPvDesktop() { setPreviewDevice("desktop"); }
+  function actPvTablet() { setPreviewDevice("tablet"); }
+  function actPvMobile() { setPreviewDevice("mobile"); }
+  function actPvWidthReading() { setPreviewWidth("reading"); }
+  function actPvWidthWide() { setPreviewWidth("wide"); }
+  function actPvWidthFull() { setPreviewWidth("full"); }
+  function actPvPrint() { setArticlePreviewMode(articlePreviewMode === "print" ? "web" : "print"); }
+  function actPvRefresh() { refreshPreview(); }
+  function actPvClose() { closeArticlePreview(); }
+  function actPvExport() { openExportDialog(true); }
+  function actPvDoPrint() {
+    refreshPreview(function (ok) {
+      if (!ok) return;
+      try { window.print(); } catch (err) {
+        previewStatusText("Printing is not available in this browser.");
+      }
+    });
+  }
+
+  /* ---- SEO check: server analysis over the current snapshot, persisted on Run check ---- */
+  function seoMarkText(status) {
+    return status === "pass" ? "✓" : status === "warning" ? "!" : "×";
+  }
+  function renderSeoReport(report, saved) {
+    var box = q("ed-seo-report");
+    if (!box) return;
+    clearEl(box);
+    if (!report || !report.items) {
+      var none = document.createElement("p");
+      none.className = "panel-empty";
+      none.id = "ed-seo-empty";
+      none.textContent = "No SEO check saved yet — choose Run check to analyse the current draft.";
+      box.appendChild(none);
+      return;
+    }
+    var head = document.createElement("div");
+    head.className = "ed-seo-head";
+    var meta = document.createElement("p");
+    meta.className = "ed-seo-meta";
+    meta.textContent = (saved === true ? "Saved check: " : "Checked just now: ") + String(report.checkedAt || "") + " · based on version " + String(report.version);
+    var summary = document.createElement("p");
+    summary.className = "ed-seo-summary";
+    summary.id = "ed-seo-summary";
+    summary.textContent = String(report.summary.pass) + " passed · " + String(report.summary.warning) + " warnings · " + String(report.summary.fail) + " failed";
+    head.appendChild(meta);
+    head.appendChild(summary);
+    box.appendChild(head);
+    var list = document.createElement("ul");
+    list.className = "ed-seo-list";
+    list.id = "ed-seo-list";
+    for (var i = 0; i < report.items.length; i++) {
+      var entry = report.items[i] || {};
+      var row = document.createElement("li");
+      row.className = "ed-seo-item";
+      row.setAttribute("data-seo-id", String(entry.id || ""));
+      row.setAttribute("data-seo-status", String(entry.status || "warning"));
+      if (entry.blocking === true) row.setAttribute("data-blocking", "true");
+      var mark = document.createElement("i");
+      mark.setAttribute("aria-hidden", "true");
+      mark.textContent = seoMarkText(entry.status);
+      var body = document.createElement("span");
+      var sr = document.createElement("span");
+      sr.className = "ed-visually-hidden";
+      sr.textContent = entry.status === "pass" ? "Passed: " : entry.status === "warning" ? "Warning: " : "Failed: ";
+      var label = document.createElement("b");
+      label.textContent = String(entry.label || entry.id || "");
+      var detail = document.createElement("span");
+      detail.className = "check-detail";
+      detail.textContent = String(entry.detail || "");
+      body.appendChild(sr);
+      body.appendChild(label);
+      body.appendChild(detail);
+      row.appendChild(mark);
+      row.appendChild(body);
+      list.appendChild(row);
+    }
+    box.appendChild(list);
+  }
+  function seoErrorMessage(status, data) {
+    if (data && typeof data.message === "string" && data.message !== "" && (status === 422 || status === 400)) return data.message;
+    if (status === 401) return "Your session has expired — sign in again.";
+    if (status === 403) return "You cannot run the SEO check on this article.";
+    if (status === 404) return "This article is no longer available.";
+    if (status === 429) return "Too many requests — wait a moment and try again.";
+    return "The SEO check could not run — check your connection.";
+  }
+  function runSeoCheck(persist, done) {
+    var dlg = q("ed-dlg-seo");
+    fetch(API + state.articleId + "/seo-check", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload())
+    }).then(function (res) {
+      res.text().then(function (text) {
+        var data = parseJson(text);
+        if (res.status !== 200 || !data || !data.seo) {
+          var msg = seoErrorMessage(res.status, data);
+          if (dlg) dlgError(dlg, msg);
+          announce(msg);
+          if (done) done(false);
+          return;
+        }
+        clearDlgError(dlg);
+        renderSeoReport(data.seo, persist === true);
+        if (persist === true) {
+          state.publishing = { seo: data.seo };
+          markDirty();
+        }
+        announce("SEO check complete: " + data.seo.summary.pass + " passed, " + data.seo.summary.warning + " warnings, " + data.seo.summary.fail + " failed.");
+        if (done) done(true);
+      }, function () {
+        var msg = seoErrorMessage(0, null);
+        if (dlg) dlgError(dlg, msg);
+        announce(msg);
+        if (done) done(false);
+      });
+    }, function () {
+      var msg = seoErrorMessage(0, null);
+      if (dlg) dlgError(dlg, msg);
+      announce(msg);
+      if (done) done(false);
+    });
+  }
+  function actSeoCheck() {
+    var savedReport = state.publishing && state.publishing.seo ? state.publishing.seo : null;
+    renderSeoReport(savedReport, true);
+    openDlg(q("ed-dlg-seo"), previewOpen === true);
+    runSeoCheck(false, null);
+  }
+  function actSeoRun() { runSeoCheck(true, null); }
+
+  /* ---- Share preview: what recipients see for the current visibility ---- */
+  function addEl(parent, tag, className, text) {
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    parent.appendChild(el);
+    return el;
+  }
+  function shareAudienceText(visibility, live, count) {
+    if (visibility === "PUBLIC") {
+      return live
+        ? "Public — visible to everyone on Community Discover and at the public article URL."
+        : "Public will apply after review and publish — until then only you can see the working copy.";
+    }
+    if (visibility === "SHARED") {
+      return count > 0
+        ? "Shared — " + count + (count === 1 ? " invited reader sees" : " invited readers see") + " the pinned revision."
+        : "Shared — but no recipients are pinned yet; add at least one reader.";
+    }
+    return "Private — only you can see this article. Nothing is shown to other people.";
+  }
+  function shareCoverAlt() {
+    var list = state.images || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].mediaId === state.coverMediaId) return list[i].alt || "";
+    }
+    return "";
+  }
+  function failingBlockingItems() {
+    var out = [];
+    var items = state.checklist && state.checklist.items ? state.checklist.items : [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i] && items[i].blocking === true && items[i].passed !== true) out.push(items[i]);
+    }
+    return out;
+  }
+  function openSharePreview() {
+    var box = q("ed-share-preview-body");
+    if (box) {
+      clearEl(box);
+      var visibility = state.visibility || "PRIVATE";
+      var requested = state.requestedVisibility || visibility;
+      var live = visibility === "PUBLIC" && state.status === "PUBLISHED";
+      var recipients = state.shareRecipients || [];
+      var audience = document.createElement("div");
+      audience.className = "ed-sp-audience";
+      var mark = document.createElement("i");
+      mark.setAttribute("aria-hidden", "true");
+      mark.textContent = visibility === "PRIVATE" ? "!" : "✓";
+      var audText = document.createElement("span");
+      audText.textContent = shareAudienceText(visibility, live, recipients.length);
+      audience.appendChild(mark);
+      audience.appendChild(audText);
+      box.appendChild(audience);
+
+      var cardSec = addEl(box, "div", "ed-sp-section");
+      addEl(cardSec, "h3", null, visibility === "PRIVATE" ? "Private draft card (only you)" : visibility === "SHARED" ? "What invited readers see" : "Public card");
+      var card = addEl(cardSec, "div", "ed-sp-card");
+      if (state.coverMediaId) {
+        var cover = document.createElement("img");
+        cover.className = "ed-sp-cover";
+        cover.setAttribute("src", MEDIA_API + "/" + encodeURIComponent(state.coverMediaId));
+        cover.setAttribute("alt", shareCoverAlt());
+        card.appendChild(cover);
+      }
+      var cardBody = addEl(card, "div", "ed-sp-card-body");
+      var tags = state.tags || [];
+      if (tags.length) addEl(cardBody, "p", "ed-sp-kicker", tags.slice(0, 2).join(" · "));
+      addEl(cardBody, "p", "ed-sp-title", state.title || "Untitled article");
+      addEl(cardBody, "p", "ed-sp-summary", state.summary || "No summary yet — add 40–300 characters in Discover & sharing.");
+      var author = state.byline && state.byline.authorName ? state.byline.authorName : "";
+      addEl(cardBody, "p", "ed-sp-meta", author + " · " + (state.byline && state.byline.minutesRead ? state.byline.minutesRead : 1) + " min read");
+      var topics = state.facetIds || [];
+      if (topics.length) {
+        var chips = addEl(cardBody, "div", "ed-sp-chips");
+        for (var t = 0; t < topics.length; t++) {
+          var label = topics[t];
+          var options = state.facetOptions || [];
+          for (var o = 0; o < options.length; o++) {
+            if (options[o].id === topics[t]) { label = options[o].label; break; }
+          }
+          addEl(chips, "span", "ed-sp-chip", label);
+        }
+      }
+
+      var searchSec = addEl(box, "div", "ed-sp-section");
+      addEl(searchSec, "h3", null, "Search result");
+      var search = addEl(searchSec, "div", "ed-sp-search");
+      addEl(search, "p", "ed-sp-search-url", (live ? "https://www.essexfamilyresearch.org" : "Not public yet — preview URL") + "/community/" + (state.slug || "article"));
+      addEl(search, "p", "ed-sp-search-title", state.title || "Untitled article");
+      addEl(search, "p", "ed-sp-search-desc", state.seoDescription || state.summary || "No search description yet — add 50–160 characters.");
+
+      if (visibility === "SHARED" || recipients.length) {
+        var recSec = addEl(box, "div", "ed-sp-section");
+        addEl(recSec, "h3", null, "Invited readers");
+        if (!recipients.length) addEl(recSec, "p", "ed-sp-note", "No recipients pinned yet — add one under Share settings.");
+        else {
+          var recList = addEl(recSec, "ul", "ed-sp-list");
+          for (var r = 0; r < recipients.length; r++) {
+            var share = recipients[r] || {};
+            addEl(recList, "li", null, String(share.recipientId || "") + (share.revisionId ? " — pinned revision " + share.revisionId : ""));
+          }
+        }
+      }
+
+      var readySec = addEl(box, "div", "ed-sp-section");
+      addEl(readySec, "h3", null, "Publish readiness");
+      var readyList = addEl(readySec, "ul", "ed-sp-ready");
+      var failed = failingBlockingItems();
+      if (!failed.length) addEl(readyList, "li", "is-pass", "All required checks pass for the last saved copy.");
+      else {
+        for (var f = 0; f < failed.length; f++) addEl(readyList, "li", "is-fail", CHECK_LABELS[failed[f].id] || failed[f].id);
+      }
+      if (dirty) addEl(readySec, "p", "ed-sp-note", "You have unsaved edits — save to refresh the checklist.");
+      if (state.status === "PENDING_REVIEW") addEl(readySec, "p", "ed-sp-note", "Waiting for Owner review.");
+      if (state.status === "PUBLISHED") addEl(readySec, "p", "ed-sp-note", "Published" + (state.hasPendingRevision ? " — a newer revision is waiting for approval." : "."));
+      if (state.status === "ARCHIVED") addEl(readySec, "p", "ed-sp-note", "Archived — hidden from readers.");
+      if (requested !== visibility) addEl(box, "p", "ed-sp-note", "Requested visibility is " + requested + " but the current visibility is " + visibility + ".");
+    }
+    openDlg(q("ed-dlg-share-preview"), previewOpen === true);
+  }
+  function actSharePreview() { openSharePreview(); }
+  function actShareSettings() {
+    closeDlg(q("ed-dlg-share-preview"));
+    openShareDialog(true);
+  }
+
+  /* ---- Export: HTML, Markdown, print layout (browser print-to-PDF) ---- */
+  function openExportDialog(fromPreview) {
+    var statusEl = q("ed-export-status");
+    if (statusEl) statusEl.textContent = "";
+    openDlg(q("ed-dlg-export"), fromPreview === true);
+  }
+  function actExport() { openExportDialog(false); }
+  function exportErrorMessage(status, data) {
+    if (data && typeof data.message === "string" && data.message !== "" && (status === 422 || status === 400)) return data.message;
+    if (status === 401) return "Your session has expired — sign in again.";
+    if (status === 403) return "You cannot export this article.";
+    if (status === 404) return "This article is no longer available.";
+    if (status === 413) return "The draft is too large to export.";
+    if (status === 429) return "Too many requests — wait a moment and try again.";
+    return "Could not export — check your connection.";
+  }
+  function exportStatus(msg) {
+    var el = q("ed-export-status");
+    if (el) el.textContent = msg;
+    announce(msg);
+  }
+  function saveExportFile(filename, contentType, content) {
+    var blob = new Blob([content], { type: contentType || "application/octet-stream" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", filename || "article.html");
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+  function inlineExportMedia(html, done) {
+    var images = state.images || [];
+    if (!images.length || !window.FileReader) { done(html); return; }
+    var out = html;
+    var index = 0;
+    var total = 0;
+    var MAX_INLINE = 8388608;
+    function nextImage() {
+      if (index >= images.length || total >= MAX_INLINE) { done(out); return; }
+      var image = images[index];
+      index += 1;
+      var mediaId = image && image.mediaId;
+      if (!mediaId) { nextImage(); return; }
+      var path = MEDIA_API + "/" + mediaId;
+      if (out.indexOf(path) === -1) { nextImage(); return; }
+      fetch(path, { credentials: "same-origin", headers: {} }).then(function (res) {
+        if (res.status !== 200) { nextImage(); return; }
+        res.blob().then(function (blob) {
+          if (blob.size > MAX_INLINE || total + blob.size > MAX_INLINE) { nextImage(); return; }
+          var reader = new FileReader();
+          reader.onload = function () {
+            if (typeof reader.result === "string") {
+              out = out.split(path).join(reader.result);
+              total += blob.size;
+            }
+            nextImage();
+          };
+          reader.onerror = function () { nextImage(); };
+          reader.readAsDataURL(blob);
+        }, function () { nextImage(); });
+      }, function () { nextImage(); });
+    }
+    nextImage();
+  }
+  function downloadExport(format) {
+    exportStatus("Preparing " + (format === "markdown" ? "Markdown" : "HTML") + " export…");
+    fetch(API + state.articleId + "/export?format=" + encodeURIComponent(format), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload())
+    }).then(function (res) {
+      res.text().then(function (text) {
+        var data = parseJson(text);
+        if (res.status !== 200 || !data || typeof data.content !== "string") {
+          exportStatus(exportErrorMessage(res.status, data));
+          return;
+        }
+        if (format === "markdown") {
+          saveExportFile(data.filename, data.contentType, data.content);
+          exportStatus("Downloaded " + data.filename + ".");
+          return;
+        }
+        inlineExportMedia(data.content, function (finalHtml) {
+          saveExportFile(data.filename, data.contentType, finalHtml);
+          exportStatus("Downloaded " + data.filename + ".");
+        });
+      }, function () { exportStatus(exportErrorMessage(0, null)); });
+    }, function () { exportStatus(exportErrorMessage(0, null)); });
+  }
+  function actExportHtml() { downloadExport("html"); }
+  function actExportMd() { downloadExport("markdown"); }
+  function actExportPrintView() {
+    closeDlg(q("ed-dlg-export"));
+    openArticlePreview("print", previewDevice);
+  }
+
+  /* ---- Phase 6 simple research blocks: Family Tree, Person Profile, Timeline ---- */
+  function rbInput(className, label, maxLength, value) {
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "rb-input " + className;
+    input.setAttribute("maxlength", String(maxLength));
+    input.setAttribute("aria-label", label);
+    input.setAttribute("placeholder", label);
+    input.setAttribute("autocomplete", "off");
+    input.value = value || "";
+    return input;
+  }
+  function rbRemoveRowButton(act) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rb-btn rb-btn--danger";
+    btn.setAttribute("data-act", act);
+    btn.setAttribute("aria-label", "Remove row");
+    btn.setAttribute("title", "Remove row");
+    btn.textContent = "Remove";
+    return btn;
+  }
+  function rbTextUnsafe(values) {
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i] || "";
+      if (hasNewline(v) || hasRawHtml(v) || sourceHasControl(v)) return true;
+    }
+    return false;
+  }
+  function findResearchElement(rbId) {
+    if (!docEl || !rbId) return null;
+    var els = docEl.querySelectorAll("[data-ed-rb-id]");
+    for (var i = 0; i < els.length; i++) {
+      if (els[i].getAttribute("data-ed-rb-id") === rbId) return els[i];
+    }
+    return null;
+  }
+  function saveResearchBlock(type, rbId, payload) {
+    var block = { type: type };
+    for (var k in payload) {
+      if (Object.prototype.hasOwnProperty.call(payload, k)) block[k] = payload[k];
+    }
+    var existing = findResearchElement(rbId);
+    if (existing && existing.parentNode) {
+      var replacement = buildResearchElement(block, rbId);
+      existing.parentNode.replaceChild(replacement, existing);
+      markDirty();
+      updateWords();
+      announce("Research block updated.");
+      return true;
+    }
+    if (!docEl) return false;
+    var el = buildResearchElement(block, uuid());
+    var inserted = false;
+    if (restoreRange()) {
+      var sel = getSel();
+      var anchor = sel ? sel.anchorNode : null;
+      if (anchor && anchor.nodeType !== 1) anchor = anchor.parentNode;
+      while (anchor && anchor.parentNode && anchor.parentNode !== docEl) anchor = anchor.parentNode;
+      if (anchor && anchor.parentNode === docEl) {
+        docEl.insertBefore(el, anchor.nextSibling);
+        inserted = true;
+      }
+    }
+    if (!inserted) docEl.appendChild(el);
+    markDirty();
+    updateWords();
+    announce("Research block inserted.");
+    return true;
+  }
+  function ftAddRow(person) {
+    var box = q("ed-ft-rows");
+    if (!box) return;
+    person = person || {};
+    var row = document.createElement("div");
+    row.className = "ed-rb-row ft-row";
+    row.appendChild(rbInput("ft-name", "Name", 120, person.name));
+    row.appendChild(rbInput("ft-relation", "Relation", 80, person.relation));
+    row.appendChild(rbInput("ft-born", "Born", 40, person.born));
+    row.appendChild(rbInput("ft-died", "Died", 40, person.died));
+    row.appendChild(rbRemoveRowButton("ft-remove-person"));
+    box.appendChild(row);
+  }
+  function actFtAddPerson() {
+    var box = q("ed-ft-rows");
+    if (box && box.querySelectorAll(".ft-row").length >= 20) {
+      dlgError(q("ed-dlg-family-tree"), "A family tree can have at most 20 people.");
+      return;
+    }
+    ftAddRow(null);
+  }
+  function actFtRemovePerson(el) {
+    var row = el.parentNode;
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+  }
+  function openFamilyTreeDialog(existing) {
+    var dlg = q("ed-dlg-family-tree");
+    var payload = existing ? existing.payload : null;
+    if (q("ed-ft-rb-id")) q("ed-ft-rb-id").value = existing ? existing.rbId : "";
+    if (q("ed-ft-title")) q("ed-ft-title").value = payload && payload.title ? payload.title : "";
+    var box = q("ed-ft-rows");
+    if (box) clearEl(box);
+    var people = payload && payload.people && payload.people.length ? payload.people : [{ name: "" }];
+    for (var i = 0; i < people.length; i++) ftAddRow(people[i]);
+    openDlg(dlg, true);
+  }
+  function collectFtPeople() {
+    var box = q("ed-ft-rows");
+    var people = [];
+    if (!box) return people;
+    var rows = box.querySelectorAll(".ft-row");
+    for (var i = 0; i < rows.length; i++) {
+      var person = { name: rows[i].querySelector(".ft-name").value.trim() };
+      var relation = rows[i].querySelector(".ft-relation").value.trim();
+      var born = rows[i].querySelector(".ft-born").value.trim();
+      var died = rows[i].querySelector(".ft-died").value.trim();
+      if (relation) person.relation = relation;
+      if (born) person.born = born;
+      if (died) person.died = died;
+      people.push(person);
+    }
+    return people;
+  }
+  function actFamilyTreeSave() {
+    var dlg = q("ed-dlg-family-tree");
+    var title = q("ed-ft-title") ? q("ed-ft-title").value.trim() : "";
+    var people = collectFtPeople();
+    if (title.length > 120) { dlgError(dlg, "The title is too long (max 120 characters)."); return; }
+    if (!people.length) { dlgError(dlg, "Add at least one person."); return; }
+    if (people.length > 20) { dlgError(dlg, "A family tree can have at most 20 people."); return; }
+    var texts = [title];
+    for (var i = 0; i < people.length; i++) {
+      var p = people[i];
+      if (!p.name) { dlgError(dlg, "Give every person a name, or remove the row."); return; }
+      if (p.name.length > 120) { dlgError(dlg, "A name is too long (max 120 characters)."); return; }
+      if (p.relation && p.relation.length > 80) { dlgError(dlg, "A relation is too long (max 80 characters)."); return; }
+      if (p.born && p.born.length > 40) { dlgError(dlg, "A birth date is too long (max 40 characters)."); return; }
+      if (p.died && p.died.length > 40) { dlgError(dlg, "A death date is too long (max 40 characters)."); return; }
+      texts.push(p.name);
+      if (p.relation) texts.push(p.relation);
+      if (p.born) texts.push(p.born);
+      if (p.died) texts.push(p.died);
+    }
+    if (rbTextUnsafe(texts)) { dlgError(dlg, "Use plain single-line text (no HTML or control characters)."); return; }
+    var payload = { title: title, people: people };
+    if (saveResearchBlock("familyTree", q("ed-ft-rb-id") ? q("ed-ft-rb-id").value : "", payload)) closeDlg(dlg);
+  }
+  function actFamilyTree() { openFamilyTreeDialog(null); }
+
+  function populatePersonSources(selectedId) {
+    var sel = q("ed-person-source");
+    if (!sel) return;
+    clearEl(sel);
+    var none = document.createElement("option");
+    none.value = "";
+    none.textContent = "No linked source";
+    sel.appendChild(none);
+    for (var i = 0; i < state.sources.length; i++) {
+      var opt = document.createElement("option");
+      opt.value = state.sources[i].id;
+      opt.textContent = state.sources[i].label;
+      if (state.sources[i].id === selectedId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+  function openPersonDialog(existing) {
+    var dlg = q("ed-dlg-person");
+    var payload = existing ? existing.payload : null;
+    if (q("ed-person-rb-id")) q("ed-person-rb-id").value = existing ? existing.rbId : "";
+    if (q("ed-person-name")) q("ed-person-name").value = payload && payload.name ? payload.name : "";
+    if (q("ed-person-relation")) q("ed-person-relation").value = payload && payload.relation ? payload.relation : "";
+    if (q("ed-person-born")) q("ed-person-born").value = payload && payload.born ? payload.born : "";
+    if (q("ed-person-died")) q("ed-person-died").value = payload && payload.died ? payload.died : "";
+    if (q("ed-person-residence")) q("ed-person-residence").value = payload && payload.residence ? payload.residence : "";
+    if (q("ed-person-note")) q("ed-person-note").value = payload && payload.note ? payload.note : "";
+    populatePersonSources(payload && payload.sourceId ? payload.sourceId : "");
+    openDlg(dlg, true);
+  }
+  function actPersonSave() {
+    var dlg = q("ed-dlg-person");
+    var name = q("ed-person-name") ? q("ed-person-name").value.trim() : "";
+    var relation = q("ed-person-relation") ? q("ed-person-relation").value.trim() : "";
+    var born = q("ed-person-born") ? q("ed-person-born").value.trim() : "";
+    var died = q("ed-person-died") ? q("ed-person-died").value.trim() : "";
+    var residence = q("ed-person-residence") ? q("ed-person-residence").value.trim() : "";
+    var note = q("ed-person-note") ? q("ed-person-note").value.trim() : "";
+    var sourceId = q("ed-person-source") ? q("ed-person-source").value : "";
+    if (!name) { dlgError(dlg, "Give the person a name."); return; }
+    if (name.length > 120) { dlgError(dlg, "The name is too long (max 120 characters)."); return; }
+    if (relation.length > 80) { dlgError(dlg, "The relation is too long (max 80 characters)."); return; }
+    if (born.length > 40 || died.length > 40) { dlgError(dlg, "A date is too long (max 40 characters)."); return; }
+    if (residence.length > 120) { dlgError(dlg, "The residence is too long (max 120 characters)."); return; }
+    if (note.length > 500) { dlgError(dlg, "The note is too long (max 500 characters)."); return; }
+    if (rbTextUnsafe([name, relation, born, died, residence, note])) {
+      dlgError(dlg, "Use plain single-line text (no HTML or control characters).");
+      return;
+    }
+    var payload = { name: name };
+    if (relation) payload.relation = relation;
+    if (born) payload.born = born;
+    if (died) payload.died = died;
+    if (residence) payload.residence = residence;
+    if (note) payload.note = note;
+    if (sourceId) payload.sourceId = sourceId;
+    if (saveResearchBlock("personProfile", q("ed-person-rb-id") ? q("ed-person-rb-id").value : "", payload)) closeDlg(dlg);
+  }
+  function actPerson() { openPersonDialog(null); }
+
+  function tlAddRow(event) {
+    var box = q("ed-tl-rows");
+    if (!box) return;
+    event = event || {};
+    var row = document.createElement("div");
+    row.className = "ed-rb-row tl-row";
+    row.appendChild(rbInput("tl-date", "Date", 40, event.date));
+    row.appendChild(rbInput("tl-text", "Event", 200, event.text));
+    row.appendChild(rbRemoveRowButton("tl-remove-event"));
+    box.appendChild(row);
+  }
+  function actTlAddEvent() {
+    var box = q("ed-tl-rows");
+    if (box && box.querySelectorAll(".tl-row").length >= 20) {
+      dlgError(q("ed-dlg-timeline"), "A timeline can have at most 20 events.");
+      return;
+    }
+    tlAddRow(null);
+  }
+  function actTlRemoveEvent(el) {
+    var row = el.parentNode;
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+  }
+  function openTimelineDialog(existing) {
+    var dlg = q("ed-dlg-timeline");
+    var payload = existing ? existing.payload : null;
+    if (q("ed-tl-rb-id")) q("ed-tl-rb-id").value = existing ? existing.rbId : "";
+    if (q("ed-tl-title")) q("ed-tl-title").value = payload && payload.title ? payload.title : "";
+    var box = q("ed-tl-rows");
+    if (box) clearEl(box);
+    var events = payload && payload.events && payload.events.length ? payload.events : [{ date: "", text: "" }];
+    for (var i = 0; i < events.length; i++) tlAddRow(events[i]);
+    openDlg(dlg, true);
+  }
+  function actTimelineSave() {
+    var dlg = q("ed-dlg-timeline");
+    var title = q("ed-tl-title") ? q("ed-tl-title").value.trim() : "";
+    if (title.length > 120) { dlgError(dlg, "The title is too long (max 120 characters)."); return; }
+    var box = q("ed-tl-rows");
+    var rows = box ? box.querySelectorAll(".tl-row") : [];
+    if (!rows.length) { dlgError(dlg, "Add at least one event."); return; }
+    if (rows.length > 20) { dlgError(dlg, "A timeline can have at most 20 events."); return; }
+    var events = [];
+    var texts = [title];
+    for (var i = 0; i < rows.length; i++) {
+      var date = rows[i].querySelector(".tl-date").value.trim();
+      var text = rows[i].querySelector(".tl-text").value.trim();
+      if (!date) { dlgError(dlg, "Give every event a date."); return; }
+      if (!text) { dlgError(dlg, "Give every event a description."); return; }
+      if (date.length > 40) { dlgError(dlg, "A date is too long (max 40 characters)."); return; }
+      if (text.length > 200) { dlgError(dlg, "An event description is too long (max 200 characters)."); return; }
+      texts.push(date);
+      texts.push(text);
+      events.push({ date: date, text: text });
+    }
+    if (rbTextUnsafe(texts)) { dlgError(dlg, "Use plain single-line text (no HTML or control characters)."); return; }
+    var payload = { title: title, events: events };
+    if (saveResearchBlock("timeline", q("ed-tl-rb-id") ? q("ed-tl-rb-id").value : "", payload)) closeDlg(dlg);
+  }
+  function actTimeline() { openTimelineDialog(null); }
+
+  function researchHolder(el) {
+    var node = el;
+    while (node && node !== root) {
+      if (node.nodeType === 1 && node.getAttribute && node.getAttribute("data-ed-research")) return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+  function openResearchEditor(holder) {
+    if (!holder) return;
+    var type = holder.getAttribute("data-ed-research");
+    var rbId = holder.getAttribute("data-ed-rb-id") || "";
+    var payload = parseJson(holder.getAttribute("data-ed-payload") || "{}") || {};
+    var existing = { rbId: rbId, payload: payload };
+    if (type === "familyTree") openFamilyTreeDialog(existing);
+    else if (type === "personProfile") openPersonDialog(existing);
+    else if (type === "timeline") openTimelineDialog(existing);
+  }
+  function actEditResearch(el) { openResearchEditor(researchHolder(el)); }
+  function actRemoveResearch(el) {
+    var holder = researchHolder(el);
+    if (holder && holder.parentNode) {
+      holder.parentNode.removeChild(holder);
+      markDirty();
+      updateWords();
+      announce("Research block removed.");
+    }
+  }
+
+  /* ---- Phase 6: Collections link-outs + Parish metadata/Discover helper ---- */
+  function actOpenCollections(el, event) {
+    var href = el && el.getAttribute ? el.getAttribute("href") : "";
+    if (!href) return;
+    if (event && event.preventDefault) event.preventDefault();
+    var win = window.open(href, "_blank", "noopener,noreferrer");
+    if (win && win.focus) { try { win.focus(); } catch (err) {} }
+    var label = el.getAttribute("data-collection-label") || "Collections";
+    announce("Opening " + label + " from Collections in a new tab.");
+  }
+  function parishRow(parent, label, value) {
+    var row = document.createElement("div");
+    row.className = "src parish-row";
+    var main = document.createElement("div");
+    var b = document.createElement("b");
+    b.textContent = label;
+    var span = document.createElement("span");
+    span.textContent = value;
+    main.appendChild(b);
+    main.appendChild(span);
+    row.appendChild(main);
+    parent.appendChild(row);
+  }
+  function parishLink(parent, label, href) {
+    var a = document.createElement("a");
+    a.className = "panel-action parish-link";
+    a.setAttribute("href", href);
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener noreferrer");
+    a.textContent = label;
+    parent.appendChild(a);
+  }
+  function actParish() {
+    var meta = q("ed-parish-meta");
+    var links = q("ed-parish-links");
+    var topics = [];
+    for (var i = 0; i < state.facetIds.length; i++) {
+      var fid = state.facetIds[i];
+      var flabel = fid;
+      for (var f = 0; f < state.facetOptions.length; f++) {
+        if (state.facetOptions[f].id === fid) { flabel = state.facetOptions[f].label; break; }
+      }
+      if (topics.indexOf(flabel) === -1) topics.push(flabel);
+    }
+    if (meta) {
+      clearEl(meta);
+      parishRow(meta, "Title", state.title || "Untitled article");
+      parishRow(meta, "Summary", state.summary || "No summary yet — add one in Discover & sharing.");
+      parishRow(meta, "Topics", topics.length ? topics.join(", ") : "No topics chosen yet.");
+      parishRow(meta, "Tags", state.tags.length ? state.tags.join(", ") : "No tags yet.");
+    }
+    if (links) {
+      clearEl(links);
+      parishLink(links, "Open Discover research", "/community");
+      var queries = [];
+      for (var t = 0; t < state.tags.length && queries.length < 3; t++) {
+        var qt = String(state.tags[t] || "").trim().slice(0, 100);
+        if (qt && queries.indexOf(qt) === -1) queries.push(qt);
+      }
+      for (var p = 0; p < topics.length && queries.length < 3; p++) {
+        var pt = String(topics[p] || "").trim().slice(0, 100);
+        if (pt && queries.indexOf(pt) === -1) queries.push(pt);
+      }
+      for (var k = 0; k < queries.length; k++) {
+        parishLink(links, "Discover: " + queries[k], "/community?q=" + encodeURIComponent(queries[k]));
+      }
+      parishLink(links, "Open Collections Maps", COLLECTIONS_MAPS_URL);
+      parishLink(links, "Open Collections Wills records", COLLECTIONS_WILLS_URL);
+    }
+    openDlg(q("ed-dlg-parish"), false);
+    announce("Parish research: article metadata and Discover filters.");
+  }
 
   /* ---- the K inventory: every data-act renderEditorMain emits ---- */
   var ACTS = {
@@ -3276,13 +5684,64 @@ export const EDITOR_SCRIPT = `(function () {
     "check": actCheck,
     "checklist": actCheck,
     "accessibility": actCheck,
-    "seo-check": actCheckQuality,
+    "seo-check": actSeoCheck,
+    "seo-run": actSeoRun,
+    "export": actExport,
+    "export-html": actExportHtml,
+    "export-md": actExportMd,
+    "export-print-view": actExportPrintView,
+    "share-preview": actSharePreview,
+    "share-settings": actShareSettings,
+    "web-layout": actWebLayout,
+    "print-layout": actPrintLayout,
+    "pv-desktop": actPvDesktop,
+    "pv-tablet": actPvTablet,
+    "pv-mobile": actPvMobile,
+    "pv-width-reading": actPvWidthReading,
+    "pv-width-wide": actPvWidthWide,
+    "pv-width-full": actPvWidthFull,
+    "pv-print": actPvPrint,
+    "pv-export": actPvExport,
+    "pv-refresh": actPvRefresh,
+    "pv-close": actPvClose,
+    "pv-do-print": actPvDoPrint,
     "pictures": actPictures,
     "insert-quote": actInsertQuote,
     "insert-link": actInsertLink,
     "link-apply": actLinkApply,
     "link-remove": actLinkRemove,
     "theme-editorial": actThemeEditorial,
+    "theme-modern": actThemeModern,
+    "theme-archive": actThemeArchive,
+    "colour-burgundy": actColourBurgundy,
+    "colour-ink": actColourInk,
+    "colour-green": actColourGreen,
+    "colour-blue": actColourBlue,
+    "colour-ochre": actColourOchre,
+    "table": actTable,
+    "wrap-text": toggleFigureWrap,
+    "caption-save": actCaptionSave,
+    "ctx-figure-left": actFigureLeftExplicit,
+    "ctx-figure-right": actFigureRightExplicit,
+    "ctx-figure-full": actFigureFullExplicit,
+    "ctx-figure-wrap": toggleFigureWrap,
+    "ctx-figure-small": actFigureSmall,
+    "ctx-figure-medium": actFigureMedium,
+    "ctx-figure-large": actFigureLarge,
+    "ctx-figure-caption": actFigureCaption,
+    "ctx-table-row-add": actTableAddRow,
+    "ctx-table-row-delete": actTableDeleteRow,
+    "ctx-table-col-add": actTableAddCol,
+    "ctx-table-col-delete": actTableDeleteCol,
+    "ctx-table-header": actTableToggleHeader,
+    "ctx-table-caption": actTableCaption,
+    "ctx-table-align-left": actTableAlignLeft,
+    "ctx-table-align-center": actTableAlignCenter,
+    "ctx-table-align-full": actTableAlignFull,
+    "ctx-table-delete": actTableDelete,
+    "ctx-table-template-standard": actTableTemplateStandard,
+    "ctx-table-template-matrix": actTableTemplateMatrix,
+    "ctx-table-template-comparison": actTableTemplateComparison,
     "cover-image": actCoverImage,
     "cover-set": actCoverSet,
     "card-preview": actCardPreview,
@@ -3303,12 +5762,36 @@ export const EDITOR_SCRIPT = `(function () {
     "panel-toggle": actPanelToggle,
     "insert-citation": actInsertCitation,
     "cite-insert": actCiteInsert,
+    "cite-source": actCiteSource,
     "find-source": actFindSource,
     "add-source": actAddSource,
     "edit-source": actEditSource,
     "remove-source": actRemoveSource,
     "source-save": actSourceSave,
+    "citation-style": actCitationStyle,
+    "citation-numbering": actCitationNumbering,
     "bibliography": actBibliography,
+    "footnote": actFootnote,
+    "add-note": actAddNote,
+    "edit-note": actEditNote,
+    "remove-note": actRemoveNote,
+    "note-save": actNoteSave,
+    "archive-ref": actArchiveRef,
+    "archive-add": actArchiveAdd,
+    "verify-links": actVerifyLinks,
+    "verify-run": actVerifyRun,
+    "family-tree": actFamilyTree,
+    "timeline": actTimeline,
+    "person": actPerson,
+    "edit-research": actEditResearch,
+    "remove-research": actRemoveResearch,
+    "ft-add-person": actFtAddPerson,
+    "ft-remove-person": actFtRemovePerson,
+    "family-tree-save": actFamilyTreeSave,
+    "person-save": actPersonSave,
+    "tl-add-event": actTlAddEvent,
+    "tl-remove-event": actTlRemoveEvent,
+    "timeline-save": actTimelineSave,
     "spelling": actSpelling,
     "outline": actOutline,
     "sources-panel": actSourcesPanel,
@@ -3333,54 +5816,41 @@ export const EDITOR_SCRIPT = `(function () {
        yet (data-soon="true"): visible, focusable, and honest about it — they
        answer SOON_TEXT instead of sitting dead or faking a result. The full
        per-button list is evidence/button-inventory.md. */
-    "documents": actSoon,
-    "map": actSoon,
-    "family-tree": actSoon,
-    "timeline": actSoon,
+    "documents": actOpenCollections,
+    "map": actOpenCollections,
+    "parish": actParish,
+    "historic-map": actOpenCollections,
     "place": actSoon,
-    "table": actSoon,
-    "footnote": actSoon,
-    "ai-assist": actSoon,
-    "dictate": actSoon,
-    "theme-modern": actSoon,
-    "theme-archive": actSoon,
-    "colour-burgundy": actSoon,
-    "colour-ink": actSoon,
-    "colour-green": actSoon,
-    "colour-blue": actSoon,
-    "colour-ochre": actSoon,
     "margins": actSoon,
     "columns": actSoon,
     "page-size": actSoon,
-    "wrap-text": actSoon,
-    "citation-style": actSoon,
-    "citation-numbering": actSoon,
     "record-image": actSoon,
-    "archive-ref": actSoon,
-    "verify-links": actSoon,
     "readability": actSoon,
-    "ai-review": actSoon,
-    "comments": actSoon,
-    "suggesting": actSoon,
-    "accept-changes": actSoon,
-    "versions": actSoon,
-    "compare": actSoon,
-    "print-layout": actSoon,
-    "web-layout": actSoon,
+    "comments": collabActComments,
+    "suggesting": collabActSuggesting,
+    "accept-changes": collabActAcceptChanges,
+    "versions": collabActVersions,
+    "compare": collabActCompare,
+    "comment-add": collabActCommentAdd,
+    "comment-reply": collabActCommentReply,
+    "comment-reply-cancel": collabActCommentReplyCancel,
+    "comment-reply-submit": collabActCommentReplySubmit,
+    "comment-resolve": collabActCommentResolve,
+    "comment-delete": collabActCommentDelete,
+    "comment-jump": collabActCommentJump,
+    "suggest-insert": collabActSuggestInsert,
+    "suggest-delete": collabActSuggestDelete,
+    "suggest-replace": collabActSuggestReplace,
+    "suggestion-accept": collabActSuggestionAccept,
+    "suggestion-reject": collabActSuggestionReject,
+    "version-save": collabActVersionSave,
+    "version-open": collabActVersionOpen,
+    "version-restore": collabActVersionRestore,
+    "compare-run": collabActCompareRun,
     "fit-page": actSoon,
-    "person": actSoon,
-    "parish": actSoon,
     "date-check": actSoon,
-    "historic-map": actSoon,
-    "transcribe": actSoon,
-    "summarise": actSoon,
-    "fact-check": actSoon,
     "duplicate-check": actSoon,
-    "share-preview": actSoon
   };
-
-  function actFigureLeft() { actFigureAlign("left"); }
-  function actFigureFull() { actFigureAlign("full"); }
 
   /* ---- one delegated click router (tabs, data-act, visibility, disabled D) ---- */
   function onClick(event) {
@@ -3447,6 +5917,11 @@ export const EDITOR_SCRIPT = `(function () {
         return;
       }
       if (key === "Escape" && focusOn) { toggleFocusMode(); return; }
+      if (key === "Escape" && previewOpen) {
+        var openDialog = root.querySelector("dialog[open]");
+        if (!openDialog) closeArticlePreview();
+        return;
+      }
       if (key === "Escape") closeOverflow();
     });
     document.addEventListener("click", function (event) {
@@ -3458,6 +5933,14 @@ export const EDITOR_SCRIPT = `(function () {
     });
     window.setInterval(updateSavedText, SAVED_TICK_MS);
     setSaveState(state.saveState || "saved");
+    applyDocChrome();
+    updateContextToolbar();
+    var seoDataEl = q("ed-seo-data");
+    if (seoDataEl) {
+      var initialSeo = parseJson(seoDataEl.textContent || "");
+      if (initialSeo) state.publishing = { seo: initialSeo };
+    }
+    renderSeoReport(state.publishing && state.publishing.seo ? state.publishing.seo : null, true);
     ownerReviewOpen = state.viewerRole === "OWNER" &&
       (state.status === "PENDING_REVIEW" || state.hasPendingRevision === true) &&
       state.status !== "ARCHIVED";
@@ -3467,6 +5950,10 @@ export const EDITOR_SCRIPT = `(function () {
     updateDek();
     updateWorkspaceLabel();
     refreshShareList();
+    collabInit();
+    refreshCitationStyleUi();
+    refreshSourcesPanel();
+    refreshNotes();
     loadEngine();
   }
 
@@ -3478,4 +5965,4 @@ export const EDITOR_SCRIPT = `(function () {
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "NwQViWX9IZ0nMwWCfIFr0q7+F9yD5JGA6bSl0AqcFTU=";
+export const EDITOR_SCRIPT_HASH = "cPcX0HkoB1G2OdFihqbQiM4fR/s8GhkHPim6//LaU4U=";

@@ -221,3 +221,101 @@ describe("Phase 3 workspace foundation (Editorial Layout Contract v1)", () => {
     expect(EDITOR_CSS).not.toContain("border: 1px solid #e3e3e8; padding: 22px var(--efr-editorial-padding);");
   });
 });
+
+
+describe("EDITOR_CSS Phase 8 publishing presentation", () => {
+  it("styles the full Article Preview overlay and hides editor chrome while open", () => {
+    expect(EDITOR_CSS).toContain(".ed-root[data-preview-open=\"on\"] .titlebar");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview {");
+    expect(EDITOR_CSS).toContain("position: fixed; inset: 0; z-index: 60;");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-section-card");
+  });
+
+  it("maps Desktop/Tablet/Mobile frames and Reading/Wide/Full widths to Editorial Layout Contract v1", () => {
+    expect(EDITOR_CSS).toContain('max-width: 820px; --efr-preview-pad: 22px;');
+    expect(EDITOR_CSS).toContain("--efr-pv-reading: 752px; --efr-pv-wide: 776px; --efr-pv-full: 776px;");
+    expect(EDITOR_CSS).toContain("max-width: 390px; --efr-preview-pad: 16px;");
+    expect(EDITOR_CSS).toContain("--efr-pv-reading: 358px; --efr-pv-wide: 358px; --efr-pv-full: 358px;");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article[data-efr-width="wide"]');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article[data-efr-width="full"]');
+    // Simulated mobile frames stack figures, matching the reader's mobile rule.
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-frame[data-pv-device="mobile"] .blog-body .fig--left');
+  });
+
+  it("styles print layout mode, print actions, SEO items, share preview and export list", () => {
+    expect(EDITOR_CSS).toContain('.ed-root[data-pv-mode="print"] .ed-preview-frame');
+    // ELC-3: no simulated A4 sheet in print layout preview.
+    expect(EDITOR_CSS).not.toContain("max-width: 794px");
+    expect(EDITOR_CSS).not.toContain("padding: 56px 64px");
+    expect(EDITOR_CSS).toContain("box-shadow: none;");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-print-actions {");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-seo-item[data-seo-status="warning"] i');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-seo-item[data-seo-status="fail"] i');
+    expect(EDITOR_CSS).toContain(".ed-root .ed-sp-card");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-sp-audience");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-export-list .panel-action");
+  });
+
+  it("mirrors Phase 5 reader styles in the preview (tables, picture tokens, theme/accent)", () => {
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table-scroll");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table th");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article .blog-body .efr-doc[data-efr-theme="modern"] p');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article .blog-body .efr-doc[data-efr-accent="ink"]');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article .blog-body .fig[data-efr-wrap="off"]');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-article .blog-body .fig[data-efr-size="small"]');
+    // Same-viewport consistency: the stage adds no horizontal padding, and
+    // narrow viewports clamp simulated desktop/tablet frames to the contract.
+    expect(EDITOR_CSS).toContain("padding: 24px 0 48px;");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-preview-frame[data-pv-device="desktop"] { --efr-pv-reading: 752px; --efr-pv-wide: 776px; --efr-pv-full: 776px; }');
+  });
+
+  it("mirrors Phase 6 reader styles in the preview (compact citations, notes, research blocks, templates)", () => {
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-citations--compact");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .note-ref a");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .research-notes");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .research-block .rb-facts");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .research-block .rb-events li");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table--evidence-matrix td:first-child");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-body .efr-table--evidence-comparison th");
+  });
+
+  it("aligns Preview typography with the Article Reader (h1, body 70ch, section cards)", () => {
+    expect(EDITOR_CSS).toContain("font-size: clamp(34px, 4.2vw, 52px); line-height: 1.08;");
+    expect(EDITOR_CSS).toContain("font-size: clamp(18px, 1.6vw, 19px); line-height: 1.68; max-width: 70ch;");
+    expect(EDITOR_CSS).toContain("font-size: clamp(24px, 4vw, 38px); line-height: 1.22;");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-preview-article .blog-section-card { background: #fff; border: 1px solid #ececf0; border-radius: 18px; padding: 24px;");
+    expect(EDITOR_CSS).toContain("font-size: clamp(21px, 2.4vw, 28px); letter-spacing: 0; text-transform: none;");
+    // ELC widths stay untouched.
+    expect(EDITOR_CSS).toContain("--efr-article-reading: 800px;");
+    expect(EDITOR_CSS).toContain("--efr-pv-reading: 752px; --efr-pv-wide: 776px; --efr-pv-full: 776px;");
+    expect(EDITOR_CSS).toContain("--efr-pv-reading: 358px; --efr-pv-wide: 358px; --efr-pv-full: 358px;");
+  });
+});
+
+describe("Phase 5 professional editorial layout styles", () => {
+  it("styles persisted themes and accents with closed token selectors", () => {
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="ink"] { --burgundy: #1d1d1f;');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="green"] { --burgundy: #31572c;');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="blue"] { --burgundy: #1d4e89;');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-accent="ochre"] { --burgundy: #8a5a19;');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-theme="modern"] .page p');
+    expect(EDITOR_CSS).toContain('.ed-root[data-ed-theme="archive"] .ed-doc p');
+    expect(EDITOR_CSS).not.toMatch(/data-ed-theme="[^"]+"\s*\{[^}]*url\(/);
+  });
+
+  it("styles picture wrap/size/full layout, table blocks and contextual toolbars", () => {
+    expect(EDITOR_CSS).toContain('.ed-root .ed-doc figure[data-ed-size="small"] { width: 33%; }');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-doc figure[data-ed-size="large"] { width: 62%; }');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-doc figure[data-ed-wrap="off"] { float: none;');
+    expect(EDITOR_CSS).toContain('.ed-root .ed-doc figure[data-ed-align="full"], .ed-root .ed-doc figure[data-ed-align="full"][data-ed-size]');
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table-block { margin: 0 0 20px; max-width: 100%; overflow-x: auto; }");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table-block[data-ed-align=\"center\"]");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table th, .ed-root .ed-table td");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table caption");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-ctx {");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-ctx button { min-height: 44px; }");
+    expect(EDITOR_CSS).toContain('.ed-root .ed-ctx button[aria-pressed="true"]');
+    expect(EDITOR_CSS).toContain(".ed-root .ed-table-block.is-sel { outline: 2px solid var(--burgundy);");
+  });
+});

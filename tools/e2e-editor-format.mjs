@@ -22,7 +22,8 @@ const bundled = await build({
     contents: `export { renderEditorMain } from "./src/editor/render.ts";
 export { EDITOR_CSS } from "./src/editor/editor-css.ts";
 export { EDITOR_SCRIPT } from "./src/editor/editor-script.ts";
-export { EDITOR_ICON_REGISTRY, editorIconRegistryErrors } from "./src/editor/icons.ts";`,
+export { EDITOR_ICON_REGISTRY, editorIconRegistryErrors } from "./src/editor/icons.ts";
+export { SOON_RIBBON_ACTS } from "./src/editor/ribbon-inventory.ts";`,
     resolveDir: process.cwd(),
     loader: "ts",
   },
@@ -35,7 +36,13 @@ export { EDITOR_ICON_REGISTRY, editorIconRegistryErrors } from "./src/editor/ico
 const built = await import(
   "data:text/javascript;base64," + Buffer.from(bundled.outputFiles[0].text).toString("base64")
 );
-const { renderEditorMain, EDITOR_CSS, EDITOR_SCRIPT, editorIconRegistryErrors } = built;
+const {
+  renderEditorMain,
+  EDITOR_CSS,
+  EDITOR_SCRIPT,
+  editorIconRegistryErrors,
+  SOON_RIBBON_ACTS,
+} = built;
 assert.deepEqual(editorIconRegistryErrors(), [], "editor icon registry must be valid");
 
 const model = {
@@ -125,6 +132,20 @@ async function wireRoutes(page) {
   });
   await page.route("https://editor.test/api/editor/articles/**", async (route) => {
     const req = route.request();
+    if (req.method() === "GET" && req.url().endsWith("/comments")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ comments: [], capabilities: { canEdit: true, canModerate: true } }),
+      });
+    }
+    if (req.method() === "GET" && req.url().endsWith("/suggestions")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ suggestions: [], capabilities: { canEdit: true, canModerate: true } }),
+      });
+    }
     if (req.method() === "PUT" && req.url().endsWith("/working-copy")) {
       const body = JSON.parse(req.postData() || "{}");
       saved.push(body);
@@ -247,14 +268,40 @@ try {
       act: el.getAttribute("data-act"),
     })),
   );
-  assert.ok(soon.length >= 44, `expected unavailable controls, got ${soon.length}`);
+  assert.equal(
+    soon.length,
+    SOON_RIBBON_ACTS.length,
+    `rendered ${soon.length} unavailable controls, inventory declares ${SOON_RIBBON_ACTS.length}`,
+  );
+  assert.deepEqual(
+    new Set(soon.map((s) => s.act)),
+    new Set(SOON_RIBBON_ACTS),
+    "rendered unavailable controls must match the ribbon inventory",
+  );
+  // Phase 9 AI is eliminated: no AI button, placeholder or disabled AI control.
+  const removedAi = ["ai-assist", "dictate", "ai-review", "transcribe", "summarise", "fact-check"];
+  const aiControls = await page.evaluate(
+    (acts) =>
+      [...document.querySelectorAll("[data-act]")]
+        .map((el) => el.getAttribute("data-act"))
+        .filter((act) => acts.includes(act)),
+    removedAi,
+  );
+  assert.deepEqual(aiControls, [], "no Phase 9 AI control may render");
+  const pageLayoutReasons = {
+    margins: "Margins — The continuous Editorial Layout canvas",
+    columns: "Columns — Articles use one reading column",
+    "page-size": "Page size — There is no fixed A4 page sheet",
+  };
   for (const s of soon) {
     assert.equal(s.disabled, true, `${s.act} must be disabled`);
     assert.equal(s.aria, "true", `${s.act} aria-disabled`);
-    assert.ok(s.title.includes("Not available yet"), `${s.act} reason title`);
+    const expected = pageLayoutReasons[s.act];
+    if (expected) assert.ok(s.title.startsWith(expected), `${s.act} reason title`);
+    else assert.ok(s.title.includes("Not available yet"), `${s.act} reason title`);
   }
   const beforeDisabled = await html();
-  await page.locator('[data-soon="true"][data-act="ai-assist"]').click({ force: true }).catch(() => {});
+  await page.locator('[data-soon="true"][data-act="place"]').click({ force: true }).catch(() => {});
   assert.equal(await html(), beforeDisabled, "disabled control must not mutate content");
   assert.equal(await page.locator("#ed-toast").getAttribute("hidden"), "", "no placeholder toast");
 

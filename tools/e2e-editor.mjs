@@ -11,10 +11,14 @@
  *   revision SEO description.
  *
  * V50-04 fix round 1 additions:
- *   - every mockup ribbon control restored this round is accounted for across
- *     all nine tabs. Phase 4 made the still-unsupported ones visibly disabled
- *     with the honest reason "Not available yet — planned for a later phase."
- *     (44 controls; asserted disabled + aria-disabled + titled, never clicked);
+ *   - every restored ribbon control whose behaviour is not built yet is
+ *     accounted for across all nine tabs. Phase 4 made them visibly disabled
+ *     with the honest reason "Not available yet — planned for a later phase.";
+ *     the expected set is computed from src/editor/ribbon-inventory.ts, never
+ *     a stale hardcoded count;
+ *   - 2027-01-01 owner directive: Phase 9 AI is eliminated, so no AI control
+ *     or label (`ai-assist`, `dictate`, `ai-review`, `transcribe`, `summarise`,
+ *     `fact-check`) may render in the ribbon;
  *   - the MEMBER never sees the OWNER review strip;
  *   - the OWNER approves + publishes THROUGH the editor's Approve / Publish
  *     buttons (If-Match CAS), not through raw API calls, and the strip then
@@ -66,11 +70,37 @@ const OUTSIDER = { email: "rig_three@example.test", password: "SyntheticRig!2026
 // deleted, so a forgotten env var shared to nobody and failed much later and
 // much more confusingly (QA D9).
 const RECIPIENT_ID = process.env.RIG_RECIPIENT_ID || "";
-// Controls restored from the mockup whose behaviour is not built yet — the
-// count PER ENGINE; every engine must see all of them disabled with reason.
-const SOON_COUNT = 44;
+// Single source of truth for the expected ribbon inventory: parse the TS
+// table directly so these expectations cannot go stale when a phase promotes
+// or removes a control (2027-01-01: six Phase 9 AI controls were removed).
+const INVENTORY_FILE = path.resolve(fileURLToPath(import.meta.url), "../../src/editor/ribbon-inventory.ts");
+function readRibbonInventory() {
+  const source = fs.readFileSync(INVENTORY_FILE, "utf8");
+  return [...source.matchAll(/b\("([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*(true|false)\)/g)].map((m) => ({
+    tab: m[1],
+    group: m[2],
+    label: m[3],
+    act: m[4],
+    soon: m[5] === "true",
+  }));
+}
+const RIBBON_INVENTORY = readRibbonInventory();
+if (RIBBON_INVENTORY.length === 0) throw new Error(`could not read the ribbon inventory from ${INVENTORY_FILE}`);
+const SOON_ACTS = [...new Set(RIBBON_INVENTORY.filter((entry) => entry.soon).map((entry) => entry.act))];
+// Controls whose behaviour is not built yet — the count PER ENGINE; every
+// engine must see exactly these disabled with the honest reason.
+const SOON_COUNT = SOON_ACTS.length;
 const ENGINE_COUNT = 2;
-const SOON_TEXT = "Not available yet — planned for a later phase.";
+const UNAVAILABLE_REASON = "Not available yet — planned for a later phase.";
+// Phase 5: paper-layout controls stay disabled with their own specific reason
+// (continuous Editorial Layout canvas — no fixed A4 page sheet).
+const PAGE_LAYOUT_REASONS = {
+  margins: "Margins — The continuous Editorial Layout canvas",
+  columns: "Columns — Articles use one reading column",
+  "page-size": "Page size — There is no fixed A4 page sheet",
+};
+// Eliminated Phase 9 AI controls that must never render again.
+const REMOVED_AI_ACTS = ["ai-assist", "dictate", "ai-review", "transcribe", "summarise", "fact-check"];
 
 const VIEWPORTS = {
   390: { width: 390, height: 844 },
@@ -468,11 +498,12 @@ async function shareWithRecipient(page) {
 /**
  * Every ribbon control marked data-soon="true" must be visibly disabled with
  * its honest reason — no silent button, no fake result, no baked-in enabled
- * placeholder. Walks ALL nine tabs so the whole restored inventory is
- * exercised, and returns how many unavailable controls were checked.
+ * placeholder. Walks ALL nine tabs, proves the rendered set equals the ribbon
+ * inventory, and returns how many unavailable controls were checked.
  */
 async function verifyUnavailableControls(page, engine) {
   let checked = 0;
+  const seen = new Set();
   for (const tab of TABS) {
     await selectTab(page, tab);
     const soon = page.locator('.ribbons > .ribbon:not([hidden]) button[data-soon="true"]');
@@ -485,17 +516,47 @@ async function verifyUnavailableControls(page, engine) {
         title: el.getAttribute("title") || "",
         name: (el.getAttribute("aria-label") || el.innerText || "").trim(),
         unavailable: el.classList.contains("is-unavailable"),
+        act: el.getAttribute("data-act"),
       }));
       if (!info.disabled || info.ariaDisabled !== "true" || !info.unavailable) {
         fail(`${engine}: unavailable ${tab}[${i}] "${info.name}" is not disabled/aria-disabled`);
       }
-      if (!info.title.includes(SOON_TEXT)) {
+      const expectedReason = PAGE_LAYOUT_REASONS[info.act];
+      if (expectedReason) {
+        if (!info.title.startsWith(expectedReason)) {
+          fail(`${engine}: unavailable ${tab}[${i}] "${info.name}" lacks its page-layout reason title`);
+        }
+      } else if (!info.title.includes(UNAVAILABLE_REASON)) {
         fail(`${engine}: unavailable ${tab}[${i}] "${info.name}" lacks the honest reason title`);
       }
+      seen.add(info.act);
       checked += 1;
     }
   }
+  const declared = new Set(SOON_ACTS);
+  for (const act of declared) {
+    if (!seen.has(act)) fail(`${engine}: unavailable control "${act}" from the ribbon inventory did not render`);
+  }
+  for (const act of seen) {
+    if (!declared.has(act)) fail(`${engine}: rendered unavailable control "${act}" is not in the ribbon inventory`);
+  }
   return checked;
+}
+
+/** 2027-01-01 directive: Phase 9 AI is eliminated — no AI control may render. */
+async function verifyNoAiControls(page, engine) {
+  const found = await page.evaluate(
+    (acts) =>
+      [...document.querySelectorAll("[data-act]")]
+        .map((el) => el.getAttribute("data-act"))
+        .filter((act) => acts.includes(act)),
+    REMOVED_AI_ACTS,
+  );
+  for (const act of new Set(found)) fail(`${engine}: removed Phase 9 AI control "${act}" is still rendered`);
+  const ribbonText = (await page.locator("#ribbons").textContent()) || "";
+  for (const label of ["AI assist", "Dictate", "AI review", "Transcribe", "Summarise", "Fact check"]) {
+    if (ribbonText.includes(label)) fail(`${engine}: removed Phase 9 AI label "${label}" is still in the ribbon`);
+  }
 }
 
 /**
@@ -731,7 +792,8 @@ async function runEngine(browser, engine) {
   await saveShot(page, engine, "editor-publish-panel-1440");
   await axeAndOverflow(page, `${engine} editor ribbon 1440`);
 
-  /* ---- 5b. every still-unsupported mockup control is disabled honestly ---- */
+  /* ---- 5b. every still-unsupported control is disabled honestly ---- */
+  await verifyNoAiControls(page, engine);
   const unavailable = await verifyUnavailableControls(page, engine);
   unavailableTotal += unavailable;
   console.log("unavailable controls verified disabled:", unavailable);
@@ -1022,7 +1084,8 @@ async function main() {
     unavailable: unavailableTotal,
     unavailablePerEngine: SOON_COUNT,
     expectedUnavailable: SOON_COUNT * ENGINE_COUNT,
-    unavailableReason: SOON_TEXT,
+    unavailableReason: UNAVAILABLE_REASON,
+    removedAiControls: REMOVED_AI_ACTS,
     gate,
     overflow: overflowResults,
     issues,

@@ -82,6 +82,7 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
 function dtoFixture(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     articleId: AID,
+    slug: "thornandon-the-manor-records-0b8f2a4e",
     version: 7,
     savedAt: "2026-12-28T11:40:00.000Z",
     title: "Thornandon the manor records",
@@ -342,6 +343,244 @@ describe("GET /editor/:id page", () => {
     const res = await get(env, `/editor/${AID}`);
     expect(res.status).toBe(404);
     expect(await res.text()).toContain("That article does not exist.");
+  });
+
+  it("renders Phase 6 references, notes and research blocks from the studio DTO", async () => {
+    const sourceId = "22222222-0000-4000-8000-000000000000";
+    const noteId = "44444444-0000-4000-8000-000000000000";
+    const { env } = makeEnv({
+      handler: (call) => {
+        if (call.url.includes(`/api/editor/articles/${AID}/shares`)) return json({ data: { shares: [] } });
+        if (call.url.includes(`/api/editor/articles/${AID}`)) {
+          return json(
+            {
+              data: dtoFixture({
+                document: {
+                  schemaVersion: 1,
+                  citationStyle: "essexfr-compact",
+                  notes: [{ id: noteId, text: "Footnote text from the studio DTO." }],
+                  blocks: [
+                    { type: "paragraph", runs: [{ text: "Cited", citationId: sourceId, noteId }] },
+                    { type: "familyTree", title: "The Smiths", people: [{ name: "John Smith" }] },
+                  ],
+                },
+                sources: [
+                  {
+                    id: sourceId,
+                    label: "Census",
+                    citationText: "1851 Census, TNA HO107",
+                    url: "https://example.org/census",
+                  },
+                ],
+              }),
+            },
+            200,
+            { etag: '"7"' },
+          );
+        }
+        if (call.url.endsWith("/api/editor/facets")) return json({ data: { facets: [] } });
+        return json({ error: "not_found" }, 404);
+      },
+    });
+    const res = await get(env, `/editor/${AID}`);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('data-bib-style="compact"');
+    expect(html).toContain(`data-ed-note="${noteId}"`);
+    expect(html).toContain('data-ed-research="familyTree"');
+    expect(html).toContain("Footnote text from the studio DTO.");
+    expect(html).toContain('id="ed-card-notes"');
+    expect(html).toContain('id="ed-source-search"');
+  });
+});
+
+describe("Phase 8 preview / SEO / export routes", () => {
+  const IMG = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const SRC = "cccccccc-cccc-4ccc-8ccc-cccccccccccd";
+
+  function payload(over: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      articleId: AID,
+      version: 7,
+      slug: "thornandon-the-manor-records-0b8f2a4e",
+      status: "DRAFT",
+      visibility: "PRIVATE",
+      requestedVisibility: "PRIVATE",
+      title: "Thornandon the manor records",
+      summary: "A summary that comfortably clears the forty character minimum.",
+      seoDescription: "An SEO description long enough to pass the fifty character minimum rule.",
+      authorName: "Member One",
+      minutesRead: 2,
+      wordCount: 320,
+      bodyMarkdown: "## The hall\n\nA cited claim[1] with **bold** text.\n\n![Nave](/media/" + IMG + ")\n\n*St Mary — The nave. Photo: J Smith, OWN_WORK*",
+      citations: [
+        {
+          citationId: SRC,
+          marker: 1,
+          sourceTitle: "1851 Census",
+          sourceUrl: "https://example.org/census",
+          locator: "fol. 12",
+        },
+      ],
+      bibliography: [{ id: SRC, label: "Census", citationText: "1851 Census", url: "https://example.org/census" }],
+      images: [
+        {
+          mediaId: IMG,
+          alt: "Nave",
+          title: "St Mary",
+          creator: "J Smith",
+          credit: "Parish archive",
+          licence: "OWN_WORK",
+        },
+      ],
+      terms: [],
+      coverMediaId: IMG,
+      facetIds: [],
+      categoryIds: [],
+      tags: [],
+      seo: {
+        checkedAt: "2027-01-01T00:00:00.000Z",
+        version: 7,
+        summary: { pass: 14, warning: 0, fail: 0 },
+        items: [{ id: "title", label: "Title", status: "pass", blocking: false, detail: "ok" }],
+      },
+      ...over,
+    };
+  }
+
+  const publishingEnv = (handler: (call: RecordedCall) => Response) => makeEnv({ handler });
+
+  it("POST /preview forwards the snapshot and renders the real reader output", async () => {
+    const { env, calls } = publishingEnv((call) => {
+      if (call.url.endsWith(`/api/editor/articles/${AID}/preview`)) return json({ data: payload() });
+      return json({ error: { code: "not_found", message: "nope" } }, 404);
+    });
+    const res = await post(env, `/api/editor/articles/${AID}/preview`, JSON.stringify({ title: "x" }), {
+      origin: ORIGIN,
+      cookie: "essexfr.session_token=s",
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const body = (await res.json()) as Record<string, any>;
+    expect(body.title).toBe("Thornandon the manor records");
+    expect(body.slug).toBe("thornandon-the-manor-records-0b8f2a4e");
+    expect(body.authorName).toBe("Member One");
+    expect(body.seo).toEqual(payload().seo);
+    // Reader pipeline output: heading + body + refn + citations + private media gateway.
+    expect(body.html).toContain("<h1>Thornandon the manor records</h1>");
+    expect(body.html).toContain('<div class="blog-body"><h2>The hall</h2>');
+    expect(body.html).toContain("<strong>bold</strong>");
+    expect(body.html).toContain('<sup class="refn">[1]</sup>');
+    expect(body.html).toContain(`src="/api/editor/media/${IMG}"`);
+    expect(body.html).toContain('<section class="blog-section-card" aria-labelledby="sources-heading">');
+    expect(body.html).toContain("1851 Census");
+    // Studio got the raw snapshot, the internal secret and the session cookie.
+    const studioCall = calls.find((call) => call.url.endsWith(`/api/editor/articles/${AID}/preview`));
+    expect(studioCall?.method).toBe("POST");
+    expect(studioCall?.headers.get("x-internal-secret")).toBe(SECRET);
+    expect(studioCall?.headers.get("cookie")).toBe("essexfr.session_token=s");
+    expect(new TextDecoder().decode(studioCall?.bytes ?? new Uint8Array())).toBe(JSON.stringify({ title: "x" }));
+  });
+
+  it("POST /seo-check returns the flat report and version", async () => {
+    const { env } = publishingEnv((call) => {
+      if (call.url.endsWith(`/api/editor/articles/${AID}/seo-check`)) {
+        return json({ data: { seo: payload().seo, version: 7 } });
+      }
+      return json({ error: { code: "not_found", message: "nope" } }, 404);
+    });
+    const res = await post(env, `/api/editor/articles/${AID}/seo-check`, "{}", { origin: ORIGIN });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, any>;
+    expect(body.version).toBe(7);
+    expect(body.seo.items).toHaveLength(1);
+  });
+
+  it("POST /export builds markdown, standalone HTML and print-ready HTML", async () => {
+    const { env, calls } = publishingEnv((call) => {
+      if (call.url.endsWith(`/api/editor/articles/${AID}/export`)) return json({ data: payload() });
+      return json({ error: { code: "not_found", message: "nope" } }, 404);
+    });
+    const md = await post(env, `/api/editor/articles/${AID}/export?format=markdown`, "{}", { origin: ORIGIN });
+    expect(md.status).toBe(200);
+    const mdBody = (await md.json()) as Record<string, any>;
+    expect(mdBody.filename).toBe("thornandon-the-manor-records-0b8f2a4e.md");
+    expect(mdBody.contentType).toBe("text/markdown; charset=utf-8");
+    expect(mdBody.content).toContain("# Thornandon the manor records");
+    expect(mdBody.content).toContain("## Sources");
+    const html = await post(env, `/api/editor/articles/${AID}/export?format=html`, "{}", { origin: ORIGIN });
+    const htmlBody = (await html.json()) as Record<string, any>;
+    expect(htmlBody.filename.endsWith(".html")).toBe(true);
+    expect(htmlBody.content).toContain("<!doctype html>");
+    expect(htmlBody.content).not.toMatch(/<script/i);
+    expect(htmlBody.content).toContain(`src="/api/editor/media/${IMG}"`);
+    expect(htmlBody.content).toContain('<section class="blog-section-card"');
+    const print = await post(env, `/api/editor/articles/${AID}/export?format=print`, "{}", { origin: ORIGIN });
+    const printBody = (await print.json()) as Record<string, any>;
+    expect(printBody.format).toBe("print");
+    expect(printBody.content).toContain("@media print");
+    // Default format is html.
+    const defaulted = await post(env, `/api/editor/articles/${AID}/export`, "{}", { origin: ORIGIN });
+    expect(((await defaulted.json()) as Record<string, any>).format).toBe("html");
+    // Every export hits the REAL studio export route path (POST .../export,
+    // format stays a platform query and is not forwarded) with the snapshot body.
+    const exportCalls = calls.filter((call) => call.url.endsWith(`/api/editor/articles/${AID}/export`));
+    expect(exportCalls).toHaveLength(4);
+    for (const call of exportCalls) {
+      expect(call.method).toBe("POST");
+      expect(call.url).not.toContain("format=");
+      expect(new TextDecoder().decode(call.bytes ?? new Uint8Array())).toBe("{}");
+    }
+  });
+
+  it("propagates a studio export 404 (missing studio route) instead of fabricating output", async () => {
+    const { env, calls } = publishingEnv((call) => {
+      if (call.url.endsWith(`/api/editor/articles/${AID}/export`)) {
+        return json({ error: { code: "not_found", message: "Not found." } }, 404);
+      }
+      return json({ data: payload() });
+    });
+    const res = await post(env, `/api/editor/articles/${AID}/export?format=html`, "{}", { origin: ORIGIN });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ code: "not_found", message: "Not found." });
+    expect(calls.some((call) => call.url.endsWith(`/api/editor/articles/${AID}/export`))).toBe(true);
+  });
+
+  it("rejects bad format, wrong method, cross-origin and missing snapshot before any backend call", async () => {
+    const { env, calls } = publishingEnv(() => json({ data: payload() }));
+    expect((await post(env, `/api/editor/articles/${AID}/export?format=pdf`, "{}", { origin: ORIGIN })).status).toBe(422);
+    expect((await post(env, `/api/editor/articles/${AID}/export?format=pdf`, "{}", { origin: ORIGIN, cookie: "c" })).status).toBe(422);
+    expect((await get(env, `/api/editor/articles/${AID}/preview`)).status).toBe(405);
+    expect((await post(env, `/api/editor/articles/${AID}/preview`, "{}", { origin: "https://evil.example" })).status).toBe(403);
+    expect((await post(env, `/api/editor/articles/${AID}/preview`, "", { origin: ORIGIN })).status).toBe(422);
+    expect(calls.filter((call) => call.url.includes("/api/editor"))).toHaveLength(0);
+  });
+
+  it("relays studio errors (401/404/422) unwrapped with Retry-After when present", async () => {
+    const { env } = publishingEnv(() => json({ error: { code: "not_found", message: "Article not found." } }, 404));
+    const notFound = await post(env, `/api/editor/articles/${AID}/preview`, "{}", { origin: ORIGIN });
+    expect(notFound.status).toBe(404);
+    expect(await notFound.json()).toEqual({ code: "not_found", message: "Article not found." });
+    const limitedEnv = publishingEnv(() =>
+      json({ error: { code: "rate_limited", message: "slow down", retryAfter: 30 } }, 429, { "retry-after": "30" }),
+    );
+    const limited = await post(limitedEnv.env, `/api/editor/articles/${AID}/seo-check`, "{}", { origin: ORIGIN });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("30");
+  });
+
+  it("serves the editor page with the slug in the client state (share preview / SEO)", async () => {
+    const { env } = publishingEnv((call) => {
+      if (call.url.includes(`/api/editor/articles/${AID}/shares`)) return json({ data: { shares: [] } });
+      if (call.url.includes(`/api/editor/articles/${AID}`)) return json({ data: dtoFixture() }, 200, { etag: '"7"' });
+      if (call.url.endsWith("/api/editor/facets")) return json({ data: { facets: [] } });
+      return json({ error: "not_found" }, 404);
+    });
+    const res = await get(env, `/editor/${AID}`);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("thornandon-the-manor-records-0b8f2a4e");
   });
 });
 

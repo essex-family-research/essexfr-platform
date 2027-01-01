@@ -32,12 +32,30 @@ export type {
   EditorTextColor,
 };
 
+import type { CitationStyle, EditorNote } from "./references";
+import type { ResearchBlock } from "./research-blocks";
+export type {
+  CitationStyle,
+  EditorNote,
+} from "./references";
+export type {
+  FamilyTreeBlock,
+  FamilyTreePerson,
+  PersonProfileBlock,
+  ResearchBlock,
+  ResearchBlockType,
+  TimelineBlock,
+  TimelineEvent,
+} from "./research-blocks";
+
 export interface EditorRun {
   text: string;
   marks?: EditorMark[];
   /** https URL only. */
   link?: string;
   citationId?: string;
+  /** Phase 6 — references document.notes[] by id (endnote / footnote marker). */
+  noteId?: string;
   termId?: string;
   /** Phase 4 formatting tokens (closed allowlists in format.ts). */
   fontFamily?: EditorFontFamily;
@@ -48,6 +66,21 @@ export interface EditorRun {
 
 import type { EditorBlockFormat } from "./format";
 export type { EditorBlockFormat };
+
+import type {
+  EditorAccent,
+  EditorFigureSize,
+  EditorTableAlign,
+  EditorTableTemplate,
+  EditorTheme,
+} from "./editorial";
+export type {
+  EditorAccent,
+  EditorFigureSize,
+  EditorTableAlign,
+  EditorTableTemplate,
+  EditorTheme,
+} from "./editorial";
 
 /**
  * V50-04 fix round 2 (D1) — the canonical list shape is `{type, items: Run[][]}`
@@ -81,13 +114,74 @@ export interface EditorFigureBlock {
   mediaId: string;
   caption: string;
   alignment: EditorFigureAlignment;
+  /** Phase 5: false = block picture without text wrap (omitted when true). */
+  wrap?: boolean;
+  /** Phase 5: picture size token (omitted when "medium"). */
+  size?: EditorFigureSize;
 }
 
-export type EditorBlock = EditorTextBlock | EditorListBlock | EditorFigureBlock;
+/** Phase 5: editorial table block (plain-text cells, escaped rendering). */
+export interface EditorTableBlock {
+  type: "table";
+  rows: string[][];
+  /** Default true; omitted when true, explicit false for a body-only table. */
+  headerRow?: boolean;
+  caption?: string;
+  /** Omitted when "left". */
+  align?: EditorTableAlign;
+  /** Phase 6: optional table template; omitted when "standard". */
+  template?: EditorTableTemplate;
+}
+
+export type EditorBlock =
+  | EditorTextBlock
+  | EditorListBlock
+  | EditorFigureBlock
+  | EditorTableBlock
+  | ResearchBlock;
+
+/* ---- Phase 8 publishing metadata (optional, additive) ------------------- */
+
+export type SeoCheckStatus = "pass" | "warning" | "fail";
+
+export interface SeoCheckItem {
+  id: string;
+  label: string;
+  status: SeoCheckStatus;
+  blocking: boolean;
+  detail: string;
+}
+
+export interface SeoCheckSummary {
+  pass: number;
+  warning: number;
+  fail: number;
+}
+
+export interface SeoCheckReport {
+  checkedAt: string;
+  version: number;
+  summary: SeoCheckSummary;
+  items: SeoCheckItem[];
+}
+
+export interface EditorPublishingMeta {
+  seo?: SeoCheckReport;
+}
 
 export interface EditorDocument {
   schemaVersion: 1;
+  /** Phase 5 article theme; omitted when the default "editorial". */
+  theme?: EditorTheme;
+  /** Phase 5 accent colour; omitted when the default "burgundy". */
+  accent?: EditorAccent;
   blocks: EditorBlock[];
+  /** Phase 6 additive citation style; omitted = "numbered" (Phase 4 behaviour). */
+  citationStyle?: CitationStyle;
+  /** Phase 6 additive endnotes referenced by EditorRun.noteId. */
+  notes?: EditorNote[];
+  /** Phase 8: last persisted SEO report (absent on older copies). */
+  publishing?: EditorPublishingMeta;
 }
 
 /* ---- sidecar shapes (design §Data, handoff §sidecars) ---- */
@@ -190,6 +284,8 @@ export type EditorSaveState =
 
 export interface EditorModel {
   articleId: string;
+  /** Immutable article slug (Phase 8: share preview + SEO analysis). */
+  slug?: string;
   version: number;
   savedAt: string;
   title: string;

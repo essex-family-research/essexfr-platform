@@ -376,7 +376,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   it("extracts the acts the fragment emits", () => {
     expect(acts.length).toBeGreaterThan(90);
     expect(new Set(acts).size).toBeGreaterThan(90);
-    // the whole mockup v3 ribbon inventory ships, nothing dropped
+    // the whole approved ribbon inventory ships; Phase 9 AI controls are removed
     for (const act of new Set(acts)) {
       if (act === "version-history") continue; // D: visibly disabled, by design
       expect(EDITOR_SCRIPT, `no key ${act}`).toContain(`"${act}":`);
@@ -393,7 +393,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("routes every not-yet-built ribbon control to the honest notice, never to a no-op", () => {
-    expect(SOON_RIBBON_ACTS.length).toBe(44);
+    expect(SOON_RIBBON_ACTS.length).toBe(9);
     for (const act of SOON_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must map to actSoon`).toContain(`"${act}": actSoon`);
     }
@@ -405,6 +405,18 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     // a real control must never be wired to the notice
     for (const act of REAL_RIBBON_ACTS) {
       expect(EDITOR_SCRIPT, `${act} must stay real`).not.toContain(`"${act}": actSoon`);
+    }
+  });
+
+  it("emits and wires no Phase 9 AI control at all", () => {
+    const removed = ["ai-assist", "dictate", "ai-review", "transcribe", "summarise", "fact-check"];
+    for (const act of removed) {
+      expect(acts, act).not.toContain(act);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}":`);
+    }
+    for (const label of ["AI assist", "Dictate", "AI review", "Transcribe", "Summarise", "Fact check"]) {
+      expect(html, label).not.toContain(`>${label}<`);
+      expect(ownerHtml, label).not.toContain(`>${label}<`);
     }
   });
 
@@ -445,8 +457,64 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     expect(EDITOR_SCRIPT).not.toContain("window.find(");
   });
 
+  it("keeps the device preview mode separate from the Phase 8 article preview mode", () => {
+    expect(EDITOR_SCRIPT).toContain('var previewMode = "off";');
+    expect(EDITOR_SCRIPT).toContain('var articlePreviewMode = "web";');
+    expect(EDITOR_SCRIPT.match(/var previewMode\b/g) ?? []).toHaveLength(1);
+    expect(EDITOR_SCRIPT).not.toContain('var previewMode = "web"');
+    expect(EDITOR_SCRIPT).toContain("articlePreviewMode === \"print\"");
+    expect(EDITOR_SCRIPT).toContain("articlePreviewMode = mode === \"print\"");
+  });
+
+  it("wires the Phase 7 Review controls to real collaboration handlers", () => {
+    for (const [act, handler] of [
+      ["comments", "collabActComments"],
+      ["suggesting", "collabActSuggesting"],
+      ["accept-changes", "collabActAcceptChanges"],
+      ["versions", "collabActVersions"],
+      ["compare", "collabActCompare"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+    for (const endpoint of [
+      '"/comments"',
+      '"/suggestions"',
+      '"/versions"',
+      '"/compare?a="',
+      '"/accept"',
+      '"/reject"',
+      '"/restore"',
+      '"/resolve"',
+    ]) {
+      expect(EDITOR_SCRIPT).toContain(endpoint);
+    }
+    expect(EDITOR_SCRIPT).toContain("function collabInit()");
+    expect(EDITOR_SCRIPT).toContain("collabInit();");
+    for (const act of [
+      "comment-add",
+      "comment-reply",
+      "comment-reply-cancel",
+      "comment-reply-submit",
+      "comment-resolve",
+      "comment-delete",
+      "comment-jump",
+      "suggest-insert",
+      "suggest-delete",
+      "suggest-replace",
+      "suggestion-accept",
+      "suggestion-reject",
+      "version-save",
+      "version-open",
+      "version-restore",
+      "compare-run",
+    ]) {
+      expect(EDITOR_SCRIPT, `missing Phase 7 handler ${act}`).toContain(`"${act}":`);
+    }
+  });
+
   it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
-    expect(REAL_RIBBON_ACTS.length).toBe(63);
+    expect(REAL_RIBBON_ACTS.length).toBe(92);
     expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
     expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
     expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');
@@ -731,5 +799,353 @@ describe("EDITOR_SCRIPT conflict reload renders the canonical document (D1)", ()
 
   it("renders an empty document as a single empty paragraph, never as an empty list", () => {
     expect(reloadServerCopy([])).toBe("<p><br></p>");
+  });
+});
+
+
+describe("EDITOR_SCRIPT Phase 8 publishing (preview, SEO, share preview, export)", () => {
+  it("wires the promoted controls to real handlers (never actSoon)", () => {
+    for (const [act, handler] of [
+      ["web-layout", "actWebLayout"],
+      ["print-layout", "actPrintLayout"],
+      ["share-preview", "actSharePreview"],
+      ["seo-check", "actSeoCheck"],
+      ["seo-run", "actSeoRun"],
+      ["export", "actExport"],
+      ["export-html", "actExportHtml"],
+      ["export-md", "actExportMd"],
+      ["export-print-view", "actExportPrintView"],
+      ["share-settings", "actShareSettings"],
+      ["pv-desktop", "actPvDesktop"],
+      ["pv-tablet", "actPvTablet"],
+      ["pv-mobile", "actPvMobile"],
+      ["pv-width-reading", "actPvWidthReading"],
+      ["pv-width-wide", "actPvWidthWide"],
+      ["pv-width-full", "actPvWidthFull"],
+      ["pv-print", "actPvPrint"],
+      ["pv-export", "actPvExport"],
+      ["pv-refresh", "actPvRefresh"],
+      ["pv-close", "actPvClose"],
+      ["pv-do-print", "actPvDoPrint"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+  });
+
+  it("renders Article Preview from the server reader pipeline over the unsaved snapshot", () => {
+    expect(EDITOR_SCRIPT).toContain('"/preview"');
+    expect(EDITOR_SCRIPT).toContain("function refreshPreview(done)");
+    expect(EDITOR_SCRIPT).toContain("JSON.stringify(payload())");
+    expect(EDITOR_SCRIPT).toContain("function renderPreviewHtml(html)");
+    expect(EDITOR_SCRIPT).toContain("new DOMParser().parseFromString");
+    // Safe DOM rebuild: allowlisted tags/attrs only, created via DOM APIs.
+    expect(EDITOR_SCRIPT).toContain("var PV_TAGS = {");
+    expect(EDITOR_SCRIPT).toContain("function copyPvNode(node, parent)");
+    expect(EDITOR_SCRIPT).toContain("document.createElement(tag)");
+    expect(EDITOR_SCRIPT).toContain("document.createTextNode");
+    expect(EDITOR_SCRIPT).toContain('var isReaderButton = tag === "BUTTON";');
+    expect(EDITOR_SCRIPT).toContain('if (isReaderButton) tag = "SPAN";');
+    expect(EDITOR_SCRIPT).toContain('v.indexOf("https://") === 0 || v.indexOf("http://") === 0');
+    expect(EDITOR_SCRIPT).toContain('v.indexOf("/api/editor/media/") === 0');
+    // Phase 5 reader markup (tables, theme/accent, picture tokens) is copied
+    // through the same allowlist.
+    expect(EDITOR_SCRIPT).toContain("TABLE: 1, CAPTION: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1");
+    // Phase 6 notes + research-block markup is copied through the same allowlist.
+    expect(EDITOR_SCRIPT).toContain("B: 1, DL: 1, DT: 1, DD: 1, TIME: 1");
+    expect(EDITOR_SCRIPT).toContain('"data-efr-template"');
+    expect(EDITOR_SCRIPT).toContain('if (v.indexOf("#") === 0 && v.length > 1)');
+    expect(EDITOR_SCRIPT).toContain('"data-efr-theme", "data-efr-accent", "data-efr-align", "data-efr-wrap", "data-efr-size"');
+    expect(EDITOR_SCRIPT).toContain('"scope"');
+    // The preview never re-renders the editable document (selection/undo kept).
+    const start = EDITOR_SCRIPT.indexOf("function openArticlePreview(mode, device)");
+    const end = EDITOR_SCRIPT.indexOf("function actWebLayout()");
+    expect(start).toBeGreaterThan(0);
+    const body = EDITOR_SCRIPT.slice(start, end);
+    expect(body).toContain("savedRange = saveRange()");
+    expect(body).not.toContain("renderBlocks(");
+    expect(EDITOR_SCRIPT).toContain("function closeArticlePreview()");
+    expect(EDITOR_SCRIPT).toContain("if (savedRange) restoreRange();");
+    // Modes and devices drive attributes only.
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-preview-open", "on")');
+    expect(EDITOR_SCRIPT).toContain('frame.setAttribute("data-pv-device", device)');
+    expect(EDITOR_SCRIPT).toContain('article.setAttribute("data-efr-width", width)');
+    expect(EDITOR_SCRIPT).toContain('document.body.classList.add("ed-printing")');
+  });
+
+  it("uses the real browser print path (no fake PDF generation)", () => {
+    expect(EDITOR_SCRIPT).toContain("window.print()");
+    expect(EDITOR_SCRIPT).toContain("function actPvDoPrint()");
+    expect(EDITOR_SCRIPT).toContain("function actPrintLayout()");
+    expect(EDITOR_SCRIPT).not.toContain("jsPDF");
+    expect(EDITOR_SCRIPT).not.toContain("pdf-lib");
+  });
+
+  it("runs the real SEO check, persists the report in document.publishing.seo and serializes it", () => {
+    expect(EDITOR_SCRIPT).toContain('"/seo-check"');
+    expect(EDITOR_SCRIPT).toContain("function runSeoCheck(persist, done)");
+    expect(EDITOR_SCRIPT).toContain("state.publishing = { seo: data.seo };");
+    expect(EDITOR_SCRIPT).toContain("markDirty();");
+    expect(EDITOR_SCRIPT).toContain("doc.publishing = { seo: state.publishing.seo };");
+    expect(EDITOR_SCRIPT).toContain('q("ed-seo-data")');
+    expect(EDITOR_SCRIPT).toContain("function renderSeoReport(report, saved)");
+    expect(EDITOR_SCRIPT).toContain('row.setAttribute("data-seo-status"');
+    expect(EDITOR_SCRIPT).toContain("seoMarkText");
+  });
+
+  it("builds the share preview from the article's real visibility, shares and checklist", () => {
+    expect(EDITOR_SCRIPT).toContain("function openSharePreview()");
+    expect(EDITOR_SCRIPT).toContain("function shareAudienceText(visibility, live, count)");
+    expect(EDITOR_SCRIPT).toContain('visibility === "PUBLIC" && state.status === "PUBLISHED"');
+    expect(EDITOR_SCRIPT).toContain("state.requestedVisibility");
+    expect(EDITOR_SCRIPT).toContain("state.shareRecipients");
+    expect(EDITOR_SCRIPT).toContain("function failingBlockingItems()");
+    expect(EDITOR_SCRIPT).toContain("state.checklist");
+    expect(EDITOR_SCRIPT).toContain("Not public yet — preview URL");
+    expect(EDITOR_SCRIPT).toContain('"/community/"');
+  });
+
+  it("downloads real exports (HTML/Markdown) and inlines draft images client-side", () => {
+    expect(EDITOR_SCRIPT).toContain('"/export?format="');
+    expect(EDITOR_SCRIPT).toContain("function downloadExport(format)");
+    expect(EDITOR_SCRIPT).toContain("new Blob([content]");
+    expect(EDITOR_SCRIPT).toContain("URL.createObjectURL(blob)");
+    expect(EDITOR_SCRIPT).toContain('link.setAttribute("download", filename');
+    expect(EDITOR_SCRIPT).toContain("URL.revokeObjectURL(url)");
+    expect(EDITOR_SCRIPT).toContain("function inlineExportMedia(html, done)");
+    expect(EDITOR_SCRIPT).toContain("reader.readAsDataURL(blob)");
+    expect(EDITOR_SCRIPT).toContain("out.split(path).join(reader.result)");
+    expect(EDITOR_SCRIPT).toContain("function actExportPrintView()");
+  });
+});
+
+describe("Phase 6 references & research blocks in EDITOR_SCRIPT", () => {
+  it("persists citationStyle and notes additively on the canonical document", () => {
+    expect(EDITOR_SCRIPT).toContain("function currentDocument()");
+    expect(EDITOR_SCRIPT).toContain("document: currentDocument()");
+    expect(EDITOR_SCRIPT).toContain("if (state.citationStyle) doc.citationStyle = state.citationStyle;");
+    expect(EDITOR_SCRIPT).toContain("if (state.notes && state.notes.length) doc.notes = state.notes;");
+    expect(EDITOR_SCRIPT).toContain("state.notes = state.notes || [];");
+    // omitted when absent → Phase 4 documents stay byte-identical
+    expect(EDITOR_SCRIPT).not.toContain("doc.citationStyle = state.citationStyle ||");
+  });
+
+  it("serialises note markers into run.noteId and rebuilds them from canonical JSON", () => {
+    expect(EDITOR_SCRIPT).toContain('child.getAttribute("data-ed-note")');
+    expect(EDITOR_SCRIPT).toContain("if (r.noteId) run.noteId = r.noteId;");
+    expect(EDITOR_SCRIPT).toContain('nsup.setAttribute("data-ed-note", run.noteId)');
+    expect(EDITOR_SCRIPT).toContain("function refreshNotes()");
+    expect(EDITOR_SCRIPT).toContain('data-ed-synthetic", "notes"');
+  });
+
+  it("switches citation style for real (markers, bibliography class, pressed chips, dirty save)", () => {
+    expect(EDITOR_SCRIPT).toContain('"citation-style": actCitationStyle');
+    expect(EDITOR_SCRIPT).toContain('"citation-numbering": actCitationNumbering');
+    expect(EDITOR_SCRIPT).not.toContain('"citation-style": actSoon');
+    expect(EDITOR_SCRIPT).not.toContain('"citation-numbering": actSoon');
+    expect(EDITOR_SCRIPT).toContain("function setCitationStyle(style)");
+    expect(EDITOR_SCRIPT).toContain('state.citationStyle = style;');
+    expect(EDITOR_SCRIPT).toContain("function citationMarker(n)");
+    expect(EDITOR_SCRIPT).toContain('list.className = "refs-compact"');
+    expect(EDITOR_SCRIPT).toContain("refreshCitationStyleUi()");
+  });
+
+  it("implements the Source library search, per-source citation and archive references", () => {
+    expect(EDITOR_SCRIPT).toContain("function sourceMatchesQuery(source, query)");
+    expect(EDITOR_SCRIPT).toContain('q("ed-source-search")');
+    expect(EDITOR_SCRIPT).toContain('"cite-source": actCiteSource');
+    expect(EDITOR_SCRIPT).toContain("function insertCitationFor(id)");
+    expect(EDITOR_SCRIPT).toContain('"archive-ref": actArchiveRef');
+    expect(EDITOR_SCRIPT).toContain('"archive-add": actArchiveAdd');
+    expect(EDITOR_SCRIPT).toContain("function refreshArchiveList()");
+    expect(EDITOR_SCRIPT).toContain("The archive reference needs at least one letter or digit.");
+    expect(EDITOR_SCRIPT).not.toContain('"archive-ref": actSoon');
+  });
+
+  it("keeps Verify links a deterministic local check (no fake online verification)", () => {
+    expect(EDITOR_SCRIPT).toContain('"verify-links": actVerifyLinks');
+    expect(EDITOR_SCRIPT).toContain('"verify-run": actVerifyRun');
+    expect(EDITOR_SCRIPT).toContain("function sourceCheckLocal(sources)");
+    expect(EDITOR_SCRIPT).toContain("Local checks only; links were not fetched.");
+    expect(EDITOR_SCRIPT).not.toContain('"verify-links": actSoon');
+    // never fetches a source URL — the only network call stays same-origin save/media
+    expect(EDITOR_SCRIPT).not.toMatch(/fetch\s*\(\s*[a-zA-Z.]*url/i);
+  });
+
+  it("implements notes (footnote insertion, edit, remove) and keeps the dialog wired", () => {
+    expect(EDITOR_SCRIPT).toContain('"footnote": actFootnote');
+    expect(EDITOR_SCRIPT).toContain('"add-note": actAddNote');
+    expect(EDITOR_SCRIPT).toContain('"edit-note": actEditNote');
+    expect(EDITOR_SCRIPT).toContain('"remove-note": actRemoveNote');
+    expect(EDITOR_SCRIPT).toContain('"note-save": actNoteSave');
+    expect(EDITOR_SCRIPT).toContain("function openNoteDialog(note, attach)");
+    expect(EDITOR_SCRIPT).not.toContain('"footnote": actSoon');
+  });
+
+  it("inserts, edits, serialises and removes the simple research blocks", () => {
+    for (const [act, handler] of [
+      ["family-tree", "actFamilyTree"],
+      ["timeline", "actTimeline"],
+      ["person", "actPerson"],
+      ["edit-research", "actEditResearch"],
+      ["remove-research", "actRemoveResearch"],
+      ["family-tree-save", "actFamilyTreeSave"],
+      ["person-save", "actPersonSave"],
+      ["timeline-save", "actTimelineSave"],
+      ["ft-add-person", "actFtAddPerson"],
+      ["ft-remove-person", "actFtRemovePerson"],
+      ["tl-add-event", "actTlAddEvent"],
+      ["tl-remove-event", "actTlRemoveEvent"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+    }
+    for (const act of ["family-tree", "timeline", "person"]) {
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+    expect(EDITOR_SCRIPT).toContain("function buildResearchElement(block, rbId)");
+    expect(EDITOR_SCRIPT).toContain("function saveResearchBlock(type, rbId, payload)");
+    expect(EDITOR_SCRIPT).toContain('el.setAttribute("data-ed-payload", JSON.stringify(payload));');
+    expect(EDITOR_SCRIPT).toContain('el.getAttribute("data-ed-research")');
+    expect(EDITOR_SCRIPT).toContain("function fillResearchElement(el, type, payload)");
+    expect(EDITOR_SCRIPT).toContain("function refreshResearchSourceLabels()");
+    // deferred controls stay honestly disabled
+    for (const act of ["record-image", "place", "date-check"]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": actSoon`);
+    }
+    // Phase 6 completion: Collections link-outs and the Parish metadata helper
+    expect(EDITOR_SCRIPT).toContain('"documents": actOpenCollections');
+    expect(EDITOR_SCRIPT).toContain('"map": actOpenCollections');
+    expect(EDITOR_SCRIPT).toContain('"historic-map": actOpenCollections');
+    expect(EDITOR_SCRIPT).toContain('"parish": actParish');
+    expect(EDITOR_SCRIPT).toContain("https://essexfr.org/maps");
+    expect(EDITOR_SCRIPT).toContain("https://essexfr.org/wills");
+    expect(EDITOR_SCRIPT).toContain('"/community?q=" + encodeURIComponent');
+    // Phase 6 table templates
+    for (const [act, handler] of [
+      ["ctx-table-template-standard", "actTableTemplateStandard"],
+      ["ctx-table-template-matrix", "actTableTemplateMatrix"],
+      ["ctx-table-template-comparison", "actTableTemplateComparison"],
+    ]) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+    }
+    expect(EDITOR_SCRIPT).toContain("Evidence matrix");
+    expect(EDITOR_SCRIPT).toContain("Evidence comparison");
+    expect(EDITOR_SCRIPT).toContain("function setTableTemplate(template)");
+    expect(EDITOR_SCRIPT).toContain('wrap.setAttribute("data-ed-template", template)');
+  });
+
+  it("counts and clears person-profile source links when a source is removed", () => {
+    expect(EDITOR_SCRIPT).toContain("rbEls[r].getAttribute(\"data-ed-payload\")");
+    expect(EDITOR_SCRIPT).toContain("delete rbPayload.sourceId;");
+    expect(EDITOR_SCRIPT).toContain("refreshResearchSourceLabels();");
+  });
+});
+
+describe("Phase 5 editorial layout controls", () => {
+  it("wires table, themes, accents, wrap text, captions and contextual tools to real handlers", () => {
+    const pairs: Array<[string, string]> = [
+      ["table", "actTable"],
+      ["theme-editorial", "actThemeEditorial"],
+      ["theme-modern", "actThemeModern"],
+      ["theme-archive", "actThemeArchive"],
+      ["colour-burgundy", "actColourBurgundy"],
+      ["colour-ink", "actColourInk"],
+      ["colour-green", "actColourGreen"],
+      ["colour-blue", "actColourBlue"],
+      ["colour-ochre", "actColourOchre"],
+      ["wrap-text", "toggleFigureWrap"],
+      ["caption-save", "actCaptionSave"],
+      ["ctx-figure-left", "actFigureLeftExplicit"],
+      ["ctx-figure-right", "actFigureRightExplicit"],
+      ["ctx-figure-full", "actFigureFullExplicit"],
+      ["ctx-figure-wrap", "toggleFigureWrap"],
+      ["ctx-figure-small", "actFigureSmall"],
+      ["ctx-figure-medium", "actFigureMedium"],
+      ["ctx-figure-large", "actFigureLarge"],
+      ["ctx-figure-caption", "actFigureCaption"],
+      ["ctx-table-row-add", "actTableAddRow"],
+      ["ctx-table-row-delete", "actTableDeleteRow"],
+      ["ctx-table-col-add", "actTableAddCol"],
+      ["ctx-table-col-delete", "actTableDeleteCol"],
+      ["ctx-table-header", "actTableToggleHeader"],
+      ["ctx-table-caption", "actTableCaption"],
+      ["ctx-table-align-left", "actTableAlignLeft"],
+      ["ctx-table-align-center", "actTableAlignCenter"],
+      ["ctx-table-align-full", "actTableAlignFull"],
+      ["ctx-table-delete", "actTableDelete"],
+    ];
+    for (const [act, handler] of pairs) {
+      expect(EDITOR_SCRIPT, act).toContain(`"${act}": ${handler}`);
+      expect(EDITOR_SCRIPT, act).not.toContain(`"${act}": actSoon`);
+    }
+    for (const fn of [
+      "function serializeTable",
+      "function buildTable",
+      "function applyDocChrome",
+      "function updateContextToolbar",
+      "function selectTable",
+      "function selectFigure",
+      "function actTableAddRow",
+      "function actTableAddCol",
+      "function actTableDeleteRow",
+      "function actTableDeleteCol",
+      "function actTableToggleHeader",
+      "function setTableAlign",
+      "function actCaptionSave",
+      "function toggleFigureWrap",
+      "function setFigureSize",
+    ]) {
+      expect(EDITOR_SCRIPT).toContain(fn);
+    }
+    // Paper-layout controls remain outside scope and honestly disabled.
+    for (const act of ["margins", "columns", "page-size"]) {
+      expect(EDITOR_SCRIPT).toContain(`"${act}": actSoon`);
+    }
+  });
+
+  it("serialises Phase 5 document theme/accent, figure layout and table blocks canonically", () => {
+    expect(EDITOR_SCRIPT).toContain('if (theme !== "editorial") doc.theme = theme;');
+    expect(EDITOR_SCRIPT).toContain('if (accent !== "burgundy") doc.accent = accent;');
+    expect(EDITOR_SCRIPT).toContain('if (el.getAttribute("data-ed-wrap") === "off") figBlock.wrap = false;');
+    expect(EDITOR_SCRIPT).toContain('if (figSize === "small" || figSize === "large") figBlock.size = figSize;');
+    expect(EDITOR_SCRIPT).toContain('var block = { type: "table", rows: rows };');
+    expect(EDITOR_SCRIPT).toContain("if (!table.tHead) block.headerRow = false;");
+    expect(EDITOR_SCRIPT).toContain("if (capText) block.caption = capText;");
+    expect(EDITOR_SCRIPT).toContain('if (align !== "left") block.align = align;');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-ed-theme", theme);');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-ed-accent", accent);');
+    expect(EDITOR_SCRIPT).toContain('docEl.appendChild(buildTable(block));');
+    expect(EDITOR_SCRIPT).toContain("buildFigure(block.mediaId, block.caption, block.alignment, block.wrap, block.size)");
+  });
+});
+
+describe("Phase 5 QA F1 — raw HTML is blocked client-side without data loss", () => {
+  it("ships the raw-HTML guard in caption save, image dialog and the save pre-flight", () => {
+    for (const fn of [
+      "function looksLikeRawHtml(value)",
+      "function documentRawHtmlIssue(doc)",
+      "function payloadRawHtmlIssue(p)",
+      "function rawHtmlBlockMessage(where)",
+    ]) {
+      expect(EDITOR_SCRIPT).toContain(fn);
+    }
+    expect(EDITOR_SCRIPT).toContain("Captions cannot contain raw HTML tags such as <script> or <b>.");
+    expect(EDITOR_SCRIPT).toContain("Image details cannot contain raw HTML tags such as <script> or <b>.");
+    expect(EDITOR_SCRIPT).toContain("var rawIssue = payloadRawHtmlIssue(body);");
+    expect(EDITOR_SCRIPT).toContain('if (b.type === "table")');
+    expect(EDITOR_SCRIPT).toContain('if (b.caption && looksLikeRawHtml(b.caption)) return "the table caption";');
+    expect(EDITOR_SCRIPT).toContain('if (looksLikeRawHtml(b.rows[r][c])) return "a table cell";');
+    expect(EDITOR_SCRIPT).toContain('if (b.caption && looksLikeRawHtml(b.caption)) return "a picture caption";');
+    expect(EDITOR_SCRIPT).toContain('setSaveState("error");');
+    expect(EDITOR_SCRIPT).toContain("showToast(rawMessage);");
+    // The guard runs BEFORE any network request (nothing invalid is sent, the
+    // author's local DOM/content is never cleared).
+    const doSaveAt = EDITOR_SCRIPT.indexOf("function doSave(keepalive, manual)");
+    const guardAt = EDITOR_SCRIPT.indexOf("var rawIssue = payloadRawHtmlIssue(body);", doSaveAt);
+    const fetchAt = EDITOR_SCRIPT.indexOf('fetch(API + state.articleId + "/working-copy"', doSaveAt);
+    expect(doSaveAt).toBeGreaterThan(0);
+    expect(guardAt).toBeGreaterThan(doSaveAt);
+    expect(guardAt).toBeLessThan(fetchAt);
+    expect(EDITOR_SCRIPT).toContain("dirty = true;");
   });
 });

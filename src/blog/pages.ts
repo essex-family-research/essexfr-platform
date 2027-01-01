@@ -12,6 +12,7 @@ import { renderShellPage, type ShellMode } from "../shell/shell";
 import { renderDashboardContent } from "../dashboard/content";
 import type { DashboardUser } from "../dashboard/types";
 import { renderMarkdown } from "../research/markdown";
+import { citationStyleFromMarkdown, DEFAULT_CITATION_STYLE, type CitationStyle } from "../editor/references";
 import { BLOG_SCRIPT } from "./article-script";
 import {
   RELATED_CSS,
@@ -35,7 +36,7 @@ export type { RelatedArticle } from "./related-articles";
 /** Canonical production origin (Master Directive §8.3). Preview only noindex. */
 export const CANONICAL_ORIGIN = "https://www.essexfamilyresearch.org";
 
-const BLOG_CSS = `
+export const BLOG_CSS = `
 .blog-hero { padding-top: clamp(40px, 6vw, 72px); }
 .blog-hero h1 { max-width: 18ch; }
 .blog-search { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 28px 0 0; max-width: 620px; }
@@ -64,7 +65,17 @@ const BLOG_CSS = `
 .blog-pagination { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 32px; }
 .blog-pagination-links { display: flex; gap: 10px; flex-wrap: wrap; }
 .blog-empty { background: var(--colors-tile); border-radius: var(--radius-card); padding: 28px; }
-.blog-article { max-width: 760px; }
+/* ELC-1/ELC-2 (Phase 5): the Platform Article Reader uses the same Editorial
+   Layout Contract v1 reading measure as Writing/Editor and Article Preview
+   (desktop Reading 800, tablet 752, mobile 358 — responsive limits, never
+   fixed). The .wrap container stays 1280px with 22px / 16px side padding. */
+.blog-article { --efr-article-reading: 800px; --efr-article-wide: 1000px; --efr-article-full: 1236px; width: min(var(--efr-article-reading), 100%); max-width: none; margin-inline: auto; }
+@media (min-width: 761px) and (max-width: 999px) {
+  .blog-article { --efr-article-reading: 752px; --efr-article-wide: 776px; --efr-article-full: 776px; }
+}
+@media (max-width: 760px) {
+  .blog-article { --efr-article-reading: 358px; --efr-article-wide: 358px; --efr-article-full: 358px; }
+}
 /* QA round 2: H1 clamped (max ~52px desktop, ~34px mobile), tight leading. */
 .blog-article h1 { font-size: clamp(34px, 4.2vw, 52px); line-height: 1.08; letter-spacing: -0.015em; max-width: 24ch; }
 .blog-article-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--colors-gray); font-size: var(--type-small); margin: 0 0 14px; }
@@ -149,6 +160,36 @@ html:not(.js) .blog-body .fig-pop[hidden] { display: block; }
 
 .blog-citations { padding-left: 1.4em; }
 .blog-citations li { margin-bottom: 10px; overflow-wrap: anywhere; }
+/* Phase 6 — EssexFR compact bibliography + in-text superscript markers. */
+.blog-citations--compact { padding-left: 1.2em; font-size: 0.92em; }
+.blog-citations--compact li { margin-bottom: 6px; }
+.blog-body sup.refn--compact { letter-spacing: 0; }
+/* Phase 6 — endnotes and simple research blocks (identical data in Editor,
+   Preview and Reader; mobile-safe, no horizontal overflow). */
+.blog-body .note-ref a { color: var(--colors-accent); text-decoration: none; font-weight: 700; }
+.blog-body .note-ref a:hover, .blog-body .note-ref a:focus-visible { text-decoration: underline; }
+.research-notes { margin-top: 28px; }
+.research-notes h2 { font-size: clamp(20px, 2.4vw, 24px); margin: 0 0 8px; }
+.research-notes-list { padding-left: 1.4em; }
+.research-notes-list li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.research-block { clear: both; background: var(--colors-surface); border: 1px solid #ececf0; border-radius: 14px; padding: 16px 18px; margin: 22px 0; }
+.research-block .rb-kicker { font-size: 11.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--colors-accent); }
+.research-block .rb-title { font-family: var(--fonts-serif); font-size: clamp(19px, 2.2vw, 23px); margin: 2px 0 10px; color: var(--colors-title); }
+.research-block .rb-people, .research-block .rb-events { margin: 0; padding-left: 1.2em; }
+.research-block .rb-people li, .research-block .rb-events li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.research-block .rb-name { display: block; }
+.research-block .rb-meta, .research-block .rb-source, .research-block .rb-note { display: block; font-size: 0.9em; color: var(--colors-gray); margin-top: 2px; }
+.research-block .rb-facts { margin: 0 0 8px; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
+.research-block .rb-fact { display: contents; }
+.research-block .rb-fact dt { font-weight: 600; color: var(--colors-title); }
+.research-block .rb-fact dd { margin: 0; }
+.research-block .rb-events { list-style: none; padding-left: 0; }
+.research-block .rb-events li { display: grid; grid-template-columns: minmax(64px, auto) 1fr; gap: 10px; }
+.research-block .rb-date { font-weight: 650; color: var(--colors-accent); }
+@media (max-width: 640px) {
+  .research-block .rb-facts { grid-template-columns: 1fr; }
+  .research-block .rb-events li { grid-template-columns: 1fr; gap: 2px; }
+}
 /* QA round 2 — references end matter: compact serif heading with a burgundy
    letterspaced kicker above it, tight spacing; long URLs wrap cleanly in
    burgundy with no resting underline (underline appears on hover/focus). */
@@ -166,9 +207,65 @@ html:not(.js) .blog-body .fig-pop[hidden] { display: block; }
    on desktop, stacked thumbnail rows on mobile). --- */
 ${RELATED_CSS}
 
+/* --- Phase 5: editorial table blocks (designed horizontal scroll region on
+   narrow viewports so a wide table never overflows the page). --- */
+.blog-body .efr-table-scroll { width: 100%; margin: 24px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.blog-body .efr-table-scroll[data-efr-align="center"] { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; }
+.blog-body .efr-table-scroll[data-efr-align="full"] { width: 100%; }
+.blog-body .efr-table { width: 100%; border-collapse: collapse; font-family: var(--fonts-sans); font-size: 15px; line-height: 1.45; }
+.blog-body .efr-table caption { caption-side: top; text-align: left; padding: 0 0 8px; font-family: var(--fonts-sans); font-size: 13px; color: var(--colors-gray); }
+.blog-body .efr-table th, .blog-body .efr-table td { padding: 10px 12px; border-bottom: 1px solid var(--colors-tile); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.blog-body .efr-table th { color: var(--colors-title); font-weight: 600; background: var(--colors-tile); }
+/* Phase 6 table templates: Evidence Matrix and Evidence Comparison reuse the
+   same table block/marker and add readable template styling (mobile scrolls
+   inside .efr-table-scroll, never the page). */
+.blog-body .efr-table--evidence-matrix th { background: var(--colors-cream); }
+.blog-body .efr-table--evidence-matrix td:first-child { font-weight: 600; color: var(--colors-title); }
+.blog-body .efr-table--evidence-comparison th { background: var(--colors-cream); }
+.blog-body .efr-table--evidence-comparison td:nth-child(2), .blog-body .efr-table--evidence-comparison td:nth-child(3) { min-width: 120px; }
+.blog-body .efr-table-scroll--evidence-comparison { border-left: 3px solid var(--colors-accent); padding-left: 2px; }
+
+/* --- Phase 5: explicit picture layout (alignment / wrap / size) from the
+   figure marker; legacy figures without data attributes keep alternating CSS. --- */
+.blog-body .fig--full { clear: both; float: none; width: 100%; margin: 24px 0; }
+.blog-body .fig[data-efr-align="left"] { float: left; }
+.blog-body .fig[data-efr-align="right"] { float: right; }
+.blog-body .fig[data-efr-align="full"] { float: none; clear: both; width: 100%; margin: 24px 0; }
+.blog-body .fig[data-efr-size="small"] { width: min(33%, 260px); }
+.blog-body .fig[data-efr-size="large"] { width: min(62%, 480px); }
+.blog-body .fig[data-efr-align="full"][data-efr-size] { width: 100%; }
+.blog-body .fig[data-efr-wrap="off"] { float: none; margin-left: auto; margin-right: auto; width: min(72%, 560px); }
+.blog-body .fig[data-efr-wrap="off"][data-efr-align="left"] { margin-left: 0; margin-right: auto; }
+.blog-body .fig[data-efr-wrap="off"][data-efr-align="right"] { margin-right: 0; margin-left: auto; }
+.blog-body .fig[data-efr-wrap="off"][data-efr-align="full"] { width: 100%; margin-left: 0; margin-right: 0; }
+
+/* --- Phase 5: article theme + accent (closed tokens from the document).
+   QA F3: the reader's default article accent is the editor's default burgundy
+   (#7a1f2b), not the global #8b071c accent token, so a default document is
+   identical in Editor and Reader. Explicit document accents override it. --- */
+.blog-body { --colors-accent: #7a1f2b; }
+.efr-doc { --efr-doc-accent: #7a1f2b; --colors-accent: var(--efr-doc-accent); }
+.efr-doc[data-efr-accent="burgundy"] { --efr-doc-accent: #7a1f2b; }
+.efr-doc[data-efr-accent="ink"] { --efr-doc-accent: #1d1d1f; }
+.efr-doc[data-efr-accent="green"] { --efr-doc-accent: #31572c; }
+.efr-doc[data-efr-accent="blue"] { --efr-doc-accent: #1d4e89; }
+.efr-doc[data-efr-accent="ochre"] { --efr-doc-accent: #8a5a19; }
+.blog-body .efr-doc sup.refn, .blog-body .efr-doc .fig-kicker, .blog-body .efr-doc .fig-src a, .blog-body .efr-doc .tm-more { color: var(--efr-doc-accent); }
+.blog-body .efr-doc blockquote { border-left: 3px solid var(--efr-doc-accent); }
+.blog-body .efr-doc[data-efr-theme="modern"] p, .blog-body .efr-doc[data-efr-theme="modern"] li { font-family: var(--fonts-sans); line-height: 1.62; }
+.blog-body .efr-doc[data-efr-theme="modern"] h2, .blog-body .efr-doc[data-efr-theme="modern"] h3 { font-family: var(--fonts-sans); letter-spacing: -0.015em; }
+.blog-body .efr-doc[data-efr-theme="modern"] blockquote { font-style: normal; background: var(--colors-tile); border-left: 0; border-radius: var(--radius-control); }
+.blog-body .efr-doc[data-efr-theme="archive"] p, .blog-body .efr-doc[data-efr-theme="archive"] li { font-family: var(--fonts-serif); line-height: 1.66; }
+.blog-body .efr-doc[data-efr-theme="archive"] blockquote { background: none; border-left: 2px double var(--efr-doc-accent); border-radius: 0; font-style: italic; }
+.blog-body .efr-doc[data-efr-theme="archive"] .efr-table th, .blog-body .efr-doc[data-efr-theme="archive"] .efr-table td { border: 1px solid #b8b0a2; }
+@media (max-width: 640px) {
+  .blog-body .efr-doc[data-efr-theme="modern"] blockquote { padding: 10px 14px; }
+}
+
 /* --- Figures stack full-width on phones (no dead whitespace, no overflow). --- */
 @media (max-width: 640px) {
   .blog-body .fig--left, .blog-body .fig--right, .blog-body .fig--wide { float: none; width: 100%; margin: 18px 0; }
+  .blog-body .fig--full, .blog-body .fig[data-efr-align], .blog-body .fig[data-efr-wrap="off"], .blog-body .fig[data-efr-size] { float: none; width: 100%; margin: 18px 0; }
 }
 `;
 
@@ -235,6 +332,7 @@ function formatDate(iso: string | null | undefined): string {
 export function readingTime(markdown: string): number {
   const text = markdown
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(/\{\{efr:(?:style|note|notes|rb)\|[^{}]*\}\}/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/[#>*_`~\-|]/g, " ")
@@ -553,7 +651,9 @@ function safeCitationUrl(raw: string | null): string | null {
   }
 }
 
-function renderCitations(citations: BlogCitation[]): string {
+/** Exported (additive, Phase 8) so Article Preview / Export reuse the exact
+ * reader bibliography markup instead of drawing a second version. */
+export function renderCitations(citations: BlogCitation[], style: CitationStyle = DEFAULT_CITATION_STYLE): string {
   if (citations.length === 0) return "";
   const items = citations
     .map((c) => {
@@ -567,9 +667,12 @@ function renderCitations(citations: BlogCitation[]): string {
       return `<li><span>${escapeHtml(c.sourceTitle)}</span>${locator}${link}</li>`;
     })
     .join("");
+  // Phase 6: EssexFR compact renders the condensed bibliography list;
+  // numbered keeps the Phase 4 markup byte-identically.
+  const compact = style === "essexfr-compact";
   return `<section class="blog-section-card" aria-labelledby="sources-heading">
-    <h2 id="sources-heading">Sources</h2>
-    <ol class="blog-citations">${items}</ol>
+    <h2 id="sources-heading">${compact ? "References" : "Sources"}</h2>
+    <ol class="blog-citations${compact ? " blog-citations--compact" : ""}">${items}</ol>
   </section>`;
 }
 
@@ -838,7 +941,8 @@ export function renderBlogArticlePage(
       </p>
       ${legacy ? "" : `<p class="standfirst">${escapeHtml(description)}</p>\n      `}${renderTaxonomyLinks([...categories, ...tags], "category", mode)}
       <div class="blog-body">${bodyHtml}</div>
-      ${renderCitations(citations)}${relatedHtml === "" ? "" : `
+      ${renderCitations(citations, legacy ? DEFAULT_CITATION_STYLE : citationStyleFromMarkdown(article.bodyMarkdown))}${
+        relatedHtml === "" ? "" : `
       ${relatedHtml}`}
       <p style="margin-top: 28px;"><a class="blog-back" href="${base}">← Back to all research</a></p>
     </div>

@@ -131,10 +131,10 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
     expect(EDITOR_HIGHLIGHTS).toContain("yellow");
   });
 
-  it("promotes the 16 Phase 4 controls and disables 44 unavailable controls with a reason", () => {
-    expect(RIBBON_INVENTORY).toHaveLength(108);
-    expect(REAL_RIBBON_ACTS).toHaveLength(63);
-    expect(SOON_RIBBON_ACTS).toHaveLength(44);
+  it("promotes Phase 4 + 5 + 6 + 7 + 8 controls and disables the remaining unavailable controls with a reason", () => {
+    expect(RIBBON_INVENTORY).toHaveLength(102);
+    expect(REAL_RIBBON_ACTS).toHaveLength(92);
+    expect(SOON_RIBBON_ACTS).toHaveLength(9);
     const promoted = [
       "paste",
       "cut",
@@ -153,15 +153,66 @@ describe("Phase 4 formatting renderer + closed vocabularies", () => {
       "indent",
       "line-spacing",
     ];
-    for (const act of promoted) {
+    const phase6 = [
+      "citation-style",
+      "citation-numbering",
+      "archive-ref",
+      "verify-links",
+      "footnote",
+      "family-tree",
+      "timeline",
+      "person",
+      "documents",
+      "map",
+      "historic-map",
+      "parish",
+    ];
+    for (const act of [...promoted, ...phase6]) {
       expect(REAL_RIBBON_ACTS, act).toContain(act);
       expect(SOON_RIBBON_ACTS, act).not.toContain(act);
     }
+    const phase5 = [
+      "table",
+      "wrap-text",
+      "theme-modern",
+      "theme-archive",
+      "colour-burgundy",
+      "colour-ink",
+      "colour-green",
+      "colour-blue",
+      "colour-ochre",
+    ];
+    for (const act of phase5) {
+      expect(REAL_RIBBON_ACTS, act).toContain(act);
+      expect(SOON_RIBBON_ACTS, act).not.toContain(act);
+    }
+    // Out-of-scope paper-layout controls stay honestly disabled.
+    for (const act of ["margins", "columns", "page-size"]) {
+      expect(SOON_RIBBON_ACTS, act).toContain(act);
+    }
     const html = renderEditorMain(MODEL);
-    for (const act of promoted) {
+    for (const act of [...promoted, ...phase5]) {
       const tag = html.match(new RegExp(`<[^>]+data-act="${act}"[^>]*>`))?.[0] ?? "";
       expect(tag, act).not.toBe("");
       expect(tag, act).not.toContain('data-soon="true"');
     }
+  });
+
+  it("removes every Phase 9 AI control from the ribbon inventory and markup", () => {
+    const removed = ["ai-assist", "dictate", "ai-review", "transcribe", "summarise", "fact-check"];
+    const labels = ["AI assist", "Dictate", "AI review", "Transcribe", "Summarise", "Fact check"];
+    const html = renderEditorMain(MODEL);
+    for (const act of removed) {
+      expect(RIBBON_INVENTORY.some((entry) => entry.act === act), act).toBe(false);
+      expect(REAL_RIBBON_ACTS, act).not.toContain(act);
+      expect(SOON_RIBBON_ACTS, act).not.toContain(act);
+      expect(html, act).not.toContain(`data-act="${act}"`);
+    }
+    for (const label of labels) {
+      expect(html, label).not.toContain(`>${label}<`);
+      expect(html, label).not.toContain(`${label} —`);
+    }
+    // the Insert "Smart" group held only AI assist + Dictate, so it is gone too
+    expect(html).not.toContain('<div class="glabel">Smart</div>');
   });
 });

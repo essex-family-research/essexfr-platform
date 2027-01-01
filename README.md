@@ -66,6 +66,19 @@ change. Do not create another Neon project, upgrade the plan, enable Neon
 Managed Auth or other additional backend services, or record connection
 strings/secret values without Michael's explicit approval.
 
+## Shared design system and maintenance
+
+The shared design system and Engineering Standards are pinned from the
+canonical repository
+[`essex-family-research/essexfr-design-system`](https://github.com/essex-family-research/essexfr-design-system)
+(v1.0.0, source tree `a84aca5f91bd8f964653c32af6755f2ac662044197bf04b805151ceb1e9b2e21`).
+See [`docs/design-system-pin.md`](docs/design-system-pin.md) for the pin,
+the official-manifest check and the owner-gated release tag follow-up. Human
+maintenance procedures (tokens, icons, Menubar/Footer, regenerate/check,
+consumer pin update/rollback, Worker build/deploy/rollback) live in the
+canonical
+[`docs/human-maintenance-guide.md`](https://github.com/essex-family-research/essexfr-design-system/blob/main/docs/human-maintenance-guide.md).
+
 ## Commands
 
 ```sh
