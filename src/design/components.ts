@@ -175,15 +175,31 @@ p { margin: 0 0 1em; }
 
 .skip-link:focus { transform: none; }
 
+/* Page container standard (menubar v11 supplement, Michael 2026-12-30):
+   ONE container on every menubar page — max-width 1280px, side padding 22px
+   desktop / 16px <=760px (at 1440px: container centred, text edge = 80+22 =
+   102px each side; at <=1280: 22px; at 390: 16px). Sections carry vertical
+   band padding only; horizontal inset belongs to the container. The 1280/22
+   values are px literals on purpose: --spacing-wrap stays 1120 because the
+   frozen legacy showcase prints live token values byte-exactly (goldens). */
 .wrap {
-  max-width: var(--spacing-wrap);
+  max-width: 1280px;
   margin: 0 auto;
+  padding-left: 22px;
+  padding-right: 22px;
+}
+
+@media (max-width: 760px) {
+  .wrap {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
 }
 
 /* ---- Sections: equal padding, flat band backgrounds only ---- */
 
 .page-section {
-  padding: var(--spacing-section-pad) var(--spacing-gutter);
+  padding: var(--spacing-section-pad) 0;
   scroll-margin-top: 24px;
 }
 

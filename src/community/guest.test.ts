@@ -12,6 +12,8 @@ import worker from "../index";
 import type { Env } from "../env";
 import type { DiscoverItem } from "../discovery/api";
 import { cspHeaderHashes, SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { MENUBAR_CSS } from "../shell/menubar-css";
+import { MENUBAR_SCRIPT, MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import { DASHBOARD_SCRIPT_HASH } from "../dashboard/shell";
 import { GUEST_CSS } from "./guest-css";
 import { GUEST_SCRIPT, GUEST_SCRIPT_HASH } from "./guest-script";
@@ -103,50 +105,107 @@ describe("guest Discover render — document, menubar and footer", () => {
     expect(body.indexOf("<h1>Discover</h1>")).toBeLessThan(body.indexOf("Latest public research"));
   });
 
-  it("renders exactly one inline script (the guest script) in <head>, then the style", () => {
+  it("renders exactly two inline scripts (guest in <head>, menubar before </body>) with hashes matching the CSP", () => {
     const scripts = html.match(/<script>[\s\S]*?<\/script>/g) ?? [];
-    expect(scripts).toHaveLength(1);
-    const scriptBody = (scripts[0] ?? "").slice("<script>".length, -"</script>".length);
-    expect(scriptBody).toBe(GUEST_SCRIPT);
-    expect(createHash("sha256").update(scriptBody, "utf8").digest("base64")).toBe(GUEST_SCRIPT_HASH);
-    // In <head>, before <style>, so `js` is set before first paint.
-    expect(body.indexOf("<script>")).toBe(-1);
+    expect(scripts).toHaveLength(2);
+    const bodies = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? "");
+    const digests = bodies.map((body) => createHash("sha256").update(body, "utf8").digest("base64"));
+    // GUEST_SCRIPT stays in <head> (before <style>, so `js` is set before
+    // first paint); MENUBAR_SCRIPT ships at the end of <body>.
+    expect(bodies[0]).toBe(GUEST_SCRIPT);
+    expect(digests[0]).toBe(GUEST_SCRIPT_HASH);
+    expect(bodies[1]).toBe(MENUBAR_SCRIPT);
+    expect(digests[1]).toBe(MENUBAR_SCRIPT_HASH);
     expect(html.indexOf("<script>")).toBeLessThan(html.indexOf("<style>"));
     expect(html.indexOf("<style>")).toBeLessThan(html.indexOf("</head>"));
+    expect(html.indexOf("</script>")).toBeLessThan(html.indexOf("</head>"));
+    // Exactly one script in <body> (the menubar one), after the main content.
+    expect(body.match(/<script>/g) ?? []).toHaveLength(1);
+    expect(body.indexOf("<script>")).toBeGreaterThan(body.indexOf("</main>"));
+    expect(html.indexOf("</body>")).toBeGreaterThan(html.lastIndexOf("</script>"));
   });
 
   it("renders the thin frosted menubar with real destinations and the active Community link", () => {
-    expect(html).toContain('<header class="bar"><div class="bar-in">');
-    expect(html).toContain(`<a class="brand" href="/community"><img src="/logo-wood.svg" width="30" height="30" alt="">Essex Family Research</a>`);
-    expect(html).toContain('<nav class="g-nav" aria-label="Primary">');
-    expect(html).toContain('<a href="https://essexfr.org/">Home</a>');
-    expect(html).toContain('<a href="https://essexfr.org/learning/">Learning</a>');
-    expect(html).toContain('<a class="on" href="/community" aria-current="page">Community</a>');
-    // Collections / Mysteries dropdowns: real verified links only.
-    expect(html).toContain('<details class="g-drop" data-menu="collections"><summary>Collections ');
-    expect(html).toContain('<details class="g-drop" data-menu="mysteries"><summary>Mysteries ');
-    expect(html).toContain('<div class="g-drop-panel"><a href="https://essexfr.org/maps">Maps</a><a href="https://essexfr.org/wills">Wills</a></div>');
+    expect(html).toContain('<header class="mb-top" id="mb-top">');
+    expect(html).toContain('<div class="mb-bar"><div class="mb-bar-inner">');
     expect(html).toContain(
-      '<div class="g-drop-panel"><a href="https://essexfr.org/mysteries/#districts">Core Parishes</a><a href="https://essexfr.org/mysteries/#parish-tools">Ring Project</a><a href="https://essexfr.org/mysteries/">All Mysteries</a></div>',
+      '<a class="mb-brand" href="/community"><img class="mb-logo" src="/logo-wood.svg" width="36" height="36" alt=""><span>Essex Family Research</span></a>',
     );
-    expect(html).toContain('<div class="actions"><a class="signin" href="/wall/login">Sign in</a><a class="btn" href="/wall/signup">Create account</a></div>');
+    expect(html).toContain('<nav class="mb-nav" aria-label="Primary">');
+    expect(html).toContain('<a class="mb-link" href="https://essexfr.org/">Home</a>');
+    expect(html).toContain('<a class="mb-link" href="https://essexfr.org/learning/">Learning</a>');
+    expect(html).toContain('<a class="mb-link current" href="/community" aria-current="page">Community</a>');
+    // Collections / Mysteries mega toggles: aria wiring for MENUBAR_SCRIPT.
+    expect(html).toContain(
+      '<button type="button" class="mb-link mb-toggle" data-mb-menu="collections" aria-expanded="false" aria-haspopup="true" aria-controls="mb-mega-collections">Collections</button>',
+    );
+    expect(html).toContain(
+      '<button type="button" class="mb-link mb-toggle" data-mb-menu="mysteries" aria-expanded="false" aria-haspopup="true" aria-controls="mb-mega-mysteries">Mysteries</button>',
+    );
+    // Mega sections carry real verified links only (lead links big, rest small).
+    expect(html).toContain('<section class="mb-mega" id="mb-mega-collections" data-mb-panel="collections"');
+    expect(html).toContain('<section class="mb-mega" id="mb-mega-mysteries" data-mb-panel="mysteries"');
+    expect(html).toContain(
+      '<div class="mb-mega-col"><p class="mb-kicker">Explore Collections</p><a class="mb-big" href="https://essexfr.org/maps">Maps</a><a class="mb-big" href="https://essexfr.org/wills">Wills</a></div>',
+    );
+    expect(html).toContain(
+      '<div class="mb-mega-col"><p class="mb-kicker">Explore Mysteries</p><a class="mb-big" href="https://essexfr.org/mysteries/#districts">Core Parishes</a><a class="mb-big" href="https://essexfr.org/mysteries/#parish-tools">Ring Project</a><a class="mb-big" href="https://essexfr.org/mysteries/">All Mysteries</a></div>',
+    );
+    expect(html).toContain(
+      '<div class="mb-account"><a class="mb-signin" href="/wall/login">Sign in</a><a class="mb-cta" href="/wall/signup">Create account</a>',
+    );
+    // Guest pages carry Collections + Mysteries megas only — no account mega.
+    expect(html).not.toContain('id="mb-mega-account"');
+    // The old hand-rolled header is gone, byte for byte.
+    expect(html).not.toContain('<header class="bar">');
+    expect(html).not.toContain('class="g-nav"');
+    expect(html).not.toContain('<details class="g-drop"');
     // No dead "#" hrefs anywhere.
     expect(html).not.toContain('href="#"');
   });
 
   it("renders the real burger menu (never a CTA-only replacement)", () => {
-    expect(html).toContain('<details class="burger"><summary aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22"');
-    const mnavStart = html.indexOf('<div class="mnav">');
-    const mnavEnd = html.indexOf("</details>", mnavStart);
-    expect(mnavStart).toBeGreaterThan(0);
-    const mnav = html.slice(mnavStart, mnavEnd);
-    for (const label of ["Home", "Collections", "Maps", "Wills", "Learning", "Mysteries", "Core Parishes", "Ring Project", "All Mysteries", "Community", "Sign in", "Create account"]) {
-      expect(mnav, `burger item ${label}`).toContain(label);
+    // The burger is a real button sitting right next to the guest CTAs…
+    expect(html).toContain('Create account</a><button type="button" class="mb-burger" data-mb-burger');
+    const burger = html.match(/<button type="button" class="mb-burger"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
+    expect(burger).toContain('aria-expanded="false"');
+    expect(burger).toContain('aria-controls="mb-panel"');
+    expect(burger).toContain('aria-label="Menu"');
+    // …with both stroke SVGs (open + close), never a glyph or CTA-only swap.
+    expect(burger.match(/<svg /g) ?? []).toHaveLength(2);
+    expect(html).not.toContain('<details class="burger">');
+    // The panel lists every destination in nav order.
+    const panelStart = html.indexOf('<nav class="mb-mobile" id="mb-panel" aria-label="Menu">');
+    expect(panelStart).toBeGreaterThan(0);
+    const panelEnd = html.indexOf("</nav>", panelStart);
+    const panel = html.slice(panelStart, panelEnd);
+    const order = [
+      "Home",
+      "Collections",
+      "Maps",
+      "Wills",
+      "Learning",
+      "Mysteries",
+      "Core Parishes",
+      "Ring Project",
+      "All Mysteries",
+      "Community",
+      "Sign in",
+      "Create account",
+    ];
+    let cursor = -1;
+    for (const label of order) {
+      const at = panel.indexOf(`>${label}<`, cursor);
+      expect(at, `burger item ${label}`).toBeGreaterThan(cursor);
+      cursor = at;
     }
-    expect(mnav).toContain('<a class="on" href="/community" aria-current="page">Community</a>');
-    expect(mnav).toContain("<hr>");
-    expect(mnav).toContain('<a href="/wall/login">Sign in</a>');
-    expect(mnav).toContain('<a class="btn" href="/wall/signup">Create account</a>');
+    expect(panel).toContain('<p class="mb-panel-label">Collections</p>');
+    expect(panel).toContain('<p class="mb-panel-label">Mysteries</p>');
+    expect(panel).toContain('<a class="mb-panel-link current" href="/community" aria-current="page">Community</a>');
+    expect(panel).toContain('<a class="mb-panel-link" href="/wall/login">Sign in</a>');
+    expect(panel).toContain('<a class="mb-panel-link" href="/wall/signup">Create account</a>');
+    // The guest panel carries the auth actions — never the shell's research group.
+    expect(panel).not.toContain("Your research");
   });
 
   it("renders the CTA and footer with the mockup copy", () => {
@@ -334,8 +393,9 @@ describe("guest Discover render — cards (mockup card anatomy)", () => {
     expect(escaped).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
     expect(escaped).toContain('<span class="av" aria-hidden="true">&lt;&gt;</span>');
     expect(escaped).toContain("<span class=\"tag\">&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &apos;quotes&apos; · Featured</span>");
-    // The only <script> block on the page is the guest script.
-    expect(escaped.match(/<script>/g) ?? []).toHaveLength(1);
+    // The only two <script> blocks on the page are the guest script (head)
+    // and the menubar script (body) — none from hostile content.
+    expect(escaped.match(/<script>/g) ?? []).toHaveLength(2);
   });
 
   it("helpers: guestCardImages / guestCardTag / guestReadingMinutes", () => {
@@ -428,11 +488,21 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
     expect(GUEST_CSS.slice(ruleStart, ruleEnd + 1)).toBe(
       ".btn{display:inline-block;background:#8b071c;color:#fff;border-radius:980px;padding:8px 17px;font-weight:600;font-size:14.5px;cursor:pointer}",
     );
-    // Search button, active chip and active nav are neutral black.
+    // Search button and active chip stay neutral black in the page sheet…
     expect(GUEST_CSS).toContain(".search button{border:0;background:#1d1d1f;color:#fff;");
     expect(GUEST_CSS).toContain(".chip.on{background:#1d1d1f;color:#fff;font-weight:600}");
-    expect(GUEST_CSS).toContain("nav a.on{color:#1d1d1f;font-weight:700}");
     expect(GUEST_CSS).toContain(".btn--dark{background:#1d1d1f;color:#fff}");
+    // …and the active Community link in the shared menubar is neutral too:
+    // .mb-nav .current only sets font-weight (colour follows the bar's
+    // neutral #1d1d1f base — the menubar accent red never marks the current
+    // item, and GUEST_CSS itself styles no nav at all any more).
+    const currentRule =
+      MENUBAR_CSS.split("}")
+        .map((rule) => rule + "}")
+        .find((rule) => rule.includes(".mb-nav .current")) ?? "";
+    expect(currentRule.trim()).toBe(".mb-nav .current {\n  font-weight: 600;\n}");
+    expect(MENUBAR_CSS).toMatch(/\.mb-nav a,\s*\.mb-nav button \{\s*[^}]*color: #1d1d1f;/);
+    expect(GUEST_CSS).not.toMatch(/\.mb-nav|nav a\.on/);
     // No red eyebrows: the only red-ish hex literal in the whole stylesheet is that one burgundy.
     const reds = [...GUEST_CSS.matchAll(/#(?:c00|d00|b00|a00|9b0|8b0)[0-9a-f]{0,3}\b/gi)].map((match) =>
       match[0].toLowerCase(),
@@ -527,10 +597,12 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
 
   it("keeps the mobile rules: burger + menu, horizontal chips with right-edge fade, no overflow", () => {
     expect(GUEST_CSS).toContain("@media(max-width:760px){");
-    expect(GUEST_CSS).toContain("nav.g-nav,.actions{display:none}.burger{display:block;margin-left:auto}");
-    expect(GUEST_CSS).not.toMatch(/(^|[}\s])nav,\.actions\{display:none\}/);
-    // Tablet widths collapse the menubar to the burger before the mockup's 760px block.
-    expect(GUEST_CSS).toContain("@media(max-width:880px){nav.g-nav,.actions{display:none}.burger{display:block;margin-left:auto}}");
+    // The bar/nav/burger collapse moved to the shared menubar sheet at the
+    // v11 mockup's breakpoints: the wordmark text drops at 980px, the nav
+    // hides and the burger shows at 760px — the page sheet styles no bar.
+    expect(MENUBAR_CSS).toContain("@media (max-width: 980px) {\n  .mb-brand span { display: none; }\n}");
+    expect(MENUBAR_CSS).toContain("@media (max-width: 760px) {\n  .mb-nav { display: none; }\n  .mb-burger { display: inline-flex; }");
+    expect(GUEST_CSS).not.toMatch(/\.g-nav|nav,\.actions|details\.burger|\.burger\{/);
     // Very narrow phones keep the longest typing hint inside the input.
     expect(GUEST_CSS).toContain("@media(max-width:400px){.search input{font-size:15px}}");
     expect(GUEST_CSS).toContain(".chips{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;padding:2px 28px 6px 2px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}");
@@ -541,17 +613,17 @@ describe("GUEST_CSS — mockup fidelity and colour rules", () => {
     expect(GUEST_CSS).toContain(".cta p{color:#6e6e73;margin:12px auto 24px;max-width:min(520px,100%);font-size:18px;padding:0 4px}");
   });
 
-  it("draws no divider lines outside the mockup's mobile-menu separator and the search field border", () => {
+  it("draws no divider lines outside the search field border", () => {
     const tops = GUEST_CSS.match(/border-top:/g) ?? [];
-    expect(tops).toHaveLength(1); // .mnav hr (mockup)
+    expect(tops).toHaveLength(0); // the old .mnav hr separator left with the burger panel
     expect(GUEST_CSS).not.toContain("border-bottom:");
     expect(GUEST_CSS).not.toContain("border-left:");
     expect(GUEST_CSS).not.toContain("border-right:");
-    // Horizontal lines: the search bar's visible light-grey border (required)
-    // and the .mnav hr separator (mockup) — nothing else.
+    // The ONE horizontal line in the page sheet is the search bar's visible
+    // light-grey border (required); everything else is a UA frame reset.
     const borders = [...GUEST_CSS.matchAll(/(?:^|[;{\s])border\s*:\s*([^;}]+)/g)].map((match) => match[1].trim());
     expect(borders.filter((value) => value !== "0")).toEqual(["1.5px solid #c9c9cf"]); // the only visible border
-    expect(borders.filter((value) => value === "0").length).toBe(3); // UA frame resets only
+    expect(borders.filter((value) => value === "0").length).toBe(2); // search input + Search button resets
   });
 });
 
@@ -578,7 +650,9 @@ function makeEnv(handler: (call: RecordedCall) => Response | Promise<Response>):
   return { env: { EDITORIAL_STUDIO: fetcher as unknown as Fetcher, INTERNAL_BINDING_SECRET: SECRET }, calls };
 }
 
-const GUEST_CSP = cspHeaderHashes([GUEST_SCRIPT_HASH], { connectSelf: true });
+// Guest /community CSP: BOTH inline script hashes (MENUBAR first — the route's
+// exact order), plus connect-src 'self' for the same-origin discovery fetch.
+const GUEST_CSP = cspHeaderHashes([MENUBAR_SCRIPT_HASH, GUEST_SCRIPT_HASH], { connectSelf: true });
 
 describe("GET /community as a guest", () => {
   it("serves the guest Discover page with real cards, the guest-only CSP and private headers", async () => {
@@ -605,6 +679,8 @@ describe("GET /community as a guest", () => {
     expect(csp).toBe(GUEST_CSP);
     expect(csp).toBe(
       "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
+        MENUBAR_SCRIPT_HASH +
+        "' 'sha256-" +
         GUEST_SCRIPT_HASH +
         "'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self'",
     );
@@ -731,14 +807,20 @@ describe("GET /community as a guest", () => {
     expect(html).toContain("<h1>Discover</h1>");
     expect(html).toContain('<div class="g-empty" data-discover-empty>');
     expect(html).toContain('role="search" data-discover-form');
-    // …plus the dashboard shell, minus the guest menubar and auth CTAs.
+    // …plus the dashboard shell, minus the guest auth CTAs: the shared
+    // menubar renders its logged-in (avatar) state instead.
     expect(html).toContain('<aside class="dash-side"');
-    expect(html).not.toContain('<header class="bar">');
+    // dashboard chrome: the header carries the mb-top--dash hook
+    expect(html).toContain('<header class="mb-top mb-top--dash" id="mb-top">');
+    expect(html).toContain('class="mb-avatarbtn"');
+    expect(html).not.toContain('class="mb-signin"'); // the stylesheet may define it; the markup never renders it
+    expect(html).not.toContain('class="mb-cta"');
     expect(html).not.toContain(">Create account<");
     expect(html).not.toContain(">Sign in<");
     expect(html).not.toContain("Find research that helps yours.");
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain(DASHBOARD_SCRIPT_HASH);
+    expect(csp).toContain(MENUBAR_SCRIPT_HASH); // the shared menubar script
     expect(csp).toContain(GUEST_SCRIPT_HASH); // the ONE shared Discover script
     // The feed came from the member endpoint, never the cookie-free public one.
     expect(calls.some((call) => call.url.includes("/api/discover"))).toBe(true);

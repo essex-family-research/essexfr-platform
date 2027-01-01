@@ -52,6 +52,10 @@ export interface DashboardContentOptions {
    * changes nothing. Kept so existing callers still type-check.
    */
   hideBrandLogo?: boolean;
+  /** Menubar v11 on by default; the editor page passes false. */
+  menubar?: boolean;
+  /** Current path for the menubar's aria-current comparison. */
+  currentPath?: string;
 }
 
 /**
@@ -76,6 +80,8 @@ export function renderDashboardContent(opts: DashboardContentOptions): string {
     extraScript: opts.extraScript,
     headExtra: opts.headExtra,
     hideBrandLogo: opts.hideBrandLogo,
+    menubar: opts.menubar,
+    currentPath: opts.currentPath,
     wide: opts.wide !== false,
     bodyClass: opts.bodyClass,
     adminView: opts.adminView,

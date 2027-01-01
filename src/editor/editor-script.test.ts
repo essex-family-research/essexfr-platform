@@ -14,6 +14,7 @@ import { EDITOR_SCRIPT, EDITOR_SCRIPT_HASH } from "./editor-script";
 import { REAL_RIBBON_ACTS, SOON_RIBBON_ACTS } from "./ribbon-inventory";
 import type { EditorModel } from "./types";
 import { v50Csp, SHELL_SCRIPT_HASH } from "../shell/script-hash";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 
 function sha256Base64(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("base64");
@@ -59,10 +60,15 @@ describe("EDITOR_SCRIPT hash and CSP", () => {
     expect(EDITOR_SCRIPT).not.toContain("${");
   });
 
-  it("serves beside the shell hash in the editor CSP without unsafe-inline", () => {
+  it("serves beside the shell + menubar hashes in the generic v50 CSP without unsafe-inline", () => {
+    // Generic v50Csp shape test (base = SHELL + MENUBAR + extras). The editor
+    // ROUTE keeps its own editorCsp() — it renders no menubar and never lists
+    // the menubar hash (asserted separately in app/editor route tests).
     const csp = v50Csp([EDITOR_SCRIPT_HASH]);
-    expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${EDITOR_SCRIPT_HASH}'`);
-    expect(csp.match(/sha256-/g)).toHaveLength(2);
+    expect(csp).toContain(
+      `script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${EDITOR_SCRIPT_HASH}'`,
+    );
+    expect(csp.match(/sha256-/g)).toHaveLength(3);
     expect(csp.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
   });
 
@@ -320,6 +326,29 @@ describe("EDITOR_SCRIPT panel features (media, sources, terms, topics, checklist
     expect(EDITOR_SCRIPT).toContain("showModal");
   });
 
+  it("switches workspace width, preview, focus and panel presentation without re-rendering content", () => {
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-width", mode)');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-preview", mode)');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-focus", "on")');
+    expect(EDITOR_SCRIPT).toContain('root.removeAttribute("data-panel")');
+    expect(EDITOR_SCRIPT).toContain('root.setAttribute("data-panel", "collapsed")');
+    expect(EDITOR_SCRIPT).toContain("keepSelection(function");
+    expect(EDITOR_SCRIPT).toContain('"width-reading": actWidthReading');
+    expect(EDITOR_SCRIPT).toContain('"preview-mobile": actPreviewMobile');
+    expect(EDITOR_SCRIPT).toContain('"fit-width": actFitWidth');
+    expect(EDITOR_SCRIPT).toContain("function fitWidth()");
+    expect(EDITOR_SCRIPT).toContain('key === "Escape" && focusOn');
+    expect(EDITOR_SCRIPT).toContain('previewMode = "off"');
+    expect(EDITOR_SCRIPT).toContain('root.removeAttribute("data-preview")');
+    // Fit Width / Actual Size / focus / panel / reader all preserve selection
+    // under the real Jodit engine (keepSelection wraps every presentation change).
+    for (const fn of ["toggleReader", "toggleFocusMode", "togglePanel", "fitWidth", "actualSize"]) {
+      const start = EDITOR_SCRIPT.indexOf(`function ${fn}()`);
+      expect(start, fn).toBeGreaterThan(0);
+      expect(EDITOR_SCRIPT.slice(start, start + 1400), fn).toContain("keepSelection(function");
+    }
+  });
+
   it("wires zoom 75–150, reader view, find, spelling and Ctrl/Cmd+S", () => {
     expect(EDITOR_SCRIPT).toContain("Math.min(150, Math.max(75");
     expect(EDITOR_SCRIPT).toContain("page.style.zoom");
@@ -379,7 +408,7 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
   });
 
   it("calls the real approve/publish routes with If-Match for the OWNER strip", () => {
-    expect(REAL_RIBBON_ACTS.length).toBe(37);
+    expect(REAL_RIBBON_ACTS.length).toBe(47);
     expect(EDITOR_SCRIPT).toContain('"owner-approve": actOwnerApprove');
     expect(EDITOR_SCRIPT).toContain('"owner-publish": actOwnerPublish');
     expect(EDITOR_SCRIPT).toContain('ownerAction(action, okMessage)');

@@ -442,8 +442,11 @@ describe("blog pages (legacy mode)", () => {
 
   it("renders the blog list in the v50 shell by default, on the moved /community URLs", () => {
     const html = renderBlogListPage(legacyListProps);
-    expect(html).toContain('class="pill-nav"');
-    expect(html).toContain('data-mega-button="collections"');
+    // Menubar v11: the shared mb-top header replaces the old pill header.
+    expect(html).toContain('<header class="mb-top"');
+    expect(html).toContain('class="mb-nav"');
+    expect(html).toContain('data-mb-menu="collections"');
+    expect(html).not.toContain('class="pill-nav"');
     expect(html).not.toContain('class="menubar"');
     expect(html).toContain('<div class="toast-region"');
     expect(html).toContain('rel="canonical" href="https://www.essexfamilyresearch.org/community"');
@@ -451,7 +454,8 @@ describe("blog pages (legacy mode)", () => {
     expect(html).toContain('action="/community"');
     expect(html).toContain('href="/community/synthetic-public-one"');
     expect(html).not.toContain('href="/blog');
-    expect(html.match(/<script>/g) ?? []).toHaveLength(1);
+    // shell + menubar inline scripts (no page script on the list page)
+    expect(html.match(/<script>/g) ?? []).toHaveLength(2);
   });
 });
 
@@ -498,17 +502,19 @@ describe("article SEO, social cards and related articles (brief §4/§6)", () =>
     expect(JSON.stringify(crumbs)).toContain("https://www.essexfamilyresearch.org/community");
     expect(JSON.stringify(crumbs)).not.toContain("/blog");
     // On-page breadcrumb: Home › Discover › … with the › chevron, plus the
-    // article script in <head> and BOTH script hashes in the article CSP.
+    // article script in <head> and ALL THREE script hashes in the article CSP
+    // (shell + menubar + article).
     expect(html).toContain(">Home</a>");
     expect(html).toContain("&rsaquo;");
-    // Exactly two classic inline scripts: the article script in <head> and
-    // the shell script before </body> (JSON-LD blocks are typed, not classic).
+    // Exactly three classic inline scripts: the article script in <head>,
+    // then the shell + menubar scripts before </body> (JSON-LD blocks are
+    // typed, not classic).
     const scriptCount = (html.match(/<script>/g) ?? []).length;
-    expect(scriptCount).toBe(2);
+    expect(scriptCount).toBe(3);
     expect(html.indexOf("<script>")).toBeLessThan(html.indexOf("</head>"));
-    // Article CSP allows BOTH inline script hashes (shell + article).
+    // Article CSP allows ALL inline script hashes (shell + menubar + article).
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp.match(/'sha256-/g)?.length).toBe(2);
+    expect(csp.match(/'sha256-/g)?.length).toBe(3);
   });
 
   it("renders the Related Articles component with covers and summaries, nothing hidden server-side", async () => {

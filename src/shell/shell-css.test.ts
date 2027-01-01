@@ -72,7 +72,9 @@ describe("SHELL_CSS divider and motion hygiene", () => {
 
   it("is transition-only motion", () => {
     expect(SHELL_CSS).toContain("transition:");
-    expect(SHELL_CSS.match(/transition:/g)?.length ?? 0).toBeGreaterThan(8);
+    // App-frame sheet after menubar v11 (header/pill/mega rules moved to
+    // MENUBAR_CSS): 8 transition declarations remain in SHELL_CSS.
+    expect(SHELL_CSS.match(/transition:/g)?.length ?? 0).toBeGreaterThanOrEqual(8);
   });
 
   it("has balanced braces", () => {
@@ -89,30 +91,23 @@ describe("SHELL_CSS required structure", () => {
     expect(SHELL_CSS).toContain("display: none !important");
   });
 
-  it("declares the 768px breakpoint that flips pill, burger, brand, sidebar and mobile menu", () => {
+  it("declares the 768px breakpoint that shows the app sidebar and anchors the toast", () => {
     expect(SHELL_CSS).toContain("@media (min-width: 768px)");
     const desktopQueries = SHELL_CSS.split("@media").slice(1);
     const atLeast768 = desktopQueries.filter((q) => q.startsWith(" (min-width: 768px)"));
     expect(atLeast768.length).toBeGreaterThanOrEqual(2);
     const block = SHELL_CSS.slice(SHELL_CSS.indexOf("@media (min-width: 768px)"));
-    // pill shown, burger hidden, sidebar shown, mobile menu hidden at >= 768px
-    expect(block).toMatch(/\.pill-nav\s*\{[^}]*display: block/);
-    expect(block).toMatch(/\.burger\s*\{[^}]*display: none/);
+    // sidebar shown and the toast re-anchored to the bottom-right at >= 768px
     expect(block).toMatch(/\.sidebar\s*\{[^}]*display: flex/);
-    expect(block).toMatch(/\.mobile-menu\s*\{[^}]*display: none/);
-    // app context hides the header brand at >= 768px (public keeps it)
-    expect(block).toMatch(/\.site--app \.site-header-brand\s*\{[^}]*display: none/);
-    // base (below 768px): pill hidden, burger + brand shown, sidebar hidden
+    expect(block).toMatch(/\.toast-region\s*\{[^}]*left: auto/);
+    expect(block).toMatch(/\.toast-region\s*\{[^}]*right: 24px/);
+    expect(block).toMatch(/\.toast-region\s*\{[^}]*bottom: 24px/);
+    expect(block).toMatch(/\.toast-region\s*\{[^}]*max-width: min\(420px, calc\(100vw - 48px\)\)/);
+    // base (below 768px): sidebar hidden (its links live in the mobile menu)
     const base = SHELL_CSS.slice(0, SHELL_CSS.indexOf("@media"));
-    expect(base).toMatch(/\.pill-nav\s*\{[^}]*display: none/);
-    expect(base).toMatch(/\.burger\s*\{[^}]*display: inline-flex/);
     expect(base).toMatch(/\.sidebar\s*\{[^}]*display: none/);
-    expect(base).not.toMatch(/\.site-header-brand\s*\{[^}]*display: none/);
-  });
-
-  it("toggles mobile menu visibility through .mobile-menu--open", () => {
-    expect(SHELL_CSS).toMatch(/\.mobile-menu\s*\{[^}]*visibility: hidden/);
-    expect(SHELL_CSS).toMatch(/\.mobile-menu\.mobile-menu--open\s*\{[^}]*visibility: visible/);
+    expect(base).toMatch(/\.toast-region\s*\{[^}]*left: 16px/);
+    expect(base).toMatch(/\.toast-region\s*\{[^}]*right: 16px/);
   });
 
   it("declares the 1119px sidebar breakpoint at 220px", () => {
@@ -123,28 +118,10 @@ describe("SHELL_CSS required structure", () => {
     expect(SHELL_CSS).toContain("250px minmax(0, 1fr)");
   });
 
-  it("frosts the mega blur and panel with backdrop-filter", () => {
-    expect(SHELL_CSS).toMatch(/\.mega-blur\s*\{[^}]*backdrop-filter: blur/);
-    expect(SHELL_CSS).toMatch(/\.mega-panel\s*\{[^}]*backdrop-filter: blur/);
-    expect(SHELL_CSS).toContain("color-mix(in srgb, var(--colors-bg) 94%, transparent)");
-    expect(SHELL_CSS).toContain("color-mix(in srgb, var(--colors-tile) 38%, transparent)");
-  });
-
   it("uses overflow-safe grid tracks and min-width", () => {
     expect(SHELL_CSS).toContain("minmax(0, 1fr)");
     expect(SHELL_CSS).toContain("min-width: 0");
     expect(SHELL_CSS.match(/minmax\(0, 1fr\)/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
-  });
-
-  it("rings the active burgundy pill with the inset on-accent box-shadow", () => {
-    expect(SHELL_CSS).toContain("box-shadow: inset 0 0 0 2px var(--colors-on-accent)");
-  });
-
-  it("has the sticky frosted header at z-index 80", () => {
-    expect(SHELL_CSS).toMatch(/\.site-header\s*\{[^}]*position: sticky/);
-    expect(SHELL_CSS).toMatch(/\.site-header\s*\{[^}]*z-index: 80/);
-    expect(SHELL_CSS).toMatch(/\.site-header-inner\s*\{[^}]*max-width: var\(--spacing-wrap\)/);
-    expect(SHELL_CSS).toMatch(/\.site-header-inner\s*\{[^}]*grid-template-columns: 1fr auto 1fr/);
   });
 });
 
@@ -161,23 +138,6 @@ describe("SHELL_CSS required selectors", () => {
     ".sidebar-section-label",
     ".profile-monogram",
     ".profile-name",
-    ".site-header",
-    ".site-header-inner",
-    ".site-header-brand",
-    ".pill-nav",
-    ".pill-list",
-    ".pill-item",
-    ".pill-item.is-active",
-    ".pill-chev",
-    ".pill-toggle",
-    ".mega-blur",
-    ".mega-panel",
-    ".mega-inner",
-    ".mega-col",
-    ".mega-col--lead",
-    ".mega-label",
-    ".mega-link",
-    ".mega-sub",
     ".site-footer",
     ".footer-grid",
     ".footer-brand",
@@ -186,13 +146,6 @@ describe("SHELL_CSS required selectors", () => {
     ".footer-list",
     ".footer-sources",
     ".footer-note",
-    ".burger",
-    ".burger-open",
-    ".burger-close",
-    ".mobile-menu",
-    ".mobile-menu--open",
-    ".mobile-menu-list",
-    ".mobile-menu-label",
     ".toast-region",
     ".toast",
     ".toast--success",
@@ -238,17 +191,7 @@ describe("SHELL_CSS required selectors", () => {
     expect(SHELL_CSS).not.toMatch(/\.profile-name\s*\{[^}]*overflow-wrap: anywhere/);
   });
 
-  it("keeps the burger 44x44 with both icons toggled by aria-expanded", () => {
-    expect(SHELL_CSS).toMatch(/\.burger\s*\{[^}]*width: 44px/);
-    expect(SHELL_CSS).toMatch(/\.burger\s*\{[^}]*height: 44px/);
-    expect(SHELL_CSS).toMatch(/\.burger\[aria-expanded="true"\] \.burger-open\s*\{[^}]*display: none/);
-    expect(SHELL_CSS).toMatch(/\.burger\[aria-expanded="false"\] \.burger-close\s*\{[^}]*display: none/);
-  });
-
-  it("rotates chevrons when their toggle is expanded", () => {
-    expect(SHELL_CSS).toMatch(
-      /\.pill-toggle\[aria-expanded="true"\] \.pill-chev\s*\{[^}]*transform: rotate\(180deg\)/,
-    );
+  it("rotates the generic dropdown chevron when its toggle is expanded", () => {
     expect(SHELL_CSS).toMatch(
       /\.menu-toggle\[aria-expanded="true"\] \.menu-chev\s*\{[^}]*transform: rotate\(180deg\)/,
     );

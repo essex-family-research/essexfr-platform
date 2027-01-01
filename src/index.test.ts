@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import worker from "./index";
 import type { Env } from "./env";
+import { MENUBAR_SCRIPT_HASH } from "./shell/menubar-script";
 import { SHELL_SCRIPT_HASH } from "./shell/script-hash";
 
 const SERVICE_NAME = "essexfr-platform";
@@ -46,8 +47,8 @@ describe("essexfr-platform foundation shell", () => {
       expect(res.headers.get("content-type")).toContain("text/html");
       expect(res.headers.get("x-robots-tag")).toContain("noindex");
       const html = await res.text();
-      expect(html).toContain('class="pill-nav"');
-      expect(html).toContain('data-mega-button="mysteries"');
+      expect(html).toContain('class="mb-nav"');
+      expect(html).toContain('data-mb-menu="mysteries"');
       expect(html).toContain('href="https://essexfr.org/learning/"');
       expect(html).toContain('href="https://essexfr.org/blog"');
       expect(html).toContain('name="robots" content="noindex, nofollow"');
@@ -58,8 +59,12 @@ describe("essexfr-platform foundation shell", () => {
   it("defaults to the v50 shell when V50_SHELL is unset: / + /community", async () => {
     const home = await handleRequest(new Request(`${ORIGIN}/`));
     expect(home.status).toBe(200);
-    expect(home.headers.get("content-security-policy")).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
-    expect(await home.text()).toContain('class="pill-nav"');
+    const homeCsp = home.headers.get("content-security-policy") ?? "";
+    // v50 CSP lists both inline scripts: the shell behaviour and the shared
+    // menubar v11 behaviour.
+    expect(homeCsp).toContain(`sha256-${SHELL_SCRIPT_HASH}`);
+    expect(homeCsp).toContain(`sha256-${MENUBAR_SCRIPT_HASH}`);
+    expect(await home.text()).toContain('class="mb-nav"');
 
     const community = await handleRequest(new Request(`${ORIGIN}/community`));
     // Guest Discover contract: no cookie + no backend binding configured →
@@ -68,7 +73,7 @@ describe("essexfr-platform foundation shell", () => {
     expect(community.status).toBe(503);
     expect(community.headers.get("content-type")).toContain("text/html");
     const html = await community.text();
-    expect(html).toContain('<nav class="g-nav" aria-label="Primary">');
+    expect(html).toContain('<nav class="mb-nav" aria-label="Primary">');
     expect(html).toContain("<h1>Discover</h1>");
     expect(html).not.toContain('<aside');
     expect(html).toContain('class="g-error"');

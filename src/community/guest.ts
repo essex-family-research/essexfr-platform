@@ -43,20 +43,10 @@
 
 import { escapeAttr, escapeHtml } from "../design/components";
 import type { DiscoverView } from "./view";
-import {
-  COMMUNITY_HREF,
-  HOME_HREF,
-  LEARNING_HREF,
-  LOGIN_HREF,
-  LOGO_SRC,
-  MAPS_HREF,
-  MYSTERIES_CORE_HREF,
-  MYSTERIES_HREF,
-  MYSTERIES_RING_HREF,
-  SIGNUP_HREF,
-  SITE_NAME,
-  WILLS_HREF,
-} from "../shell/nav";
+import { COMMUNITY_HREF, SIGNUP_HREF, SITE_NAME } from "../shell/nav";
+import { MENUBAR_CSS } from "../shell/menubar-css";
+import { MENUBAR_SCRIPT } from "../shell/menubar-script";
+import { renderMenubar } from "../shell/menubar";
 import { CANONICAL_ORIGIN } from "../blog/pages";
 import { FACET_KINDS, FACET_PARAM } from "../discovery/contract";
 import { discoverIcon } from "./design-adapter";
@@ -76,58 +66,17 @@ const GUEST_DESCRIPTION =
 const PARISH_LINE = "Thorndon · Ingrave · Hutton · Mountnessing · Shenfield · Buttsbury";
 
 /* -------------------------------------------------------------------------
- * Menubar (desktop nav + mobile burger)
+ * Menubar: the ONE shared v11 component (guest state — Sign in / Create
+ * account pill + burger; Community marked current). See src/shell/menubar.ts.
  * ---------------------------------------------------------------------- */
 
-function dropMenu(id: "collections" | "mysteries", label: string, links: ReadonlyArray<{ label: string; href: string }>): string {
-  const items = links
-    .map((link) => `<a href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`)
-    .join("");
-  return `<details class="g-drop" data-menu="${escapeAttr(id)}"><summary>${escapeHtml(label)} ${discoverIcon("chevron")}</summary><div class="g-drop-panel">${items}</div></details>`;
-}
-
-const COLLECTION_LINKS = [
-  { label: "Maps", href: MAPS_HREF },
-  { label: "Wills", href: WILLS_HREF },
-] as const;
-
-const MYSTERY_LINKS = [
-  { label: "Core Parishes", href: MYSTERIES_CORE_HREF },
-  { label: "Ring Project", href: MYSTERIES_RING_HREF },
-  { label: "All Mysteries", href: MYSTERIES_HREF },
-] as const;
-
 function guestHeader(): string {
-  const mnav = [
-    `<a href="${escapeAttr(HOME_HREF)}">Home</a>`,
-    '<p class="mnav-label">Collections</p>',
-    ...COLLECTION_LINKS.map((link) => `<a class="mnav-sub" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`),
-    `<a href="${escapeAttr(LEARNING_HREF)}">Learning</a>`,
-    '<p class="mnav-label">Mysteries</p>',
-    ...MYSTERY_LINKS.map((link) => `<a class="mnav-sub" href="${escapeAttr(link.href)}">${escapeHtml(link.label)}</a>`),
-    `<a class="on" href="${escapeAttr(COMMUNITY_HREF)}" aria-current="page">Community</a>`,
-    "<hr>",
-    `<a href="${escapeAttr(LOGIN_HREF)}">Sign in</a>`,
-    `<a class="btn" href="${escapeAttr(SIGNUP_HREF)}">Create account</a>`,
-  ].join("");
-  return `<header class="bar"><div class="bar-in">
- <a class="brand" href="${escapeAttr(COMMUNITY_HREF)}"><img src="${escapeAttr(LOGO_SRC)}" width="30" height="30" alt="">${escapeHtml(
-   SITE_NAME,
- )}</a>
- <nav class="g-nav" aria-label="Primary"><a href="${escapeAttr(HOME_HREF)}">Home</a>${dropMenu(
-   "collections",
-   "Collections",
-   COLLECTION_LINKS,
- )}<a href="${escapeAttr(LEARNING_HREF)}">Learning</a>${dropMenu(
-   "mysteries",
-   "Mysteries",
-   MYSTERY_LINKS,
- )}<a class="on" href="${escapeAttr(COMMUNITY_HREF)}" aria-current="page">Community</a></nav>
- <div class="actions"><a class="signin" href="${escapeAttr(LOGIN_HREF)}">Sign in</a><a class="btn" href="${escapeAttr(
-   SIGNUP_HREF,
- )}">Create account</a></div>
- <details class="burger"><summary aria-label="Menu">${discoverIcon("burger")}</summary><div class="mnav">${mnav}</div></details>
-</div></header>`;
+  return renderMenubar({
+    account: null,
+    active: "community",
+    currentPath: COMMUNITY_HREF,
+    panelAuth: "both",
+  });
 }
 
 /* -------------------------------------------------------------------------
@@ -250,7 +199,9 @@ export function renderGuestCommunityPage(options: { view?: DiscoverView; origin?
 <meta name="description" content="${escapeAttr(GUEST_DESCRIPTION)}">
 <title>${escapeHtml(GUEST_TITLE)}</title>
 ${og}
-<script>${GUEST_SCRIPT}</script><style>${GUEST_CSS}</style>
+<script>${GUEST_SCRIPT}</script><style>${GUEST_CSS}
+
+${MENUBAR_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -259,6 +210,7 @@ ${guestHeader()}
 ${renderDiscoverMain(view, { member: false })}
 </main>
 ${GUEST_FOOTER}
+<script>${MENUBAR_SCRIPT}</script>
 </body>
 </html>`;
 }

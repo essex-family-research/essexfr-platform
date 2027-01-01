@@ -240,8 +240,12 @@ describe("ADMIN_CSS", () => {
     // field tooltips anchor to the .field wrapper (::after does not paint on
     // replaced input/select/textarea elements)
     expect(ADMIN_CSS).toContain(".adm .field[data-tooltip]::after");
-    // fixed app-shell: page/sidebar do not scroll; only list regions scroll
-    expect(ADMIN_CSS).toContain("body.admin-page .dash-frame { height: 100dvh");
+    // fixed app-shell: page/sidebar do not scroll; only list regions scroll.
+    // Menubar v11: the frame fills the viewport BELOW the fixed 52px bar
+    // (body carries the bar offset), so 100dvh would overflow by one bar.
+    expect(ADMIN_CSS).toContain(
+      "body.admin-page .dash-frame { height: calc(100dvh - 52px - env(safe-area-inset-top, 0px))",
+    );
     expect(ADMIN_CSS).toContain("body.admin-page .adm .view.on");
     for (const region of ["#willsRows", "#mapsRows", "#blogRows", "#reviewList", "#attnList", "#actList", "#admPeople"]) {
       expect(ADMIN_CSS).toContain(region);

@@ -204,7 +204,7 @@ export function renderProfileHeading(opts: { dirty?: boolean } = {}): string {
   const dirty = opts.dirty === true;
   return `<div class="pf-head">
       <div class="pf-head-main">
-        <p class="pf-crumb">Account <span class="pf-crumb-sep">/</span> <strong>Profile &amp; settings</strong></p>
+        <p class="pf-crumb">Account <span class="pf-crumb-sep">&rsaquo;</span> <strong>Profile &amp; settings</strong></p>
         <h1>Profile &amp; settings</h1>
       </div>
       <span class="pf-unsaved" data-pf-unsaved role="status"${dirty ? "" : " hidden"}><span class="pf-unsaved-dot" aria-hidden="true"></span>Unsaved changes</span>

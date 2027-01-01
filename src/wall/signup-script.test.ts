@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { SIGNUP_CLIENT_MESSAGES, VERIFY_CLIENT_MESSAGES } from "./auth-pages";
+import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
 import {
   EYE_SCRIPT,
   EYE_SCRIPT_HASH,
@@ -31,12 +32,12 @@ describe("signup/verify script hashes and CSP", () => {
     expect(EYE_SCRIPT_HASH).not.toBe(VERIFY_SCRIPT_HASH);
   });
 
-  it("each script is served with its own hash beside the shell hash (never unsafe-inline)", async () => {
+  it("each script is served with its own hash beside the shell + menubar hashes (never unsafe-inline)", async () => {
     const { v50Csp, SHELL_SCRIPT_HASH } = await import("../shell/script-hash");
     for (const hash of [SIGNUP_SCRIPT_HASH, VERIFY_SCRIPT_HASH, EYE_SCRIPT_HASH]) {
       const csp = v50Csp([hash], { imgPublicMedia: true });
-      expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${hash}'`);
-      expect(csp.match(/sha256-/g)).toHaveLength(2);
+      expect(csp).toContain(`script-src 'sha256-${SHELL_SCRIPT_HASH}' 'sha256-${MENUBAR_SCRIPT_HASH}' 'sha256-${hash}'`);
+      expect(csp.match(/sha256-/g)).toHaveLength(3);
       expect(csp).toContain("img-src 'self' https://public-media.essexfr.org");
       expect(csp.split("script-src")[1]?.split(";")[0] ?? "").not.toContain("unsafe-inline");
       expect(csp).not.toContain("connect-src");

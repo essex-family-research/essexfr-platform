@@ -21,6 +21,15 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   color: #1d1d1f;
   font-family: -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
   --burgundy: #7a1f2b;
+  /* Editorial Layout Contract v1 (shared canonical tokens; values synced by
+     editor-css.test.ts against src/generated/design-system/editorial.css). */
+  --efr-editorial-container: 1280px;
+  --efr-editorial-padding: 22px;
+  --efr-article-reading: 800px;
+  --efr-article-wide: 1000px;
+  --efr-article-full: 1236px;
+  --efr-workspace-width: var(--efr-article-reading);
+  --efr-preview-limit: 1280px;
 }
 @media (max-width: 1023px) {
   .ed-root { min-height: calc(100vh - 68px); min-height: calc(100dvh - 68px); }
@@ -201,10 +210,48 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 
 /* ---- workspace ---- */
 .ed-root .work { flex: 1 1 auto; display: flex; min-height: 0; align-items: stretch; }
-.ed-root .canvas { flex: 1 1 auto; overflow: auto; padding: 30px 24px 60px; min-width: 0; }
+.ed-root .canvas {
+  flex: 1 1 auto; overflow: auto; padding: 30px var(--efr-editorial-padding) 60px; min-width: 0;
+  background: #fff;
+}
+/* ELC-3: continuous canvas, never an A4 paper sheet (no page-sized shadow,
+   fixed paper width, rounded sheet edge or min-height). The article width
+   follows the active contract mode: Reading / Wide / Full, capped by the
+   active preview viewport. */
 .ed-root .page {
-  max-width: 820px; margin: 0 auto; background: #fff; border-radius: 6px; box-shadow: 0 2px 18px rgba(0, 0, 0, .10);
-  padding: 58px 72px 70px; min-height: 640px;
+  width: min(var(--efr-workspace-width), var(--efr-preview-limit), 100%);
+  max-width: none; margin: 0 auto; background: transparent; border-radius: 0; box-shadow: none;
+  padding: 0; min-height: 0;
+}
+.ed-root[data-width="wide"] { --efr-workspace-width: var(--efr-article-wide); }
+.ed-root[data-width="full"] { --efr-workspace-width: var(--efr-article-full); }
+.ed-root[data-preview="desktop"] {
+  --efr-preview-limit: 1236px;
+  --efr-article-reading: 800px;
+  --efr-article-wide: 1000px;
+  --efr-article-full: 1236px;
+  --efr-editorial-padding: 22px;
+}
+.ed-root[data-preview="tablet"] {
+  --efr-preview-limit: 776px;
+  --efr-article-reading: 752px;
+  --efr-article-wide: 776px;
+  --efr-article-full: 776px;
+  --efr-editorial-padding: 22px;
+}
+.ed-root[data-preview="mobile"] {
+  --efr-preview-limit: 358px;
+  --efr-article-reading: 358px;
+  --efr-article-wide: 358px;
+  --efr-article-full: 358px;
+  --efr-editorial-padding: 16px;
+}
+/* Preview frame is an outline (no inner padding/border), so the previewed
+   article keeps the contract measure (mobile 358, tablet 752/776). */
+.ed-root[data-preview="desktop"] .page,
+.ed-root[data-preview="tablet"] .page,
+.ed-root[data-preview="mobile"] .page {
+  outline: 1px solid #e3e3e8; outline-offset: 12px; background: transparent;
 }
 .ed-root .kicker { color: var(--burgundy); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .ed-root .page h1, .ed-root .ed-doc h1 {
@@ -372,12 +419,30 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
 }
 .ed-root .ed-dlg-list label.pick:focus-within { outline: 2px solid var(--burgundy); outline-offset: 1px; border-radius: 6px; }
 
-/* ---- reader view ---- */
+/* ---- reader view / focus mode / collapsible side panel ---- */
 .ed-root[data-reader="on"] .tabs,
 .ed-root[data-reader="on"] .ribbons,
 .ed-root[data-reader="on"] .panel,
 .ed-root[data-reader="on"] .ed-check-toggle { display: none !important; }
 .ed-root[data-reader="on"] .work { justify-content: center; }
+.ed-root[data-focus="on"] .titlebar,
+.ed-root[data-focus="on"] .tabs,
+.ed-root[data-focus="on"] .ribbons,
+.ed-root[data-focus="on"] .panel,
+.ed-root[data-focus="on"] .ed-check-toggle,
+.ed-root[data-focus="on"] .status { display: none !important; }
+.ed-root[data-focus="on"] .work { justify-content: center; }
+.ed-root[data-focus="on"] .canvas { padding-top: 40px; }
+.ed-root[data-panel="collapsed"] .panel,
+.ed-root[data-panel="collapsed"] .ed-check-toggle { display: none !important; }
+.ed-root .ed-focus-exit {
+  display: none; position: fixed; top: 12px; right: 16px; z-index: 30;
+  border: 1px solid #d8d8de; background: #fff; border-radius: 999px; padding: 8px 14px;
+  font-size: 13px; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
+}
+.ed-root[data-focus="on"] .ed-focus-exit { display: inline-flex; align-items: center; }
+.ed-root .ed-focus-exit:hover { border-color: var(--burgundy); color: var(--burgundy); }
+.ed-root .ed-focus-exit:focus-visible { outline: 2px solid var(--burgundy); outline-offset: 2px; }
 
 /* ---- narrow: panel becomes the checklist disclosure below the canvas ---- */
 @media (max-width: 1100px) {
@@ -388,12 +453,30 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
     display: none; padding: 16px;
   }
   .ed-root .panel.is-open { display: block; }
-  .ed-root .page { padding: 34px 22px 50px; }
   .ed-root .page h1, .ed-root .ed-doc h1 { font-size: 30px; }
   .ed-root .ed-doc figure, .ed-root .ed-doc figure[data-ed-align="left"] { float: none; width: 100%; margin: 0 0 18px; }
-  .ed-root .canvas { padding: 20px 14px 40px; }
+  .ed-root .canvas { padding: 20px var(--efr-editorial-padding) 40px; }
   .ed-root .status { gap: 12px; }
   .ed-root .ed-words { white-space: nowrap; }
+}
+
+/* Contract responsive limits: tablet 752/776/776 and mobile 358 at 16px
+   padding; widths stay responsive limits capped by the available canvas. */
+@media (min-width: 761px) and (max-width: 999px) {
+  .ed-root {
+    --efr-editorial-padding: 22px;
+    --efr-article-reading: 752px;
+    --efr-article-wide: 776px;
+    --efr-article-full: 776px;
+  }
+}
+@media (max-width: 760px) {
+  .ed-root {
+    --efr-editorial-padding: 16px;
+    --efr-article-reading: 358px;
+    --efr-article-wide: 358px;
+    --efr-article-full: 358px;
+  }
 }
 
 /* Compact status at phone width (design 390 row: words + save + zoom, no
@@ -423,6 +506,7 @@ export const EDITOR_CSS = `[hidden] { display: none !important; }
   .ed-root .ed-menu button { min-height: 44px; }
   .ed-root .zoom-btn { width: 44px; height: 44px; }
   .ed-root .ed-reading { min-height: 44px; }
+  .ed-root .ed-focus-exit { min-height: 44px; }
   .ed-root .ed-conflict-actions button { min-height: 44px; }
   .ed-root .docname { width: auto; flex: 1 1 auto; min-width: 0; }
   .ed-root .titlebar { gap: 8px; }

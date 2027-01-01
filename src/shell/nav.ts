@@ -63,6 +63,12 @@ export const LOGIN_HREF = "/wall/login";
 export const SIGNUP_HREF = "/wall/signup";
 export const IMPORT_HREF = "/wall/import";
 export const PROFILE_HREF = "/wall/profile";
+// Menubar v11: the account mega's "Notifications" link. There is no dedicated
+// /notifications route — the real notification settings live in the Email &
+// notifications section of Profile & settings (the research-notifications
+// toggle posts to /wall/profile/notifications and PRGs back to ?section=email),
+// so the link goes straight to that real destination (never a dead "#").
+export const NOTIFICATIONS_HREF = "/wall/profile?section=email";
 
 /* ---- Header pill ---- */
 export type PillItem =
@@ -77,7 +83,20 @@ export const MENUBAR_ITEMS: readonly PillItem[] = [
   { kind: "link", id: "community", label: "Community", href: COMMUNITY_HREF },
 ];
 
-/* ---- Mega panels (labels from the mockup; hrefs verified — do not change) ---- */
+/* ---- Mega panels (menubar v11 mockup columns; every href verified) ----
+ *
+ * Column kickers follow mockup v11 exactly ("Explore …" / "Browse" / "More
+ * from …"). `lead` links are the mockup's 27px big links; the rest are the
+ * 15px small links. Mockup secondary labels with NO real destination are
+ * omitted (never faked), reported in progress-mimo.md:
+ *   Collections: "Parishes", "Archives", "How to read a will", "Map guides".
+ *   Mysteries:   "New evidence", "Research methods", "Contribute a clue".
+ * Replacements drawn from existing verified routes: "Search all records" →
+ * the live search page, "Request help" → the live contact page, "Unsolved
+ * cases" → the mysteries hub (same destination the footer's "Unsolved
+ * mysteries" link already uses), plus the pre-v11 verified pairs that keep
+ * every existing destination reachable from the panel.
+ */
 export interface MegaColumn {
   label: string;
   links: readonly NavLink[];
@@ -94,24 +113,25 @@ export const MEGA_PANELS: readonly MegaPanel[] = [
     label: "Collections",
     columns: [
       {
-        label: "Explore collections",
+        label: "Explore Collections",
         links: [
           { label: "Maps", href: MAPS_HREF, lead: true },
           { label: "Wills", href: WILLS_HREF, lead: true },
         ],
       },
       {
-        label: "Browse the records",
+        label: "Browse",
         links: [
+          { label: "Search all records", href: SEARCH_HREF },
           { label: "Parish maps & boundaries", href: MAPS_HREF },
           { label: "Probate records & wills", href: WILLS_HREF },
         ],
       },
       {
-        label: "More from Essex",
+        label: "More from Collections",
         links: [
           { label: "Learning guides", href: LEARNING_HREF },
-          { label: "Mysteries", href: MYSTERIES_HREF },
+          { label: "Request help", href: CONTACT_HREF },
         ],
       },
     ],
@@ -121,23 +141,24 @@ export const MEGA_PANELS: readonly MegaPanel[] = [
     label: "Mysteries",
     columns: [
       {
-        label: "Explore mysteries",
+        label: "Explore Mysteries",
         links: [
           { label: "Core Parishes", href: MYSTERIES_CORE_HREF, lead: true },
           { label: "Ring Project", href: MYSTERIES_RING_HREF, lead: true },
-          { label: "All Mysteries", href: MYSTERIES_HREF },
+          { label: "All Mysteries", href: MYSTERIES_HREF, lead: true },
         ],
       },
       {
-        label: "The investigations",
+        label: "Browse",
         links: [
+          { label: "Unsolved cases", href: MYSTERIES_HREF },
           { label: "The four core districts", href: MYSTERIES_CORE_HREF },
-          { label: "Thorndon Hall ring research", href: MYSTERIES_RING_HREF },
         ],
       },
       {
-        label: "More from Essex",
+        label: "More from Mysteries",
         links: [
+          { label: "Thorndon Hall ring research", href: MYSTERIES_RING_HREF },
           { label: "Maps", href: MAPS_HREF },
           { label: "Wills", href: WILLS_HREF },
         ],
@@ -145,6 +166,22 @@ export const MEGA_PANELS: readonly MegaPanel[] = [
     ],
   },
 ];
+
+/* ---- Account mega (menubar v11, signed-in only): real destinations ---- */
+export interface AccountLink {
+  label: string;
+  href: string;
+}
+export const ACCOUNT_SECTION_LABEL = "Your account";
+export const ACCOUNT_LINKS: readonly AccountLink[] = [
+  // "Notifications ›" — no /notifications route exists; the closest REAL
+  // dashboard destination is the Profile & settings email/notifications
+  // section (see NOTIFICATIONS_HREF above).
+  { label: "Notifications ›", href: NOTIFICATIONS_HREF },
+  { label: "Profile", href: PROFILE_HREF },
+];
+/** Sign Out is a real POST to /wall/logout (rendered as a form, not a link). */
+export const SIGNOUT_ACTION = "/wall/logout";
 
 /* ---- Footer (Phase 1 editorial link set, v50 copy) ---- */
 export const FOOTER_EXPLORE_LINKS: readonly NavLink[] = [
@@ -254,13 +291,25 @@ export const INTERNAL_ALLOWLIST: readonly string[] = [
   SIGNUP_HREF,
   IMPORT_HREF,
   PROFILE_HREF,
+  NOTIFICATIONS_HREF,
+  SIGNOUT_ACTION,
   "/",
 ];
 
+/** The lead (big) links of a panel's FIRST column — the mobile panel's nested items. */
+export function megaLeadLinks(id: "collections" | "mysteries"): readonly NavLink[] {
+  const panel = MEGA_PANELS.find((candidate) => candidate.id === id);
+  const first = panel?.columns[0];
+  return first ? first.links.filter((link) => link.lead === true) : [];
+}
+
 /**
- * Every live destination href for the mobile menu (unique, in order):
- * MENUBAR links + MEGA links + available sidebar hrefs + LOGIN_HREF.
- * Dedupe by href; first occurrence's label wins; LOGIN label "Sign in" when new.
+ * Every live destination href for the mobile menu (menubar v11, unique, in
+ * order): MENUBAR links + the mega panels' LEAD links (the burger panel shows
+ * exactly Home / Collections(Maps, Wills) / Learning / Mysteries(Core
+ * Parishes, Ring Project, All Mysteries) / Community per the v11 brief) +
+ * available sidebar hrefs + Sign in + Create account.
+ * Dedupe by href; first occurrence's label wins.
  */
 export function mobileMenuDestinations(): readonly NavLink[] {
   const out: NavLink[] = [];
@@ -274,11 +323,10 @@ export function mobileMenuDestinations(): readonly NavLink[] {
   for (const item of MENUBAR_ITEMS) {
     if (item.kind === "link") {
       push(item.label, item.href);
-    }
-  }
-  for (const panel of MEGA_PANELS) {
-    for (const column of panel.columns) {
-      for (const link of column.links) {
+    } else {
+      // Menu labels have no destination of their own; their nested lead
+      // links (Maps/Wills, Core Parishes/…) follow in panel order.
+      for (const link of megaLeadLinks(item.id)) {
         push(link.label, link.href);
       }
     }
@@ -289,6 +337,7 @@ export function mobileMenuDestinations(): readonly NavLink[] {
     }
   }
   push("Sign in", LOGIN_HREF);
+  push("Create account", SIGNUP_HREF);
   return out;
 }
 

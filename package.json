@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "design-system:check": "node scripts/check-design-system.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251225.0",

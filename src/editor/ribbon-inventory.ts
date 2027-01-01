@@ -129,6 +129,16 @@ export const RIBBON_INVENTORY: readonly RibbonButton[] = [
   b("review", "History", "Compare", "compare", true),
 
   /* ---- View ---- */
+  b("view", "Width", "Reading width", "width-reading", false),
+  b("view", "Width", "Wide width", "width-wide", false),
+  b("view", "Width", "Full width", "width-full", false),
+  b("view", "Preview", "Desktop preview", "preview-desktop", false),
+  b("view", "Preview", "Tablet preview", "preview-tablet", false),
+  b("view", "Preview", "Mobile preview", "preview-mobile", false),
+  b("view", "Workspace", "Focus mode", "focus-mode", false),
+  b("view", "Workspace", "Actual size", "actual-size", false),
+  b("view", "Workspace", "Fit width", "fit-width", false),
+  b("view", "Workspace", "Side panel", "panel-toggle", false),
   b("view", "Views", "Reading", "reading", false),
   b("view", "Views", "Print layout", "print-layout", true),
   b("view", "Views", "Web layout", "web-layout", true),

@@ -299,7 +299,7 @@ describe("renderEditorMain skeleton", () => {
   });
 
   it("renders the COMPLETE mockup v3 ribbon inventory, in the mockup's tab and group", () => {
-    expect(RIBBON_INVENTORY.length).toBe(98);
+    expect(RIBBON_INVENTORY.length).toBe(108);
     for (const entry of RIBBON_INVENTORY) {
       const where = `${entry.tab} / ${entry.group} / ${entry.label} (${entry.act})`;
       const panel = ribbonPanel(html, entry.tab);
@@ -313,6 +313,23 @@ describe("renderEditorMain skeleton", () => {
       expect(tag, `not a control ${where}`).toMatch(/^<(button|a)\b/);
       expect(actName(html, entry.act), `no accessible name ${where}`).not.toBe("");
     }
+  });
+
+  it("renders the Phase 3 workspace controls with initial mode state", () => {
+    expect(actTag(html, "width-reading")).toContain('aria-pressed="true"');
+    expect(actTag(html, "width-wide")).toContain('aria-pressed="false"');
+    expect(actTag(html, "width-full")).toContain('aria-pressed="false"');
+    for (const act of ["preview-desktop", "preview-tablet", "preview-mobile", "focus-mode"]) {
+      expect(actTag(html, act)).toContain('aria-pressed="false"');
+    }
+    for (const act of ["actual-size", "fit-width"]) {
+      expect(actTag(html, act)).toContain("data-act");
+      expect(actTag(html, act)).not.toContain('data-soon="true"');
+    }
+    expect(actTag(html, "panel-toggle")).toContain('aria-pressed="true"');
+    expect(html).toContain('data-width="reading"');
+    expect(html).toContain('class="ed-focus-exit" data-act="focus-mode" aria-pressed="false"');
+    expect(html).toContain('id="ed-workspace-label">Reading width<');
   });
 
   it("marks exactly the not-yet-built ribbon controls data-soon and nothing else", () => {
