@@ -5,9 +5,10 @@
 // Deterministic contract behaviour, no database, no network:
 //   GET /api/public/discover        public feed (public corpus only)
 //   GET /api/discover               member feed when a cookie is present:
-//                                   public corpus + one shared item with
-//                                   publishedAt: null and sharedBy; without a
-//                                   cookie it behaves like the public endpoint
+//                                   first page = shared item (publishedAt:
+//                                   null, sharedBy) prepended to the public
+//                                   page-1 items; cursor pages public-only;
+//                                   without a cookie behaves like public
 //   GET /api/public/facets?kind=    vocabulary-wide counts over public items
 //   GET /api/public/articles        public article list (article/related pages)
 //   GET /api/public/articles/:slug  public article detail
@@ -764,19 +765,29 @@ function handleDiscover(searchParams, memberCookie) {
   const { q, selected, kindOnly, sort, limit, cursorOffset, firstPage } = parsed;
   const qLower = q ? q.toLowerCase() : "";
 
-  const filtered = visible.filter(
-    (item) =>
-      matchesQ(item, qLower) &&
-      matchesOtherFacets(item, selected, null) &&
-      matchesKindOnly(item, kindOnly, null),
-  );
-  const sorted = sortItems(filtered, sort, qLower);
-  const total = sorted.length;
+  const matchesCriteria = (item) =>
+    matchesQ(item, qLower) &&
+    matchesOtherFacets(item, selected, null) &&
+    matchesKindOnly(item, kindOnly, null);
+  // Public sort applies to the public portion. Member shared-with-me items
+  // (publishedAt null) are NOT sorted among public items by NULLS LAST: per
+  // SYNC-R2 they are prepended to the uncursored first page before the
+  // public page-1 items, and never appear on cursor pages. Ordering among
+  // shared items is stable by updatedAt DESC, slug ASC.
+  const publicSorted = sortItems(PUBLIC_ITEMS.filter(matchesCriteria), sort, qLower);
+  const sharedSorted = member
+    ? [SHARED_ITEM].filter(matchesCriteria).sort(
+        (a, b) => cmpStr(String(b.updatedAt ?? ""), String(a.updatedAt ?? "")) || cmpStr(a.slug, b.slug),
+      )
+    : [];
+  const total = publicSorted.length + sharedSorted.length;
   const offset = cursorOffset ?? 0;
-  const page = sorted.slice(offset, offset + limit);
-  const nextOffset = offset + limit;
+  const page = firstPage
+    ? [...sharedSorted, ...publicSorted.slice(0, limit)]
+    : publicSorted.slice(offset, offset + limit);
+  const nextOffset = firstPage ? limit : offset + limit;
   const nextCursor =
-    nextOffset < total ? makeCursor(nextOffset, scopeKey, parsed.fkey) : null;
+    nextOffset < publicSorted.length ? makeCursor(nextOffset, scopeKey, parsed.fkey) : null;
 
   const body = { items: page, nextCursor, total };
   if (firstPage) {

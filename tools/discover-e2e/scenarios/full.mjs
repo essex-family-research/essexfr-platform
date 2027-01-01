@@ -1857,19 +1857,41 @@ export function registerFullScenarios(registerScenario) {
   registerScenario({
     id: "member-shared-card-label",
     group: "card-navigation",
-    description: "Member client fetch shows shared-with-you label on a shared item with null date (guest does not see it)",
+    description: "Member shared item surfaces on page 1 even with a full public corpus, with shared-with-you label and null date; guest never sees it; cursor pages public-only",
     viewports: ["1440x900"],
     requires: ["core", "cards"],
-    dependency: "Shared label + null-date tolerance (task 4.3 Agent 3) + member proxy path (Agent 1/4).",
+    dependency: "SYNC-R2 shared-first page 1 + shared label/null-date tolerance (task 4.3 Agent 3) + member proxy path (Agent 1/4).",
     async run({ baseUrl, context }) {
       const page = context.pages()[0] ?? (await context.newPage());
       const guest = await gotoCommunity(page, baseUrl, "q=notebook");
       assert(guest?.status() === 200, `guest /community?q=notebook status ${guest?.status()}`);
       await waitForResults(page);
       assert((await cardCount(page)) === 0, "guest must not see the member-shared notebook");
+      const guestApi = await apiGet(context.request, `${baseUrl}/api/public/discover?limit=12`);
+      assert(guestApi.status === 200, `guest public API status ${guestApi.status}`);
+      assert(guestApi.body.items.length === 12 && guestApi.body.total === 18, `guest public feed should be 12/18, got ${guestApi.body.items.length}/${guestApi.body.total}`);
+      assert(!guestApi.body.items.some((i) => i.slug === "shared-wood-notebook"), "guest public feed must not contain the shared item");
+
       await context.addCookies([
         { name: "essexfr.session_token", value: "mock-member-a", domain: "127.0.0.1", path: "/" },
       ]);
+      // Member first page: shared item FIRST even when 12 public items exist
+      // (shared publishedAt:null must not be sorted last behind the public
+      // corpus); public page-1 items follow unchanged; cursor pages public-only.
+      const memberPage1 = await apiGet(context.request, `${baseUrl}/api/discover?limit=12`);
+      assert(memberPage1.status === 200, `member /api/discover status ${memberPage1.status}`);
+      assert(memberPage1.body.items[0]?.slug === "shared-wood-notebook", `member page 1 must start with the shared item, got ${JSON.stringify(memberPage1.body.items.slice(0, 3).map((i) => i.slug))}`);
+      assert(memberPage1.body.items.length === 13, `member page 1 should be shared + 12 public = 13 items, got ${memberPage1.body.items.length}`);
+      assert(memberPage1.body.total === 19, `member total should be 19 (18 public + 1 shared), got ${memberPage1.body.total}`);
+      assert(memberPage1.body.items.slice(1).every((i) => i.slug !== "shared-wood-notebook"), "shared item must not be duplicated in the public portion");
+      const memberCursor = memberPage1.body.nextCursor;
+      assert(typeof memberCursor === "string" && memberCursor.length > 0, "member page 1 missing nextCursor");
+      const memberPage2 = await apiGet(context.request, `${baseUrl}/api/discover?limit=12&cursor=${encodeURIComponent(memberCursor)}`);
+      assert(memberPage2.status === 200, `member page 2 status ${memberPage2.status}`);
+      assert(memberPage2.body.items.length === 6, `member cursor page should be the 6 public remainder only, got ${memberPage2.body.items.length}`);
+      assert(!memberPage2.body.items.some((i) => i.slug === "shared-wood-notebook"), "shared item must not repeat on a cursor page");
+      assert(memberPage2.body.total === 19, `member total should stay 19 on page 2, got ${memberPage2.body.total}`);
+
       await gotoCommunity(page, baseUrl);
       await waitForResults(page);
       await search(page, "notebook");

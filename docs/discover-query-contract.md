@@ -183,10 +183,18 @@ top-level JSON object (not wrapped in `data`):
   `coverMediaId`, `author`, `facets` (canonical kind order), `publishedAt`,
   `updatedAt` remain as before. `sharedBy` appears only on member shared
   items.
-- **Null dates**: a member shared post may carry `publishedAt: null` (it was
-  never published); public items always have a date. The platform's frozen
-  `DiscoverItem.publishedAt` type stays `string` for backward compatibility
-  — consumers that format the date must tolerate `null` at runtime.
+- **Null dates & member shared-first ordering**: a member shared post may
+  carry `publishedAt: null` (it was never published); public items always
+  have a date. The platform's frozen `DiscoverItem.publishedAt` type stays
+  `string` for backward compatibility — consumers that format the date must
+  tolerate `null` at runtime. **Member feed first-page rule (SYNC-R2):** an
+  uncursored `GET /api/discover` (session cookie) MUST place matching
+  shared-with-me non-public items FIRST (sharedBy) before the public page-1
+  items, which remain identical to `/api/public/discover`; shared items must
+  not be sorted among public items by `published_at NULLS LAST` (which hides
+  them at position 13+ when the public corpus fills page 1). Public sort
+  applies to the public portion; cursor pages are public-only and never
+  repeat shared items; member `total` covers public + matching shared.
 - `last`/`nextCursor`: opaque string or `null` when the last page was
   returned.
 - `total` and first-page `facets`: additive fields; older studio responses
@@ -241,9 +249,14 @@ the current code uses MUST be used identically for predicate and rank).
 Keyset cursor comparison for `relevance` carries `(rank, published_at,
 article_id)` using the same expression.
 
-`NULLS LAST` scenarios: under both `newest` and `oldest`, a null-date member
-shared post sorts after all dated items and keeps that position across cursor
-pages. Date ties (same `published_at`) break by `article_id`.
+`NULLS LAST` applies to the **public** ordering (public items always have a
+date; date ties break by `article_id`). Member shared-with-me items with
+`publishedAt: null` are NOT part of the public sort: they are prepended to the
+uncursored member first page (SYNC-R2) ahead of the public page-1 items and
+excluded from cursor pages; their deterministic order is `updatedAt DESC,
+slug ASC`. (Studio PR #24 initially sorted them `NULLS LAST` among public
+items, which hid a shared item behind a 12-item public corpus — routed to
+Studio-R2 as a hotfix; platform mock + E2E now pin the shared-first rule.)
 
 ## 6. `total` and first-page facets (`DQC-4`, `DQC-5`)
 
@@ -465,7 +478,7 @@ not verifiable from the platform worktree and are retained for traceability:
 |---|---|
 | Studio-R2 reviewer | Studio-R2 agent (contract answers delivered 2026-12-31; independent QA PASS 2026-12-31) |
 | Review date | 2026-12-31 |
-| Sign-off verdict | Contract answers confirmed: `websearch_to_tsquery('english', q)` identical for predicate + `ts_rank_cd`; title `lower(title) COLLATE "C" ASC, article_id ASC`; default limit 12 / max 24 clamp; all four sorts ship; relevance requires non-empty trimmed q; featured promotion only newest; no schema/migration; legacy 3-key/2-key public cursors still decode; member cursor binds actor + visible-set hash; cross-filter/member/public replay → 400 `invalid_cursor`; first-page complete disjunctive facets + zero counts + total; cursor pages omit facets; shared items NULLS LAST with `publishedAt: null` + `sharedBy`; no platform `contract.ts`/`proxy.ts` change requested; independent QA PASS on PR #24 head `889d8e7` (2026-12-31); merged on studio main as `fc4e5619e76581d2639430af60330d541bae5cad`. |
+| Sign-off verdict | Contract answers confirmed: `websearch_to_tsquery('english', q)` identical for predicate + `ts_rank_cd`; title `lower(title) COLLATE "C" ASC, article_id ASC`; default limit 12 / max 24 clamp; all four sorts ship; relevance requires non-empty trimmed q; featured promotion only newest; no schema/migration; legacy 3-key/2-key public cursors still decode; member cursor binds actor + visible-set hash; cross-filter/member/public replay → 400 `invalid_cursor`; first-page complete disjunctive facets + zero counts + total; cursor pages omit facets; member shared items may carry `publishedAt: null` + `sharedBy` and are prepended to the uncursored first page before public page-1 items (SYNC-R2; NOT `NULLS LAST` among public — studio #24 regression hotfix pending); no platform `contract.ts`/`proxy.ts` change requested; independent QA PASS on PR #24 head `889d8e7` (2026-12-31); merged on studio main as `fc4e5619e76581d2639430af60330d541bae5cad`. |
 | Studio companion change/PR link | https://github.com/essex-family-research/editorial-studio/pull/24 — **MERGED** (`fc4e5619e76581d2639430af60330d541bae5cad`; branch `feat/discover-query-companion`, QA-passed head `889d8e7`) |
 | Studio companion head SHA | `889d8e758b5ee291c25b2120be09c088d5a3e61d` |
 | Studio evidence (from Studio-R2) | typecheck PASS; unit 319 passed / 171 DB+bench skips; build PASS; design-system check PASS; wrangler preview dry-run PASS; full Neon dev DB suite 25 files / 259 tests passed; real-HTTP E2E `scripts/discover-e2e.mjs` 10 check groups PASS; corpus cleaned (public_read.article=12, 0 synthetic articles/facets/shares); evidence in studio `docs/discover-query-evidence.md`. Benchmarks: DB server-side p95 47.75 ms overall, multi-facet per-class 50.5–51.9 ms (marginally over 50 ms target); public API p95 56–146 ms; member endpoint p95 331–394 ms (Better Auth session resolution ~230–247 ms, untouched, over 300 ms target); existing indexes evidenced, no `lower(title)` index/migration; lab LCP/INP/CLS not measured in studio. |
