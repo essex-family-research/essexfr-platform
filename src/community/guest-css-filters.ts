@@ -82,7 +82,7 @@ h2{font-size:30px;font-weight:700;letter-spacing:-.018em}
 .g-option-count{flex:none;min-width:1.5em;text-align:right;font-size:13px;font-weight:600;color:var(--disc-color-muted)}
 .sort-form{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
 .sort-form .sort{cursor:pointer}
-.g-sort-select{font:inherit;font-size:14px;min-height:36px;max-width:100%;padding:6px 10px;border-radius:var(--disc-radius-pill);background:var(--disc-color-surface);color:var(--disc-color-ink);cursor:pointer}
+.g-sort-select{font:inherit;font-size:14px;min-height:36px;max-width:100%;padding:6px 10px;border-radius:var(--disc-radius-pill);background:var(--disc-color-surface);color:var(--disc-color-ink);cursor:pointer;-webkit-appearance:none;appearance:none}
 .g-sort-apply{margin-left:2px}
 .js .g-sort-apply{display:none}
 .sec-title{min-width:0}

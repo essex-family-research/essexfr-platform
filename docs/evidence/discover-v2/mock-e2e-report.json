@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-01T00:55:07.197Z",
+  "generatedAt": "2027-01-01T01:10:13.792Z",
   "mode": "mock",
   "suite": "full",
-  "runId": "discover-e2e-HsrZOt",
+  "runId": "discover-e2e-CFEH16",
   "node": "v22.24.0",
   "platform": "darwin",
   "arch": "arm64",
@@ -11,6 +11,12 @@
       "name": "chromium",
       "available": true,
       "version": "161.0.8219.4",
+      "error": null
+    },
+    {
+      "name": "webkit",
+      "available": true,
+      "version": "27.2",
       "error": null
     }
   ],
@@ -41,10 +47,10 @@
     "mockStudio": "http://127.0.0.1:8787"
   },
   "capabilities": {
-    "core": false,
-    "proxyExtended": false,
-    "filters": false,
-    "cards": false
+    "core": true,
+    "proxyExtended": true,
+    "filters": true,
+    "cards": true
   },
   "expectedFailRegistry": [
     {
@@ -314,10 +320,10 @@
     "updateBaselines": false
   },
   "summary": {
-    "total": 70,
-    "passed": 10,
+    "total": 140,
+    "passed": 140,
     "failed": 0,
-    "expectedFailed": 60,
+    "expectedFailed": 0,
     "skipped": 0
   },
   "cases": [
@@ -334,7 +340,7 @@
       "status": "pass",
       "requirements": [],
       "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
-      "durationMs": 170
+      "durationMs": 194
     },
     {
       "screenshots": [],
@@ -347,7 +353,7 @@
       "status": "pass",
       "requirements": [],
       "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
-      "durationMs": 61
+      "durationMs": 48
     },
     {
       "screenshots": [],
@@ -360,27 +366,22 @@
       "status": "pass",
       "requirements": [],
       "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
-      "durationMs": 164
+      "durationMs": 123
     },
     {
-      "screenshots": [
-        "docs/evidence/discover-v2/expected-fail-smoke-proxy-extended-forwarding-1440x900.png"
-      ],
-      "error": "proxy forwarded only some facets (total 3, expected 1)",
-      "expectedFailure": true,
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
       "id": "smoke-proxy-extended-forwarding",
       "group": "multi-facet-filtering",
       "engine": "chromium",
       "viewport": "1440x900",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "proxyExtended"
       ],
-      "missingCapabilities": [
-        "proxyExtended"
-      ],
-      "dependency": "Proxy helper wiring into src/app.ts (task 1.5, Agent 1 — Wave 1). Auto-detected: once the proxy forwards repeated facets this case must pass as a normal case.",
-      "durationMs": 71
+      "note": "repeated facet AND + duplicate scalar 422 forwarded through the proxy",
+      "durationMs": 39
     },
     {
       "screenshots": [],
@@ -393,7 +394,7 @@
       "status": "pass",
       "requirements": [],
       "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
-      "durationMs": 69
+      "durationMs": 59
     },
     {
       "screenshots": [],
@@ -419,7 +420,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 820 <= innerWidth 820",
-      "durationMs": 80
+      "durationMs": 76
     },
     {
       "screenshots": [],
@@ -432,7 +433,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 390 <= innerWidth 390",
-      "durationMs": 87
+      "durationMs": 76
     },
     {
       "screenshots": [],
@@ -445,7 +446,7 @@
       "status": "pass",
       "requirements": [],
       "note": "scrollWidth 360 <= innerWidth 360",
-      "durationMs": 71
+      "durationMs": 76
     },
     {
       "screenshots": [
@@ -461,8 +462,8 @@
       "requirements": [
         "filters"
       ],
-      "note": "panel box 12,506 366x326 inside 390x844; clicked \"All themes\" (docs/evidence/discover-v2/themes-overlay-390x844.png)",
-      "durationMs": 971
+      "note": "panel box 12,492 366x340 inside 390x844; clicked \"All themes\" (docs/evidence/discover-v2/themes-overlay-390x844.png)",
+      "durationMs": 953
     },
     {
       "screenshots": [],
@@ -476,1185 +477,2101 @@
       "requirements": [
         "filters"
       ],
-      "note": "73 text samples checked; 0 axe violations",
-      "durationMs": 207
+      "note": "109 text samples checked; 0 axe violations",
+      "durationMs": 205
     },
     {
       "screenshots": [],
-      "error": "whitespace q should list page 1 (12 cards), got 0",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "search-and-validation-matrix",
       "group": "search-and-validation",
       "engine": "chromium",
       "viewport": "1440x900",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core"
       ],
-      "missingCapabilities": [
-        "core"
-      ],
-      "dependency": "Canonical criteria codec + validation matrix (task 1.5, Agent 1).",
-      "durationMs": 86
+      "note": "14 invalid cases → 422 with role=alert and no cards; whitespace q, unknown slug, kind-only 200",
+      "durationMs": 158
     },
     {
       "screenshots": [],
-      "error": "legacy theme + q + sort: expected 301, got 200",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "legacy-301-redirect",
       "group": "legacy-301",
       "engine": "chromium",
       "viewport": "1440x900",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core"
       ],
-      "missingCapabilities": [
-        "core"
-      ],
-      "dependency": "Legacy 301 redirect (task 1.5, Agent 1).",
-      "durationMs": 60
+      "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
+      "durationMs": 76
     },
     {
       "screenshots": [],
-      "error": "legacy theme + q + sort: expected 301, got 200",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "legacy-301-redirect",
       "group": "legacy-301",
       "engine": "chromium",
       "viewport": "390x844",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core"
       ],
-      "missingCapabilities": [
-        "core"
-      ],
-      "dependency": "Legacy 301 redirect (task 1.5, Agent 1).",
-      "durationMs": 47
-    },
-    {
-      "screenshots": [],
-      "error": "page.waitForFunction: Timeout 8000ms exceeded.",
-      "expectedFailure": true,
-      "id": "url-canonicalization-shared",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Canonical URL + SSR active filters/pickers/sort (Agent 1 task 1.5/1.6, Agent 2 tasks 3.2/3.5).",
-      "durationMs": 8093
-    },
-    {
-      "screenshots": [],
-      "error": "page.waitForFunction: Timeout 8000ms exceeded.",
-      "expectedFailure": true,
-      "id": "url-canonicalization-shared",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Canonical URL + SSR active filters/pickers/sort (Agent 1 task 1.5/1.6, Agent 2 tasks 3.2/3.5).",
-      "durationMs": 8076
-    },
-    {
-      "screenshots": [],
-      "error": "history.state.discover should be 1, got null",
-      "expectedFailure": true,
-      "id": "history-push-replace-dedupe",
-      "group": "history-back-forward-reload",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "History state + push/replace policy (task 1.7 Agent 1, task 3.6 Agent 2).",
-      "durationMs": 822
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "history-back-forward-criteria",
-      "group": "history-back-forward-reload",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "History restore on popstate (task 1.7, Agent 1).",
-      "durationMs": 5079
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "history-back-forward-criteria",
-      "group": "history-back-forward-reload",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "History restore on popstate (task 1.7, Agent 1).",
-      "durationMs": 5069
-    },
-    {
-      "screenshots": [],
-      "error": "address bar must not contain cursor: http://127.0.0.1:8791/community?cursor=v1.12.79f5f98f",
-      "expectedFailure": true,
-      "id": "pagination-load-more",
-      "group": "pagination-load-more",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Client pagination/history (task 1.7 Agent 1) + results status (Agent 2).",
-      "durationMs": 322
-    },
-    {
-      "screenshots": [],
-      "error": "address bar must not contain cursor: http://127.0.0.1:8791/community?cursor=v1.12.79f5f98f",
-      "expectedFailure": true,
-      "id": "pagination-load-more",
-      "group": "pagination-load-more",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Client pagination/history (task 1.7 Agent 1) + results status (Agent 2).",
-      "durationMs": 298
-    },
-    {
-      "screenshots": [],
-      "error": "pre-reload history.state.pages should be 2: null",
-      "expectedFailure": true,
-      "id": "reload-after-load-more",
-      "group": "history-back-forward-reload",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core"
-      ],
-      "missingCapabilities": [
-        "core"
-      ],
-      "dependency": "History-state pagination restore (task 1.7, Agent 1).",
-      "durationMs": 285
-    },
-    {
-      "screenshots": [],
-      "error": "pre-reload history.state.pages should be 2: null",
-      "expectedFailure": true,
-      "id": "reload-after-load-more",
-      "group": "history-back-forward-reload",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core"
-      ],
-      "missingCapabilities": [
-        "core"
-      ],
-      "dependency": "History-state pagination restore (task 1.7, Agent 1).",
-      "durationMs": 298
-    },
-    {
-      "screenshots": [],
-      "error": "missing stored page 2 cursor: null",
-      "expectedFailure": true,
-      "id": "expired-cursor-prefix-restore",
-      "group": "expired-cursor-prefix-restore",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core"
-      ],
-      "missingCapabilities": [
-        "core"
-      ],
-      "dependency": "Prefix restore + notice (task 1.7, Agent 1).",
-      "durationMs": 295
-    },
-    {
-      "screenshots": [],
-      "error": "missing stored page 2 cursor: null",
-      "expectedFailure": true,
-      "id": "expired-cursor-prefix-restore",
-      "group": "expired-cursor-prefix-restore",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core"
-      ],
-      "missingCapabilities": [
-        "core"
-      ],
-      "dependency": "Prefix restore + notice (task 1.7, Agent 1).",
-      "durationMs": 283
-    },
-    {
-      "screenshots": [],
-      "error": "page.waitForURL: Timeout 10000ms exceeded.",
-      "expectedFailure": true,
-      "id": "scroll-restore-return-from-article",
-      "group": "history-back-forward-reload",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Scroll restore + card navigation + history state (tasks 1.7 Agent 1, 4.1 Agent 3).",
-      "durationMs": 11053
-    },
-    {
-      "screenshots": [],
-      "error": "page.waitForURL: Timeout 10000ms exceeded.",
-      "expectedFailure": true,
-      "id": "scroll-restore-return-from-article",
-      "group": "history-back-forward-reload",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Scroll restore + card navigation + history state (tasks 1.7 Agent 1, 4.1 Agent 3).",
-      "durationMs": 11066
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
-      "id": "multi-facet-filtering",
-      "group": "multi-facet-filtering",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Five pickers + counts + active filters (task 3.1/3.2 Agent 2), criteria codec (Agent 1).",
-      "durationMs": 4316
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
-      "id": "multi-facet-filtering",
-      "group": "multi-facet-filtering",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Five pickers + counts + active filters (task 3.1/3.2 Agent 2), criteria codec (Agent 1).",
-      "durationMs": 4126
-    },
-    {
-      "screenshots": [],
-      "error": "page.waitForFunction: Timeout 8000ms exceeded.",
-      "expectedFailure": true,
-      "id": "active-filters-remove-clear",
-      "group": "multi-facet-filtering",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Active filter region + clear controls (task 3.2, Agent 2).",
-      "durationMs": 8128
-    },
-    {
-      "screenshots": [],
-      "error": "page.waitForFunction: Timeout 8000ms exceeded.",
-      "expectedFailure": true,
-      "id": "active-filters-remove-clear",
-      "group": "multi-facet-filtering",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Active filter region + clear controls (task 3.2, Agent 2).",
-      "durationMs": 8091
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "dynamic-heading-count",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Dynamic heading/count (task 3.3 Agent 2) + total mapping (Agent 1/4 contract).",
-      "durationMs": 5074
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "dynamic-heading-count",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Dynamic heading/count (task 3.3 Agent 2) + total mapping (Agent 1/4 contract).",
-      "durationMs": 5110
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 3000ms exceeded.",
-      "expectedFailure": true,
-      "id": "loading-feedback",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Loading feedback after delay (task 3.3 Agent 2; client abort Agent 1).",
-      "durationMs": 3089
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 3000ms exceeded.",
-      "expectedFailure": true,
-      "id": "loading-feedback",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Loading feedback after delay (task 3.3 Agent 2; client abort Agent 1).",
-      "durationMs": 3100
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "error-503-retry-preserves-criteria",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Error/Retry states (task 3.4 Agent 2) + client retry (Agent 1).",
-      "durationMs": 5098
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "error-503-retry-preserves-criteria",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Error/Retry states (task 3.4 Agent 2) + client retry (Agent 1).",
-      "durationMs": 5125
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "empty-states",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Empty states + actions (task 3.4 Agent 2).",
-      "durationMs": 5100
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "empty-states",
-      "group": "search-and-validation",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Empty states + actions (task 3.4 Agent 2).",
-      "durationMs": 5104
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "sorting-across-pages",
-      "group": "sorting-across-pages",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Server-side sort control (task 3.5 Agent 2) + criteria codec (Agent 1).",
-      "durationMs": 5136
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "sorting-across-pages",
-      "group": "sorting-across-pages",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "Server-side sort control (task 3.5 Agent 2) + criteria codec (Agent 1).",
-      "durationMs": 5127
-    },
-    {
-      "screenshots": [],
-      "error": "no-JS Load more href must keep sort=oldest: /community?cursor=v1.12.79f5f98f",
-      "expectedFailure": true,
-      "id": "no-js-including-cursor-upgrade",
-      "group": "no-js-including-cursor-upgrade",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "No-JS links + cursor URL upgrade (task 1.7 Agent 1) + active filter links (task 3.2 Agent 2).",
-      "durationMs": 137
-    },
-    {
-      "screenshots": [],
-      "error": "no-JS Load more href must keep sort=oldest: /community?cursor=v1.12.79f5f98f",
-      "expectedFailure": true,
-      "id": "no-js-including-cursor-upgrade",
-      "group": "no-js-including-cursor-upgrade",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "core",
-        "filters"
-      ],
-      "missingCapabilities": [
-        "core",
-        "filters"
-      ],
-      "dependency": "No-JS links + cursor URL upgrade (task 1.7 Agent 1) + active filter links (task 3.2 Agent 2).",
-      "durationMs": 131
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
-      "id": "mobile-dropdown-native-and-fallback",
-      "group": "mobile-dropdown-native-and-fallback",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "filters"
-      ],
-      "missingCapabilities": [
-        "filters"
-      ],
-      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1).",
-      "durationMs": 4105
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
-      "id": "mobile-dropdown-native-and-fallback",
-      "group": "mobile-dropdown-native-and-fallback",
-      "engine": "chromium",
-      "viewport": "820x1180",
-      "status": "expected-fail",
-      "requirements": [
-        "filters"
-      ],
-      "missingCapabilities": [
-        "filters"
-      ],
-      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1).",
-      "durationMs": 4120
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
-      "id": "mobile-dropdown-native-and-fallback",
-      "group": "mobile-dropdown-native-and-fallback",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "filters"
-      ],
-      "missingCapabilities": [
-        "filters"
-      ],
-      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1).",
-      "durationMs": 4078
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
-      "id": "mobile-dropdown-native-and-fallback",
-      "group": "mobile-dropdown-native-and-fallback",
-      "engine": "chromium",
-      "viewport": "360x800",
-      "status": "expected-fail",
-      "requirements": [
-        "filters"
-      ],
-      "missingCapabilities": [
-        "filters"
-      ],
-      "dependency": "Five pickers + overlay controller (tasks 3.1 Agent 2, 1.4 Agent 1).",
-      "durationMs": 4074
-    },
-    {
-      "screenshots": [],
-      "error": "locator.focus: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
-      "id": "keyboard-navigation",
-      "group": "keyboard-navigation",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "filters",
-        "cards"
-      ],
-      "missingCapabilities": [
-        "filters",
-        "cards"
-      ],
-      "dependency": "Picker keyboard/overlay (Agent 1/2) + card stretched link/focus (Agent 3).",
-      "durationMs": 4079
-    },
-    {
-      "screenshots": [],
-      "error": "locator.focus: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
-      "id": "keyboard-navigation",
-      "group": "keyboard-navigation",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "filters",
-        "cards"
-      ],
-      "missingCapabilities": [
-        "filters",
-        "cards"
-      ],
-      "dependency": "Picker keyboard/overlay (Agent 1/2) + card stretched link/focus (Agent 3).",
-      "durationMs": 4082
-    },
-    {
-      "screenshots": [],
-      "error": "expected >= 10 measurable primary controls, measured 4",
-      "expectedFailure": true,
-      "id": "tap-targets-mobile",
-      "group": "keyboard-navigation",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "filters",
-        "cards"
-      ],
-      "missingCapabilities": [
-        "filters",
-        "cards"
-      ],
-      "dependency": "44px mobile targets + accessible names (task 4.6 Agent 3, task 3.x Agent 2).",
-      "durationMs": 96
-    },
-    {
-      "screenshots": [],
-      "error": "expected >= 10 measurable primary controls, measured 4",
-      "expectedFailure": true,
-      "id": "tap-targets-mobile",
-      "group": "keyboard-navigation",
-      "engine": "chromium",
-      "viewport": "360x800",
-      "status": "expected-fail",
-      "requirements": [
-        "filters",
-        "cards"
-      ],
-      "missingCapabilities": [
-        "filters",
-        "cards"
-      ],
-      "dependency": "44px mobile targets + accessible names (task 4.6 Agent 3, task 3.x Agent 2).",
+      "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
       "durationMs": 73
     },
     {
       "screenshots": [],
-      "error": "timeline t=0ms (elapsed 3ms): 72/73 text samples failed opacity/contrast: [{\"tag\":\"SPAN\",\"text\":\"Wood · Featured\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":11.5,\"weight\":700},{\"tag\":\"A\",\"text\":\"Wood family of Thorndon: probate\",\"opacity\":0,\"contrast\":1,\"min\":3,\"fontSize\":30,\"weight\":600},{\"tag\":\"P\",\"text\":\"Probate inventories of the Wood \",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":14.5,\"weight\":400},{\"tag\":\"SPAN\",\"text\":\"ME\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":10.5,\"weight\":700},{\"tag\":\"B\",\"text\":\"Margaret Essex\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":13,\"weight\":600}]",
-      "expectedFailure": true,
-      "id": "a11y-contrast-timeline-and-axe",
-      "group": "a11y-axe-and-contrast-timestamps",
+      "error": null,
+      "expectedFailure": false,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
       "engine": "chromium",
       "viewport": "1440x900",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
+        "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "filters",
-        "cards"
-      ],
-      "dependency": "Transform-only reveal + contrast-safe text + axe-clean markup (task 4.6 Agent 3, lane 2 markup).",
-      "durationMs": 1480
+      "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
+      "durationMs": 457
     },
     {
       "screenshots": [],
-      "error": "timeline t=0ms (elapsed 7ms): 72/73 text samples failed opacity/contrast: [{\"tag\":\"SPAN\",\"text\":\"Wood · Featured\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":11.5,\"weight\":700},{\"tag\":\"A\",\"text\":\"Wood family of Thorndon: probate\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":21,\"weight\":600},{\"tag\":\"P\",\"text\":\"Probate inventories of the Wood \",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":14.5,\"weight\":400},{\"tag\":\"SPAN\",\"text\":\"ME\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":10.5,\"weight\":700},{\"tag\":\"B\",\"text\":\"Margaret Essex\",\"opacity\":0,\"contrast\":1,\"min\":4.5,\"fontSize\":13,\"weight\":600}]",
-      "expectedFailure": true,
-      "id": "a11y-contrast-timeline-and-axe",
-      "group": "a11y-axe-and-contrast-timestamps",
+      "error": null,
+      "expectedFailure": false,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
       "engine": "chromium",
       "viewport": "390x844",
-      "status": "expected-fail",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
+      "durationMs": 449
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-push-replace-dedupe",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "typing replace (len 2), unchanged Enter no-op, changed Enter/facet/sort/remove/clear each +1; state shape verified",
+      "durationMs": 3334
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
+      "durationMs": 528
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
+      "durationMs": 532
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
+      "durationMs": 309
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
+      "durationMs": 299
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 360
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 339
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
+      "durationMs": 1153
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
+      "durationMs": 1185
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/harvey-billericay-education",
+      "durationMs": 1660
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/mildmay-chelmsford-court-rolls",
+      "durationMs": 1668
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
+      "durationMs": 2410
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
+      "durationMs": 2386
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 764
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 763
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
+      "durationMs": 679
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
+      "durationMs": 682
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
+      "durationMs": 1029
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
+      "durationMs": 1020
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
+      "durationMs": 324
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
+      "durationMs": 316
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
+      "durationMs": 542
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
+      "durationMs": 564
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
+      "durationMs": 966
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
+      "durationMs": 964
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
+      "durationMs": 535
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
+      "durationMs": 508
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4715
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4714
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4747
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4711
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
       "requirements": [
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
+      "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
+      "durationMs": 1499
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
         "filters",
         "cards"
       ],
-      "dependency": "Transform-only reveal + contrast-safe text + axe-clean markup (task 4.6 Agent 3, lane 2 markup).",
-      "durationMs": 1495
+      "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
+      "durationMs": 1503
     },
     {
       "screenshots": [],
-      "error": "slideshow toggle missing on multi-image card",
-      "expectedFailure": true,
-      "id": "reduced-motion",
-      "group": "reduced-motion",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "cards"
-      ],
-      "missingCapabilities": [
-        "cards"
-      ],
-      "dependency": "Reduced-motion behaviour for slideshow/reveal (Agent 3, task 4.5/4.6).",
-      "durationMs": 128
-    },
-    {
-      "screenshots": [],
-      "error": "slideshow toggle missing on multi-image card",
-      "expectedFailure": true,
-      "id": "reduced-motion",
-      "group": "reduced-motion",
+      "error": null,
+      "expectedFailure": false,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
       "engine": "chromium",
       "viewport": "390x844",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
+        "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "cards"
-      ],
-      "dependency": "Reduced-motion behaviour for slideshow/reveal (Agent 3, task 4.5/4.6).",
-      "durationMs": 97
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "slideshow-pause-play",
-      "group": "reduced-motion",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "cards"
-      ],
-      "missingCapabilities": [
-        "cards"
-      ],
-      "dependency": "Slideshow pause/play control (task 4.5 Agent 3).",
-      "durationMs": 5071
-    },
-    {
-      "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
-      "id": "slideshow-pause-play",
-      "group": "reduced-motion",
-      "engine": "chromium",
-      "viewport": "390x844",
-      "status": "expected-fail",
-      "requirements": [
-        "cards"
-      ],
-      "missingCapabilities": [
-        "cards"
-      ],
-      "dependency": "Slideshow pause/play control (task 4.5 Agent 3).",
-      "durationMs": 5097
-    },
-    {
-      "screenshots": [],
-      "error": "card missing data-article-slug",
-      "expectedFailure": true,
-      "id": "cards-whole-card-featured",
-      "group": "card-navigation",
-      "engine": "chromium",
-      "viewport": "1440x900",
-      "status": "expected-fail",
-      "requirements": [
-        "cards"
-      ],
-      "missingCapabilities": [
-        "cards"
-      ],
-      "dependency": "Stretched-link card + truthful featured (tasks 4.1/4.2, Agent 3).",
+      "note": "11 primary controls >= 44px at 390x844",
       "durationMs": 83
     },
     {
       "screenshots": [],
-      "error": "card missing data-article-slug",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "chromium",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "11 primary controls >= 44px at 360x800",
+      "durationMs": 74
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
+      "durationMs": 2636
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
+      "durationMs": 2615
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
+      "durationMs": 4416
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
+      "durationMs": 4440
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
+      "durationMs": 8356
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "chromium",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
+      "durationMs": 8332
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "chromium",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
+      "durationMs": 892
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
       "id": "cards-whole-card-featured",
       "group": "card-navigation",
       "engine": "chromium",
       "viewport": "390x844",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "cards"
       ],
-      "missingCapabilities": [
-        "cards"
-      ],
-      "dependency": "Stretched-link card + truthful featured (tasks 4.1/4.2, Agent 3).",
-      "durationMs": 71
+      "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
+      "durationMs": 968
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "cards-metadata-grid-list",
       "group": "card-navigation",
       "engine": "chromium",
       "viewport": "1440x900",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "cards"
       ],
-      "missingCapabilities": [
-        "cards"
-      ],
-      "dependency": "Card metadata + grid/list toggle (tasks 4.3/4.4, Agent 3).",
-      "durationMs": 5078
+      "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
+      "durationMs": 3095
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "cards-metadata-grid-list",
       "group": "card-navigation",
       "engine": "chromium",
       "viewport": "390x844",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "cards"
       ],
-      "missingCapabilities": [
-        "cards"
-      ],
-      "dependency": "Card metadata + grid/list toggle (tasks 4.3/4.4, Agent 3).",
-      "durationMs": 5104
+      "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
+      "durationMs": 3616
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 5000ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "member-shared-card-label",
       "group": "card-navigation",
       "engine": "chromium",
       "viewport": "1440x900",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "cards"
       ],
-      "missingCapabilities": [
-        "core",
-        "cards"
-      ],
-      "dependency": "Shared label + null-date tolerance (task 4.3 Agent 3) + member proxy path (Agent 1/4).",
-      "durationMs": 5174
+      "note": "guest q=notebook → 0 cards; member q=notebook → shared-wood-notebook with Shared with you label, null date tolerated",
+      "durationMs": 145
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "overflow-all-states",
       "group": "a11y-axe-and-contrast-timestamps",
       "engine": "chromium",
       "viewport": "1440x900",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3).",
-      "durationMs": 5836
+      "note": "default-grid:1440/1440, filtered-active:1440/1440, empty:1440/1440, list:1440/1440, picker-surname:1440/1440, picker-parish:1440/1440, picker-record_type:1440/1440, picker-period:1440/1440, picker-theme:1440/1440, error:1440/1440",
+      "durationMs": 2538
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "overflow-all-states",
       "group": "a11y-axe-and-contrast-timestamps",
       "engine": "chromium",
       "viewport": "820x1180",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3).",
-      "durationMs": 5822
+      "note": "default-grid:820/820, filtered-active:820/820, empty:820/820, list:820/820, picker-surname:820/820, picker-parish:820/820, picker-record_type:820/820, picker-period:820/820, picker-theme:820/820, error:820/820",
+      "durationMs": 2629
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "overflow-all-states",
       "group": "a11y-axe-and-contrast-timestamps",
       "engine": "chromium",
       "viewport": "390x844",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3).",
-      "durationMs": 5327
+      "note": "default-grid:390/390, filtered-active:390/390, empty:390/390, list:390/390, picker-surname:390/390, picker-parish:390/390, picker-record_type:390/390, picker-period:390/390, picker-theme:390/390, error:390/390",
+      "durationMs": 2609
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 4000ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "overflow-all-states",
       "group": "a11y-axe-and-contrast-timestamps",
       "engine": "chromium",
       "viewport": "360x800",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Responsive layout for all Wave 1 states (lanes 1–3).",
-      "durationMs": 5308
+      "note": "default-grid:360/360, filtered-active:360/360, empty:360/360, list:360/360, picker-surname:360/360, picker-parish:360/360, picker-record_type:360/360, picker-period:360/360, picker-theme:360/360, error:360/360",
+      "durationMs": 2639
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 2500ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "visual-regression",
       "group": "visual-regression",
       "engine": "chromium",
       "viewport": "1440x900",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines).",
-      "durationMs": 2634
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 4161
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 2500ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "visual-regression",
       "group": "visual-regression",
       "engine": "chromium",
       "viewport": "820x1180",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines).",
-      "durationMs": 2627
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3998
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 2500ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "visual-regression",
       "group": "visual-regression",
       "engine": "chromium",
       "viewport": "390x844",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
-        "core",
-        "filters",
-        "cards"
-      ],
-      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines).",
-      "durationMs": 2624
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3512
     },
     {
       "screenshots": [],
-      "error": "locator.waitFor: Timeout 2500ms exceeded.",
-      "expectedFailure": true,
+      "error": null,
+      "expectedFailure": false,
       "id": "visual-regression",
       "group": "visual-regression",
       "engine": "chromium",
       "viewport": "360x800",
-      "status": "expected-fail",
+      "status": "pass",
       "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "missingCapabilities": [
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3544
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/smoke-community-1440x900.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-community-200",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "12 cards, h1 Discover, screenshot docs/evidence/discover-v2/smoke-community-1440x900.png",
+      "durationMs": 303
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-api-proxy-contract",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "q=wood total 5, 5 facet kinds, facets endpoint 6 THEME, over-long 400/422",
+      "durationMs": 136
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mock-contract",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "multi-facet AND, disjunctive/zero-count facets, 13 invalid cases 422, sorts, pagination, tie walks, cursor binding, member shared item",
+      "durationMs": 192
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-proxy-extended-forwarding",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "proxyExtended"
+      ],
+      "note": "repeated facet AND + duplicate scalar 422 forwarded through the proxy",
+      "durationMs": 120
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-member-cursor-isolation",
+      "group": "pagination-load-more",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "member total 6 (shared null-date item), public total 5, cursor isolation 400",
+      "durationMs": 140
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 1440 <= innerWidth 1440",
+      "durationMs": 178
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 820 <= innerWidth 820",
+      "durationMs": 207
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 390 <= innerWidth 390",
+      "durationMs": 177
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-no-overflow",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [],
+      "note": "scrollWidth 360 <= innerWidth 360",
+      "durationMs": 176
+    },
+    {
+      "screenshots": [
+        "docs/evidence/discover-v2/themes-overlay-390x844.png"
+      ],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-mobile-themes-overlay",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "panel box 12,492 366x340 inside 390x844; clicked \"All themes\" (docs/evidence/discover-v2/themes-overlay-390x844.png)",
+      "durationMs": 1035
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "smoke-reduced-motion-quiet",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "109 text samples checked; 0 axe violations",
+      "durationMs": 380
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "search-and-validation-matrix",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "14 invalid cases → 422 with role=alert and no cards; whitespace q, unknown slug, kind-only 200",
+      "durationMs": 241
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "legacy-301-redirect",
+      "group": "legacy-301",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
+      "durationMs": 159
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "legacy-301-redirect",
+      "group": "legacy-301",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "301 Location canonical (GET/HEAD, q/sort/cursor preserved), kind-only 200, POST 405, follow → 200 canonical",
+      "durationMs": 167
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
         "core",
         "filters",
         "cards"
       ],
-      "dependency": "Wave 1 markup + regenerated baselines after merge (task 4.7/5.1; --update-baselines).",
-      "durationMs": 2628
+      "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
+      "durationMs": 651
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "url-canonicalization-shared",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "shared URL reproduces q/surname/parish + sort=oldest + 1 card; canonical param order after interaction",
+      "durationMs": 649
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-push-replace-dedupe",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "typing replace (len 2), unchanged Enter no-op, changed Enter/facet/sort/remove/clear each +1; state shape verified",
+      "durationMs": 3439
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
+      "durationMs": 604
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "history-back-forward-criteria",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "Back → q=wood&sort=oldest (5 cards order kept); Forward → parish=hutton (2 cards); state restored",
+      "durationMs": 581
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
+      "durationMs": 407
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "pagination-load-more",
+      "group": "pagination-load-more",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "12 → 18 cards in server order, no cursor in URL, pages=2, live status announced",
+      "durationMs": 395
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 468
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reload-after-load-more",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "Load more → 18; reload → 18 (not 6); cursor-free address; pages restored",
+      "durationMs": 462
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
+      "durationMs": 1354
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "expired-cursor-prefix-restore",
+      "group": "expired-cursor-prefix-restore",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core"
+      ],
+      "note": "invalid cursor → 12-card prefix + notice; changed total → 12-card prefix + notice; state clamped",
+      "durationMs": 1351
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "18 cards + scroll 1200→1200 (Δ0) restored after Back from /community/harvey-billericay-education",
+      "durationMs": 1893
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "scroll-restore-return-from-article",
+      "group": "history-back-forward-reload",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "18 cards + scroll 1199→1198 (Δ1) restored after Back from /community/mildmay-chelmsford-court-rolls",
+      "durationMs": 1805
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
+      "durationMs": 2518
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "multi-facet-filtering",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "surname=wood + parish=thorndon → 1 card; disjunctive counts (thorndon 1, hutton 2, billericay 1; surname wood 1, petre 2, turner 0); empty result keeps 6+ options",
+      "durationMs": 2479
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 852
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "active-filters-remove-clear",
+      "group": "multi-facet-filtering",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "remove surname → 2 cards; Clear search keeps parish+sort; Clear all → /community newest; kind-only & unknown slug pills removable",
+      "durationMs": 817
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
+      "durationMs": 824
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "dynamic-heading-count",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "default 18, filtered heading names criteria + count 1, cursor total 17 replaces 18",
+      "durationMs": 817
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
+      "durationMs": 1150
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "loading-feedback",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "loading indicator visible + aria-busy during 900ms delay; 12 cards kept, then replaced by 5",
+      "durationMs": 1127
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
+      "durationMs": 342
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "error-503-retry-preserves-criteria",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "503 role=alert; Retry re-sent q=wood&sort=title unchanged and rendered 5 title-ordered cards",
+      "durationMs": 332
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
+      "durationMs": 666
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "empty-states",
+      "group": "search-and-validation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "filtered empty keeps criteria with working clear; unfiltered empty honest",
+      "durationMs": 668
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
+      "durationMs": 1079
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "sorting-across-pages",
+      "group": "sorting-across-pages",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "oldest/title/relevance server order across pages; relevance only with q; sort change resets pages to 1",
+      "durationMs": 1077
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
+      "durationMs": 1002
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "no-js-including-cursor-upgrade",
+      "group": "no-js-including-cursor-upgrade",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters"
+      ],
+      "note": "no-JS load more 12→6→start-over; invalid cursor 400 alert; legacy redirect; filter links; JS upgrade 18 cards + reload keeps 18",
+      "durationMs": 882
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4903
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 5016
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4864
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "mobile-dropdown-native-and-fallback",
+      "group": "mobile-dropdown-native-and-fallback",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "filters"
+      ],
+      "note": "native Popover + forced fallback: 5 pickers inside viewport, outside .chips, options clickable; theme=probate → 4 cards",
+      "durationMs": 4916
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
+      "durationMs": 1620
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "keyboard-navigation",
+      "group": "keyboard-navigation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "picker Enter/Arrow/Escape focus-return + outside click; cards 1 link each; focus rings present; Load more focus+announce",
+      "durationMs": 1565
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "11 primary controls >= 44px at 390x844",
+      "durationMs": 171
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "tap-targets-mobile",
+      "group": "keyboard-navigation",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "11 primary controls >= 44px at 360x800",
+      "durationMs": 168
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
+      "durationMs": 2922
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "a11y-contrast-timeline-and-axe",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "filters",
+        "cards"
+      ],
+      "note": "contrast+opacity ok at 0/100/300/600/settledms (109 settled samples); axe 0 violations grid+list+picker",
+      "durationMs": 2914
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
+      "durationMs": 4600
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "reduced-motion",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "reduced motion: opacity 1/no transform at t0; slideshow static over 4.3s (1 controls)",
+      "durationMs": 4621
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
+      "durationMs": 8446
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "slideshow-pause-play",
+      "group": "reduced-motion",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "pause (name \"Pause slideshow\") held slide 0 for 4.3s; play resumed and advanced",
+      "durationMs": 8436
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
+      "durationMs": 1288
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-whole-card-featured",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "tap cover/excerpt/meta → /community/turner-hutton-will-1654; 1 API-featured card; oldest first unfeatured; missing featured → 0 featured",
+      "durationMs": 1158
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-metadata-grid-list",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
+      "durationMs": 3698
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "cards-metadata-grid-list",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "cards"
+      ],
+      "note": "metadata/time/author plain; list shows all 5 facets + date + 12 min; toggle persists across Load more/reload; missing metadata omitted",
+      "durationMs": 3178
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "member-shared-card-label",
+      "group": "card-navigation",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "cards"
+      ],
+      "note": "guest q=notebook → 0 cards; member q=notebook → shared-wood-notebook with Shared with you label, null date tolerated",
+      "durationMs": 259
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:1440/1440, filtered-active:1440/1440, empty:1440/1440, list:1440/1440, picker-surname:1440/1440, picker-parish:1440/1440, picker-record_type:1440/1440, picker-period:1440/1440, picker-theme:1440/1440, error:1440/1440",
+      "durationMs": 2277
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:820/820, filtered-active:820/820, empty:820/820, list:820/820, picker-surname:820/820, picker-parish:820/820, picker-record_type:820/820, picker-period:820/820, picker-theme:820/820, error:820/820",
+      "durationMs": 2329
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:390/390, filtered-active:390/390, empty:390/390, list:390/390, picker-surname:390/390, picker-parish:390/390, picker-record_type:390/390, picker-period:390/390, picker-theme:390/390, error:390/390",
+      "durationMs": 2275
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "overflow-all-states",
+      "group": "a11y-axe-and-contrast-timestamps",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "default-grid:360/360, filtered-active:360/360, empty:360/360, list:360/360, picker-surname:360/360, picker-parish:360/360, picker-record_type:360/360, picker-period:360/360, picker-theme:360/360, error:360/360",
+      "durationMs": 2276
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "webkit",
+      "viewport": "1440x900",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00010)",
+      "durationMs": 4150
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "webkit",
+      "viewport": "820x1180",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00028)",
+      "durationMs": 4151
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "webkit",
+      "viewport": "390x844",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3731
+    },
+    {
+      "screenshots": [],
+      "error": null,
+      "expectedFailure": false,
+      "id": "visual-regression",
+      "group": "visual-regression",
+      "engine": "webkit",
+      "viewport": "360x800",
+      "status": "pass",
+      "requirements": [
+        "core",
+        "filters",
+        "cards"
+      ],
+      "note": "7 states matched baselines (max diff ratio 0.00000)",
+      "durationMs": 3725
     }
   ],
   "screenshots": [
     "docs/evidence/discover-v2/smoke-community-1440x900.png",
-    "docs/evidence/discover-v2/expected-fail-smoke-proxy-extended-forwarding-1440x900.png",
-    "docs/evidence/discover-v2/themes-overlay-390x844.png"
+    "docs/evidence/discover-v2/themes-overlay-390x844.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-grid.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-list.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-picker-open.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-active-filters.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-search-results.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-article.png",
+    "docs/evidence/discover-v2/visual/chromium/1440x900-error.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-grid.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-list.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-picker-open.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-active-filters.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-search-results.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-article.png",
+    "docs/evidence/discover-v2/visual/chromium/820x1180-error.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-grid.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-list.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-picker-open.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-active-filters.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-search-results.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-article.png",
+    "docs/evidence/discover-v2/visual/chromium/390x844-error.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-grid.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-list.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-picker-open.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-active-filters.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-search-results.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-article.png",
+    "docs/evidence/discover-v2/visual/chromium/360x800-error.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-grid.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-list.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-picker-open.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-active-filters.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-search-results.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-article.png",
+    "docs/evidence/discover-v2/visual/webkit/1440x900-error.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-grid.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-list.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-picker-open.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-active-filters.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-search-results.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-article.png",
+    "docs/evidence/discover-v2/visual/webkit/820x1180-error.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-grid.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-list.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-picker-open.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-active-filters.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-search-results.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-article.png",
+    "docs/evidence/discover-v2/visual/webkit/390x844-error.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-grid.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-list.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-picker-open.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-active-filters.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-search-results.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-article.png",
+    "docs/evidence/discover-v2/visual/webkit/360x800-error.png"
   ],
   "logs": {
-    "mockStudio": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-HsrZOt/mock-studio.log",
-    "platform": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-HsrZOt/platform.log",
-    "tmpDir": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-HsrZOt"
+    "mockStudio": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-CFEH16/mock-studio.log",
+    "platform": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-CFEH16/platform.log",
+    "tmpDir": "/var/folders/_5/w4grdqgs70x81r7yq5pmdmvc0000gp/T/discover-e2e-CFEH16"
   },
-  "completedAt": "2027-01-01T00:55:07.197Z"
+  "completedAt": "2027-01-01T01:10:13.792Z"
 }

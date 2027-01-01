@@ -222,10 +222,28 @@ export const OVERLAYS_SCRIPT = `
       return;
     }
     var key = event.key;
-    if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") {
+    if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End" && key !== "Tab") {
       return;
     }
     event.preventDefault();
+    if (key === "Tab") {
+      var tabIndex = -1;
+      for (var t = 0; t < options.length; t += 1) {
+        if (options[t] === document.activeElement) {
+          tabIndex = t;
+          break;
+        }
+      }
+      if (tabIndex < 0) {
+        overlayFocusOption(panel, 0);
+        return;
+      }
+      var nextIndex = event.shiftKey ? tabIndex - 1 : tabIndex + 1;
+      if (nextIndex < 0) nextIndex = options.length - 1;
+      if (nextIndex >= options.length) nextIndex = 0;
+      overlayFocusOption(panel, nextIndex);
+      return;
+    }
     if (key === "Home") {
       overlayFocusOption(panel, 0);
       return;

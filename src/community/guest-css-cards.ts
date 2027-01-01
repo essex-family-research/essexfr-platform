@@ -144,4 +144,6 @@ export const GUEST_CSS_CARDS = `
 @media(max-width:767px){
  .g-view-list .card-slide-toggle{left:auto;right:10px;top:10px;bottom:auto;width:44px;height:44px;min-width:44px;min-height:44px}
 }
-`;
+
+/* platform: transform-only hero rise (text opacity stays 1 throughout) */
+@keyframes rise{from{transform:translateY(22px)}to{transform:none}}`;

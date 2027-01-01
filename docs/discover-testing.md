@@ -449,3 +449,17 @@ packet (`docs/evidence/discover-v2/`), with rollback note
 (Firefox launch defect in this environment, real-device Safari, integration
 run pending Studio-R2 / Neon dev config). No merge or production deploy
 without owner approval.
+
+## Final integration run (2026-12-31)
+
+- `pnpm typecheck && pnpm test && pnpm build`: pass (60 files / 1306 tests).
+- `node tools/e2e-discover.mjs --mode=mock --engines=chromium,webkit`:
+  **140 passed, 0 failed, 0 expected-fail, 0 skipped** (36 scenarios × four
+  viewports, Chromium 161.0.8219.4 + WebKit 27.2), including visual baselines
+  regenerated and repeat-clean under `docs/evidence/discover-v2/baselines/`.
+- Firefox: binary installed (162.0.1) but the browser process fails to start
+  in this environment (`Could not find profile folder`), reported as
+  unavailable with exit 2 — not counted as pass or silently skipped.
+- Integration E2E: not run; `--mode=integration` refuses with exit 2 until the
+  Studio-R2 companion PR head SHA and allowed Neon development config exist.
+  Platform never treats the mock run as a backend integration result.

@@ -67,4 +67,4 @@ ${SCRIPT_PARTS.join("\n")}
 })();
 `;
 
-export const GUEST_SCRIPT_HASH = "A7WyF84eYPYg/3MIm3oiKnjXpzrn6W3EDlu/xtBbJFo=";
+export const GUEST_SCRIPT_HASH = "SZ+UbyNA7niOh7x4ZfugVCfvLfHIRoAQyWC84azdAmc=";

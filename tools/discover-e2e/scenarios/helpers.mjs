@@ -594,8 +594,11 @@ export async function auditContrast(page, rootSelector = "[data-discover-results
       if (!fgRaw) continue;
       const bgInfo = effectiveBg(el);
       if (bgInfo.hasImage) continue; // text over images is covered by the scrim/overlay colour; documented skip
-      const opacity = effectiveOpacity(el) * fgRaw.a;
-      const fg = composite({ ...fgRaw, a: opacity }, bgInfo.color);
+      // Element/ancestor opacity is the reveal/animation property that must
+      // stay 1; the text colour's own alpha (rgba over a scrim) still feeds
+      // the contrast calculation below.
+      const elementOpacity = effectiveOpacity(el);
+      const fg = composite({ ...fgRaw, a: elementOpacity * fgRaw.a }, bgInfo.color);
       const cr = contrast(fg, bgInfo.color);
       const fontSize = parseFloat(cs.fontSize) || 16;
       const weight = parseInt(cs.fontWeight, 10) || 400;
@@ -604,7 +607,7 @@ export async function auditContrast(page, rootSelector = "[data-discover-results
       checked.push({
         tag: el.tagName,
         text: text.slice(0, 32),
-        opacity: Number(opacity.toFixed(3)),
+        opacity: Number(elementOpacity.toFixed(3)),
         contrast: Number(cr.toFixed(2)),
         min,
         fontSize,

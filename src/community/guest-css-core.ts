@@ -107,4 +107,8 @@ footer b{color:#333336}
    ("Keyword — “wills 1650”") inside the input so the placeholder is never
    truncated at 360px. */
 @media(max-width:400px){.search input{font-size:15px}}
+/* platform: stronger focus-within ring + 44px touch targets for the search field */
+.search input{min-height:44px}
+.search button{min-height:44px}
+.search:focus-within{border-color:var(--disc-color-ink);box-shadow:0 0 0 2px rgba(29,29,31,.35)}
 `;

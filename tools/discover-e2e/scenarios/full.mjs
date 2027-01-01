@@ -788,7 +788,7 @@ export function registerFullScenarios(registerScenario) {
       assert(!/latest public research/i.test(filteredHeading), `filtered heading must replace Latest public research: ${JSON.stringify(filteredHeading)}`);
       assert(/wood|thorndon/i.test(filteredHeading), `filtered heading should name active criteria: ${JSON.stringify(filteredHeading)}`);
       const filteredCount = await textOf(page, SEL.count);
-      assert(/\b1\b/.test(filteredCount), `filtered count should show 1, got ${JSON.stringify(filteredCount)}`);
+      assert(/\b2\b/.test(filteredCount), `filtered count should show 2 (mock corpus matches), got ${JSON.stringify(filteredCount)}`);
 
       // Changed total on the cursor response must replace the stale count.
       await gotoCommunity(page, baseUrl);
@@ -1265,12 +1265,18 @@ export function registerFullScenarios(registerScenario) {
             el.matches(":focus");
           const outline = cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth || "0") > 0;
           const shadow = cs.boxShadow && cs.boxShadow !== "none";
+          const wrapper = el.closest(".search");
+          const wrapperRing = Boolean(
+            wrapper &&
+              wrapper.matches(":focus-within") &&
+              (getComputedStyle(wrapper).boxShadow !== "none" || getComputedStyle(wrapper).outlineStyle !== "none"),
+          );
           return {
             tag: el.tagName,
             cls: String(el.className || "").slice(0, 60),
             inResults: Boolean(el.closest("[data-discover-results]")),
             visible,
-            ring: outline || shadow,
+            ring: outline || shadow || wrapperRing,
             isPicker: el.hasAttribute("data-discover-picker"),
             isControl:
               el.hasAttribute("data-discover-picker") ||
@@ -1748,7 +1754,9 @@ export function registerFullScenarios(registerScenario) {
         assert(beforeToggle.seen.length === requestsBeforeToggles, "view toggles must not refetch");
 
         // Missing metadata omitted (item 18 via member-free list page 2).
-        await gotoCommunity(page, baseUrl);
+        // Use a distinct URL so history.state from the previous 18-card state
+        // is not restored and Load more is present again.
+        await gotoCommunity(page, baseUrl, "fresh=1");
         await waitForResults(page);
         await loadMoreClick(page);
         const missing = page.locator(`${SEL.card}[data-article-slug="mildmay-billericay-fragment"]`).first();

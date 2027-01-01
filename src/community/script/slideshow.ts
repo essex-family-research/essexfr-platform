@@ -180,6 +180,10 @@ export const SLIDESHOW_SCRIPT = `
         if (userPaused) {
           halt();
         } else {
+          // An explicit Play press overrides the hover/focus pause from the
+          // control itself until the pointer/focus enters the card again.
+          hover = false;
+          focusInside = false;
           play();
         }
       });

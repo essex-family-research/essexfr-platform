@@ -1,0 +1,525 @@
+{
+  "tolerance": {
+    "pixelThreshold": 0.1,
+    "maxDiffPixelRatio": 0.002
+  },
+  "note": "Baselines are per engine; regenerate after Wave 1 merge with --update-baselines.",
+  "engines": {
+    "chromium": {
+      "version": "161.0.8219.4",
+      "states": {
+        "1440x900-grid": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/1440x900-grid.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "grid"
+        },
+        "1440x900-list": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/1440x900-list.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "list"
+        },
+        "1440x900-picker-open": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/1440x900-picker-open.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "picker-open"
+        },
+        "1440x900-active-filters": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/1440x900-active-filters.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "active-filters"
+        },
+        "1440x900-search-results": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/1440x900-search-results.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "search-results"
+        },
+        "1440x900-article": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/1440x900-article.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "article"
+        },
+        "1440x900-error": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/1440x900-error.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "error"
+        },
+        "820x1180-grid": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/820x1180-grid.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "grid"
+        },
+        "820x1180-list": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/820x1180-list.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "list"
+        },
+        "820x1180-picker-open": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/820x1180-picker-open.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "picker-open"
+        },
+        "820x1180-active-filters": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/820x1180-active-filters.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "active-filters"
+        },
+        "820x1180-search-results": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/820x1180-search-results.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "search-results"
+        },
+        "820x1180-article": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/820x1180-article.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "article"
+        },
+        "820x1180-error": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/820x1180-error.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "error"
+        },
+        "390x844-grid": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/390x844-grid.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "grid"
+        },
+        "390x844-list": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/390x844-list.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "list"
+        },
+        "390x844-picker-open": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/390x844-picker-open.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "picker-open"
+        },
+        "390x844-active-filters": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/390x844-active-filters.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "active-filters"
+        },
+        "390x844-search-results": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/390x844-search-results.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "search-results"
+        },
+        "390x844-article": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/390x844-article.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "article"
+        },
+        "390x844-error": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/390x844-error.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "error"
+        },
+        "360x800-grid": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/360x800-grid.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "grid"
+        },
+        "360x800-list": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/360x800-list.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "list"
+        },
+        "360x800-picker-open": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/360x800-picker-open.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "picker-open"
+        },
+        "360x800-active-filters": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/360x800-active-filters.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "active-filters"
+        },
+        "360x800-search-results": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/360x800-search-results.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "search-results"
+        },
+        "360x800-article": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/360x800-article.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "article"
+        },
+        "360x800-error": {
+          "file": "docs/evidence/discover-v2/baselines/chromium/360x800-error.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "error"
+        }
+      },
+      "updatedAt": "2027-01-01T01:05:57.367Z"
+    },
+    "webkit": {
+      "version": "27.2",
+      "states": {
+        "1440x900-grid": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/1440x900-grid.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "grid"
+        },
+        "1440x900-list": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/1440x900-list.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "list"
+        },
+        "1440x900-picker-open": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/1440x900-picker-open.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "picker-open"
+        },
+        "1440x900-active-filters": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/1440x900-active-filters.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "active-filters"
+        },
+        "1440x900-search-results": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/1440x900-search-results.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "search-results"
+        },
+        "1440x900-article": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/1440x900-article.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "article"
+        },
+        "1440x900-error": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/1440x900-error.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "1440x900",
+          "state": "error"
+        },
+        "820x1180-grid": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/820x1180-grid.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "grid"
+        },
+        "820x1180-list": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/820x1180-list.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "list"
+        },
+        "820x1180-picker-open": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/820x1180-picker-open.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "picker-open"
+        },
+        "820x1180-active-filters": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/820x1180-active-filters.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "active-filters"
+        },
+        "820x1180-search-results": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/820x1180-search-results.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "search-results"
+        },
+        "820x1180-article": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/820x1180-article.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "article"
+        },
+        "820x1180-error": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/820x1180-error.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "820x1180",
+          "state": "error"
+        },
+        "390x844-grid": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/390x844-grid.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "grid"
+        },
+        "390x844-list": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/390x844-list.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "list"
+        },
+        "390x844-picker-open": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/390x844-picker-open.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "picker-open"
+        },
+        "390x844-active-filters": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/390x844-active-filters.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "active-filters"
+        },
+        "390x844-search-results": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/390x844-search-results.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "search-results"
+        },
+        "390x844-article": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/390x844-article.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "article"
+        },
+        "390x844-error": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/390x844-error.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "390x844",
+          "state": "error"
+        },
+        "360x800-grid": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/360x800-grid.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "grid"
+        },
+        "360x800-list": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/360x800-list.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "list"
+        },
+        "360x800-picker-open": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/360x800-picker-open.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "picker-open"
+        },
+        "360x800-active-filters": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/360x800-active-filters.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "active-filters"
+        },
+        "360x800-search-results": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/360x800-search-results.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "search-results"
+        },
+        "360x800-article": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/360x800-article.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "article"
+        },
+        "360x800-error": {
+          "file": "docs/evidence/discover-v2/baselines/webkit/360x800-error.png",
+          "tolerance": {
+            "pixelThreshold": 0.1,
+            "maxDiffPixelRatio": 0.002
+          },
+          "viewport": "360x800",
+          "state": "error"
+        }
+      },
+      "updatedAt": "2027-01-01T01:06:12.233Z"
+    }
+  }
+}
