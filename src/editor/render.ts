@@ -44,6 +44,7 @@ import {
 } from "./format";
 import { collaborationDialogsHtml, collaborationPanelCard } from "./collaboration";
 import { editorIconSvg } from "./icons";
+import { editorTooltip } from "./tooltips";
 import {
   citationMarkerText,
   DEFAULT_CITATION_STYLE,
@@ -154,11 +155,16 @@ const PAGE_LAYOUT_REASONS: Record<string, string> = {
     "There is no fixed A4 page sheet — the editor uses the continuous Editorial Layout canvas.",
 };
 
+/** Hover tooltip attribute for a control (title text is never empty). */
+function tipAttr(act: string, fallback: string): string {
+  return ` title="${escapeAttr(editorTooltip(act, fallback))}"`;
+}
+
 /** Large mockup tile. */
 function big(act: string, icon: string, label: string, soon?: boolean, reason?: string): string {
   const extra = soon
     ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(label, reason))}"`
-    : "";
+    : tipAttr(act, label);
   return `<button type="button" class="big${soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
     act,
   )}" data-act="${escapeAttr(act)}"${extra}>${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
@@ -180,14 +186,16 @@ function bigLink(act: string, icon: string, label: string, href: string, title: 
 function bigToggle(act: string, icon: string, label: string, pressed: boolean): string {
   return `<button type="button" class="big" data-button-id="${escapeAttr(act)}" data-act="${escapeAttr(
     act,
-  )}" aria-pressed="${pressed ? "true" : "false"}">${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
+  )}" aria-pressed="${pressed ? "true" : "false"}"${tipAttr(act, label)}>${iconSvg(icon)}<span>${escapeHtml(
+    label,
+  )}</span></button>`;
 }
 
 /** Small icon/letter button (with an accessible name). */
 function sm(act: string, innerHtml: string, label: string, pressed?: boolean, soon?: boolean): string {
   const extra = soon
     ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(label))}"`
-    : ` title="${escapeAttr(label)}"`;
+    : tipAttr(act, label);
   return `<button type="button" class="sm${soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
     act,
   )}" data-act="${escapeAttr(act)}" aria-label="${escapeAttr(label)}"${extra}${
@@ -199,7 +207,7 @@ function sm(act: string, innerHtml: string, label: string, pressed?: boolean, so
 function smWide(act: string, icon: string, label: string, soon?: boolean): string {
   const extra = soon
     ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(label))}"`
-    : "";
+    : tipAttr(act, label);
   return `<button type="button" class="sm sm--wide${soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
     act,
   )}" data-act="${escapeAttr(act)}"${extra}>${iconSvg(icon)}<span>${escapeHtml(label)}</span></button>`;
@@ -209,7 +217,7 @@ function smWide(act: string, icon: string, label: string, soon?: boolean): strin
 function styleTile(act: string, title: string, sub: string, opts: { on?: boolean; sample?: string; soon?: boolean } = {}): string {
   const extra = opts.soon
     ? ` disabled aria-disabled="true" data-soon="true" title="${escapeAttr(unavailableTitle(`${title} — ${sub}`))}"`
-    : "";
+    : tipAttr(act, `${title} — ${sub}`);
   return `<button type="button" class="style${opts.on ? " on" : ""}${opts.soon ? " is-unavailable" : ""}" data-button-id="${escapeAttr(
     act,
   )}" data-act="${escapeAttr(act)}" aria-pressed="${opts.on ? "true" : "false"}"${extra}><b${
@@ -247,7 +255,7 @@ function fontFamilySelect(): string {
       (token) => `<option value="${token}">${escapeHtml(EDITOR_FONT_LABELS[token])}</option>`,
     ),
   ].join("");
-  return `<select class="select ed-select" id="ed-font-family" data-button-id="font-family" data-act="font-family" aria-label="Font family" title="Font family">${options}</select>`;
+  return `<select class="select ed-select" id="ed-font-family" data-button-id="font-family" data-act="font-family" aria-label="Font family"${tipAttr("font-family", "Font family")}>${options}</select>`;
 }
 
 function fontSizeSelect(): string {
@@ -255,7 +263,7 @@ function fontSizeSelect(): string {
     `<option value="">Default size</option>`,
     ...EDITOR_FONT_SIZES.map((size) => `<option value="${size}">${escapeHtml(size)} px</option>`),
   ].join("");
-  return `<select class="select ed-select" id="ed-font-size" data-button-id="font-size" data-act="font-size" aria-label="Font size" title="Font size">${options}</select>`;
+  return `<select class="select ed-select" id="ed-font-size" data-button-id="font-size" data-act="font-size" aria-label="Font size"${tipAttr("font-size", "Font size")}>${options}</select>`;
 }
 
 function lineHeightSelect(): string {
@@ -266,7 +274,7 @@ function lineHeightSelect(): string {
       (value) => `<option value="${value}">${escapeHtml(labels[value])}</option>`,
     ),
   ].join("");
-  return `<select class="select ed-select" id="ed-line-spacing" data-button-id="line-spacing" data-act="line-spacing" aria-label="Line spacing" title="Line spacing">${options}</select>`;
+  return `<select class="select ed-select" id="ed-line-spacing" data-button-id="line-spacing" data-act="line-spacing" aria-label="Line spacing"${tipAttr("line-spacing", "Line spacing")}>${options}</select>`;
 }
 
 /** Phase 5: real accent colour swatch (editor-local accent persisted on the document). */
@@ -287,8 +295,11 @@ function paletteButtons(
   labels: Record<string, string>,
   hex: Record<string, string>,
 ): string {
+  const clearTip = act === "highlight-apply" ? "Remove the highlight" : "Use the default text colour";
   return (
-    `<button type="button" class="palette-clear" data-act="${escapeAttr(act)}" data-token="">Default</button>` +
+    `<button type="button" class="palette-clear" data-act="${escapeAttr(act)}" data-token="" title="${escapeAttr(
+      clearTip,
+    )}">Default</button>` +
     tokens
       .map(
         (token) =>
@@ -339,7 +350,7 @@ function ribbonFor(
           big("save-now", "save", "Save now") +
             `<a class="big" href="${escapeAttr(WALL_HREF)}" data-act="back-to-research" data-href="${escapeAttr(
               WALL_HREF,
-            )}">${iconSvg("back")}<span>Back to My research</span></a>`,
+            )}"${tipAttr("back-to-research", "Back to My research")}>${iconSvg("back")}<span>Back to My research</span></a>`,
         )
       );
     case "home":
@@ -365,7 +376,7 @@ function ribbonFor(
             "<s>S</s>",
             "Strikethrough",
             false,
-          )}${sm("subscript", "x<sub>2</sub>", "Subscript x2", false)}${sm("superscript", "x<sup>2</sup>", "Superscript x2", false)}${sm("font-color", iconSvg("text-color"), "Text colour", false)}${sm(
+          )}${sm("subscript", iconSvg("subscript"), "Subscript x2", false)}${sm("superscript", iconSvg("superscript"), "Superscript x2", false)}${sm("font-color", iconSvg("text-color"), "Text colour", false)}${sm(
             "highlight",
             iconSvg("highlight"),
             "Highlight",
@@ -612,11 +623,21 @@ function titleBar(model: EditorModel): string {
   )}</button>
  </nav>
  <div class="spacer"></div>
- <button type="button" class="share" data-act="export">Export</button><button type="button" class="share" data-act="share">Share</button><button type="button" class="publish" data-act="publish">Publish</button>
- <button type="button" class="ed-overflow" data-act="overflow" aria-haspopup="menu" aria-expanded="false" aria-controls="ed-overflow-menu" aria-label="More actions">${iconSvg(
-   "more",
- )}</button>
- <div class="ed-menu" id="ed-overflow-menu" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="export">Export</button><button type="button" role="menuitem" data-act="share">Share</button><button type="button" role="menuitem" data-act="publish">Publish</button></div>
+ <button type="button" class="share" data-act="export"${tipAttr("export", "Export")}>Export</button><button type="button" class="share" data-act="share"${tipAttr(
+   "share",
+   "Share",
+ )}>Share</button><button type="button" class="publish" data-act="publish"${tipAttr("publish", "Publish")}>Publish</button>
+ <button type="button" class="ed-overflow" data-act="overflow" aria-haspopup="menu" aria-expanded="false" aria-controls="ed-overflow-menu" aria-label="More actions"${tipAttr(
+   "overflow",
+   "More actions",
+ )}>${iconSvg("more")}</button>
+ <div class="ed-menu" id="ed-overflow-menu" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="export"${tipAttr(
+   "export",
+   "Export",
+ )}>Export</button><button type="button" role="menuitem" data-act="share"${tipAttr(
+   "share",
+   "Share",
+ )}>Share</button><button type="button" role="menuitem" data-act="publish"${tipAttr("publish", "Publish")}>Publish</button></div>
 </header>`;
 }
 
@@ -630,7 +651,9 @@ function tabsHtml(model: EditorModel): string {
     const on = index === 1; // Home active on load, exactly like the mockup
     return `<button type="button" role="tab" id="ed-tab-${escapeAttr(tab.id)}" data-tab="${escapeAttr(
       tab.id,
-    )}" aria-controls="ed-ribbon-${escapeAttr(tab.id)}" aria-selected="${on ? "true" : "false"}" tabindex="${
+    )}" title="${escapeAttr(`Show the ${tab.label} ribbon`)}" aria-controls="ed-ribbon-${escapeAttr(
+      tab.id,
+    )}" aria-selected="${on ? "true" : "false"}" tabindex="${
       on ? "0" : "-1"
     }"${on ? ' class="on"' : ""}${tab.id === "research" && !on ? ' class="research"' : ""}>${escapeHtml(tab.label)}</button>`;
   }).join("");
@@ -967,9 +990,17 @@ function blockHtml(block: EditorBlock, refs: RenderRefs, index: number): string 
   }
   const blockStyle = blockStyleAttr(block);
   // Lists carry `items: Run[][]` — one <li> per item (canonical schema, D1).
+  // Optional itemFormats keep mixed per-line formatting (line spacing/align/indent).
   if ("items" in block) {
     const tag = block.type === "bulletList" ? "ul" : "ol";
-    const items = block.items.map((item) => `<li>${inlineRuns(item, refs) || "<br>"}</li>`).join("");
+    const formats = block.itemFormats ?? [];
+    const items = block.items
+      .map((item, index) => {
+        const itemFormat = formats[index];
+        const liStyle = itemFormat ? blockStyleAttr(itemFormat) : "";
+        return `<li${liStyle}>${inlineRuns(item, refs) || "<br>"}</li>`;
+      })
+      .join("");
     return `<${tag}${blockStyle}>${items || `<li><br></li>`}</${tag}>`;
   }
   if (!("runs" in block)) return "<p><br></p>";
@@ -1006,12 +1037,121 @@ const VIS_TEXT: Record<string, string> = {
   "PUBLIC|SHARED": "Public requested but visibility is Shared — only the owner can publish it.",
 };
 
-function visibilityStateHtml(model: EditorModel): string {
+export type EditorAudienceMode = "PUBLIC" | "PRIVATE" | "HIDE_FROM" | "ONLY";
+
+/** UI audience mode derived from canonical visibility intent + exclusion list. */
+export function audienceModeOf(
+  requestedVisibility: string,
+  hiddenRecipientIds: readonly string[] | undefined,
+): EditorAudienceMode {
+  if (requestedVisibility === "PRIVATE") return "PRIVATE";
+  if (requestedVisibility === "SHARED") return "ONLY";
+  if (requestedVisibility === "PUBLIC" && (hiddenRecipientIds?.length ?? 0) > 0) return "HIDE_FROM";
+  return "PUBLIC";
+}
+
+function visibilityStateText(model: EditorModel): string {
+  const hiddenCount = (model.hiddenRecipientIds ?? []).length;
+  const mode = audienceModeOf(model.requestedVisibility, model.hiddenRecipientIds);
+  if (mode === "HIDE_FROM") {
+    const noun = hiddenCount === 1 ? "account" : "accounts";
+    return model.visibility === "PUBLIC" && model.status === "PUBLISHED"
+      ? `Public — hidden from ${hiddenCount} selected ${noun}.`
+      : `Public — hidden from ${hiddenCount} selected ${noun} once published.`;
+  }
+  if (mode === "ONLY") {
+    const count = model.shareRecipients.length;
+    const noun = count === 1 ? "account" : "accounts";
+    if (model.visibility === "PUBLIC" && model.status === "PUBLISHED") {
+      return `Only shown to ${count} selected ${noun} — save to remove it from public Discover.`;
+    }
+    return count > 0
+      ? `Only shown to ${count} selected ${noun}.`
+      : "Only show to... — choose at least one account to share with.";
+  }
   const key = `${model.requestedVisibility}|${model.visibility}`;
-  const text = VIS_TEXT[key] ?? `Currently ${model.visibility} · requested ${model.requestedVisibility}.`;
+  return VIS_TEXT[key] ?? `Currently ${model.visibility} · requested ${model.requestedVisibility}.`;
+}
+
+function visibilityStateHtml(model: EditorModel): string {
   return `<i aria-hidden="true">${model.requestedVisibility === model.visibility ? "✓" : "!"}</i><span>${escapeHtml(
-    text,
+    visibilityStateText(model),
   )}</span>`;
+}
+
+const VISIBILITY_OPTIONS: ReadonlyArray<[EditorAudienceMode, string]> = [
+  ["PUBLIC", "Public"],
+  ["PRIVATE", "Private"],
+  ["HIDE_FROM", "Don't show to..."],
+  ["ONLY", "Only show to..."],
+];
+
+function visibilitySelectHtml(model: EditorModel, mode: EditorAudienceMode): string {
+  const options = VISIBILITY_OPTIONS.map(
+    ([value, label]) =>
+      `<option value="${escapeAttr(value)}"${value === mode ? " selected" : ""}>${escapeHtml(label)}</option>`,
+  ).join("");
+  return `<label class="ed-visually-hidden" for="ed-visibility-select">Visibility</label><select class="select ed-select" id="ed-visibility-select" data-button-id="visibility-select" data-act="visibility-select" aria-label="Visibility"${tipAttr(
+    "visibility-select",
+    "Visibility",
+  )} aria-controls="ed-vis-popover" aria-expanded="false">${options}</select>`;
+}
+
+function audienceAccountsHtml(model: EditorModel, mode: EditorAudienceMode): string {
+  const accounts = model.audienceAccounts ?? [];
+  if (accounts.length === 0) {
+    return `<p class="panel-empty" id="ed-vis-accounts-empty">No follower accounts available yet.</p>`;
+  }
+  const chosen = new Set<string>(
+    mode === "HIDE_FROM"
+      ? (model.hiddenRecipientIds ?? [])
+      : mode === "ONLY"
+        ? model.shareRecipients.map((share) => share.recipientId)
+        : [],
+  );
+  return accounts
+    .map((account) => {
+      const inputId = `ed-vis-account-${account.id}`;
+      return `<label class="pick ed-vis-account" for="${escapeAttr(inputId)}"><input type="checkbox" id="${escapeAttr(
+        inputId,
+      )}" name="ed-vis-account" value="${escapeAttr(account.id)}"${
+        chosen.has(account.id) ? " checked" : ""
+      }><span>${escapeHtml(account.displayName)}</span></label>`;
+    })
+    .join("");
+}
+
+function visibilityCardHtml(model: EditorModel): string {
+  const mode = audienceModeOf(model.requestedVisibility, model.hiddenRecipientIds);
+  const popoverTitle =
+    mode === "HIDE_FROM"
+      ? "Don't show to..."
+      : mode === "ONLY"
+        ? "Only show to..."
+        : "Choose accounts";
+  return `<div class="card" id="ed-card-visibility">
+   <h3>Visibility</h3>
+   <div class="ed-vis-picker" id="ed-visibility-picker">
+    ${visibilitySelectHtml(model, mode)}
+    <div class="ed-vis-popover" id="ed-vis-popover" role="dialog" aria-modal="false" aria-labelledby="ed-vis-popover-title" hidden>
+     <b class="ed-vis-popover-title" id="ed-vis-popover-title">${escapeHtml(popoverTitle)}</b>
+     <p class="ed-vis-popover-note">Tick the follower accounts for this article, then choose Save.</p>
+     <div class="ed-vis-popover-list" id="ed-vis-account-list" role="group" aria-label="Follower accounts">${audienceAccountsHtml(
+       model,
+       mode,
+     )}</div>
+     <p class="ed-vis-popover-error" id="ed-vis-popover-error" role="alert" hidden></p>
+     <div class="ed-vis-popover-actions"><button type="button" class="panel-action" data-act="audience-save"${tipAttr(
+       "audience-save",
+       "Save",
+     )}>Save</button><button type="button" class="panel-action" data-act="audience-cancel"${tipAttr(
+       "audience-cancel",
+       "Cancel",
+     )}>Cancel</button></div>
+    </div>
+   </div>
+   <div class="check ed-vis-state" id="ed-vis-state">${visibilityStateHtml(model)}</div>
+  </div>`;
 }
 
 function sourceRowHtml(source: EditorSource, refs: RenderRefs): string {
@@ -1053,7 +1193,10 @@ function topicsHtml(model: EditorModel): string {
       return `<span class="tag" data-facet-id="${escapeAttr(id)}">${escapeHtml(option?.label ?? id)}</span>`;
     })
     .join("");
-  return `${tags}<button type="button" class="tag tag--add" data-act="add-topic">${iconSvg("plus")}<span>Add</span></button>`;
+  return `${tags}<button type="button" class="tag tag--add" data-act="add-topic"${tipAttr(
+    "add-topic",
+    "Add topic",
+  )}>${iconSvg("plus")}<span>Add</span></button>`;
 }
 
 function discoverCardHtml(model: EditorModel): string {
@@ -1067,7 +1210,7 @@ function discoverCardHtml(model: EditorModel): string {
 }
 
 function checklistToggleHtml(): string {
-  return `<button type="button" class="ed-check-toggle" id="ed-check-toggle" aria-expanded="false" aria-controls="ed-panel"><span>Publish checklist</span><span class="ed-check-toggle-mark" aria-hidden="true">+</span></button>`;
+  return `<button type="button" class="ed-check-toggle" id="ed-check-toggle" aria-expanded="false" aria-controls="ed-panel" title="Show or hide the publish checklist"><span>Publish checklist</span><span class="ed-check-toggle-mark" aria-hidden="true">+</span></button>`;
 }
 
 function panelHtml(model: EditorModel, refs: RenderRefs): string {
@@ -1079,21 +1222,11 @@ function panelHtml(model: EditorModel, refs: RenderRefs): string {
   const noteRows = notes.length
     ? notes.map((note, index) => noteRowHtml(note, index)).join("")
     : `<p class="panel-empty" id="ed-note-empty">No notes yet — add a footnote or a note.</p>`;
-  const vis = (mode: EditorVisibility): string =>
-    `<button type="button" class="seg-btn" data-vis="${mode}" aria-pressed="${
-      model.requestedVisibility === mode ? "true" : "false"
-    }">${mode === "PRIVATE" ? "Private" : mode === "SHARED" ? "Shared" : "Public"}</button>`;
   return `${checklistToggleHtml()}
 <aside class="panel" id="ed-panel" aria-label="Publish checklist and article settings">
   <h2 class="panel-title" id="ed-panel-heading" tabindex="-1">Publish checklist</h2>
   <div class="sub">Everything a professional research article needs, checked as you write.</div>
-  <div class="card" id="ed-card-visibility">
-   <h3>Visibility</h3>
-   <div class="seg" role="group" aria-label="Requested visibility">${vis("PRIVATE")}${vis("SHARED")}${vis(
-     "PUBLIC",
-   )}</div>
-   <div class="check ed-vis-state" id="ed-vis-state">${visibilityStateHtml(model)}</div>
-  </div>
+  ${visibilityCardHtml(model)}
   <div class="card" id="ed-card-quality">
    <h3>Article quality <span id="ed-check-score">${model.checklist.passed} / ${model.checklist.total}</span></h3>
    <div id="ed-checklist">${
@@ -1108,16 +1241,25 @@ function panelHtml(model: EditorModel, refs: RenderRefs): string {
      model.sources.length === 1 ? "source" : "sources"
    } · ${citedCount} cited</div></div>
    <div id="ed-source-list">${sources}</div>
-   <button type="button" class="panel-action" data-act="add-source">${iconSvg("plus")}<span>Add source</span></button>
+   <button type="button" class="panel-action" data-act="add-source"${tipAttr(
+     "add-source",
+     "Add source",
+   )}>${iconSvg("plus")}<span>Add source</span></button>
   </div>
   <div class="card" id="ed-card-notes">
    <h3>Notes</h3>
    <div id="ed-note-list">${noteRows}</div>
-   <button type="button" class="panel-action" data-act="add-note">${iconSvg("plus")}<span>Add note</span></button>
+   <button type="button" class="panel-action" data-act="add-note"${tipAttr(
+     "add-note",
+     "Add note",
+   )}>${iconSvg("plus")}<span>Add note</span></button>
   </div>
   <div class="card" id="ed-card-discover">
    <h3>Discover &amp; sharing</h3>
    <div class="og" id="ed-discover-card">${discoverCardHtml(model)}</div>
+   <div class="field"><label for="ed-discover-title">Title (card text)</label><input id="ed-discover-title" type="text" maxlength="120" value="${escapeAttr(
+     model.title,
+   )}" autocomplete="off" spellcheck="false"></div>
    <div class="field"><label for="ed-summary">Summary (card text)</label><textarea id="ed-summary" rows="3" maxlength="300">${escapeHtml(
      model.summary,
    )}</textarea><div class="counter" id="ed-summary-count" aria-live="polite"></div></div>
@@ -1158,47 +1300,50 @@ function contextToolbarsHtml(): string {
     (size) =>
       `<button type="button" data-act="ctx-figure-${size}" aria-pressed="${
         size === "medium" ? "true" : "false"
-      }" aria-label="Picture size ${escapeAttr(EDITOR_FIGURE_SIZE_LABELS[size])}">${escapeHtml(
-        EDITOR_FIGURE_SIZE_LABELS[size],
-      )}</button>`,
+      }" aria-label="Picture size ${escapeAttr(EDITOR_FIGURE_SIZE_LABELS[size])}"${tipAttr(
+        `ctx-figure-${size}`,
+        `Picture size ${EDITOR_FIGURE_SIZE_LABELS[size]}`,
+      )}>${escapeHtml(EDITOR_FIGURE_SIZE_LABELS[size])}</button>`,
   ).join("");
   const tableAligns = EDITOR_TABLE_ALIGNS.map(
     (align) =>
       `<button type="button" data-act="ctx-table-align-${align}" aria-pressed="${
         align === "left" ? "true" : "false"
-      }" aria-label="Table aligned ${escapeAttr(EDITOR_TABLE_ALIGN_LABELS[align])}">${escapeHtml(
-        EDITOR_TABLE_ALIGN_LABELS[align],
-      )}</button>`,
+      }" aria-label="Table aligned ${escapeAttr(EDITOR_TABLE_ALIGN_LABELS[align])}"${tipAttr(
+        `ctx-table-align-${align}`,
+        `Table aligned ${EDITOR_TABLE_ALIGN_LABELS[align]}`,
+      )}>${escapeHtml(EDITOR_TABLE_ALIGN_LABELS[align])}</button>`,
   ).join("");
   const tableTemplates = EDITOR_TABLE_TEMPLATES.map((template) => {
     const suffix = template === "standard" ? "standard" : template === "evidence-matrix" ? "matrix" : "comparison";
     return `<button type="button" data-act="ctx-table-template-${suffix}" aria-pressed="${
       template === "standard" ? "true" : "false"
-    }" aria-label="Table template ${escapeAttr(EDITOR_TABLE_TEMPLATE_LABELS[template])}">${escapeHtml(
-      EDITOR_TABLE_TEMPLATE_LABELS[template],
-    )}</button>`;
+    }" aria-label="Table template ${escapeAttr(EDITOR_TABLE_TEMPLATE_LABELS[template])}"${tipAttr(
+      `ctx-table-template-${suffix}`,
+      `Table template ${EDITOR_TABLE_TEMPLATE_LABELS[template]}`,
+    )}>${escapeHtml(EDITOR_TABLE_TEMPLATE_LABELS[template])}</button>`;
   }).join("");
   return `<div class="ed-ctx" id="ed-ctx-figure" role="toolbar" aria-label="Picture layout" hidden>
  <span class="ed-ctx-label">Picture</span>
- <button type="button" data-act="ctx-figure-left" aria-pressed="false">Left</button>
- <button type="button" data-act="ctx-figure-right" aria-pressed="false">Right</button>
- <button type="button" data-act="ctx-figure-full" aria-pressed="false">Full width</button>
- <button type="button" data-act="ctx-figure-wrap" aria-pressed="true">Wrap text</button>
+ <button type="button" data-act="ctx-figure-left" aria-pressed="false"${tipAttr("ctx-figure-left", "Left")}>Left</button>
+ <button type="button" data-act="ctx-figure-right" aria-pressed="false"${tipAttr("ctx-figure-right", "Right")}>Right</button>
+ <button type="button" data-act="ctx-figure-full" aria-pressed="false"${tipAttr("ctx-figure-full", "Full width")}>Full width</button>
+ <button type="button" data-act="ctx-figure-wrap" aria-pressed="true"${tipAttr("ctx-figure-wrap", "Wrap text")}>Wrap text</button>
  ${figSizes}
- <button type="button" data-act="ctx-figure-caption">Caption</button>
+ <button type="button" data-act="ctx-figure-caption"${tipAttr("ctx-figure-caption", "Caption")}>Caption</button>
 </div>
 <div class="ed-ctx" id="ed-ctx-table" role="toolbar" aria-label="Table tools" hidden>
  <span class="ed-ctx-label">Table</span>
- <button type="button" data-act="ctx-table-row-add">Add row</button>
- <button type="button" data-act="ctx-table-row-delete">Delete row</button>
- <button type="button" data-act="ctx-table-col-add">Add column</button>
- <button type="button" data-act="ctx-table-col-delete">Delete column</button>
- <button type="button" data-act="ctx-table-header" aria-pressed="true">Header row</button>
- <button type="button" data-act="ctx-table-caption">Caption</button>
+ <button type="button" data-act="ctx-table-row-add"${tipAttr("ctx-table-row-add", "Add row")}>Add row</button>
+ <button type="button" data-act="ctx-table-row-delete"${tipAttr("ctx-table-row-delete", "Delete row")}>Delete row</button>
+ <button type="button" data-act="ctx-table-col-add"${tipAttr("ctx-table-col-add", "Add column")}>Add column</button>
+ <button type="button" data-act="ctx-table-col-delete"${tipAttr("ctx-table-col-delete", "Delete column")}>Delete column</button>
+ <button type="button" data-act="ctx-table-header" aria-pressed="true"${tipAttr("ctx-table-header", "Header row")}>Header row</button>
+ <button type="button" data-act="ctx-table-caption"${tipAttr("ctx-table-caption", "Caption")}>Caption</button>
  ${tableAligns}
  <span class="ed-ctx-label">Template</span>
  ${tableTemplates}
- <button type="button" data-act="ctx-table-delete">Delete table</button>
+ <button type="button" data-act="ctx-table-delete"${tipAttr("ctx-table-delete", "Delete table")}>Delete table</button>
 </div>`;
 }
 
@@ -1206,9 +1351,8 @@ function canvasHtml(model: EditorModel, refs: RenderRefs): string {
   const kicker = model.tags.length
     ? `<div class="kicker">${escapeHtml(model.tags.slice(0, 2).join(" · "))}</div>`
     : "";
-  const summary = model.summary
-    ? escapeHtml(model.summary)
-    : `<span class="ed-dek-empty">Add a 40–300 character summary in Discover &amp; sharing.</span>`;
+  // The article title, subtitle and byline are edited in Discover & sharing
+  // (card title/summary) and the title bar; the writing surface stays clean.
   // V50-04 fix round 2 (D5): this used to be a second top-level <main>, nested
   // inside the dashboard shell's `<main id="main">`, which produced three axe
   // landmark violations (landmark-main-is-top-level / -no-duplicate-main /
@@ -1218,14 +1362,6 @@ function canvasHtml(model: EditorModel, refs: RenderRefs): string {
    ${contextToolbarsHtml()}
    <article class="page" id="ed-page">
     ${kicker}
-    <h1 id="ed-h1">${escapeHtml(model.title || "Untitled article")}</h1>
-    <div class="dek" id="ed-dek">${summary}</div>
-    <div class="byline"><div class="avatar" aria-hidden="true">${escapeHtml(
-      initialsOf(model.byline.authorName),
-    )}</div><div><b>${escapeHtml(model.byline.authorName)}</b> · <span id="ed-minutes">${Math.max(
-      1,
-      Math.trunc(model.byline.minutesRead) || 1,
-    )}</span> min read · <span id="ed-state-label">${escapeHtml(statusLabel(model.status))}</span></div></div>
     <div class="ed-doc" id="ed-doc" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Article body">${documentHtml(
       model,
       refs,
@@ -1288,11 +1424,17 @@ function statusBarHtml(model: EditorModel): string {
  )}</span>
  <span class="ed-workspace" id="ed-workspace-label">Reading width</span>
  <div class="spacer"></div>
- <button type="button" class="ed-reading" data-act="reader-view" aria-pressed="false">Reading view</button>
+ <button type="button" class="ed-reading" data-act="reader-view" aria-pressed="false"${tipAttr(
+   "reader-view",
+   "Reading view",
+ )}>Reading view</button>
  <div class="zoom">
-  <button type="button" class="zoom-btn" data-act="zoom-out" aria-label="Zoom out">−</button>
-  <input type="range" class="zbar" id="ed-zoom" min="75" max="150" step="5" value="100" aria-label="Canvas zoom">
-  <button type="button" class="zoom-btn" data-act="zoom-in" aria-label="Zoom in">+</button>
+  <button type="button" class="zoom-btn" data-act="zoom-out" aria-label="Zoom out"${tipAttr(
+    "zoom-out",
+    "Zoom out",
+  )}>−</button>
+  <input type="range" class="zbar" id="ed-zoom" min="75" max="150" step="5" value="100" aria-label="Canvas zoom" title="Canvas zoom">
+  <button type="button" class="zoom-btn" data-act="zoom-in" aria-label="Zoom in"${tipAttr("zoom-in", "Zoom in")}>+</button>
   <span class="zoom-value" id="ed-zoom-value">100%</span>
  </div>
 </footer>`;
@@ -1303,7 +1445,13 @@ function statusBarHtml(model: EditorModel): string {
 function conflictHtml(): string {
   return `<div class="ed-conflict" id="ed-conflict" role="alert" hidden>
  <p id="ed-conflict-text">The server has a newer copy. Your changes are kept on this device.</p>
- <div class="ed-conflict-actions"><button type="button" data-act="conflict-reload">Reload server copy</button><button type="button" data-act="conflict-copy">Copy my changes</button></div>
+ <div class="ed-conflict-actions"><button type="button" data-act="conflict-reload"${tipAttr(
+   "conflict-reload",
+   "Reload server copy",
+ )}>Reload server copy</button><button type="button" data-act="conflict-copy"${tipAttr(
+   "conflict-copy",
+   "Copy my changes",
+ )}>Copy my changes</button></div>
 </div>`;
 }
 
@@ -1335,7 +1483,13 @@ function ownerReviewHtml(model: EditorModel): string {
     visible ? "" : " hidden"
   }>
  <p class="ed-review-note">${escapeHtml(note)}</p>
- <div class="ed-review-actions"><button type="button" class="ed-review-btn" data-act="owner-approve">Approve</button><button type="button" class="ed-review-btn ed-review-btn--go" data-act="owner-publish">Publish</button></div>
+ <div class="ed-review-actions"><button type="button" class="ed-review-btn" data-act="owner-approve"${tipAttr(
+   "owner-approve",
+   "Approve",
+ )}>Approve</button><button type="button" class="ed-review-btn ed-review-btn--go" data-act="owner-publish"${tipAttr(
+   "owner-publish",
+   "Publish",
+ )}>Publish</button></div>
 </div>`;
 }
 
@@ -1403,20 +1557,32 @@ export function previewHtml(): string {
   <h2 class="ed-preview-heading" id="ed-preview-title" tabindex="-1">Article preview</h2>
   <span class="ed-preview-tag" id="ed-preview-kind">Web layout</span>
   <div class="seg ed-preview-device" role="group" aria-label="Preview viewport">
-   <button type="button" class="seg-btn" data-act="pv-desktop" aria-pressed="true">Desktop</button>
-   <button type="button" class="seg-btn" data-act="pv-tablet" aria-pressed="false">Tablet</button>
-   <button type="button" class="seg-btn" data-act="pv-mobile" aria-pressed="false">Mobile</button>
+   <button type="button" class="seg-btn" data-act="pv-desktop" aria-pressed="true"${tipAttr("pv-desktop", "Desktop")}>Desktop</button>
+   <button type="button" class="seg-btn" data-act="pv-tablet" aria-pressed="false"${tipAttr("pv-tablet", "Tablet")}>Tablet</button>
+   <button type="button" class="seg-btn" data-act="pv-mobile" aria-pressed="false"${tipAttr("pv-mobile", "Mobile")}>Mobile</button>
   </div>
   <div class="seg ed-preview-width" role="group" aria-label="Article width">
-   <button type="button" class="seg-btn" data-act="pv-width-reading" aria-pressed="true">Reading</button>
-   <button type="button" class="seg-btn" data-act="pv-width-wide" aria-pressed="false">Wide</button>
-   <button type="button" class="seg-btn" data-act="pv-width-full" aria-pressed="false">Full</button>
+   <button type="button" class="seg-btn" data-act="pv-width-reading" aria-pressed="true"${tipAttr(
+     "pv-width-reading",
+     "Reading",
+   )}>Reading</button>
+   <button type="button" class="seg-btn" data-act="pv-width-wide" aria-pressed="false"${tipAttr(
+     "pv-width-wide",
+     "Wide",
+   )}>Wide</button>
+   <button type="button" class="seg-btn" data-act="pv-width-full" aria-pressed="false"${tipAttr(
+     "pv-width-full",
+     "Full",
+   )}>Full</button>
   </div>
   <div class="ed-preview-actions">
-   <button type="button" class="ed-preview-btn" data-act="pv-print" aria-pressed="false">Print layout</button>
-   <button type="button" class="ed-preview-btn" data-act="pv-export">Export</button>
-   <button type="button" class="ed-preview-btn" data-act="pv-refresh">Refresh</button>
-   <button type="button" class="ed-preview-btn" data-act="pv-close">Back to editor</button>
+   <button type="button" class="ed-preview-btn" data-act="pv-print" aria-pressed="false"${tipAttr(
+     "pv-print",
+     "Print layout",
+   )}>Print layout</button>
+   <button type="button" class="ed-preview-btn" data-act="pv-export"${tipAttr("pv-export", "Export")}>Export</button>
+   <button type="button" class="ed-preview-btn" data-act="pv-refresh"${tipAttr("pv-refresh", "Refresh")}>Refresh</button>
+   <button type="button" class="ed-preview-btn" data-act="pv-close"${tipAttr("pv-close", "Back to editor")}>Back to editor</button>
   </div>
  </div>
  <p class="ed-preview-status" id="ed-preview-status" role="status" aria-live="polite">Preview</p>
@@ -1428,27 +1594,47 @@ export function previewHtml(): string {
   </div>
  </div>
  <div class="ed-print-actions" id="ed-print-actions" hidden>
-  <button type="button" class="ed-preview-btn ed-preview-btn--go" data-act="pv-do-print">Print / Save as PDF</button>
+  <button type="button" class="ed-preview-btn ed-preview-btn--go" data-act="pv-do-print"${tipAttr(
+    "pv-do-print",
+    "Print / Save as PDF",
+  )}>Print / Save as PDF</button>
   <span class="ed-print-note">Uses your browser's print dialog — choose “Save as PDF” to create a PDF.</span>
  </div>
 </section>`;
 }
 
 function dialogsHtml(model: EditorModel): string {
-  const closeBtn = `<button type="button" data-act="dlg-close">Cancel</button>`;
+  const closeBtn = `<button type="button" data-act="dlg-close"${tipAttr("dlg-close", "Cancel")}>Cancel</button>`;
   return (
     dlg(
       "ed-dlg-link",
       "Insert link",
       field("ed-link-url", "HTTPS URL", `<input id="ed-link-url" type="url" placeholder="https://" autocomplete="off">`),
-      `<button type="button" data-act="link-apply">Apply</button><button type="button" data-act="link-remove">Remove link</button>${closeBtn}`,
+      `<button type="button" data-act="link-apply"${tipAttr("link-apply", "Apply")}>Apply</button><button type="button" data-act="link-remove"${tipAttr(
+        "link-remove",
+        "Remove link",
+      )}>Remove link</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-find",
       "Find and replace",
-      field("ed-find-q", "Find", `<input id="ed-find-q" type="search" autocomplete="off">`) +
+      field(
+        "ed-find-q",
+        "Find",
+        `<div class="ed-find-input"><input id="ed-find-q" type="search" autocomplete="off"><button type="button" class="ed-find-clear" data-act="find-clear" aria-label="Clear search"${tipAttr(
+          "find-clear",
+          "Clear search",
+        )} hidden>${iconSvg("close")}</button></div>` +
+          `<div class="counter ed-find-status" id="ed-find-status" aria-live="polite"></div>`,
+      ) +
         field("ed-find-r", "Replace with", `<input id="ed-find-r" type="text" autocomplete="off">`),
-      `<button type="button" data-act="find-next">Find next</button><button type="button" data-act="find-replace">Replace</button><button type="button" data-act="find-replace-all">Replace all</button>${closeBtn}`,
+      `<button type="button" data-act="find-next"${tipAttr("find-next", "Find next")}>Find next</button><button type="button" data-act="find-replace"${tipAttr(
+        "find-replace",
+        "Replace",
+      )}>Replace</button><button type="button" data-act="find-replace-all"${tipAttr(
+        "find-replace-all",
+        "Replace all",
+      )}>Replace all</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-color",
@@ -1490,7 +1676,7 @@ function dialogsHtml(model: EditorModel): string {
           `<input id="ed-source-archive" type="text" maxlength="160" autocomplete="off">`,
           "HTTPS URL or archive reference required",
         ),
-      `<button type="button" data-act="source-save">Save source</button>${closeBtn}`,
+      `<button type="button" data-act="source-save"${tipAttr("source-save", "Save source")}>Save source</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-term",
@@ -1503,7 +1689,7 @@ function dialogsHtml(model: EditorModel): string {
           `<textarea id="ed-term-definition" rows="3" maxlength="500"></textarea>`,
         ) +
         field("ed-term-url", "Source (HTTPS)", `<input id="ed-term-url" type="url" placeholder="https://" autocomplete="off">`),
-      `<button type="button" data-act="term-save">Save term</button>${closeBtn}`,
+      `<button type="button" data-act="term-save"${tipAttr("term-save", "Save term")}>Save term</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-image",
@@ -1517,7 +1703,7 @@ function dialogsHtml(model: EditorModel): string {
         field(
           "ed-image-licence",
           "Licence",
-          `<select id="ed-image-licence">${licenceOptions("OWN_WORK")}</select>`,
+          `<select id="ed-image-licence" title="Choose the image licence">${licenceOptions("OWN_WORK")}</select>`,
           "Required for every image",
         ) +
         field(
@@ -1526,25 +1712,25 @@ function dialogsHtml(model: EditorModel): string {
           `<input id="ed-image-source" type="url" placeholder="https://" autocomplete="off">`,
           "Required unless the licence is Own work",
         ),
-      `<button type="button" data-act="image-save">Save details</button>${closeBtn}`,
+      `<button type="button" data-act="image-save"${tipAttr("image-save", "Save details")}>Save details</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-cite",
       "Insert citation",
       `<div class="ed-dlg-list" id="ed-cite-list" role="radiogroup" aria-label="Sources"><p class="panel-empty">No sources yet — add a source first.</p></div>`,
-      `<button type="button" data-act="cite-insert">Insert citation</button>${closeBtn}`,
+      `<button type="button" data-act="cite-insert"${tipAttr("cite-insert", "Insert citation")}>Insert citation</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-cover",
       "Cover image",
       `<div class="ed-dlg-list" id="ed-cover-list" role="radiogroup" aria-label="Uploaded images"><p class="panel-empty">No images yet — insert a picture first.</p></div>`,
-      `<button type="button" data-act="cover-set">Set cover</button>${closeBtn}`,
+      `<button type="button" data-act="cover-set"${tipAttr("cover-set", "Set cover")}>Set cover</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-topics",
       "Topics",
       `<div class="ed-dlg-list" id="ed-topic-list"><p class="panel-empty">No published topics are available.</p></div>`,
-      `<button type="button" data-act="topics-save">Save topics</button>${closeBtn}`,
+      `<button type="button" data-act="topics-save"${tipAttr("topics-save", "Save topics")}>Save topics</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-share",
@@ -1560,7 +1746,7 @@ function dialogsHtml(model: EditorModel): string {
           `<input id="ed-share-recipient" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">`,
           "Sharing pins the current reviewed revision",
         ),
-      `<button type="button" data-act="share-add">Share</button>${closeBtn}`,
+      `<button type="button" data-act="share-add"${tipAttr("share-add", "Share")}>Share</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-card",
@@ -1584,13 +1770,13 @@ function dialogsHtml(model: EditorModel): string {
           `<input id="ed-note-text" type="text" maxlength="500" autocomplete="off">`,
           "Shown as an endnote at the end of the article",
         ),
-      `<button type="button" data-act="note-save">Save note</button>${closeBtn}`,
+      `<button type="button" data-act="note-save"${tipAttr("note-save", "Save note")}>Save note</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-archive",
       "Archive references",
       `<div class="ed-dlg-list" id="ed-archive-list" role="list"><p class="panel-empty">No sources yet — add a source first.</p></div>`,
-      `<button type="button" data-act="archive-add">Add archive source</button>${closeBtn}`,
+      `<button type="button" data-act="archive-add"${tipAttr("archive-add", "Add archive source")}>Add archive source</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-verify",
@@ -1598,7 +1784,7 @@ function dialogsHtml(model: EditorModel): string {
       `<p class="panel-note" id="ed-verify-summary" role="status"></p>` +
         `<div class="ed-dlg-list" id="ed-verify-list"></div>` +
         `<p class="counter">Checked locally in this browser: URL format, archive references and duplicates. Links were not fetched — no online availability check was performed.</p>`,
-      `<button type="button" data-act="verify-run">Re-check</button>${closeBtn}`,
+      `<button type="button" data-act="verify-run"${tipAttr("verify-run", "Re-check")}>Re-check</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-parish",
@@ -1614,8 +1800,8 @@ function dialogsHtml(model: EditorModel): string {
       `<input type="hidden" id="ed-ft-rb-id" value="">` +
         field("ed-ft-title", "Title", `<input id="ed-ft-title" type="text" maxlength="120" autocomplete="off">`) +
         `<div class="ed-rb-rows" id="ed-ft-rows"></div>` +
-        `<button type="button" class="panel-action" data-act="ft-add-person">Add person</button>`,
-      `<button type="button" data-act="family-tree-save">Save family tree</button>${closeBtn}`,
+        `<button type="button" class="panel-action" data-act="ft-add-person"${tipAttr("ft-add-person", "Add person")}>Add person</button>`,
+      `<button type="button" data-act="family-tree-save"${tipAttr("family-tree-save", "Save family tree")}>Save family tree</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-person",
@@ -1630,10 +1816,10 @@ function dialogsHtml(model: EditorModel): string {
         field(
           "ed-person-source",
           "Linked source",
-          `<select id="ed-person-source"><option value="">No linked source</option></select>`,
+          `<select id="ed-person-source" title="Link this person to a source"><option value="">No linked source</option></select>`,
           "Links this profile to a source in the Source library",
         ),
-      `<button type="button" data-act="person-save">Save person profile</button>${closeBtn}`,
+      `<button type="button" data-act="person-save"${tipAttr("person-save", "Save person profile")}>Save person profile</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-timeline",
@@ -1641,8 +1827,8 @@ function dialogsHtml(model: EditorModel): string {
       `<input type="hidden" id="ed-tl-rb-id" value="">` +
         field("ed-tl-title", "Title", `<input id="ed-tl-title" type="text" maxlength="120" autocomplete="off">`) +
         `<div class="ed-rb-rows" id="ed-tl-rows"></div>` +
-        `<button type="button" class="panel-action" data-act="tl-add-event">Add event</button>`,
-      `<button type="button" data-act="timeline-save">Save timeline</button>${closeBtn}`,
+        `<button type="button" class="panel-action" data-act="tl-add-event"${tipAttr("tl-add-event", "Add event")}>Add event</button>`,
+      `<button type="button" data-act="timeline-save"${tipAttr("timeline-save", "Save timeline")}>Save timeline</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-caption",
@@ -1654,28 +1840,37 @@ function dialogsHtml(model: EditorModel): string {
           `<input id="ed-caption-text" type="text" maxlength="1000" autocomplete="off">`,
           "Short plain-text caption shown with the picture or table",
         ),
-      `<button type="button" data-act="caption-save">Save caption</button>${closeBtn}`,
+      `<button type="button" data-act="caption-save"${tipAttr("caption-save", "Save caption")}>Save caption</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-share-preview",
       "Share preview",
       `<div class="ed-share-preview" id="ed-share-preview-body"><p class="panel-empty">Open to see what recipients will see.</p></div>`,
-      `<button type="button" data-act="share-settings">Share settings</button>${closeBtn}`,
+      `<button type="button" data-act="share-settings"${tipAttr("share-settings", "Share settings")}>Share settings</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-seo",
       "SEO check",
       `<div class="ed-seo" id="ed-seo-report">${seoReportHtml(model.document.publishing?.seo)}</div>`,
-      `<button type="button" data-act="seo-run">Run check</button>${closeBtn}`,
+      `<button type="button" data-act="seo-run"${tipAttr("seo-run", "Run check")}>Run check</button>${closeBtn}`,
     ) +
     dlg(
       "ed-dlg-export",
       "Export article",
       `<p class="ed-dlg-note">Exports use your current draft, including unsaved edits, in the same rendering as the reader.</p>` +
         `<div class="ed-export-list">` +
-        `<button type="button" class="panel-action" data-act="export-html"><b>HTML document (.html)</b><span>Standalone, print-ready and script-free.</span></button>` +
-        `<button type="button" class="panel-action" data-act="export-md"><b>Markdown (.md)</b><span>Title, summary, byline, body markdown and sources.</span></button>` +
-        `<button type="button" class="panel-action" data-act="export-print-view"><b>Print layout / Save as PDF</b><span>Preview the print page, then print or save a PDF with your browser.</span></button>` +
+        `<button type="button" class="panel-action" data-act="export-html"${tipAttr(
+          "export-html",
+          "HTML document",
+        )}><b>HTML document (.html)</b><span>Standalone, print-ready and script-free.</span></button>` +
+        `<button type="button" class="panel-action" data-act="export-md"${tipAttr(
+          "export-md",
+          "Markdown",
+        )}><b>Markdown (.md)</b><span>Title, summary, byline, body markdown and sources.</span></button>` +
+        `<button type="button" class="panel-action" data-act="export-print-view"${tipAttr(
+          "export-print-view",
+          "Print layout / Save as PDF",
+        )}><b>Print layout / Save as PDF</b><span>Preview the print page, then print or save a PDF with your browser.</span></button>` +
         `</div>` +
         `<p class="ed-dlg-note" id="ed-export-status" role="status" aria-live="polite"></p>`,
       closeBtn,
@@ -1721,6 +1916,8 @@ export function renderEditorMain(model: EditorModel): string {
     visibility: model.visibility,
     saveState: model.saveState,
     shareRecipients: model.shareRecipients,
+    hiddenRecipientIds: model.hiddenRecipientIds ?? [],
+    audienceAccounts: model.audienceAccounts ?? [],
     facetOptions: model.facetOptions,
     byline: model.byline,
     hasPendingRevision: model.hasPendingRevision,
@@ -1741,7 +1938,10 @@ ${ownerReviewHtml(model)}
  ${canvasHtml(model, refs)}
  ${panelHtml(model, refs)}
 </div>
-<button type="button" class="ed-focus-exit" data-act="focus-mode" aria-pressed="false">Exit focus mode</button>
+<button type="button" class="ed-focus-exit" data-act="focus-mode" aria-pressed="false"${tipAttr(
+  "focus-mode",
+  "Exit focus mode",
+)}>Exit focus mode</button>
 ${statusBarHtml(model)}
 ${previewHtml()}
 ${dialogsHtml(model)}

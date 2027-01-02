@@ -378,19 +378,39 @@ describe("renderEditorMain skeleton", () => {
 describe("renderEditorMain content and panel", () => {
   const html = renderEditorMain(makeModel());
 
-  it("renders the canvas article with kicker, title, dek, byline and contenteditable body", () => {
+  it("renders a clean canvas with kicker and contenteditable body (no title/dek/byline block)", () => {
     // D5: the canvas is NOT a second <main> — the dashboard shell owns the
     // page's single top-level landmark (axe landmark-no-duplicate-main).
     expect(html).toContain('<div class="canvas" id="ed-canvas">');
     expect(html).not.toContain("<main");
-    expect(html).toContain('id="ed-h1"');
-    expect(html).toContain("Thornandon the manor records");
+    expect(html).not.toContain('id="ed-h1"');
+    expect(html).not.toContain('id="ed-dek"');
+    expect(html).not.toContain('id="ed-minutes"');
+    expect(html).not.toContain('id="ed-state-label"');
+    expect(html).not.toContain('class="byline"');
     expect(html).toContain('id="ed-doc" contenteditable="true"');
     expect(html).toContain('aria-label="Article body"');
-    expect(html).toContain('id="ed-minutes"');
-    expect(html).toContain(">4</span> min read");
-    expect(html).toContain(">Draft</span>");
     expect(html).toContain('<div class="kicker">manor · Thornandon</div>');
+  });
+
+  it("renders per-list-item formatting from itemFormats", () => {
+    const html = renderEditorMain(
+      makeModel({
+        document: {
+          schemaVersion: 1,
+          blocks: [
+            {
+              type: "bulletList",
+              items: [[{ text: "one" }], [{ text: "two" }], [{ text: "three" }]],
+              itemFormats: [{ lineHeight: "1.5" }, null, { align: "center", indent: 1, lineHeight: "2" }],
+            },
+          ],
+        },
+      }),
+    );
+    expect(html).toContain('<li style="line-height:1.5">one</li>');
+    expect(html).toContain("<li>two</li>");
+    expect(html).toContain('<li style="text-align:center;margin-left:24px;line-height:2">three</li>');
   });
 
   it("renders canonical blocks: heading, marks, link, list, quote, figure", () => {
@@ -483,9 +503,18 @@ describe("renderEditorMain content and panel", () => {
     expect(html).toContain('id="ed-card-discover"');
     expect(html).toContain('id="ed-check-score">8 / 11<');
     expect(html).toContain("Only you can see this article.");
-    expect(html).toMatch(/data-vis="PRIVATE"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-vis="SHARED"[^>]*aria-pressed="false"/);
-    expect(html).toMatch(/data-vis="PUBLIC"[^>]*aria-pressed="false"/);
+    expect(html).toContain('id="ed-visibility-select"');
+    for (const [value, label] of [
+      ["PUBLIC", "Public"],
+      ["PRIVATE", "Private"],
+      ["HIDE_FROM", "Don&apos;t show to..."],
+      ["ONLY", "Only show to..."],
+    ]) {
+      expect(html, value).toContain(`<option value="${value}"${value === "PRIVATE" ? " selected" : ""}>${label}</option>`);
+    }
+    expect(html).toContain('id="ed-vis-popover"');
+    expect(html).toContain('data-act="audience-save"');
+    expect(html).not.toContain('data-vis="PRIVATE"');
     expect(html).toContain('data-act="add-source"');
     expect(html).toContain('data-act="add-topic"');
     expect(html).toContain('<span class="tag" data-facet-id="9c1f0c52-0000-4000-8000-000000000001">Essex</span>');
@@ -527,6 +556,38 @@ describe("renderEditorMain content and panel", () => {
     expect(SOON_TEXT).toBe("Not available yet — planned for a later phase.");
   });
 
+  it("renders visibility dropdown modes, popover follower accounts and persisted checks", () => {
+    const hidden = renderEditorMain(
+      makeModel({
+        requestedVisibility: "PUBLIC",
+        visibility: "PUBLIC",
+        status: "PUBLISHED",
+        hiddenRecipientIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+        audienceAccounts: [
+          { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", displayName: "Alice Follower", initials: "AF" },
+          { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", displayName: "Bob Follower", initials: "BF" },
+        ],
+      }),
+    );
+    expect(hidden).toContain('<option value="HIDE_FROM" selected>Don&apos;t show to...</option>');
+    expect(hidden).toContain('value="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" checked');
+    expect(hidden).not.toContain('value="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" checked');
+    expect(hidden).toContain("Public — hidden from 1 selected account.");
+
+    const only = renderEditorMain(
+      makeModel({
+        requestedVisibility: "SHARED",
+        visibility: "PRIVATE",
+        audienceAccounts: [
+          { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", displayName: "Alice Follower", initials: "AF" },
+        ],
+      }),
+    );
+    expect(only).toContain('<option value="ONLY" selected>Only show to...</option>');
+    expect(only).toContain('value="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" checked');
+    expect(only).toContain("Only shown to 1 selected account.");
+  });
+
   it("renders the Discover card preview with cover, title and summary", () => {
     expect(html).toContain('id="ed-discover-card"');
     expect(html).toContain('<img src="/api/editor/media/6f5f0000-0000-4000-8000-000000000000" alt="">');
@@ -542,6 +603,8 @@ describe("renderEditorMain content and panel", () => {
   });
 
   it("renders summary/SEO fields with their limits and the mobile disclosure", () => {
+    expect(html).toContain('id="ed-discover-title"');
+    expect(html).toContain('maxlength="120"');
     expect(html).toContain('id="ed-summary"');
     expect(html).toContain('maxlength="300"');
     expect(html).toContain('id="ed-seo"');
@@ -595,6 +658,32 @@ describe("renderEditorMain status bar, dialogs and state", () => {
     expect(html).toContain('data-recipient-id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"');
   });
 
+  it("renders the find dialog with a live status line and a clear-search button", () => {
+    expect(html).toContain('id="ed-find-status" aria-live="polite"');
+    expect(html).toContain('data-act="find-clear" aria-label="Clear search"');
+    expect(html).toMatch(/data-act="find-clear"[^>]*hidden/);
+  });
+
+  it("gives every control a non-empty hover tooltip, with descriptive copy for key buttons", () => {
+    const controls = [
+      ...(html.match(/<button\b[^>]*>/g) ?? []),
+      ...(html.match(/<select\b[^>]*>/g) ?? []),
+      ...(html.match(/<a\b[^>]*data-act=[^>]*>/g) ?? []),
+    ];
+    expect(controls.length).toBeGreaterThan(200);
+    for (const tag of controls) {
+      const title = tag.match(/\btitle="([^"]*)"/);
+      expect(title, `missing title on ${tag.slice(0, 120)}`).toBeTruthy();
+      expect(title![1].trim().length, `empty title on ${tag.slice(0, 120)}`).toBeGreaterThan(0);
+    }
+    expect(html).toContain('title="Save the article now (Ctrl/Cmd+S)"');
+    expect(html).toContain('title="Find and replace text in the article"');
+    expect(html).toContain('title="Heading 1 — section heading"');
+    expect(html).toContain('title="Clear the search"');
+    expect(html).toContain('title="Choose who can see this article"');
+    expect(html).toContain('title="Open comments"');
+  });
+
   it("renders the image picker with the exact accepted types and the hidden state JSON", () => {
     expect(html).toContain('id="ed-file"');
     expect(html).toContain('accept="image/jpeg,image/png,image/webp"');
@@ -617,8 +706,10 @@ describe("renderEditorMain status bar, dialogs and state", () => {
         "citationStyle",
         "coverMediaId",
         "facetIds",
+        "audienceAccounts",
         "facetOptions",
         "hasPendingRevision",
+        "hiddenRecipientIds",
         "images",
         "notes",
         "requestedVisibility",
@@ -674,6 +765,8 @@ describe("renderEditorMain escaping and sidecar helpers", () => {
     );
     expect(html).not.toContain("<script>alert");
     expect(html).not.toContain('value="<script');
+    expect(html).toContain('id="ed-discover-title"');
+    expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
     expect(html).not.toContain("<img src=x onerror");
     expect(html).toContain("&lt;script&gt;");
     expect(html).toContain("&quot;quotes&quot;");
@@ -730,11 +823,12 @@ describe("renderEditorMain escaping and sidecar helpers", () => {
     );
     expect(html).toContain("<p><br></p>");
     expect(html).toContain("Untitled article");
-    expect(html).toContain("Add a 40–300 character summary in Discover &amp; sharing.");
+    expect(html).toContain('id="ed-discover-title"');
+    expect(html).toContain('id="ed-summary"');
     expect(html).toContain('id="ed-source-empty"');
     expect(html).toContain("Checks appear after the first save.");
     expect(html).toContain('id="ed-share-empty"');
-    expect(html).toContain(">Draft</span>");
+    expect(html).not.toContain(">Draft</span>");
     expect(html).not.toContain("undefined");
     expect(html).not.toContain('src="/api/editor/media/null"');
   });
@@ -875,8 +969,8 @@ describe("renderEditorMain Phase 8 publishing controls and markup", () => {
 
   it("renders an Export control in the title bar and the overflow menu", () => {
     const html = renderEditorMain(makeModel());
-    expect(html).toContain('<button type="button" class="share" data-act="export">Export</button>');
-    expect(html).toContain('<button type="button" role="menuitem" data-act="export">Export</button>');
+    expect(html).toMatch(/<button type="button" class="share" data-act="export"[^>]*>Export<\/button>/);
+    expect(html).toMatch(/<button type="button" role="menuitem" data-act="export"[^>]*>Export<\/button>/);
   });
 
   it("renders the full Article Preview overlay with viewport + width controls", () => {

@@ -80,6 +80,8 @@ const model = {
         lineHeight: "1.5",
         runs: [{ text: "Block formatted paragraph" }],
       },
+      { type: "paragraph", lineHeight: "1.5", runs: [{ text: "Spacing one" }] },
+      { type: "paragraph", lineHeight: "2", runs: [{ text: "Spacing two" }] },
     ],
   },
   sources: [],
@@ -97,12 +99,18 @@ const model = {
   hasPendingRevision: false,
   saveState: "saved",
   shareRecipients: [],
+  hiddenRecipientIds: [],
+  audienceAccounts: [
+    { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", displayName: "Alice Follower", initials: "AF" },
+    { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", displayName: "Bob Follower", initials: "BF" },
+  ],
   facetOptions: [],
   discoverCardHtml: "",
   viewerRole: "MEMBER",
 };
 
 const saved = [];
+const audiencePosts = [];
 const consoleErrors = [];
 const pageErrors = [];
 const axeSource = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
@@ -156,6 +164,33 @@ async function wireRoutes(page) {
         body: JSON.stringify({ version, savedAt: "2026-12-31T12:00:00.000Z", checklist: model.checklist }),
       });
     }
+    if (req.method() === "GET" && req.url().endsWith("/followers")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ accounts: model.audienceAccounts }),
+      });
+    }
+    if (req.method() === "POST" && req.url().endsWith("/audience")) {
+      const body = JSON.parse(req.postData() || "{}");
+      audiencePosts.push(body);
+      const mode = body.mode;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          articleId: model.articleId,
+          mode,
+          requestedVisibility: mode === "ONLY" ? "SHARED" : mode === "PRIVATE" ? "PRIVATE" : "PUBLIC",
+          visibility: "PRIVATE",
+          status: "DRAFT",
+          version: model.version + 1,
+          allowedIds: mode === "ONLY" ? body.recipientIds : [],
+          excludedIds: mode === "HIDE_FROM" ? body.recipientIds : [],
+          revoked: false,
+        }),
+      });
+    }
     return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
   });
 }
@@ -175,6 +210,20 @@ try {
   await page.waitForSelector("[data-ed-root]");
   await page.waitForSelector(".jodit-wysiwyg", { timeout: 10000 });
   assert.equal(await page.evaluate(() => Boolean(window.Jodit)), true, "Jodit must load");
+
+  // Every control exposes a non-empty hover tooltip (title attribute), both
+  // the server-rendered controls and those rebuilt by the client script.
+  const missingTooltips = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-ed-root] button, [data-ed-root] select, [data-ed-root] a[data-act]")]
+      .filter((el) => !(el.getAttribute("title") || "").trim())
+      .map((el) => (el.getAttribute("data-act") || el.textContent || "").trim().slice(0, 40)),
+  );
+  assert.deepEqual(missingTooltips, [], "every editor control has a hover tooltip");
+  assert.equal(
+    await page.locator('[data-act="find"]:visible').first().getAttribute("title"),
+    "Find and replace text in the article",
+    "Find control tooltip explains its function",
+  );
 
   const editor = page.locator(".jodit-wysiwyg");
   const selectText = async (needle, occurrence = 0) => {
@@ -244,6 +293,36 @@ try {
       assert.ok(["path", "circle", "rect", "line", "polyline", "polygon", "ellipse", "title"].includes(tag), `bad icon element ${tag}`);
     }
   }
+
+  // 1b. Clean writing surface: no title/subtitle/byline block; title and
+  // summary edit the Discover card from Discover & sharing.
+  assert.equal(await page.locator("#ed-h1").count(), 0, "canvas title removed");
+  assert.equal(await page.locator("#ed-dek").count(), 0, "canvas subtitle removed");
+  assert.equal(await page.locator(".byline").count(), 0, "canvas byline removed");
+  await page.fill("#ed-discover-title", "Updated card title");
+  await page.fill("#ed-summary", "Updated card summary text long enough for the card preview.");
+  await page.waitForTimeout(80);
+  assert.equal(await page.inputValue("#ed-title"), "Updated card title", "title bar stays in sync");
+  const cardAfterEdit = await page.locator("#ed-discover-card").textContent();
+  assert.ok(cardAfterEdit.includes("Updated card title"), "card title preview updates");
+  assert.ok(cardAfterEdit.includes("Updated card summary"), "card summary preview updates");
+
+  // 1c. Visibility dropdown: four options; last two open the follower-account
+  // popover and Save persists the selected account ids.
+  const visOptions = await page.locator("#ed-visibility-select option").allTextContents();
+  assert.deepEqual(visOptions, ["Public", "Private", "Don't show to...", "Only show to..."]);
+  await page.selectOption("#ed-visibility-select", "HIDE_FROM");
+  assert.equal(await page.locator("#ed-vis-popover").isVisible(), true, "popover opens for Don't show to...");
+  await page.check('#ed-vis-account-list input[value="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]');
+  await clickAct("audience-save");
+  await page.waitForFunction(() => document.querySelector("[data-ed-root]")?.getAttribute("data-audience-mode") === "HIDE_FROM");
+  assert.deepEqual(audiencePosts[0], { mode: "HIDE_FROM", recipientIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"] });
+  await page.selectOption("#ed-visibility-select", "ONLY");
+  await page.check('#ed-vis-account-list input[value="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"]');
+  await clickAct("audience-save");
+  await page.waitForFunction(() => document.querySelector("[data-ed-root]")?.getAttribute("data-audience-mode") === "ONLY");
+  assert.deepEqual(audiencePosts[1], { mode: "ONLY", recipientIds: ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"] });
+  assert.equal(await page.locator("#ed-vis-popover").isVisible(), false, "popover closes after save");
 
   // 2. SSR rendering of canonical formatting.
   let h = await html();
@@ -426,10 +505,62 @@ try {
   assert.equal(await editor.evaluate((el) => [...el.querySelectorAll("p")].some((x) => x.textContent.replace(/\uFEFF/g, "").includes("Heading me"))), true);
 
   await caretIn("List me");
+  await page.selectOption("#ed-line-spacing", "1.5");
+  await page.waitForTimeout(80);
+  const listSpacingBefore = await editor.evaluate((el) => {
+    const p = [...el.querySelectorAll("p")].find((x) => x.textContent.replace(/\uFEFF/g, "").includes("List me"));
+    return p ? { inline: p.style.lineHeight, computed: getComputedStyle(p).lineHeight } : null;
+  });
+  assert.deepEqual(listSpacingBefore, { inline: "1.5", computed: "26.25px" });
   await clickAct("list-bullet");
   assert.equal(await editor.evaluate((el) => [...el.querySelectorAll("ul li")].some((x) => x.textContent.replace(/\uFEFF/g, "").includes("List me"))), true);
+  const bulletSpacing = await editor.evaluate((el) => {
+    const li = [...el.querySelectorAll("ul li")].find((x) => x.textContent.replace(/\uFEFF/g, "").includes("List me"));
+    return li ? { list: li.parentElement.style.lineHeight, computed: getComputedStyle(li).lineHeight } : null;
+  });
+  assert.deepEqual(bulletSpacing, { list: "1.5", computed: "26.25px" }, "bullet toggle keeps existing line spacing");
+  await clickAct("list-number");
+  const numberSpacing = await editor.evaluate((el) => {
+    const li = [...el.querySelectorAll("ol li")].find((x) => x.textContent.replace(/\uFEFF/g, "").includes("List me"));
+    return li ? { list: li.parentElement.style.lineHeight, computed: getComputedStyle(li).lineHeight } : null;
+  });
+  assert.deepEqual(numberSpacing, { list: "1.5", computed: "26.25px" }, "bullet -> number keeps existing line spacing");
+  await clickAct("list-bullet");
+  await clickAct("list-bullet");
+  const paragraphAfterList = await editor.evaluate((el) => {
+    const p = [...el.querySelectorAll("p")].find((x) => x.textContent.replace(/\uFEFF/g, "").includes("List me"));
+    return p ? { inline: p.style.lineHeight, computed: getComputedStyle(p).lineHeight } : null;
+  });
+  assert.deepEqual(paragraphAfterList, { inline: "1.5", computed: "26.25px" }, "removing a list keeps existing line spacing");
   await clickAct("list-number");
   assert.equal(await editor.evaluate((el) => [...el.querySelectorAll("ol li")].some((x) => x.textContent.replace(/\uFEFF/g, "").includes("List me"))), true);
+
+  // 8b. Multi-line bullet toggle preserves each line's own line spacing.
+  await editor.evaluate((el) => {
+    const p1 = [...el.querySelectorAll("p")].find((x) => x.textContent.replace(/\uFEFF/g, "").includes("Spacing one"));
+    const p2 = [...el.querySelectorAll("p")].find((x) => x.textContent.replace(/\uFEFF/g, "").includes("Spacing two"));
+    const r = document.createRange();
+    r.setStart(p1.firstChild, 0);
+    r.setEnd(p2.firstChild, p2.firstChild.nodeValue.length);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    el.focus();
+  });
+  await page.waitForTimeout(80);
+  await clickAct("list-bullet");
+  const mixedSpacing = await editor.evaluate((el) => {
+    const lis = [...el.querySelectorAll("ul li")].filter((x) => /Spacing (one|two)/.test(x.textContent));
+    return lis.map((li) => ({ text: li.textContent.replace(/\uFEFF/g, "").trim(), inline: li.style.lineHeight, computed: getComputedStyle(li).lineHeight }));
+  });
+  assert.deepEqual(
+    mixedSpacing,
+    [
+      { text: "Spacing one", inline: "1.5", computed: "26.25px" },
+      { text: "Spacing two", inline: "2", computed: "35px" },
+    ],
+    "multi-line bullet keeps each line's line spacing",
+  );
 
   // 9. Undo/redo.
   const beforeUndo = await html();
@@ -456,9 +587,29 @@ try {
   assert.ok(bodyText.includes("replaced and replaced again"), "replace all applied");
   assert.ok(!bodyText.includes("replaceme"), "old text replaced");
   await page.fill("#ed-find-q", "replaced");
+  await page.waitForTimeout(80);
+  assert.equal(await page.locator("#ed-find-status").textContent(), "2 found", "find status counts matches");
+  assert.equal(await page.locator('[data-act="find-clear"]').isVisible(), true, "clear-search button is visible");
+  assert.equal(await page.evaluate(() => CSS.highlights.has("ed-find-match")), true, "all matches highlighted");
   await page.locator('[data-act="find-next"]').click();
   await page.waitForTimeout(80);
   assert.equal(await page.evaluate(() => window.getSelection().toString()), "replaced", "find selects match");
+  assert.equal(await page.evaluate(() => window.getSelection().getRangeAt(0).startOffset), 0, "first match selected");
+  assert.equal(await page.evaluate(() => CSS.highlights.get("ed-find-current").size), 1, "current match highlighted");
+  await page.locator('[data-act="find-next"]').click();
+  await page.waitForTimeout(80);
+  assert.ok(await page.evaluate(() => window.getSelection().getRangeAt(0).startOffset > 0), "Find next advances to the next match");
+  await page.fill("#ed-find-q", "no-such-term");
+  await page.waitForTimeout(80);
+  assert.equal(await page.locator("#ed-find-status").textContent(), "Not found", "missing term reports Not found");
+  await page.locator('[data-act="find-clear"]').click();
+  await page.waitForTimeout(80);
+  assert.equal(await page.inputValue("#ed-find-q"), "", "clear search empties the query");
+  assert.equal(await page.locator("#ed-find-status").textContent(), "", "clear search resets the status");
+  assert.equal(await page.evaluate(() => CSS.highlights.has("ed-find-match")), false, "clear search removes highlights");
+  await page.fill("#ed-find-q", "replaced");
+  await page.locator('[data-act="find-next"]').click();
+  await page.waitForTimeout(80);
   await page.fill("#ed-find-r", "fixed");
   await page.locator('[data-act="find-replace"]').click();
   await page.waitForTimeout(100);
@@ -509,6 +660,10 @@ try {
   );
   const listBlock = payload.document.blocks.find((b) => b.items);
   assert.ok(listBlock, "list block serialized");
+  assert.deepEqual({ type: listBlock.type, lineHeight: listBlock.lineHeight }, { type: "numberList", lineHeight: "1.5" }, "list keeps persisted line spacing");
+  const mixedList = payload.document.blocks.find((b) => b.items && b.items.some((item) => item.some((run) => run.text.includes("Spacing one"))));
+  assert.ok(mixedList, "mixed-spacing list serialized");
+  assert.deepEqual(mixedList.itemFormats, [{ lineHeight: "1.5" }, { lineHeight: "2" }], "per-item line spacing serialized in schema");
   const blockPara = payload.document.blocks.find((b) => "runs" in b && b.runs.some((r) => r.text.includes("Align me")));
   assert.ok(blockPara, "aligned paragraph present");
   const bodyBlock = payload.document.blocks.find((b) => "runs" in b && b.runs.some((r) => r.text.includes("Block formatted paragraph")));
@@ -529,6 +684,15 @@ try {
     return p ? { align: p.style.textAlign, ml: p.style.marginLeft, lh: p.style.lineHeight } : null;
   });
   assert.deepEqual(reloadedBlock, { align: "right", ml: "24px", lh: "1.5" }, "reloaded block formatting");
+  const reloadedMixed = await page.locator(".jodit-wysiwyg").evaluate((el) =>
+    [...el.querySelectorAll("ul li")]
+      .filter((li) => /Spacing (one|two)/.test(li.textContent))
+      .map((li) => ({ text: li.textContent.replace(/\uFEFF/g, "").trim(), lh: li.style.lineHeight })),
+  );
+  assert.deepEqual(reloadedMixed, [
+    { text: "Spacing one", lh: "1.5" },
+    { text: "Spacing two", lh: "2" },
+  ], "reloaded list keeps per-item line spacing");
 
   // 13b. Clearing Default font/size/colour on a reloaded formatted run persists.
   await selectText("existing");

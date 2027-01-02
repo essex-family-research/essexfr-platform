@@ -405,6 +405,21 @@ describe("Phase 4 renderer hardening", () => {
     expect(html).not.toContain('alt="<span');
   });
 
+  it("renders per-list-item formatting independently (mixed line spacing/alignment/indent)", () => {
+    const html = renderMarkdown(
+      "- {{efr:li|lh=1.5;a=center}}First\n- {{efr:li|lh=2;i=1}}Second\n- Plain",
+    );
+    expect(html).toBe(
+      '<ul><li style="line-height:1.5;text-align:center">First</li><li style="line-height:2;margin-left:24px">Second</li><li>Plain</li></ul>',
+    );
+    const ordered = renderMarkdown("1. {{efr:b|i=1}}{{efr:li|lh=2}}One\n2. {{efr:li|lh=1}}Two");
+    expect(ordered).toContain('<ol style="margin-left:24px">');
+    expect(ordered).toContain('<li style="line-height:2">One</li>');
+    expect(ordered).toContain('<li style="line-height:1">Two</li>');
+    // Unknown item-format tokens are ignored.
+    expect(renderMarkdown("- {{efr:li|lh=99;a=evil}}Safe")).toBe("<ul><li>Safe</li></ul>");
+  });
+
   it("keeps formatting when the run text contains backticks", () => {
     const html = renderMarkdown("{{efr|m=u|use `x` code}}");
     expect(html).toContain("<u>use `x` code</u>");

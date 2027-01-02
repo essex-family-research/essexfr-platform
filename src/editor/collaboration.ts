@@ -31,8 +31,8 @@
 export function collaborationPanelCard(): string {
   return `<div class="card" id="ed-card-collaboration">
    <h3>Review</h3>
-   <p class="ed-collab-panel-line"><button type="button" class="panel-action" data-act="comments"><span>Comments</span><span class="ed-collab-count" id="ed-collab-comment-count">–</span></button></p>
-   <p class="ed-collab-panel-line"><button type="button" class="panel-action" data-act="accept-changes"><span>Changes</span><span class="ed-collab-count" id="ed-collab-suggestion-count">–</span></button></p>
+   <p class="ed-collab-panel-line"><button type="button" class="panel-action" data-act="comments" title="Open comments"><span>Comments</span><span class="ed-collab-count" id="ed-collab-comment-count">–</span></button></p>
+   <p class="ed-collab-panel-line"><button type="button" class="panel-action" data-act="accept-changes" title="Review suggested changes"><span>Changes</span><span class="ed-collab-count" id="ed-collab-suggestion-count">–</span></button></p>
    <p class="panel-empty ed-collab-panel-note">Comment on a selection, switch on Suggesting to propose edits, or open Versions to view, compare and restore saved snapshots.</p>
   </div>`;
 }
@@ -45,12 +45,12 @@ export function collaborationDialogsHtml(): string {
  <div class="ed-collab-list" id="ed-comment-list" aria-live="polite"></div>
  <div class="field"><label for="ed-comment-body">Add a comment</label><textarea id="ed-comment-body" rows="3" maxlength="2000" placeholder="Write a comment for the author or reviewer"></textarea></div>
  <div class="ed-collab-reply" id="ed-comment-reply-form" hidden>
-  <div class="ed-collab-reply-head"><b id="ed-comment-reply-who">Reply to thread</b><button type="button" class="ed-collab-action" data-act="comment-reply-cancel">Cancel reply</button></div>
+  <div class="ed-collab-reply-head"><b id="ed-comment-reply-who">Reply to thread</b><button type="button" class="ed-collab-action" data-act="comment-reply-cancel" title="Cancel the reply">Cancel reply</button></div>
   <div class="field"><label for="ed-comment-reply-body">Your reply</label><textarea id="ed-comment-reply-body" rows="2" maxlength="2000"></textarea></div>
-  <div class="ed-collab-actions"><button type="button" class="panel-action ed-collab-action" data-act="comment-reply-submit">Post reply</button></div>
+  <div class="ed-collab-actions"><button type="button" class="panel-action ed-collab-action" data-act="comment-reply-submit" title="Post the reply">Post reply</button></div>
  </div>
  <p class="ed-dlg-error" id="ed-dlg-comments-error" role="alert" hidden></p>
- <div class="ed-dlg-actions"><button type="button" class="panel-action ed-collab-action" data-act="comment-add">Post comment</button><button type="button" data-act="dlg-close">Close</button></div>
+ <div class="ed-dlg-actions"><button type="button" class="panel-action ed-collab-action" data-act="comment-add" title="Post a new comment">Post comment</button><button type="button" data-act="dlg-close" title="Close this dialog without saving">Close</button></div>
 </dialog>
 <dialog class="ed-dlg ed-collab-dlg" id="ed-dlg-changes" aria-labelledby="ed-dlg-changes-h">
  <h2 id="ed-dlg-changes-h">Suggesting &amp; changes</h2>
@@ -60,38 +60,38 @@ export function collaborationDialogsHtml(): string {
   <div class="ed-collab-anchor" id="ed-suggest-selection" hidden><span>Selected text:</span> <b id="ed-suggest-selection-quote"></b></div>
   <div class="field"><span class="field-label" id="ed-suggest-blocks-label">Or choose a paragraph to change as a whole</span><div class="ed-collab-blocks" id="ed-suggest-blocks" role="radiogroup" aria-labelledby="ed-suggest-blocks-label"></div></div>
   <div class="field"><label for="ed-suggest-text">Proposed text</label><textarea id="ed-suggest-text" rows="2" maxlength="2000" placeholder="Text to insert or to use as the replacement"></textarea></div>
-  <div class="ed-collab-actions"><button type="button" class="panel-action ed-collab-action" data-act="suggest-replace">Suggest replacement</button><button type="button" class="panel-action ed-collab-action" data-act="suggest-delete">Suggest deletion</button><button type="button" class="panel-action ed-collab-action" data-act="suggest-insert">Suggest insertion</button></div>
+  <div class="ed-collab-actions"><button type="button" class="panel-action ed-collab-action" data-act="suggest-replace" title="Suggest replacing the selected text">Suggest replacement</button><button type="button" class="panel-action ed-collab-action" data-act="suggest-delete" title="Suggest deleting the selected text">Suggest deletion</button><button type="button" class="panel-action ed-collab-action" data-act="suggest-insert" title="Suggest inserting the new text">Suggest insertion</button></div>
  </div>
  <div class="ed-collab-section">
   <h3>Suggestions</h3>
   <div class="ed-collab-list" id="ed-suggestion-list" aria-live="polite"></div>
  </div>
  <p class="ed-dlg-error" id="ed-dlg-changes-error" role="alert" hidden></p>
- <div class="ed-dlg-actions"><button type="button" data-act="dlg-close">Close</button></div>
+ <div class="ed-dlg-actions"><button type="button" data-act="dlg-close" title="Close this dialog without saving">Close</button></div>
 </dialog>
 <dialog class="ed-dlg ed-collab-dlg" id="ed-dlg-versions" aria-labelledby="ed-dlg-versions-h">
  <h2 id="ed-dlg-versions-h">Version history</h2>
  <p class="ed-collab-hint">Saved snapshots can be viewed, compared or restored into the working copy. Restoring first saves a backup snapshot of the current draft. Older revisions without a snapshot stay readable only.</p>
  <div class="ed-collab-save">
   <div class="field"><label for="ed-version-label">Snapshot label</label><input type="text" id="ed-version-label" maxlength="120" autocomplete="off" placeholder="e.g. Before restructuring"></div>
-  <button type="button" class="panel-action ed-collab-action" data-act="version-save">Save snapshot</button>
+  <button type="button" class="panel-action ed-collab-action" data-act="version-save" title="Save a version snapshot">Save snapshot</button>
  </div>
  <div class="ed-collab-list" id="ed-version-list" aria-live="polite"></div>
  <div class="ed-collab-view" id="ed-version-view" hidden></div>
  <p class="ed-dlg-error" id="ed-dlg-versions-error" role="alert" hidden></p>
- <div class="ed-dlg-actions"><button type="button" data-act="dlg-close">Close</button></div>
+ <div class="ed-dlg-actions"><button type="button" data-act="dlg-close" title="Close this dialog without saving">Close</button></div>
 </dialog>
 <dialog class="ed-dlg ed-collab-dlg" id="ed-dlg-compare" aria-labelledby="ed-dlg-compare-h">
  <h2 id="ed-dlg-compare-h">Compare versions</h2>
  <p class="ed-collab-hint">Compare two saved versions, or a version against the current working copy. Removed lines are shown with a minus and added lines with a plus.</p>
  <div class="ed-collab-compare-pick">
-  <div class="field"><label for="ed-compare-a">Base</label><select id="ed-compare-a"></select></div>
-  <div class="field"><label for="ed-compare-b">Compare with</label><select id="ed-compare-b"></select></div>
-  <button type="button" class="panel-action ed-collab-action" data-act="compare-run">Compare</button>
+  <div class="field"><label for="ed-compare-a">Base</label><select id="ed-compare-a" title="Choose the base version"></select></div>
+  <div class="field"><label for="ed-compare-b">Compare with</label><select id="ed-compare-b" title="Choose the version to compare against"></select></div>
+  <button type="button" class="panel-action ed-collab-action" data-act="compare-run" title="Compare the selected versions">Compare</button>
  </div>
  <div class="ed-collab-diff" id="ed-compare-result" aria-live="polite"></div>
  <p class="ed-dlg-error" id="ed-dlg-compare-error" role="alert" hidden></p>
- <div class="ed-dlg-actions"><button type="button" data-act="dlg-close">Close</button></div>
+ <div class="ed-dlg-actions"><button type="button" data-act="dlg-close" title="Close this dialog without saving">Close</button></div>
 </dialog>`;
 }
 
@@ -231,6 +231,7 @@ export const COLLABORATION_SCRIPT = `
     b.type = "button";
     b.className = "ed-collab-action" + (extraClass ? " " + extraClass : "");
     b.setAttribute("data-act", act);
+    b.setAttribute("title", (typeof TOOLTIPS !== "undefined" && TOOLTIPS[act]) ? TOOLTIPS[act] : label);
     b.textContent = label;
     return b;
   }

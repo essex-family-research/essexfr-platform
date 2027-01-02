@@ -3280,10 +3280,11 @@ async function handleEditorPage(
   if (parts.length !== 2 || !EDITOR_UUID_RE.test(articleId)) {
     return htmlResponse(editorHtml("Not found", "That article does not exist."), 404, editorHeaders());
   }
-  const [dtoRes, sharesRes, facetsRes] = await Promise.all([
+  const [dtoRes, sharesRes, facetsRes, audienceRes] = await Promise.all([
     callBackend(env, { path: `/api/editor/articles/${articleId}`, request }),
     callBackend(env, { path: `/api/editor/articles/${articleId}/shares`, request }),
     callBackend(env, { path: "/api/editor/facets", request }),
+    callBackend(env, { path: `/api/editor/articles/${articleId}/audience`, request }),
   ]);
   if (dtoRes.status === 401) return redirectResponse("/wall/login", 302, privateHeaders(mode));
   if (dtoRes.status === 404) {
@@ -3322,6 +3323,27 @@ async function handleEditorPage(
     const body = (await facetsRes.json()) as { data?: { facets?: Array<{ id: string; label: string }> } };
     facetOptions = body.data?.facets ?? [];
   }
+  let hiddenRecipientIds: string[] = [];
+  let audienceAccounts: NonNullable<EditorModel["audienceAccounts"]> = [];
+  if (audienceRes.status === 200) {
+    const body = (await audienceRes.json()) as {
+      data?: { excludedIds?: unknown; accounts?: unknown };
+    };
+    if (Array.isArray(body.data?.excludedIds)) {
+      hiddenRecipientIds = body.data.excludedIds.filter((id): id is string => typeof id === "string");
+    }
+    if (Array.isArray(body.data?.accounts)) {
+      audienceAccounts = body.data.accounts
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object")
+        .map((entry) => ({
+          id: typeof entry.id === "string" ? entry.id : "",
+          displayName: typeof entry.displayName === "string" ? entry.displayName : "",
+          initials: typeof entry.initials === "string" ? entry.initials : undefined,
+          username: typeof entry.username === "string" ? entry.username : undefined,
+        }))
+        .filter((entry) => entry.id !== "");
+    }
+  }
 
   const model: EditorModel = {
     articleId: data.articleId,
@@ -3347,6 +3369,8 @@ async function handleEditorPage(
     hasPendingRevision: data.hasPendingRevision === true,
     saveState: "saved",
     shareRecipients,
+    hiddenRecipientIds,
+    audienceAccounts,
     facetOptions,
     // renderEditorMain falls back to its own SSR card (saved title/summary/
     // cover) when this is empty — trusted integrator fragment slot.

@@ -430,6 +430,7 @@ function termHtml(term: ArticleTerm, matched: string, state: RenderState): strin
 
 const INLINE_FORMAT_RE = /\{\{efr\|([^|{}]*)\|((?:\\[\s\S]|[^{}\\])*)\}\}/g;
 const BLOCK_FORMAT_RE = /^\{\{efr:b\|([^|{}]*)\}\}/;
+const ITEM_FORMAT_RE = /^\{\{efr:li\|([^|{}]*)\}\}/;
 const INLINE_MARK_TAGS: Record<string, string> = { u: "u", s: "s", sub: "sub", sup: "sup" };
 const INLINE_MARK_ORDER = ["u", "s", "sub", "sup"] as const;
 
@@ -500,6 +501,13 @@ function parseBlockFormat(attrs: string): string {
 
 function extractBlockFormat(text: string): { style: string; rest: string } {
   const match = BLOCK_FORMAT_RE.exec(text);
+  if (!match) return { style: "", rest: text };
+  return { style: parseBlockFormat(match[1]), rest: text.slice(match[0].length) };
+}
+
+/** Per-list-item formatting marker (mixed line spacing, alignment, indent). */
+function extractItemFormat(text: string): { style: string; rest: string } {
+  const match = ITEM_FORMAT_RE.exec(text);
   if (!match) return { style: "", rest: text };
   return { style: parseBlockFormat(match[1]), rest: text.slice(match[0].length) };
 }
@@ -1036,7 +1044,9 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
           listStyle = listFormat.style;
           itemText = listFormat.rest;
         }
-        items.push(`<li>${renderInline(itemText, state, true)}</li>`);
+        const itemFormat = extractItemFormat(itemText);
+        itemText = itemFormat.rest;
+        items.push(`<li${itemFormat.style}>${renderInline(itemText, state, true)}</li>`);
         i += 1;
       }
       out.push(`<ul${listStyle}>${items.join("")}</ul>`);
@@ -1054,7 +1064,9 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
           listStyle = listFormat.style;
           itemText = listFormat.rest;
         }
-        items.push(`<li>${renderInline(itemText, state, true)}</li>`);
+        const itemFormat = extractItemFormat(itemText);
+        itemText = itemFormat.rest;
+        items.push(`<li${itemFormat.style}>${renderInline(itemText, state, true)}</li>`);
         i += 1;
       }
       out.push(`<ol${listStyle}>${items.join("")}</ol>`);
