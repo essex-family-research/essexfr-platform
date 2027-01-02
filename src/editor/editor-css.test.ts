@@ -108,6 +108,13 @@ describe("EDITOR_CSS feature styles", () => {
     expect(EDITOR_CSS).toContain(".ed-root .ed-conflict-actions button");
   });
 
+  it("styles find highlights, the clear-search button and the Not found status", () => {
+    expect(EDITOR_CSS).toContain(".ed-root .ed-find-clear");
+    expect(EDITOR_CSS).toContain(".ed-root .ed-find-status.is-miss");
+    expect(EDITOR_CSS).toContain(".ed-root ::highlight(ed-find-match)");
+    expect(EDITOR_CSS).toContain(".ed-root ::highlight(ed-find-current)");
+  });
+
   it("keeps focus rings visible for keyboard users", () => {
     expect((EDITOR_CSS.match(/:focus-visible/g) ?? []).length).toBeGreaterThanOrEqual(10);
     expect(EDITOR_CSS).toContain(".ed-root .tabs [role=\"tab\"]:focus-visible");

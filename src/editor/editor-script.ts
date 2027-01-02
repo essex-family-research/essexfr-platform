@@ -44,6 +44,7 @@
 import { EDITOR_FORMAT } from "./format";
 import { COLLABORATION_SCRIPT } from "./collaboration";
 import { EDITOR_ICON_D } from "./icons";
+import { EDITOR_TOOLTIPS } from "./tooltips";
 
 export const EDITOR_SCRIPT = `(function () {
   "use strict";
@@ -80,6 +81,7 @@ export const EDITOR_SCRIPT = `(function () {
     }
   };
   var API = "/api/editor/articles/";
+  var FOLLOWERS_API = "/api/editor/followers";
   var MEDIA_API = "/api/editor/media";
   var RESEARCH_HREF = "/wall";
   var COLLECTIONS_MAPS_URL = "https://essexfr.org/maps";
@@ -241,13 +243,15 @@ export const EDITOR_SCRIPT = `(function () {
   /* Phase 6 references state (rendered into #ed-state by render.ts). */
   state.citationStyle = state.citationStyle || "";
   state.notes = state.notes || [];
+  state.shareRecipients = state.shareRecipients || [];
+  state.hiddenRecipientIds = state.hiddenRecipientIds || [];
+  state.audienceAccounts = state.audienceAccounts || [];
 
   var docEl = q("ed-doc");
   var savedEl = q("ed-saved");
   var savedTextEl = q("ed-saved-text");
   var autosaveEl = q("ed-autosave");
   var wordsEl = q("ed-words");
-  var minutesEl = q("ed-minutes");
   var liveEl = q("ed-live");
   var fileInput = q("ed-file");
   var conflictEl = q("ed-conflict");
@@ -315,6 +319,8 @@ export const EDITOR_SCRIPT = `(function () {
   var ICON_TRASH = ${JSON.stringify(EDITOR_ICON_D.trash)};
   var ICON_EDIT = ${JSON.stringify(EDITOR_ICON_D.edit)};
   var ICON_PLUS = ${JSON.stringify(EDITOR_ICON_D.plus)};
+  /* Hover tooltip copy shared with render.ts (see tooltips.ts). */
+  var TOOLTIPS = ${JSON.stringify(EDITOR_TOOLTIPS)};
   function svgIcon(d) {
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -325,6 +331,45 @@ export const EDITOR_SCRIPT = `(function () {
     path.setAttribute("d", d);
     svg.appendChild(path);
     return svg;
+  }
+  /* Every control explains itself on hover: a native title attribute filled
+     from the shared tooltip map, then aria-label, then the visible text. */
+  function tooltipForControl(el) {
+    var act = el.getAttribute ? (el.getAttribute("data-act") || "") : "";
+    if (act && TOOLTIPS[act]) return TOOLTIPS[act];
+    var aria = el.getAttribute ? el.getAttribute("aria-label") : "";
+    if (aria) return aria;
+    var text = el.textContent ? String(el.textContent).replace(/ +/g, " ").trim() : "";
+    return text;
+  }
+  function decorateTooltips(scope) {
+    if (!scope || !scope.querySelectorAll) return;
+    var nodes = scope.querySelectorAll("button, a[data-act], select, [role='tab']");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.getAttribute("title")) continue;
+      var tip = tooltipForControl(el);
+      if (tip) el.setAttribute("title", tip);
+    }
+  }
+  function watchTooltips() {
+    if (typeof MutationObserver !== "function") return;
+    var obs = new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        var rec = records[i];
+        if (rec.type !== "childList") continue;
+        for (var j = 0; j < rec.addedNodes.length; j++) {
+          var node = rec.addedNodes[j];
+          if (!node || node.nodeType !== 1) continue;
+          if (node.matches && node.matches("button, a[data-act], select, [role='tab']") && !node.getAttribute("title")) {
+            var tip = tooltipForControl(node);
+            if (tip) node.setAttribute("title", tip);
+          }
+          decorateTooltips(node);
+        }
+      }
+    });
+    obs.observe(root, { childList: true, subtree: true });
   }
   function uuid() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
@@ -531,7 +576,6 @@ export const EDITOR_SCRIPT = `(function () {
     var words = countWords(docEl.textContent);
     if (wordsEl) wordsEl.textContent = words + " words";
     var minutes = Math.max(1, Math.ceil(words / 200));
-    if (minutesEl) minutesEl.textContent = String(minutes);
     if (!state.byline) state.byline = { authorName: "", minutesRead: minutes };
     state.byline.minutesRead = minutes;
   }
@@ -579,6 +623,9 @@ export const EDITOR_SCRIPT = `(function () {
       var area = editor && editor.editor && editor.editor.nodeType === 1 ? editor.editor : q("ed-doc");
       if (area) {
         docEl = area;
+        /* Keep the design's .ed-doc content styles on Jodit's visible area so
+           paragraphs, lists and block formats share one spacing contract. */
+        if (docEl.classList) docEl.classList.add("ed-doc");
         docEl.addEventListener("input", onDocInput);
         docEl.addEventListener("click", onDocClick);
       }
@@ -1043,14 +1090,26 @@ export const EDITOR_SCRIPT = `(function () {
         }
         if (tag === "UL" || tag === "OL") {
           var itemRuns = [];
+          var itemFormats = [];
+          var anyItemFormat = false;
           var li = el.firstElementChild;
           while (li) {
-            if (li.tagName === "LI") itemRuns.push(runsOf(li));
+            if (li.tagName === "LI") {
+              itemRuns.push(runsOf(li));
+              var liFormat = blockFormatOf(li);
+              if (liFormat.align || liFormat.indent || liFormat.lineHeight) {
+                itemFormats.push(liFormat);
+                anyItemFormat = true;
+              } else {
+                itemFormats.push(null);
+              }
+            }
             li = li.nextElementSibling;
           }
           if (itemRuns.length) {
             var listBlock = { type: tag === "UL" ? "bulletList" : "numberList", items: itemRuns };
             addBlockFormat(listBlock, el);
+            if (anyItemFormat) listBlock.itemFormats = itemFormats;
             blocks.push(listBlock);
           }
           return;
@@ -1393,8 +1452,10 @@ export const EDITOR_SCRIPT = `(function () {
       if (el.tagName === "UL" || el.tagName === "OL") {
         /* canonical list shape is items: Run[][] (D1) — one LI per item */
         var items = block.items || [];
+        var itemFormats = block.itemFormats || [];
         for (var j = 0; j < items.length; j++) {
           var li = document.createElement("li");
+          if (itemFormats[j]) applyBlockFormat(li, itemFormats[j]);
           li.appendChild(buildRuns(items[j] || []));
           el.appendChild(li);
         }
@@ -1672,6 +1733,8 @@ export const EDITOR_SCRIPT = `(function () {
     add.type = "button";
     add.className = "tag tag--add";
     add.setAttribute("data-act", "add-topic");
+    add.setAttribute("aria-label", "Add topic");
+    add.setAttribute("title", TOOLTIPS["add-topic"] || "Add a topic");
     add.appendChild(svgIcon(ICON_PLUS));
     var addText = document.createElement("span");
     addText.textContent = "Add";
@@ -1755,27 +1818,58 @@ export const EDITOR_SCRIPT = `(function () {
       box.appendChild(row);
     }
   }
+  function audienceMode() {
+    if (state.requestedVisibility === "PRIVATE") return "PRIVATE";
+    if (state.requestedVisibility === "SHARED") return "ONLY";
+    if (state.requestedVisibility === "PUBLIC" && state.hiddenRecipientIds && state.hiddenRecipientIds.length) return "HIDE_FROM";
+    return "PUBLIC";
+  }
   function renderVisState() {
     var box = q("ed-vis-state");
     if (!box) return;
     clearEl(box);
-    var key = state.requestedVisibility + "|" + state.visibility;
-    var text = VIS_TEXT[key] || "Currently " + state.visibility + " · requested " + state.requestedVisibility + ".";
+    var mode = audienceMode();
+    var text = "";
+    var markChar = "!";
+    if (mode === "HIDE_FROM") {
+      var hidden = state.hiddenRecipientIds || [];
+      var noun = hidden.length === 1 ? "account" : "accounts";
+      if (state.visibility === "PUBLIC" && state.status === "PUBLISHED") {
+        text = "Public — hidden from " + hidden.length + " selected " + noun + ".";
+        markChar = "✓";
+      } else {
+        text = "Public — hidden from " + hidden.length + " selected " + noun + " once published.";
+      }
+    } else if (mode === "ONLY") {
+      var count = (state.shareRecipients || []).length;
+      var noun2 = count === 1 ? "account" : "accounts";
+      if (state.visibility === "PUBLIC" && state.status === "PUBLISHED") {
+        text = "Only shown to " + count + " selected " + noun2 + " — save to remove it from public Discover.";
+      } else if (count > 0) {
+        text = "Only shown to " + count + " selected " + noun2 + ".";
+        markChar = "✓";
+      } else {
+        text = "Only show to... — choose at least one account to share with.";
+      }
+    } else {
+      var key = state.requestedVisibility + "|" + state.visibility;
+      text = VIS_TEXT[key] || "Currently " + state.visibility + " · requested " + state.requestedVisibility + ".";
+      markChar = state.requestedVisibility === state.visibility ? "✓" : "!";
+    }
     var mark = document.createElement("i");
     mark.setAttribute("aria-hidden", "true");
-    mark.textContent = state.requestedVisibility === state.visibility ? "✓" : "!";
+    mark.textContent = markChar;
     var span = document.createElement("span");
     span.textContent = text;
     box.appendChild(mark);
     box.appendChild(span);
   }
   function updateSegs() {
-    var btns = root.querySelectorAll("[data-vis]");
-    for (var i = 0; i < btns.length; i++) {
-      btns[i].setAttribute("aria-pressed", btns[i].getAttribute("data-vis") === state.requestedVisibility ? "true" : "false");
-    }
+    var sel = q("ed-visibility-select");
+    if (sel) sel.value = audienceMode();
     root.setAttribute("data-requested-visibility", state.requestedVisibility);
     root.setAttribute("data-visibility", state.visibility);
+    root.setAttribute("data-audience-mode", audienceMode());
   }
   function setCounter(el, value, min, max) {
     if (!el) return;
@@ -1789,17 +1883,8 @@ export const EDITOR_SCRIPT = `(function () {
     setCounter(q("ed-seo-count"), state.seoDescription, 50, 160);
   }
   function updateDek() {
-    var dek = q("ed-dek");
-    if (!dek) return;
-    clearEl(dek);
-    if (state.summary) {
-      dek.appendChild(document.createTextNode(state.summary));
-    } else {
-      var hint = document.createElement("span");
-      hint.className = "ed-dek-empty";
-      hint.textContent = "Add a 40–300 character summary in Discover & sharing.";
-      dek.appendChild(hint);
-    }
+    /* The canvas no longer shows a title/subtitle/byline block; title and
+       summary live in the title bar and Discover & sharing card. */
   }
   function statusLabelText(status) {
     if (status === "PENDING_REVIEW") return "In review";
@@ -2114,8 +2199,8 @@ export const EDITOR_SCRIPT = `(function () {
     root.setAttribute("data-version", String(state.version));
     var titleInput = q("ed-title");
     if (titleInput) titleInput.value = state.title;
-    var h1 = q("ed-h1");
-    if (h1) h1.textContent = state.title || "Untitled article";
+    var cardTitleInput = q("ed-discover-title");
+    if (cardTitleInput) cardTitleInput.value = state.title;
     var summaryEl = q("ed-summary");
     if (summaryEl) summaryEl.value = state.summary;
     var seoEl = q("ed-seo");
@@ -2233,6 +2318,209 @@ export const EDITOR_SCRIPT = `(function () {
     }
     if (status === 404) { announce("This article is no longer available."); return; }
     announce("That did not work — try again.");
+  }
+  var audienceDraftMode = "";
+  function setAudiencePopoverError(msg) {
+    var el = q("ed-vis-popover-error");
+    if (!el) return;
+    if (msg) {
+      el.textContent = msg;
+      el.removeAttribute("hidden");
+    } else {
+      el.textContent = "";
+      el.setAttribute("hidden", "");
+    }
+  }
+  function renderAudienceAccountList(selectedIds) {
+    var list = q("ed-vis-account-list");
+    if (!list) return;
+    clearEl(list);
+    var accounts = state.audienceAccounts || [];
+    if (!accounts.length) {
+      var empty = document.createElement("p");
+      empty.className = "panel-empty";
+      empty.id = "ed-vis-accounts-empty";
+      empty.textContent = "No follower accounts available yet.";
+      list.appendChild(empty);
+      return;
+    }
+    for (var i = 0; i < accounts.length; i++) {
+      var account = accounts[i] || {};
+      var id = String(account.id || "");
+      if (!id) continue;
+      var label = document.createElement("label");
+      label.className = "pick ed-vis-account";
+      label.setAttribute("for", "ed-vis-account-" + id);
+      var input = document.createElement("input");
+      input.type = "checkbox";
+      input.id = "ed-vis-account-" + id;
+      input.name = "ed-vis-account";
+      input.value = id;
+      if (selectedIds.indexOf(id) !== -1) input.checked = true;
+      var name = document.createElement("span");
+      name.textContent = account.displayName || account.username || id;
+      label.appendChild(input);
+      label.appendChild(name);
+      list.appendChild(label);
+    }
+  }
+  function audienceCheckedIds() {
+    var list = q("ed-vis-account-list");
+    var out = [];
+    if (!list) return out;
+    var inputs = list.querySelectorAll("input[type=checkbox]");
+    for (var i = 0; i < inputs.length; i++) {
+      if (inputs[i].checked) out.push(inputs[i].value);
+    }
+    return out;
+  }
+  function loadAudienceAccounts() {
+    fetch(FOLLOWERS_API, { method: "GET", credentials: "same-origin", headers: {} }).then(function (res) {
+      res.text().then(function (text) {
+        var data = parseJson(text);
+        if (res.status === 200 && data && data.accounts) {
+          state.audienceAccounts = data.accounts;
+          if (audienceDraftMode) {
+            var keep = audienceCheckedIds();
+            renderAudienceAccountList(keep);
+          }
+        }
+      });
+    }, function () { /* SSR list remains; the popover stays usable */ });
+  }
+  function openAudiencePopover(mode) {
+    audienceDraftMode = mode;
+    var popover = q("ed-vis-popover");
+    if (!popover) return;
+    var title = q("ed-vis-popover-title");
+    if (title) title.textContent = mode === "HIDE_FROM" ? "Don't show to..." : "Only show to...";
+    var selected = mode === "HIDE_FROM"
+      ? (state.hiddenRecipientIds || [])
+      : (state.shareRecipients || []).map(function (share) { return share.recipientId; });
+    renderAudienceAccountList(selected);
+    setAudiencePopoverError("");
+    popover.removeAttribute("hidden");
+    var sel = q("ed-visibility-select");
+    if (sel) sel.setAttribute("aria-expanded", "true");
+    if (!state.audienceAccounts || !state.audienceAccounts.length) loadAudienceAccounts();
+    var first = popover.querySelector("input[type=checkbox]");
+    if (first && first.focus) { try { first.focus(); } catch (err) {} }
+  }
+  function closeAudiencePopover(resetSelection) {
+    audienceDraftMode = "";
+    var popover = q("ed-vis-popover");
+    if (popover) popover.setAttribute("hidden", "");
+    var sel = q("ed-visibility-select");
+    if (sel) {
+      sel.setAttribute("aria-expanded", "false");
+      if (resetSelection !== false) sel.value = audienceMode();
+    }
+    setAudiencePopoverError("");
+  }
+  function audienceErrorMessage(status, data) {
+    if (data && typeof data.message === "string" && data.message !== "" && (status === 422 || status === 400 || status === 404)) {
+      return data.message;
+    }
+    if (status === 409) return "The article changed on the server — reload and try again.";
+    if (status === 429) return "Too many attempts — wait a moment and try again.";
+    if (status === 401) return "Your session has expired — sign in again.";
+    return "Could not save visibility — try again.";
+  }
+  function applyAudienceResponse(data) {
+    if (data) {
+      if (typeof data.version !== "undefined") {
+        state.version = data.version;
+        root.setAttribute("data-version", String(state.version));
+      }
+      if (data.requestedVisibility) state.requestedVisibility = data.requestedVisibility;
+      if (data.visibility) state.visibility = data.visibility;
+      if (data.status) state.status = data.status;
+      if (data.excludedIds) state.hiddenRecipientIds = data.excludedIds;
+      if (data.allowedIds) {
+        var existing = state.shareRecipients || [];
+        var next = [];
+        for (var i = 0; i < data.allowedIds.length; i++) {
+          var id = data.allowedIds[i];
+          var found = null;
+          for (var j = 0; j < existing.length; j++) {
+            if (existing[j].recipientId === id) { found = existing[j]; break; }
+          }
+          next.push(found || { recipientId: id, revisionId: "", createdAt: "" });
+        }
+        state.shareRecipients = next;
+      }
+    }
+    updateSegs();
+    renderVisState();
+    updateStatusLabel();
+    refreshShareList();
+  }
+  function requestAudience(mode, ids) {
+    withSaved(function () {
+      fetch(API + state.articleId + "/audience", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "If-Match": etag() },
+        body: JSON.stringify({ mode: mode, recipientIds: ids })
+      }).then(function (res) {
+        res.text().then(function (text) {
+          var data = parseJson(text);
+          if (res.status === 200) {
+            applyAudienceResponse(data);
+            closeAudiencePopover(false);
+            announce(mode === "HIDE_FROM" ? "Visibility saved — hidden from the selected accounts."
+              : mode === "ONLY" ? "Visibility saved — only the selected accounts can see it."
+              : mode === "PUBLIC" ? "Visibility set to Public."
+              : "Visibility set to Private.");
+            return;
+          }
+          if (res.status === 409) {
+            handleLifecycleResponse(res, data, "");
+            return;
+          }
+          var msg = audienceErrorMessage(res.status, data);
+          if (audienceDraftMode) setAudiencePopoverError(msg);
+          else {
+            updateSegs();
+            renderVisState();
+            announce(msg);
+          }
+        });
+      }, function () {
+        var msg = "Could not save visibility — check your connection.";
+        if (audienceDraftMode) setAudiencePopoverError(msg);
+        else {
+          updateSegs();
+          renderVisState();
+          announce(msg);
+        }
+      });
+    });
+  }
+  function onVisibilitySelectChange(mode) {
+    if (mode === "HIDE_FROM" || mode === "ONLY") {
+      openAudiencePopover(mode);
+      return;
+    }
+    closeAudiencePopover(false);
+    requestAudience(mode, []);
+  }
+  function actAudienceSave() {
+    var mode = audienceDraftMode;
+    if (mode !== "HIDE_FROM" && mode !== "ONLY") {
+      closeAudiencePopover(false);
+      return;
+    }
+    var ids = audienceCheckedIds();
+    if (!ids.length) {
+      setAudiencePopoverError("Choose at least one account, or pick Public/Private instead.");
+      return;
+    }
+    setAudiencePopoverError("");
+    requestAudience(mode, ids);
+  }
+  function actAudienceCancel() {
+    closeAudiencePopover(true);
   }
   function requestVisibility(mode) {
     withSaved(function () {
@@ -2359,6 +2647,7 @@ export const EDITOR_SCRIPT = `(function () {
   }
   function closeDlg(dlg) {
     if (!dlg) return;
+    if (dlg.id === "ed-dlg-find") clearFindUi();
     if (dlg.close) dlg.close();
     else dlg.removeAttribute("open");
   }
@@ -2676,6 +2965,7 @@ export const EDITOR_SCRIPT = `(function () {
             var btn = document.createElement("button");
             btn.type = "button";
             btn.className = "panel-action";
+            btn.setAttribute("title", "Go to this heading in the article");
             btn.textContent = (heading.tagName === "H1" ? "H1 · " : "H2 · ") + heading.textContent;
             btn.addEventListener("click", function () {
               heading.scrollIntoView({ block: "center" });
@@ -3007,13 +3297,22 @@ export const EDITOR_SCRIPT = `(function () {
   }
   function wireInputs() {
     var titleInput = q("ed-title");
+    var cardTitleInput = q("ed-discover-title");
+    function applyTitleInput(value, source) {
+      state.title = value;
+      if (titleInput && source !== titleInput) titleInput.value = value;
+      if (cardTitleInput && source !== cardTitleInput) cardTitleInput.value = value;
+      markDirty();
+      updateDiscover();
+    }
     if (titleInput) {
       titleInput.addEventListener("input", function () {
-        state.title = titleInput.value;
-        var h1 = q("ed-h1");
-        if (h1) h1.textContent = state.title || "Untitled article";
-        markDirty();
-        updateDiscover();
+        applyTitleInput(titleInput.value, titleInput);
+      });
+    }
+    if (cardTitleInput) {
+      cardTitleInput.addEventListener("input", function () {
+        applyTitleInput(cardTitleInput.value, cardTitleInput);
       });
     }
     var summaryEl = q("ed-summary");
@@ -3021,7 +3320,6 @@ export const EDITOR_SCRIPT = `(function () {
       summaryEl.addEventListener("input", function () {
         state.summary = summaryEl.value;
         setCounter(q("ed-summary-count"), state.summary, 40, 300);
-        updateDek();
         markDirty();
         updateDiscover();
       });
@@ -3068,12 +3366,18 @@ export const EDITOR_SCRIPT = `(function () {
         refreshSourcesPanel();
       });
     }
+    var findQ = q("ed-find-q");
+    if (findQ) {
+      findQ.addEventListener("input", function () { syncFindQuery(); });
+    }
     var famSel = q("ed-font-family");
     if (famSel) famSel.addEventListener("change", function () { applyFontFamily(famSel.value); });
     var sizeSel = q("ed-font-size");
     if (sizeSel) sizeSel.addEventListener("change", function () { applyFontSize(sizeSel.value); });
     var lhSel = q("ed-line-spacing");
     if (lhSel) lhSel.addEventListener("change", function () { applyLineHeight(lhSel.value); });
+    var visSel = q("ed-visibility-select");
+    if (visSel) visSel.addEventListener("change", function () { onVisibilitySelectChange(visSel.value); });
   }
   function restoreSavedSelection() {
     var current = selectionInDoc();
@@ -3213,12 +3517,13 @@ export const EDITOR_SCRIPT = `(function () {
     var size = fontSizeFromCss(selectionStyleValue("fontSize"));
     var sizeSel = q("ed-font-size");
     if (sizeSel) sizeSel.value = size || "";
-    var lh = "";
-    if (block && block.style && block.style.lineHeight) {
-      var num = parseFloat(block.style.lineHeight);
-      if (!isNaN(num)) {
-        for (var li = 0; li < FMT.lineHeights.length; li++) {
-          if (Math.abs(parseFloat(FMT.lineHeights[li]) - num) < 0.02) { lh = FMT.lineHeights[li]; break; }
+    var lh = lineHeightTokenFromEl(block);
+    if (!lh && block && (block.tagName === "UL" || block.tagName === "OL")) {
+      var lhChain = selectionAncestors();
+      for (var lc = 0; lc < lhChain.length; lc++) {
+        if (lhChain[lc].tagName === "LI") {
+          var liLh = lineHeightTokenFromEl(lhChain[lc]);
+          if (liLh) { lh = liLh; break; }
         }
       }
     }
@@ -3286,16 +3591,187 @@ export const EDITOR_SCRIPT = `(function () {
   function actStrike() { actMark("strikeThrough"); }
   function actSubscript() { actMark("subscript"); }
   function actSuperscript() { actMark("superscript"); }
-  function actListBullet() {
+  /* ---- list commands: Jodit's own insertUnorderedList/insertOrderedList,
+     guarded so toggling a list never drops the existing line spacing of the
+     selected lines. Jodit rebuilds the blocks and discards <p> attributes;
+     capture each selected line's line-height token first, then re-apply it to
+     the resulting list/items or unwrapped paragraphs. ---- */
+  function lineHeightTokenFromEl(el) {
+    if (!el || !el.style || !el.style.lineHeight) return "";
+    var num = parseFloat(el.style.lineHeight);
+    if (isNaN(num)) return "";
+    for (var i = 0; i < FMT.lineHeights.length; i++) {
+      if (Math.abs(parseFloat(FMT.lineHeights[i]) - num) < 0.02) return FMT.lineHeights[i];
+    }
+    return "";
+  }
+  function normalizedBlockText(el) {
+    var raw = el && el.textContent ? el.textContent : "";
+    var out = "";
+    var prevSpace = true;
+    for (var i = 0; i < raw.length; i++) {
+      var ch = raw.charAt(i);
+      if (raw.charCodeAt(i) === 65279) continue;
+      if (WS.indexOf(ch) !== -1) {
+        if (!prevSpace) { out += " "; prevSpace = true; }
+      } else {
+        out += ch;
+        prevSpace = false;
+      }
+    }
+    if (out.length && out.charAt(out.length - 1) === " ") out = out.slice(0, -1);
+    return out;
+  }
+  function topLevelBlocks() {
+    var all = docEl ? docEl.querySelectorAll("p,h1,h2,blockquote,ul,ol") : [];
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      var b = all[i];
+      var nested = false;
+      var par = b.parentNode;
+      while (par && par !== docEl) {
+        if (par.nodeType === 1 && (par.tagName === "BLOCKQUOTE" || par.tagName === "UL" || par.tagName === "OL" || par.tagName === "P" || par.tagName === "H1" || par.tagName === "H2")) { nested = true; break; }
+        par = par.parentNode;
+      }
+      if (!nested) out.push(b);
+    }
+    return out;
+  }
+  function copyBlockFormat(format) {
+    var out = {};
+    if (!format) return out;
+    if (format.align) out.align = format.align;
+    if (format.indent) out.indent = format.indent;
+    if (format.lineHeight) out.lineHeight = format.lineHeight;
+    return out;
+  }
+  function sameBlockFormat(a, b) {
+    return (a.align || "") === (b.align || "") &&
+      (Number(a.indent) || 0) === (Number(b.indent) || 0) &&
+      (a.lineHeight || "") === (b.lineHeight || "");
+  }
+  function mergeBlockFormat(base, override) {
+    var out = copyBlockFormat(base);
+    if (override) {
+      if (override.align) out.align = override.align;
+      if (override.indent) out.indent = override.indent;
+      if (override.lineHeight) out.lineHeight = override.lineHeight;
+    }
+    return out;
+  }
+  function clearBlockFormat(el) {
+    if (!el) return;
+    if (el.style) {
+      el.style.removeProperty("text-align");
+      el.style.removeProperty("margin-left");
+      el.style.removeProperty("line-height");
+    }
+    if (el.removeAttribute) {
+      el.removeAttribute("align");
+      el.removeAttribute("data-ed-indent");
+    }
+  }
+  function captureBlockFormats() {
+    var r = selectionInDoc();
+    var entries = [];
+    if (!r || !docEl) return entries;
+    var blocks = topLevelBlocks();
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      if (!r.intersectsNode(b)) continue;
+      if (b.tagName === "UL" || b.tagName === "OL") {
+        var listFormat = copyBlockFormat(blockFormatOf(b));
+        var li = b.firstElementChild;
+        while (li) {
+          if (li.tagName === "LI") {
+            entries.push({ text: normalizedBlockText(li), format: mergeBlockFormat(listFormat, blockFormatOf(li)) });
+          }
+          li = li.nextElementSibling;
+        }
+      } else {
+        entries.push({ text: normalizedBlockText(b), format: copyBlockFormat(blockFormatOf(b)) });
+      }
+    }
+    return entries;
+  }
+  function restoreBlockFormats(entries) {
+    if (!docEl || !entries.length) return;
+    var used = [];
+    for (var u = 0; u < entries.length; u++) used.push(false);
+    var take = function (text) {
+      for (var i = 0; i < entries.length; i++) {
+        if (!used[i] && entries[i].text === text) { used[i] = true; return entries[i]; }
+      }
+      return null;
+    };
+    var restoreBlock = function (block) {
+      if (block.tagName === "UL" || block.tagName === "OL") {
+        var lis = [];
+        var li = block.firstElementChild;
+        while (li) {
+          if (li.tagName === "LI") lis.push(li);
+          li = li.nextElementSibling;
+        }
+        var matched = false;
+        var wanted = [];
+        var listFormat = copyBlockFormat(blockFormatOf(block));
+        for (var j = 0; j < lis.length; j++) {
+          var entry = take(normalizedBlockText(lis[j]));
+          if (entry) { matched = true; wanted.push(copyBlockFormat(entry.format)); }
+          else wanted.push(mergeBlockFormat(listFormat, blockFormatOf(lis[j])));
+        }
+        if (!matched) return false;
+        var common = wanted.length ? wanted[0] : {};
+        var same = true;
+        for (var k = 1; k < wanted.length; k++) { if (!sameBlockFormat(wanted[k], common)) { same = false; break; } }
+        if (same) {
+          clearBlockFormat(block);
+          applyBlockFormat(block, common);
+          for (var m = 0; m < lis.length; m++) clearBlockFormat(lis[m]);
+        } else {
+          clearBlockFormat(block);
+          for (var n = 0; n < lis.length; n++) {
+            clearBlockFormat(lis[n]);
+            applyBlockFormat(lis[n], wanted[n]);
+          }
+        }
+        return true;
+      }
+      var textEntry = take(normalizedBlockText(block));
+      if (!textEntry) return false;
+      clearBlockFormat(block);
+      applyBlockFormat(block, textEntry.format);
+      return true;
+    };
+    var blocks = topLevelBlocks();
+    var active = selectionInDoc();
+    if (!active) {
+      for (var a = 0; a < blocks.length; a++) restoreBlock(blocks[a]);
+      return;
+    }
+    var affected = [];
+    var others = [];
+    for (var b = 0; b < blocks.length; b++) {
+      if (active.intersectsNode(blocks[b])) affected.push(blocks[b]);
+      else others.push(blocks[b]);
+    }
+    var matchedCount = 0;
+    for (var c = 0; c < affected.length; c++) {
+      if (restoreBlock(affected[c])) matchedCount++;
+    }
+    if (matchedCount === 0) {
+      for (var d = 0; d < others.length; d++) restoreBlock(others[d]);
+    }
+  }
+  function actList(cmd) {
     restoreSavedSelection();
-    exec("insertUnorderedList");
+    var formats = captureBlockFormats();
+    exec(cmd);
+    restoreBlockFormats(formats);
     finishFormat();
   }
-  function actListNumber() {
-    restoreSavedSelection();
-    exec("insertOrderedList");
-    finishFormat();
-  }
+  function actListBullet() { actList("insertUnorderedList"); }
+  function actListNumber() { actList("insertOrderedList"); }
   function actQuoteToggle() {
     restoreSavedSelection();
     formatBlock(inTag("BLOCKQUOTE") ? "p" : "blockquote");
@@ -3381,6 +3857,12 @@ export const EDITOR_SCRIPT = `(function () {
     for (var i = 0; i < blocks.length; i++) {
       if (value) blocks[i].style.lineHeight = value;
       else blocks[i].style.removeProperty("line-height");
+      if (blocks[i].tagName === "UL" || blocks[i].tagName === "OL") {
+        var items = blocks[i].querySelectorAll("li");
+        for (var j = 0; j < items.length; j++) {
+          if (items[j].style) items[j].style.removeProperty("line-height");
+        }
+      }
     }
     notifyDocChanged();
     rememberSelection();
@@ -3547,7 +4029,107 @@ export const EDITOR_SCRIPT = `(function () {
     }
     return -1;
   }
+  var findState = { query: "", matches: [], index: -1 };
+  function removeFindHighlights() {
+    if (window.CSS && CSS.highlights) {
+      try {
+        CSS.highlights.delete("ed-find-match");
+        CSS.highlights.delete("ed-find-current");
+      } catch (err) {}
+    }
+  }
+  function paintFindHighlights(matches, currentIdx) {
+    if (!(window.CSS && CSS.highlights && typeof window.Highlight === "function")) return;
+    try {
+      var all = new window.Highlight();
+      var current = null;
+      for (var i = 0; i < matches.length; i++) {
+        var m = matches[i];
+        var range = document.createRange();
+        range.setStart(m.node, m.start);
+        range.setEnd(m.node, m.end);
+        if (i === currentIdx) current = range;
+        else all.add(range);
+      }
+      if (all.size) CSS.highlights.set("ed-find-match", all);
+      else CSS.highlights.delete("ed-find-match");
+      if (current) {
+        var cur = new window.Highlight();
+        cur.add(current);
+        CSS.highlights.set("ed-find-current", cur);
+      } else {
+        CSS.highlights.delete("ed-find-current");
+      }
+    } catch (err) {}
+  }
+  function setFindStatus(text, miss) {
+    var el = q("ed-find-status");
+    if (el) {
+      el.textContent = text || "";
+      if (miss) el.classList.add("is-miss");
+      else el.classList.remove("is-miss");
+    }
+    var dlg = q("ed-dlg-find");
+    var clearBtn = dlg ? dlg.querySelector('[data-act="find-clear"]') : null;
+    var input = q("ed-find-q");
+    if (clearBtn) {
+      if (input && input.value) clearBtn.removeAttribute("hidden");
+      else clearBtn.setAttribute("hidden", "");
+    }
+  }
+  function clearFindUi() {
+    findState = { query: "", matches: [], index: -1 };
+    removeFindHighlights();
+    setFindStatus("", false);
+  }
+  function collectMatches(query) {
+    var q = String(query || "");
+    var out = [];
+    if (!q) return out;
+    cleanTempMarkers();
+    var nodes = textNodesInDoc();
+    for (var i = 0; i < nodes.length && out.length < 500; i++) {
+      var text = nodes[i].nodeValue;
+      var from = 0;
+      var idx = indexOfFolded(text, q, from);
+      while (idx >= 0 && out.length < 500) {
+        out.push({ node: nodes[i], start: idx, end: idx + q.length });
+        from = idx + q.length;
+        idx = indexOfFolded(text, q, from);
+      }
+    }
+    return out;
+  }
+  function findMatchIndex(matches, match) {
+    for (var i = 0; i < matches.length; i++) {
+      if (matches[i].node === match.node && matches[i].start === match.start) return i;
+    }
+    return -1;
+  }
+  function syncFindQuery() {
+    var dlg = q("ed-dlg-find");
+    var input = q("ed-find-q");
+    var query = input ? input.value : "";
+    if (dlg) clearDlgError(dlg);
+    if (!query) {
+      clearFindUi();
+      return;
+    }
+    var matches = collectMatches(query);
+    findState = { query: query, matches: matches, index: -1 };
+    paintFindHighlights(matches, -1);
+    if (matches.length) setFindStatus(matches.length + " found", false);
+    else setFindStatus("Not found", true);
+  }
+  function showFindNotFound(dlg) {
+    if (dlg) clearDlgError(dlg);
+    removeFindHighlights();
+    findState.index = -1;
+    setFindStatus("Not found", true);
+    announce("Not found");
+  }
   function findFrom(query) {
+    cleanTempMarkers();
     var nodes = textNodesInDoc();
     var q = String(query);
     if (!q) return null;
@@ -3580,14 +4162,26 @@ export const EDITOR_SCRIPT = `(function () {
     var range = document.createRange();
     range.setStart(m.node, m.start);
     range.setEnd(m.node, m.end);
-    var sel = getSel();
-    if (sel) { sel.removeAllRanges(); sel.addRange(range); }
-    try { savedRange = range.cloneRange(); } catch (err) { savedRange = range; }
+    if (editor && editor.selection && editor.selection.selectRange) {
+      try {
+        if (editor.selection.removeMarkers) editor.selection.removeMarkers();
+        editor.selection.selectRange(range, true);
+      } catch (err) {
+        var selJ = getSel();
+        if (selJ) { selJ.removeAllRanges(); selJ.addRange(range); }
+      }
+    } else {
+      if (docEl && docEl.focus) { try { docEl.focus({ preventScroll: true }); } catch (err0) {} }
+      var sel = getSel();
+      if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+    }
+    try { savedRange = range.cloneRange(); } catch (err1) { savedRange = range; }
     var el = m.node.parentNode;
-    if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: "nearest" }); } catch (err) {} }
+    if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: "nearest" }); } catch (err2) {} }
   }
   function replaceCurrent(query, replacement) {
     var q = String(query).toLowerCase();
+    cleanTempMarkers();
     var r = selectionInDoc();
     if (!r || r.collapsed || r.toString().toLowerCase() !== q) {
       var m = findFrom(query);
@@ -3611,6 +4205,7 @@ export const EDITOR_SCRIPT = `(function () {
     var q = String(query);
     var qlen = q.length;
     if (!qlen) return 0;
+    cleanTempMarkers();
     var nodes = textNodesInDoc();
     var count = 0;
     for (var i = 0; i < nodes.length; i++) {
@@ -3636,17 +4231,41 @@ export const EDITOR_SCRIPT = `(function () {
     if (input) input.value = "";
     var repl = q("ed-find-r");
     if (repl) repl.value = "";
+    clearFindUi();
     openDlg(q("ed-dlg-find"), false);
+  }
+  function actFindClear() {
+    var dlg = q("ed-dlg-find");
+    var input = q("ed-find-q");
+    if (input) {
+      input.value = "";
+      if (input.focus) input.focus();
+    }
+    if (dlg) clearDlgError(dlg);
+    clearFindUi();
   }
   function actFindNext() {
     var dlg = q("ed-dlg-find");
     var input = q("ed-find-q");
     var query = input ? input.value : "";
     if (!query) { dlgError(dlg, "Type something to find."); return; }
-    var match = findFrom(query);
-    if (!match) { dlgError(dlg, "Not found in this article."); return; }
-    selectMatch(match);
     clearDlgError(dlg);
+    var matches = collectMatches(query);
+    if (!matches.length) { showFindNotFound(dlg); return; }
+    var idx = -1;
+    if (findState.query === query && findState.index >= 0 && findState.index < matches.length) {
+      idx = findState.index + 1;
+      if (idx >= matches.length) idx = 0;
+    } else {
+      var next = findFrom(query);
+      if (next) idx = findMatchIndex(matches, next);
+      if (idx < 0) idx = 0;
+    }
+    var match = matches[idx];
+    findState = { query: query, matches: matches, index: idx };
+    selectMatch(match);
+    paintFindHighlights(matches, idx);
+    setFindStatus(matches.length + " found", false);
   }
   function actFindReplace() {
     var dlg = q("ed-dlg-find");
@@ -3655,10 +4274,11 @@ export const EDITOR_SCRIPT = `(function () {
     var query = input ? input.value : "";
     var replacement = repl ? repl.value : "";
     if (!query) { dlgError(dlg, "Type something to find."); return; }
-    if (!replaceCurrent(query, replacement)) { dlgError(dlg, "Not found in this article."); return; }
+    if (!replaceCurrent(query, replacement)) { showFindNotFound(dlg); return; }
     notifyDocChanged();
     syncToolbarState();
     clearDlgError(dlg);
+    syncFindQuery();
     announce("Replaced 1 occurrence.");
   }
   function actFindReplaceAll() {
@@ -3669,10 +4289,11 @@ export const EDITOR_SCRIPT = `(function () {
     var replacement = repl ? repl.value : "";
     if (!query) { dlgError(dlg, "Type something to find."); return; }
     var count = replaceAllText(query, replacement);
-    if (count === 0) { dlgError(dlg, "Not found in this article."); return; }
+    if (count === 0) { showFindNotFound(dlg); return; }
     notifyDocChanged();
     syncToolbarState();
     clearDlgError(dlg);
+    syncFindQuery();
     announce("Replaced " + count + " occurrences.");
   }
   function actCheck() { openChecklistPanel(null); }
@@ -5086,19 +5707,35 @@ ${COLLABORATION_SCRIPT}
       var requested = state.requestedVisibility || visibility;
       var live = visibility === "PUBLIC" && state.status === "PUBLISHED";
       var recipients = state.shareRecipients || [];
+      var hiddenIds = state.hiddenRecipientIds || [];
+      var mode = audienceMode();
       var audience = document.createElement("div");
       audience.className = "ed-sp-audience";
       var mark = document.createElement("i");
       mark.setAttribute("aria-hidden", "true");
-      mark.textContent = visibility === "PRIVATE" ? "!" : "✓";
       var audText = document.createElement("span");
-      audText.textContent = shareAudienceText(visibility, live, recipients.length);
+      if (mode === "HIDE_FROM") {
+        var hiddenNoun = hiddenIds.length === 1 ? "account" : "accounts";
+        mark.textContent = live ? "✓" : "!";
+        audText.textContent = live
+          ? "Public — visible to everyone except " + hiddenIds.length + " selected " + hiddenNoun + "."
+          : "Public — hidden from " + hiddenIds.length + " selected " + hiddenNoun + " once published.";
+      } else if (mode === "ONLY") {
+        var onlyNoun = recipients.length === 1 ? "account" : "accounts";
+        mark.textContent = recipients.length > 0 ? "✓" : "!";
+        audText.textContent = recipients.length > 0
+          ? "Only shown to " + recipients.length + " selected " + onlyNoun + " — hidden from everyone else."
+          : "Only show to... — choose at least one account to share with.";
+      } else {
+        mark.textContent = visibility === "PRIVATE" ? "!" : "✓";
+        audText.textContent = shareAudienceText(visibility, live, recipients.length);
+      }
       audience.appendChild(mark);
       audience.appendChild(audText);
       box.appendChild(audience);
 
       var cardSec = addEl(box, "div", "ed-sp-section");
-      addEl(cardSec, "h3", null, visibility === "PRIVATE" ? "Private draft card (only you)" : visibility === "SHARED" ? "What invited readers see" : "Public card");
+      addEl(cardSec, "h3", null, mode === "HIDE_FROM" ? "Public card (hidden from selected accounts)" : mode === "ONLY" ? "What selected accounts see" : visibility === "PRIVATE" ? "Private draft card (only you)" : visibility === "SHARED" ? "What invited readers see" : "Public card");
       var card = addEl(cardSec, "div", "ed-sp-card");
       if (state.coverMediaId) {
         var cover = document.createElement("img");
@@ -5679,6 +6316,7 @@ ${COLLABORATION_SCRIPT}
     "block-h2": actBlockH2,
     "find": actFind,
     "find-next": actFindNext,
+    "find-clear": actFindClear,
     "find-replace": actFindReplace,
     "find-replace-all": actFindReplaceAll,
     "check": actCheck,
@@ -5808,6 +6446,8 @@ ${COLLABORATION_SCRIPT}
     "share-add": actShareAdd,
     "share-remove": actShareRemove,
     "publish": actPublish,
+    "audience-save": actAudienceSave,
+    "audience-cancel": actAudienceCancel,
     "overflow": actOverflow,
     "dlg-close": actDlgClose,
     "conflict-reload": actConflictReload,
@@ -5931,6 +6571,8 @@ ${COLLABORATION_SCRIPT}
       if (menu.contains(event.target) || (btn && btn.contains(event.target))) return;
       closeOverflow();
     });
+    decorateTooltips(root);
+    watchTooltips();
     window.setInterval(updateSavedText, SAVED_TICK_MS);
     setSaveState(state.saveState || "saved");
     applyDocChrome();
@@ -5965,4 +6607,4 @@ ${COLLABORATION_SCRIPT}
 })();
 `;
 
-export const EDITOR_SCRIPT_HASH = "cPcX0HkoB1G2OdFihqbQiM4fR/s8GhkHPim6//LaU4U=";
+export const EDITOR_SCRIPT_HASH = "hMXiPp/cqRwPnjX3OjbiS/3m3PtSdiBvMsNdzUOYoLE=";

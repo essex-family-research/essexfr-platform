@@ -537,6 +537,62 @@ export const CLIENT_SCRIPT = `
     restoreScroll(state.scrollY);
   }
 
+  // Fetch the saved cursor pages in parallel (their cursors are stored in
+  // history.state, so the requests are independent), then fold them in order
+  // to keep the exact first-valid-prefix semantics without serial round-trips.
+  function restorePageBatch(criteria, pageCursors, savedTotal, own, prefix, latestTotal, done) {
+    if (!pageCursors.length) {
+      done(prefix, latestTotal, false);
+      return;
+    }
+    Promise.all(
+      pageCursors.map(function (pageCursor) {
+        return fetchDiscoverPage(criteria, pageCursor, own.signal).then(
+          function (pageResult) {
+            return { cursor: pageCursor, result: pageResult };
+          },
+          function () {
+            return { cursor: pageCursor, result: null };
+          }
+        );
+      })
+    ).then(function (pages) {
+      var stopped = false;
+      var latest = latestTotal;
+      for (var p = 0; p < pages.length; p += 1) {
+        if (stopped || own.signal.aborted) {
+          break;
+        }
+        var pageCursor = pages[p].cursor;
+        var pageResult = pages[p].result;
+        if (pageResult && pageResult.status === 200 && pageResult.body) {
+          var pageBody = pageResult.body;
+          var pageTotal = typeof pageBody.total === "number" ? pageBody.total : null;
+          if (savedTotal !== null && pageTotal !== null && pageTotal !== savedTotal) {
+            stopped = true;
+            latest = pageTotal;
+            break;
+          }
+          renderResultsUI({
+            status: 200,
+            body: pageBody,
+            replaceList: false,
+            criteria: currentCriteria(),
+            notice: ""
+          });
+          lastNextCursor = pageBody.nextCursor || null;
+          prefix.push({ cursor: pageCursor });
+          if (pageTotal !== null) {
+            latest = pageTotal;
+          }
+        } else {
+          stopped = true;
+        }
+      }
+      done(prefix, latest, stopped);
+    });
+  }
+
   function restoreEntry(saved) {
     clearTimer();
     abortInFlight();
@@ -594,56 +650,19 @@ export const CLIENT_SCRIPT = `
           finishRestore(criteria, prefix, domCardCount(), latestTotal, saved.scrollY);
           return;
         }
-        var stopped = false;
-        var chain = Promise.resolve();
+        var pageCursors = [];
         for (var i = 1; i < saved.pages.length; i += 1) {
-          (function (index) {
-            chain = chain.then(function () {
-              if (stopped || own.signal.aborted) {
-                return;
-              }
-              var pageCursor = saved.pages[index] ? saved.pages[index].cursor : null;
-              if (!pageCursor) {
-                stopped = true;
-                return;
-              }
-              return fetchDiscoverPage(criteria, pageCursor, own.signal).then(
-                function (pageResult) {
-                  if (stopped || own.signal.aborted) {
-                    return;
-                  }
-                  if (pageResult.status === 200 && pageResult.body) {
-                    var pageBody = pageResult.body;
-                    var pageTotal = typeof pageBody.total === "number" ? pageBody.total : null;
-                    if (saved.totalAtLoad !== null && pageTotal !== null && pageTotal !== saved.totalAtLoad) {
-                      stopped = true;
-                      latestTotal = pageTotal;
-                      return;
-                    }
-                    renderResultsUI({
-                      status: 200,
-                      body: pageBody,
-                      replaceList: false,
-                      criteria: currentCriteria(),
-                      notice: ""
-                    });
-                    lastNextCursor = pageBody.nextCursor || null;
-                    prefix.push({ cursor: pageCursor });
-                    if (pageTotal !== null) {
-                      latestTotal = pageTotal;
-                    }
-                  } else {
-                    stopped = true;
-                  }
-                },
-                function () {
-                  stopped = true;
-                }
-              );
-            });
-          })(i);
+          var nextCursor = saved.pages[i] ? saved.pages[i].cursor : null;
+          if (!nextCursor) {
+            break;
+          }
+          pageCursors.push(nextCursor);
         }
-        return chain.then(function () {
+        if (!pageCursors.length) {
+          finishRestore(criteria, prefix, domCardCount(), latestTotal, saved.scrollY);
+          return;
+        }
+        restorePageBatch(criteria, pageCursors, saved.totalAtLoad, own, prefix, latestTotal, function (resultPrefix, resultTotal, stopped) {
           if (own.signal.aborted) {
             return;
           }
@@ -653,7 +672,7 @@ export const CLIENT_SCRIPT = `
           if (stopped) {
             showRestoreNotice(restoreNoticeText(domCardCount()));
           }
-          finishRestore(criteria, prefix, domCardCount(), latestTotal, saved.scrollY);
+          finishRestore(criteria, resultPrefix, domCardCount(), resultTotal, saved.scrollY);
         });
       },
       function (error) {
@@ -710,56 +729,19 @@ export const CLIENT_SCRIPT = `
     searchController = own;
     setLoadingState(true);
     var prefix = [{ cursor: null }];
-    var stopped = false;
-    var chain = Promise.resolve();
+    var pageCursors = [];
     for (var i = 1; i < saved.pages.length; i += 1) {
-      (function (index) {
-        chain = chain.then(function () {
-          if (stopped || own.signal.aborted) {
-            return;
-          }
-          var pageCursor = saved.pages[index] ? saved.pages[index].cursor : null;
-          if (!pageCursor) {
-            stopped = true;
-            return;
-          }
-          return fetchDiscoverPage(criteria, pageCursor, own.signal).then(
-            function (pageResult) {
-              if (stopped || own.signal.aborted) {
-                return;
-              }
-              if (pageResult.status === 200 && pageResult.body) {
-                var pageBody = pageResult.body;
-                var pageTotal = typeof pageBody.total === "number" ? pageBody.total : null;
-                if (saved.totalAtLoad !== null && pageTotal !== null && pageTotal !== saved.totalAtLoad) {
-                  stopped = true;
-                  latestTotal = pageTotal;
-                  return;
-                }
-                renderResultsUI({
-                  status: 200,
-                  body: pageBody,
-                  replaceList: false,
-                  criteria: currentCriteria(),
-                  notice: ""
-                });
-                lastNextCursor = pageBody.nextCursor || null;
-                prefix.push({ cursor: pageCursor });
-                if (pageTotal !== null) {
-                  latestTotal = pageTotal;
-                }
-              } else {
-                stopped = true;
-              }
-            },
-            function () {
-              stopped = true;
-            }
-          );
-        });
-      })(i);
+      var nextCursor = saved.pages[i] ? saved.pages[i].cursor : null;
+      if (!nextCursor) {
+        break;
+      }
+      pageCursors.push(nextCursor);
     }
-    chain.then(function () {
+    if (!pageCursors.length) {
+      finishRestore(criteria, prefix, domCardCount(), latestTotal, saved.scrollY);
+      return;
+    }
+    restorePageBatch(criteria, pageCursors, saved.totalAtLoad, own, prefix, latestTotal, function (resultPrefix, resultTotal, stopped) {
       if (own.signal.aborted) {
         return;
       }
@@ -769,7 +751,7 @@ export const CLIENT_SCRIPT = `
       if (stopped) {
         showRestoreNotice(restoreNoticeText(domCardCount()));
       }
-      finishRestore(criteria, prefix, domCardCount(), latestTotal, saved.scrollY);
+      finishRestore(criteria, resultPrefix, domCardCount(), resultTotal, saved.scrollY);
     });
   }
 
@@ -1036,6 +1018,18 @@ export const CLIENT_SCRIPT = `
       }
       var state = readHistoryState();
       if (state !== null) {
+        if (domCardCount() > 0) {
+          // bfcache kept the rendered DOM: no API calls are needed, only
+          // the criteria/bookkeeping and scroll position are restored.
+          var restored = normalizeCriteria(state.criteria);
+          appliedCriteria = restored;
+          updateInputForCriteria(restored);
+          updateResultsAttrs(restored);
+          baseParams = writeCriteria(restored);
+          lastNextCursor = parseMoreCursor();
+          restoreScroll(state.scrollY);
+          return;
+        }
         restoreEntry(state);
       }
     });

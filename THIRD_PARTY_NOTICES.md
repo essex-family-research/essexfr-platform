@@ -14,6 +14,7 @@ every entry carries its reason below.
 | jodit | 4.22.5 | WYSIYWYG engine for the V50 write editor. Pinned exact (no range) in `package.json`/`pnpm-lock.yaml`; browser dist served same-origin from `public/editor/vendor/**` — reason: Gate 0 requires a same-origin, CSP-compatible editor engine before M4 | MIT |
 | playwright | 1.66.1 | Integrator browser QA kit (task-plan wave 0): Chromium + WebKit screenshots, axe injection, overflow/console checks for the V50 editor — reason: design mandates Chromium/WebKit 390/834/1440 browser evidence | Apache-2.0 |
 | axe-core | 4.14.1 | Accessibility scans inside the Playwright kit (zero serious/critical gate) — reason: task-plan shell/browser row requires axe zero serious/critical | MPL-2.0 |
+| lucide (icon geometry only) | 0.563.0 | Five editor icon path sets (subscript, superscript, baseline/text colour, highlighter, and the `x` used for the Find clear-search button) copied into `src/editor/icons.ts` — reason: owner request to use Lucide icons for the editor tools; not a runtime dependency | ISC |
 
 Transitive dependencies are pinned in `pnpm-lock.yaml`; their licences are
 reported by `pnpm licenses list` and must be reviewed before any release.
@@ -49,3 +50,34 @@ Vendored files under `public/editor/vendor/` (Gate 0, V50-04):
 - axe-core by Deque Labs — <https://github.com/dequelabs/axe-core> — MPL-2.0
   (license in `node_modules/axe-core/LICENSE`). Injected into pages at test
   time; no runtime code ships to production.
+
+## lucide 0.563.0 — editor icon geometry
+
+- Project: Lucide — <https://lucide.dev> / <https://github.com/lucide-icons/lucide> — ISC
+  (`license` field in the `lucide-react` 0.563.0 reference package).
+- Reason: the owner asked for the editor toolbar's subscript, superscript,
+  text colour (`baseline`) and highlight (`highlighter`) controls to use the
+  Lucide icon geometry, plus the `x` (`close`) geometry for the Find
+  dialog's clear-search button. Only the five 24×24 path-data definitions are
+  reproduced in `src/editor/icons.ts`; no Lucide package or runtime code is
+  bundled, and the shared design-system SVG validator still enforces the
+  24×24 / stroke 1.7 / currentColor contract.
+- Licence text (ISC):
+
+```
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2026 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2026.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```

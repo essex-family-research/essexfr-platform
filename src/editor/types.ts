@@ -105,6 +105,8 @@ export interface EditorListBlock extends EditorBlockFormat {
   type: EditorListBlockType;
   /** 1..50 list items, each a non-empty run array. */
   items: EditorRun[][];
+  /** Optional per-item formatting (same length as items); null inherits the list block format. */
+  itemFormats?: Array<EditorBlockFormat | null>;
 }
 
 export type EditorFigureAlignment = "left" | "right" | "full";
@@ -269,6 +271,14 @@ export interface EditorFacetOption {
   label: string;
 }
 
+/** Follower/member account selectable in the visibility audience popover. */
+export interface EditorAudienceAccount {
+  id: string;
+  displayName: string;
+  initials?: string;
+  username?: string;
+}
+
 /**
  * UI-only save indicator (M4-owned, not sent to the API): `saved` is set by
  * server acknowledgement alone, `dirty` on local edit, `conflict` after 409
@@ -315,6 +325,10 @@ export interface EditorModel {
   /* M4 extras (task-plan row M4) */
   saveState: EditorSaveState;
   shareRecipients: EditorShareRecipient[];
+  /** "Don't show to..." exclusion ids (PUBLIC visibility minus these accounts). */
+  hiddenRecipientIds?: string[];
+  /** Follower accounts offered by the visibility audience popover. */
+  audienceAccounts?: EditorAudienceAccount[];
   facetOptions: EditorFacetOption[];
   /** Trusted SSR fragment of the real Discover card renderer (integrator). */
   discoverCardHtml: string;

@@ -19,8 +19,21 @@ import {
 const SOURCE = "write-editor-mockup-v3 icon table / project SVG geometry, normalised to 24x24 stroke 1.7";
 const LICENCE = "Project-owned — Essex Family Research";
 
+/** Lucide icons, vendored as path geometry only (ISC, see THIRD_PARTY_NOTICES.md). */
+const LUCIDE_VERSION = "0.563.0";
+const LUCIDE_LICENCE = "ISC — Lucide Contributors (portions Feather, MIT)";
+
 function def(id: string, paths: string): IconDefinition {
   return { id, paths, source: SOURCE, licence: LICENCE };
+}
+
+function lucideDef(id: string, paths: string, lucideName: string = id): IconDefinition {
+  return {
+    id,
+    paths,
+    source: `Lucide v${LUCIDE_VERSION} — https://lucide.dev/icons/${lucideName} geometry, 24x24 stroke 1.7`,
+    licence: LUCIDE_LICENCE,
+  };
 }
 
 export const EDITOR_ICON_REGISTRY: IconRegistry = {
@@ -94,8 +107,25 @@ export const EDITOR_ICON_REGISTRY: IconRegistry = {
   outdent: def("outdent", '<path d="M4 6H20M11 12H20M4 18H20M7 9L4 12L7 15"/>'),
   indent: def("indent", '<path d="M4 6H20M11 12H20M4 18H20M4 9L7 12L4 15"/>'),
   "line-spacing": def("line-spacing", '<path d="M4 6H14M4 12H14M4 18H14M19 8L17 6L19 4M17 20L19 18L17 16M19 6V18"/>'),
-  "text-color": def("text-color", '<path d="M5 17L10 5H14L19 17M7 13H17M4 21H20"/>'),
-  highlight: def("highlight", '<path d="M9 14L4 19V16L13 7L17 11L9 14ZM14 6L18 10M4 21H20"/>'),
+  subscript: lucideDef(
+    "subscript",
+    '<path d="m4 5 8 8"/><path d="m12 5-8 8"/><path d="M20 19h-4c0-1.5.44-2 1.5-2.5S20 15.33 20 14c0-.47-.17-.93-.48-1.29a2.11 2.11 0 0 0-2.62-.44c-.42.24-.74.62-.9 1.07"/>',
+  ),
+  superscript: lucideDef(
+    "superscript",
+    '<path d="m4 19 8-8"/><path d="m12 19-8-8"/><path d="M20 12h-4c0-1.5.442-2 1.5-2.5S20 8.334 20 7.002c0-.472-.17-.93-.484-1.29a2.105 2.105 0 0 0-2.617-.436c-.42.239-.738.614-.899 1.06"/>',
+  ),
+  "text-color": lucideDef(
+    "text-color",
+    '<path d="M4 20h16"/><path d="m6 16 6-12 6 12"/><path d="M8 12h8"/>',
+    "baseline",
+  ),
+  highlight: lucideDef(
+    "highlight",
+    '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
+    "highlighter",
+  ),
+  close: lucideDef("close", '<path d="M18 6 6 18M6 6l12 12"/>', "x"),
 };
 
 /** Raw `d` values for the three icons the client script paints with createElementNS. */

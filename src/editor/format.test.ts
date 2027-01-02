@@ -85,6 +85,26 @@ describe("Phase 4 editor icon registry", () => {
     expect(EDITOR_ICON_REGISTRY.plus.paths).toBe(`<path d="${EDITOR_ICON_D.plus}"/>`);
   });
 
+  it("uses Lucide geometry for subscript, superscript, text colour and highlight", () => {
+    expect(EDITOR_ICON_REGISTRY.subscript.paths).toContain('d="m4 5 8 8"');
+    expect(EDITOR_ICON_REGISTRY.superscript.paths).toContain('d="m4 19 8-8"');
+    expect(EDITOR_ICON_REGISTRY["text-color"].paths).toBe(
+      '<path d="M4 20h16"/><path d="m6 16 6-12 6 12"/><path d="M8 12h8"/>',
+    );
+    expect(EDITOR_ICON_REGISTRY.highlight.paths).toContain('d="m9 11-6 6v3h9l3-3"');
+    for (const id of ["subscript", "superscript", "text-color", "highlight"]) {
+      expect(EDITOR_ICON_REGISTRY[id].licence, id).toContain("ISC");
+      expect(EDITOR_ICON_REGISTRY[id].source, id).toContain("Lucide");
+    }
+    const html = renderEditorMain(MODEL);
+    for (const act of ["subscript", "superscript", "font-color", "highlight"]) {
+      const tag = html.match(new RegExp(`<button[^>]+data-act="${act}"[^>]*>[\\s\\S]*?</button>`))?.[0] ?? "";
+      expect(tag, act).toContain("<svg");
+      expect(tag, act).not.toContain("x<sub>");
+      expect(tag, act).not.toContain("x<sup>");
+    }
+  });
+
   it("renders only registered icons in the complete editor fragment", () => {
     const html = renderEditorMain(MODEL);
     const svgs = html.match(/<svg\b[^>]*>[\s\S]*?<\/svg>/g) ?? [];

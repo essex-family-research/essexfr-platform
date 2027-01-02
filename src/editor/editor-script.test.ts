@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { CHECK_LABELS, SOON_TEXT, humanChecklistDetail, renderEditorMain } from "./render";
 import { EDITOR_SCRIPT, EDITOR_SCRIPT_HASH } from "./editor-script";
 import { REAL_RIBBON_ACTS, SOON_RIBBON_ACTS } from "./ribbon-inventory";
+import { EDITOR_TOOLTIPS } from "./tooltips";
 import type { EditorModel } from "./types";
 import { v50Csp, SHELL_SCRIPT_HASH } from "../shell/script-hash";
 import { MENUBAR_SCRIPT_HASH } from "../shell/menubar-script";
@@ -288,6 +289,22 @@ describe("EDITOR_SCRIPT panel features (media, sources, terms, topics, checklist
     expect(EDITOR_SCRIPT).not.toContain("total: 10");
   });
 
+  it("edits the card title/summary and saves the audience dropdown with follower accounts", () => {
+    expect(EDITOR_SCRIPT).toContain('var FOLLOWERS_API = "/api/editor/followers"');
+    expect(EDITOR_SCRIPT).toContain('"/audience"');
+    expect(EDITOR_SCRIPT).toContain("function audienceMode()");
+    expect(EDITOR_SCRIPT).toContain("function openAudiencePopover(mode)");
+    expect(EDITOR_SCRIPT).toContain("function renderAudienceAccountList(selectedIds)");
+    expect(EDITOR_SCRIPT).toContain("function requestAudience(mode, ids)");
+    expect(EDITOR_SCRIPT).toContain("JSON.stringify({ mode: mode, recipientIds: ids })");
+    expect(EDITOR_SCRIPT).toContain('"audience-save": actAudienceSave');
+    expect(EDITOR_SCRIPT).toContain('"audience-cancel": actAudienceCancel');
+    expect(EDITOR_SCRIPT).toContain('q("ed-discover-title")');
+    expect(EDITOR_SCRIPT).toContain("function applyTitleInput(value, source)");
+    expect(EDITOR_SCRIPT).not.toContain('q("ed-h1")');
+    expect(EDITOR_SCRIPT).not.toContain('q("ed-dek")');
+  });
+
   it("updates the Discover preview card, visibility intent and the share dialog", () => {
     expect(EDITOR_SCRIPT).toContain("function updateDiscover()");
     expect(EDITOR_SCRIPT).toContain('q("ed-discover-card")');
@@ -455,6 +472,40 @@ describe("EDITOR_SCRIPT covers the render inventory", () => {
     expect(EDITOR_SCRIPT).toContain("function rememberSelection()");
     expect(EDITOR_SCRIPT).toContain("function replaceAllText(query, replacement)");
     expect(EDITOR_SCRIPT).not.toContain("window.find(");
+  });
+
+  it("highlights find matches, reports Not found, clears the query and uses Jodit's selection API", () => {
+    expect(EDITOR_SCRIPT).toContain('"find-clear": actFindClear');
+    expect(EDITOR_SCRIPT).toContain("function syncFindQuery()");
+    expect(EDITOR_SCRIPT).toContain("function paintFindHighlights(matches, currentIdx)");
+    expect(EDITOR_SCRIPT).toContain('CSS.highlights.set("ed-find-match"');
+    expect(EDITOR_SCRIPT).toContain('CSS.highlights.set("ed-find-current"');
+    expect(EDITOR_SCRIPT).toContain('setFindStatus("Not found", true)');
+    expect(EDITOR_SCRIPT).toContain("editor.selection.selectRange(range, true)");
+    expect(EDITOR_SCRIPT).toContain("editor.selection.removeMarkers()");
+  });
+
+  it("gives every control a hover tooltip, including buttons created after load", () => {
+    for (const act of REAL_RIBBON_ACTS) {
+      expect(EDITOR_TOOLTIPS[act], `tooltip for ${act}`).toBeTruthy();
+    }
+    expect(EDITOR_SCRIPT).toContain("var TOOLTIPS = {");
+    expect(EDITOR_SCRIPT).toContain("function tooltipForControl(el)");
+    expect(EDITOR_SCRIPT).toContain("function decorateTooltips(scope)");
+    expect(EDITOR_SCRIPT).toContain("function watchTooltips()");
+    expect(EDITOR_SCRIPT).toContain("decorateTooltips(root)");
+    expect(EDITOR_SCRIPT).toContain("new MutationObserver(");
+  });
+
+  it("runs Jodit's own list commands and preserves existing line spacing across list toggles", () => {
+    expect(EDITOR_SCRIPT).toContain("function actList(cmd)");
+    expect(EDITOR_SCRIPT).toContain('function actListBullet() { actList("insertUnorderedList"); }');
+    expect(EDITOR_SCRIPT).toContain('function actListNumber() { actList("insertOrderedList"); }');
+    expect(EDITOR_SCRIPT).toContain('"list-bullet": actListBullet');
+    expect(EDITOR_SCRIPT).toContain('"list-number": actListNumber');
+    expect(EDITOR_SCRIPT).toContain("captureBlockFormats()");
+    expect(EDITOR_SCRIPT).toContain("restoreBlockFormats(formats)");
+    expect(EDITOR_SCRIPT).toContain('docEl.classList.add("ed-doc")');
   });
 
   it("keeps the device preview mode separate from the Phase 8 article preview mode", () => {
