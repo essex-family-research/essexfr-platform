@@ -47,6 +47,7 @@ const ARTICLE_TWO = {
   slug: "synthetic-public-two",
   title: "Synthetic second note",
   excerpt: null,
+  coverMediaId: MEDIA_ID,
   publishedAt: "2026-12-19T10:00:00.000Z",
   updatedAt: "2026-12-19T10:00:00.000Z",
   version: 1,
@@ -527,7 +528,7 @@ describe("article SEO, social cards and related articles (brief §4/§6)", () =>
       title: `Synthetic sibling ${n}`,
       excerpt: `Sibling summary ${n}.`,
     }));
-    const { env } = makeEnv((call) => {
+    const { env, calls } = makeEnv((call) => {
       const url = call.url;
       if (url.includes("/api/public/discover")) return Response.json(DISCOVER);
       if (url.includes("/api/public/categories")) return Response.json(CATEGORIES);
@@ -543,6 +544,7 @@ describe("article SEO, social cards and related articles (brief §4/§6)", () =>
     const html = await res.text();
     expect(html).toContain('id="related-heading"');
     expect(html).toContain('class="rel-img"');
+    expect(calls.some((call) => call.url.includes("/api/public/discover"))).toBe(false);
     expect(html).toContain("Continue exploring");
     expect(html).toContain("data-rel-prev");
     expect(html).toContain("data-rel-next");

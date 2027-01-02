@@ -966,6 +966,15 @@ describe("client history, Load more, restore and no-JS cursor lifecycle", () => 
     expect(GUEST_SCRIPT).toContain("restoreEntry(saved);");
   });
 
+  it("fetches restored cursor pages in parallel and skips refetch on bfcache restore", () => {
+    expect(GUEST_SCRIPT).toContain("function restorePageBatch(criteria, pageCursors, savedTotal, own, prefix, latestTotal, done) {");
+    expect(GUEST_SCRIPT).toContain("pageCursors.map(function (pageCursor) {");
+    expect(GUEST_SCRIPT).toContain("if (domCardCount() > 0) {");
+    expect(GUEST_SCRIPT).toContain("restoreScroll(state.scrollY);");
+    // sequential chain loop is gone from both restore paths
+    expect(GUEST_SCRIPT).not.toContain("var chain = Promise.resolve();");
+  });
+
   it("re-reads the applied criteria on Retry (q/facets/sort preserved)", () => {
     expect(GUEST_SCRIPT).toContain("function retrySearch() {");
     expect(GUEST_SCRIPT).toContain("var current = shareableCriteria(appliedCriteria);");

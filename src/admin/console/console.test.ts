@@ -216,6 +216,20 @@ describe("review progress (truthful totals)", () => {
   });
 });
 
+describe("overview performance", () => {
+  it("parallelizes the five independent overview API reads and guards Muse polling", () => {
+    expect(ADMIN_SCRIPT).toContain("async function admLoadOverview() {");
+    expect(ADMIN_SCRIPT).toContain("var overviewResults = await Promise.all([");
+    expect(ADMIN_SCRIPT).toContain('admGet("/api/admin/overview")');
+    expect(ADMIN_SCRIPT).toContain('admGet("/api/admin/muse-activity")');
+    expect(ADMIN_SCRIPT).toContain('admGet("/api/admin/auto-publish")');
+    expect(ADMIN_SCRIPT).toContain('admGet("/api/admin/activity?limit=10")');
+    expect(ADMIN_SCRIPT).toContain('admGet("/api/admin/review?status=OPEN&limit=20")');
+    expect(ADMIN_SCRIPT).toContain("var admMuseLoading = false;");
+    expect(ADMIN_SCRIPT).toContain("if (admMuseLoading) return;");
+  });
+});
+
 describe("ADMIN_SCRIPT_HASH", () => {
   it("pins ADMIN_SCRIPT_HASH to the base64 SHA-256 of ADMIN_SCRIPT", () => {
     expect(sha256Base64(ADMIN_SCRIPT)).toBe(ADMIN_SCRIPT_HASH);

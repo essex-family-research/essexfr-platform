@@ -47,6 +47,8 @@ export interface BlogArticleSummary {
   publishedAt: string;
   updatedAt: string;
   version: number;
+  /** Approved cover media id (returned by the studio list API). */
+  coverMediaId?: string | null;
   categories: BlogTaxonomy[];
   tags: BlogTaxonomy[];
 }
@@ -183,15 +185,25 @@ export async function fetchTags(env: Env): Promise<BlogCategory[] | null> {
  * safety cap the caller gets null (503) instead of silently missing articles.
  */
 export async function fetchAllPublicSummaries(env: Env): Promise<BlogArticleSummary[] | null> {
-  const all: BlogArticleSummary[] = [];
   const MAX_PAGES = 200; // 4,800 articles at 24/page
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const data = await fetchBlogList(env, { page, limit: 24 });
+  const first = await fetchBlogList(env, { page: 1, limit: 24 });
+  if (!first) return null;
+  const all: BlogArticleSummary[] = [...first.articles];
+  if (!first.pagination.hasNext) return all;
+  if (first.pagination.totalPages > MAX_PAGES) return null;
+  // Fetch the remaining pages concurrently (the page numbers are known from
+  // page 1) instead of one serial API round-trip per page.
+  const remaining: number[] = [];
+  for (let page = 2; page <= first.pagination.totalPages; page += 1) remaining.push(page);
+  if (remaining.length > MAX_PAGES - 1) return null;
+  const pages = await Promise.all(
+    remaining.map((page) => fetchBlogList(env, { page, limit: 24 })),
+  );
+  for (const data of pages) {
     if (!data) return null;
     all.push(...data.articles);
-    if (!data.pagination.hasNext) return all;
   }
-  return null;
+  return all;
 }
 
 /** Public media gateway (images only; backend checks the current public revision). */

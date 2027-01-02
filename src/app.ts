@@ -2070,30 +2070,25 @@ async function handleBlogArticle(
         return result.status === 200 ? { status: 200, data: result.data } : { status: result.status };
       })
     : fetchBlogArticle(env, slug);
-  const [result, list, discover] = await Promise.all([
-    articlePromise,
-    fetchBlogList(env, { page: 1, limit: 24 }),
-    discoveryEnabled(env)
-      ? fetchDiscover(env, { limit: 24 })
-      : Promise.resolve<{ status: number; data?: undefined }>({ status: 0 }),
-  ]);
+  // Related Articles are rendered only in v50; the legacy page has no
+  // related block, so skip that extra backend call entirely. Cover ids come
+  // from the public article list itself — no separate Discover request is
+  // needed on every article page load.
+  const relatedPromise = mode === "v50"
+    ? fetchBlogList(env, { page: 1, limit: 24 })
+    : Promise.resolve(null);
+  const [result, list] = await Promise.all([articlePromise, relatedPromise]);
   if (result.status === 404) return blogHtml(renderBlogErrorPage("not_found", mode), mode, 404);
   if (result.status !== 200 || !result.data) return blogHtml(renderBlogErrorPage("unavailable", mode), mode, 503);
-  // Related Articles: the other PUBLISHED articles (up to 9 today), with
-  // cover thumbnails from the same public discovery feed the Discover page
-  // uses — honest API data only, never sample cards, and never another
-  // member's shared (non-public) post: related sources stay public-only.
-  const covers = new Map<string, string>();
-  if (discover.status === 200 && discover.data) {
-    for (const item of discover.data.items) {
-      if (typeof item.coverMediaId === "string" && item.coverMediaId.length > 0) {
-        covers.set(item.slug, item.coverMediaId);
-      }
-    }
-  }
   const related: RelatedArticle[] = (list?.articles ?? [])
     .filter((a) => a.slug !== slug)
-    .map((a) => ({ slug: a.slug, title: a.title, excerpt: a.excerpt, coverMediaId: covers.get(a.slug) ?? null }));
+    .map((a) => ({
+      slug: a.slug,
+      title: a.title,
+      excerpt: a.excerpt,
+      coverMediaId:
+        typeof a.coverMediaId === "string" && a.coverMediaId.length > 0 ? a.coverMediaId : null,
+    }));
   // Signed-in reader → dashboard shell wrapping the SAME article (SEO/JSON-LD
   // unchanged); guest keeps the public shell. Shared (non-public) posts render
   // noindex like every preview page and are only reachable through the
@@ -3280,9 +3275,8 @@ async function handleEditorPage(
   if (parts.length !== 2 || !EDITOR_UUID_RE.test(articleId)) {
     return htmlResponse(editorHtml("Not found", "That article does not exist."), 404, editorHeaders());
   }
-  const [dtoRes, sharesRes, facetsRes, audienceRes] = await Promise.all([
+  const [dtoRes, facetsRes, audienceRes] = await Promise.all([
     callBackend(env, { path: `/api/editor/articles/${articleId}`, request }),
-    callBackend(env, { path: `/api/editor/articles/${articleId}/shares`, request }),
     callBackend(env, { path: "/api/editor/facets", request }),
     callBackend(env, { path: `/api/editor/articles/${articleId}/audience`, request }),
   ]);
@@ -3309,39 +3303,33 @@ async function handleEditorPage(
       editorHeaders(),
     );
   }
-  // Shares + facets are enhancements: a hiccup renders empty lists (the
-  // client refetches shares/facets through the proxy on demand).
-  let shareRecipients: EditorModel["shareRecipients"] = [];
-  if (sharesRes.status === 200) {
-    const body = (await sharesRes.json()) as {
-      data?: { shares?: Array<{ recipientId: string; revisionId: string; createdAt: string }> };
-    };
-    shareRecipients = body.data?.shares ?? [];
-  }
+  // Audience/shares + facets are enhancements: a hiccup renders empty lists.
+  // The audience read returns the share rows too, so the page does not make a
+  // second backend call for /shares. Follower accounts load lazily only when
+  // the visibility popover opens.
   let facetOptions: EditorModel["facetOptions"] = [];
   if (facetsRes.status === 200) {
     const body = (await facetsRes.json()) as { data?: { facets?: Array<{ id: string; label: string }> } };
     facetOptions = body.data?.facets ?? [];
   }
+  let shareRecipients: EditorModel["shareRecipients"] = [];
   let hiddenRecipientIds: string[] = [];
-  let audienceAccounts: NonNullable<EditorModel["audienceAccounts"]> = [];
   if (audienceRes.status === 200) {
     const body = (await audienceRes.json()) as {
-      data?: { excludedIds?: unknown; accounts?: unknown };
+      data?: { excludedIds?: unknown; shares?: unknown };
     };
     if (Array.isArray(body.data?.excludedIds)) {
       hiddenRecipientIds = body.data.excludedIds.filter((id): id is string => typeof id === "string");
     }
-    if (Array.isArray(body.data?.accounts)) {
-      audienceAccounts = body.data.accounts
+    if (Array.isArray(body.data?.shares)) {
+      shareRecipients = body.data.shares
         .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object")
         .map((entry) => ({
-          id: typeof entry.id === "string" ? entry.id : "",
-          displayName: typeof entry.displayName === "string" ? entry.displayName : "",
-          initials: typeof entry.initials === "string" ? entry.initials : undefined,
-          username: typeof entry.username === "string" ? entry.username : undefined,
+          recipientId: typeof entry.recipientId === "string" ? entry.recipientId : "",
+          revisionId: typeof entry.revisionId === "string" ? entry.revisionId : "",
+          createdAt: typeof entry.createdAt === "string" ? entry.createdAt : "",
         }))
-        .filter((entry) => entry.id !== "");
+        .filter((entry) => entry.recipientId !== "");
     }
   }
 
@@ -3370,7 +3358,7 @@ async function handleEditorPage(
     saveState: "saved",
     shareRecipients,
     hiddenRecipientIds,
-    audienceAccounts,
+    audienceAccounts: [],
     facetOptions,
     // renderEditorMain falls back to its own SSR card (saved title/summary/
     // cover) when this is empty — trusted integrator fragment slot.

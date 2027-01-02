@@ -474,14 +474,30 @@ function admMuseApply(m) {
   }
 }
 
+var admMuseLoading = false;
 async function admLoadMuse() {
-  var muse = await admGet("/api/admin/muse-activity");
-  var data = muse.ok ? (muse.data || muse.raw) : null;
-  admMuseApply(data);
+  if (admMuseLoading) return;
+  admMuseLoading = true;
+  try {
+    var muse = await admGet("/api/admin/muse-activity");
+    var data = muse.ok ? (muse.data || muse.raw) : null;
+    admMuseApply(data);
+  } finally {
+    admMuseLoading = false;
+  }
 }
 
 async function admLoadOverview() {
-  var ov = await admGet("/api/admin/overview");
+  // All overview reads are independent: issue them in parallel instead of
+  // stacking five serial API round-trips on every dashboard visit.
+  var overviewResults = await Promise.all([
+    admGet("/api/admin/overview"),
+    admGet("/api/admin/muse-activity"),
+    admGet("/api/admin/auto-publish"),
+    admGet("/api/admin/activity?limit=10"),
+    admGet("/api/admin/review?status=OPEN&limit=20")
+  ]);
+  var ov = overviewResults[0];
   var tiles = document.querySelectorAll("#view-overview [data-count]");
   var ovData = ov.ok ? (ov.data || ov.raw) : null;
   if (ov.ok && ovData && ovData.counts) {
@@ -495,9 +511,10 @@ async function admLoadOverview() {
     for (var j = 0; j < tiles.length; j++) admSetCount(tiles[j], null);
   }
 
-  await admLoadMuse();
+  var museResult = overviewResults[1];
+  admMuseApply(museResult.ok ? (museResult.data || museResult.raw) : null);
 
-  var pol = await admGet("/api/admin/auto-publish");
+  var pol = overviewResults[2];
   var polData = pol.ok ? (pol.data || pol.raw) : null;
   var polErr = document.getElementById("admPolicyError");
   if (pol.ok && polData) {
@@ -510,7 +527,7 @@ async function admLoadOverview() {
     if (polErr) polErr.hidden = false;
   }
 
-  var act = await admGet("/api/admin/activity?limit=10");
+  var act = overviewResults[3];
   var actBox = document.getElementById("actList");
   if (!act.ok || !act.items) {
     admState(actBox, "Unavailable");
@@ -543,7 +560,7 @@ async function admLoadOverview() {
     }
   }
 
-  var attn = await admGet("/api/admin/review?status=OPEN&limit=20");
+  var attn = overviewResults[4];
   var attnBox = document.getElementById("attnList");
   var attnCount = document.getElementById("attnCount");
   if (!attn.ok || !attn.items) {

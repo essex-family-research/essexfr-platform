@@ -90,4 +90,4 @@ export const ADMIN_SCRIPT: string =
  * base64 SHA-256 of ADMIN_SCRIPT — paste the value computed by
  * console.test.ts ("pins ADMIN_SCRIPT_HASH…") when the script changes.
  */
-export const ADMIN_SCRIPT_HASH = "owQCvXkiw9swWoPXa6G00NWDU45OA9gQzWm9cbV35yI=";
+export const ADMIN_SCRIPT_HASH = "W+Ds8kM0oAHCY9fyKQ/hQI3w5VyahyiA87FK97mW3mI=";
